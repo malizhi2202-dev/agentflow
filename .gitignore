@@ -18,3 +18,6 @@ data/
 backend/.coverage
 frontend/coverage/
 lcov.info
+
+# 本地隔离工作树
+.worktrees/
