@@ -9,7 +9,7 @@
   - 前序**已全部提交**：`v25-r25-clearance`（五笔 `bb54ea48/92e62cc7/66913ab1/9531ed8b/45a2526f` + 用户 `34991e73`）· `v24-doc-refresh` · `ui-parity`（`51fd105d`）· `v22-*` 三件 · `v23-multica-import`——**origin/main 已追至 `66aed2d5`（用户自推）**；本会话新笔（`68c54285` + docs）未推，push 与否仍留用户定
 - **当前阶段**：2-design 的 `DESIGN.md` 与 ADR-001 已落盘；G2 第一轮 2/4 后修订批次/产品运行 ID 语义，第二轮四角色 4/4 通过；下一阶段 2a-ui-design。
 - **当前 Task**：由 UI 设计承接 2a-ui-design，围绕既有页面入口、可见反馈及验收证据边界完成 UI 设计门禁；随后进入任务拆解。
-- **中断任务**：浏览器及服务端功能验收尚未执行，真实请求链和项目关联仍须逐行核对。
+- **中断任务**：`web-delivery-acceptance` 的定向关联归属静态调研已写入 `DESIGN.md` §10；需求分析/任务拆解须复核所列 C/B 行与 T09。T01 隔离环境审批仍 pending，浏览器及服务端功能验收未执行，真实请求链与数据需后续逐行取证。
 - **已留档议题**：`web-acceptance-report-automation`（v2 仅为验收证据自动汇总与报表效率增强，不承接 v1 原始诉求）。
 - **ai_context_doc**：`CLAUDE.md`（2026-10-24 用户选定；`.specs/CONTEXT.md` 已作废不用）
 - **last_intel_scan**：（未跑；按用户选择跳过）
