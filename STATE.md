@@ -1,15 +1,15 @@
 # STATE — 跨会话状态
 
 > 本文件记录当前进行中的工作与上次断点。**每次会话结束前更新**。
-> 最近更新：2026-11-04（web-delivery-acceptance 2-design 已落盘，待 G2 四角色投票；历史记录保留）
+> 最近更新：2026-11-04（web-delivery-acceptance 2-design 已按 G2 第一轮意见修订，待复投；历史记录保留）
 
 ## 会话状态（GO.md 第一步四字段 · 2026-10-24 起必填）
 
 - **活跃 Change**：`web-delivery-acceptance`（`CHANGE.md` 修订版 G1 复审 4/4 通过；`REQUIREMENT.md` 第八版需求门 4/4 通过；v27/v28 为独立历史工作，既有未提交改动需保护）。此前活跃 change `v27-ui-polish` 的实现、验证与浏览器走查状态见 `.specs/v27-ui-polish/TEST.md`。
   - 前序**已全部提交**：`v25-r25-clearance`（五笔 `bb54ea48/92e62cc7/66913ab1/9531ed8b/45a2526f` + 用户 `34991e73`）· `v24-doc-refresh` · `ui-parity`（`51fd105d`）· `v22-*` 三件 · `v23-multica-import`——**origin/main 已追至 `66aed2d5`（用户自推）**；本会话新笔（`68c54285` + docs）未推，push 与否仍留用户定
-- **当前阶段**：2-design 的 `DESIGN.md` 与 ADR-001 已落盘；G2 方案门待四角色投票，未进入 2a-ui-design/3-task。
+- **当前阶段**：2-design 的 `DESIGN.md` 与 ADR-001 已落盘；G2 第一轮 2/4 后已修订批次/产品运行 ID 语义，待四角色复投，未进入 2a-ui-design/3-task。
 - **当前 Task**：收集架构师、研发负责人、领域专家、安全审计师的 G2 证据票；收齐后按门禁裁决。
-- **中断任务**：G2 未裁决；浏览器及服务端功能验收尚未执行，真实请求链和项目关联仍须核对。
+- **中断任务**：G2 待复投裁决；浏览器及服务端功能验收尚未执行，真实请求链和项目关联仍须核对。
 - **已留档议题**：`web-acceptance-report-automation`（v2 仅为验收证据自动汇总与报表效率增强，不承接 v1 原始诉求）。
 - **ai_context_doc**：`CLAUDE.md`（2026-10-24 用户选定；`.specs/CONTEXT.md` 已作废不用）
 - **last_intel_scan**：（未跑；按用户选择跳过）
