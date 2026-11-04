@@ -1,15 +1,15 @@
 # STATE — 跨会话状态
 
 > 本文件记录当前进行中的工作与上次断点。**每次会话结束前更新**。
-> 最近更新：2026-11-05（web-delivery-acceptance T01 边界按用户确认修订；待 Task 门复核；探针未启动）
+> 最近更新：2026-11-05（web-delivery-acceptance T01 原始材料与扫描清理验证边界修订；待 Task 门复核；探针未启动）
 
 ## 会话状态（GO.md 第一步四字段 · 2026-10-24 起必填）
 
 - **活跃 Change**：`web-delivery-acceptance`（`CHANGE.md` 修订版 G1 复审 4/4 通过；`REQUIREMENT.md` 第八版需求门 4/4 通过；v27/v28 为独立历史工作，既有未提交改动需保护）。此前活跃 change `v27-ui-polish` 的实现、验证与浏览器走查状态见 `.specs/v27-ui-polish/TEST.md`。
   - 前序**已全部提交**：`v25-r25-clearance`（五笔 `bb54ea48/92e62cc7/66913ab1/9531ed8b/45a2526f` + 用户 `34991e73`）· `v24-doc-refresh` · `ui-parity`（`51fd105d`）· `v22-*` 三件 · `v23-multica-import`——**origin/main 已追至 `66aed2d5`（用户自推）**；本会话新笔（`68c54285` + docs）未推，push 与否仍留用户定
-- **当前阶段**：3-task T01 边界修订待 Task 门复核；此前第三轮 4/4 与逐 task 👤 票为修订前记录，不能代替本轮复核。
-- **当前 Task**：T01 停在业务探针前。用户确认 `192.168.36.129` 为非线上环境、批准现存 `agentflow` schema 用于本次隔离测试，项目内 `.logs/` 为业务日志目录；T01 `write_files` 已加入 `.logs/`。正式需求五类身份映射为 guest→访客（未登录）、admin→管理员、owner→负责人、participant→获授权参与者、operator→Agent/运行时操作者；实际角色/权限须在探针前核验，后四类合成账号尚未创建。
-- **中断任务**：待 Task 门复核后交 T01；此前只读核查未创建账号、测试数据或原始证据，无需清理。后续仅清理本次可归属的原始证据、临时业务日志和合成测试数据，保留 `.specs/web-delivery-acceptance/evidence/` 脱敏工件与既有日志，记录清理命令/退出码/核验；项目外文件或归属不明先停。功能验收未执行；实时 I/B 分母与逐行 owner 待 T02 冻结。
+- **当前阶段**：3-task 修订 T01/T11 证据生命周期，待 Task 门复核；此前第三轮 4/4 与逐 task 👤 票为修订前记录，不能代替本轮复核。
+- **当前 Task**：T01 停在业务探针前。用户确认 `192.168.36.129` 为非线上环境、批准现存 `agentflow` schema 用于本次隔离测试；T01 `write_files` 包含业务日志 `.logs/`、独立且仅限 `T01-` 前缀的 `.acceptance-raw/web-delivery-acceptance/T01-*/` 及 `.gitignore` 忽略规则。正式需求五类身份映射为 guest→访客（未登录）、admin→管理员、owner→负责人、participant→获授权参与者、operator→Agent/运行时操作者；实际角色/权限须在探针前核验，后四类合成账号尚未创建。
+- **中断任务**：待 Task 门复核后交 T01；此前只读核查未创建账号、测试数据或原始证据，无需清理。T01 原始件需先按 0700/0600 权限保存、逐件扫描并留下可复核的脱敏扫描记录，再按本次前缀清理，记录清单、命令、退出码和清理后不存在性；T01/T11 清理后核记录，不再要求原始件存在。合成测试数据按最后使用任务清理，保留脱敏工件与既有日志；项目外文件或归属不明先停。功能验收未执行；实时 I/B 分母与逐行 owner 待 T02 冻结。
 - **已留档议题**：`web-acceptance-report-automation`（v2 仅为验收证据自动汇总与报表效率增强，不承接 v1 原始诉求）。
 - **ai_context_doc**：`CLAUDE.md`（2026-10-24 用户选定；`.specs/CONTEXT.md` 已作废不用）
 - **last_intel_scan**：（未跑；按用户选择跳过）
