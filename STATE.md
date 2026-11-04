@@ -1,15 +1,15 @@
 # STATE — 跨会话状态
 
 > 本文件记录当前进行中的工作与上次断点。**每次会话结束前更新**。
-> 最近更新：2026-10-26（v26-agent-ui Agent 详情/创建 tab 化批会话）
+> 最近更新：2026-11-04（web-delivery-acceptance G1 首轮 0/4，修订版待复审；历史记录保留）
 
 ## 会话状态（GO.md 第一步四字段 · 2026-10-24 起必填）
 
-- **活跃 Change**：`v26-agent-ui`（Agent 详情/创建 **tab 化批**——用户三裁 2026-10-26：**移除侧栏「Agent 详情」二级入口（独立页随删）· 详情顶层六栏（概览/工作/能力 5 子栏/设置 7 子栏/记忆/对话，监控并入概览）· 创建态同骨架两栏默认落含必填的设置·通用**。十六分区纵向平铺改两级子栏承载（唯一事实源 `frontend/src/components/agent-detail/panes.ts`；AnchorBar 退场、secN 锚点保留）；草稿容器 `useAgentDraft` 提壳层（**恰一次 PUT · 跨栏不丢**）。提交：`66aed2d5`（计划笔1+2 代码 · 用户收编「修改前端页面」· **已推送**）· `68c54285`（笔3 AD-01~06）· 本笔（笔4 docs：RULINGS **§五点六** R26-1…4 · 主档 §5.4/§6.4〔v26 实现注〕· INDEX 行 13 · 工件 `.specs/v26-agent-ui/`））
+- **活跃 Change**：`web-delivery-acceptance`（`CHANGE.md` 已落盘，G1 首轮四票反对；已按意见修订，待复审；v27/v28 为独立历史工作，既有未提交改动需保护）。此前活跃 change `v27-ui-polish` 的实现、验证与浏览器走查状态见 `.specs/v27-ui-polish/TEST.md`。
   - 前序**已全部提交**：`v25-r25-clearance`（五笔 `bb54ea48/92e62cc7/66913ab1/9531ed8b/45a2526f` + 用户 `34991e73`）· `v24-doc-refresh` · `ui-parity`（`51fd105d`）· `v22-*` 三件 · `v23-multica-import`——**origin/main 已追至 `66aed2d5`（用户自推）**；本会话新笔（`68c54285` + docs）未推，push 与否仍留用户定
-- **当前阶段**：v26 **四笔收口完成**——前端 **tsc 0 · vitest 26 文件 265/265 · build ✓** · `proto_parity --strict` exit 0（`agent-detail` 转「映射存在但未接路由」提示位）· 原型与脚本 **0 diff** · **systemctl 三件 active + 5173/8000 均 200**。⚠️ **浏览器点击走查六项未做（本会话无浏览器工具），留人工回销**——清单在 `.specs/v26-agent-ui/TEST.md`，不许以此前单测绿冒充「部署验证完成」
-- **当前 Task**：v26 向用户收口汇报（含走查欠账与 push 状态）→ **开批 `v27`（用户同日三裁）**：① SquadsPage「指派任务」并入 Teams·squads tab，删侧栏「小队中心」+ 页面文件；② **8 个不可达遗留视图全删**（home/detail/specs/runtime/workflow/roles/docs/templates——case+View+import+仅其引用的页面文件，parity 按 agent-detail 先例保持 exit 0）；③ **Automations（1023 行）与 ProjectDetail（509 行）按 v26 同款骨架 tab 化**
-- **中断任务**：（空）
+- **当前阶段**：0-change 修订版 `.specs/web-delivery-acceptance/CHANGE.md` 待 G1 复审，未进入 1-requirement。
+- **当前 Task**：收集 G1 复审四票并裁决；通过后顺序派发 1-requirement。v27 历史自动化结果不作为本次验收结果。
+- **中断任务**：等待 G1 复审四位专家回帖；未集齐前不裁决。开始后续验收前保护现有未提交工作树。
 - **ai_context_doc**：`CLAUDE.md`（2026-10-24 用户选定；`.specs/CONTEXT.md` 已作废不用）
 - **last_intel_scan**：（未跑；按用户选择跳过）
 
