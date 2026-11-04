@@ -24,9 +24,11 @@ W6  T11 最终对账
 
 W2/W3/T10 滚动重叠时全局同时最多 3 个执行者。并行组各用独立合成身份、fixture 前缀、项目/记录集合和浏览器 profile；数据库写测试必须使用隔离库/事务或命名空间，否则冲突组串行。T09 独占复杂项目资源账本。`TEST.md`、`UAT.md` 只由 T11 写；`REQUIREMENT.md` 只由 T02 写。T-FIX 涉共享 `App.tsx`、stores、`ui.css`、`tokens.css`、Panel/Chip 时单一写锁。
 
+**T01 已确认边界（2026-11-05）**：用户确认 `192.168.36.129` 为自己的非线上环境，批准现存 `agentflow` schema 用于本次隔离测试，并指定项目内 `.logs/` 存业务日志；此前只读核查未创建账号或测试数据。`.logs/` 当前不存在，由 T01 在其 `write_files` 范围内建立本次业务日志目录；不得把 `.logs/` 误当验收工件或删除其中非本次生成的记录。T01 原始 HAR/Network、截图、响应只可写入项目内独立的 `.acceptance-raw/web-delivery-acceptance/T01-<本次唯一批次>/`；批次名前缀必须是 `T01-`，目录权限 0700、文件 0600，仅本次获授权执行者可访问。T01 在 `.gitignore` 加入该原始材料根目录的忽略规则并以 `git check-ignore` 核验；原始材料不得提交、上传附件或写入公开工件。正式 `REQUIREMENT.md` 附录 B/C/D 的五类操作身份固定为：`guest`→访客（未登录，不创建账号）、`admin`→管理员、`owner`→负责人、`participant`→获授权参与者、`operator`→Agent/运行时操作者。后四类仅创建带本次唯一前缀的合成账号；实际系统角色及项目授权必须在 T01 探针前逐一核对并记录，不能以这些标签代替权限证明。库仅限已授权的 `agentflow` schema，不触及其他 schema、生产数据或未归属服务。脱敏的验收结论、命令与索引保留在 `.specs/web-delivery-acceptance/evidence/`；本次生成的原始材料、临时业务日志与合成测试数据在各自产生任务结束时按可核对清单清理，T11 复核全局清理。先在原始件存在时逐件扫描，记录文件相对路径、类型、扫描工具/版本、扫描时间、退出码、脱敏结果索引及疑似命中处置，再仅按本次前缀清理；脱敏扫描记录另保存清理清单、清理命令/退出码及清理后不存在性检查命令/退出码。清理后 T01/T11 依据这些记录复核，不要求原始件继续存在；清理前缺件、扫描失败、未处置命中或清理后仍存在均阻塞。保留脱敏工件及既有日志，清理仅限本项目和获授权 schema；涉及项目外文件或无法判明归属时先停。T01 边界落盘及 Task 门复核完成前保持在探针前。
+
 T02～T09 是固定文件 owner 的执行容器；T02 按路由或页面把 I/B-ID 切成每批至多 5 行，T09 按同一真实项目链把 C-ID 切成每批至多 5 行。每批只占一个 slot，完成命令和证据校验后写入持久检查点并释放 slot；下一批从已核验检查点续接。每批目标 2～10 分钟，超时缩到更小批次，失败/阻塞写原因并停止依赖批次，禁止跳行或把整组交给单次上下文。每批记录 batch_id、ID 集合、身份、资源前缀、浏览器 profile、对应 I 前置、命令原文、退出码、运行版本/时间、脱敏输出索引和失败/未运行原因；校验器检查每项存在且命令输出属于该批，不接受手写“通过”。T02 冻结批次时逐批列出确切用例文件名及唯一 owner；当前 T06/T07/T08 各只可写下列固定 `06-run.mjs`/`07-run.mjs`/`08-run.mjs`，若需新增文件，先修订对应 task 的 `write_files` 清单并重过 Task 门，再写文件。W2/W3 仅跑定向用例；会在默认 5173/8000 和同一 MySQL 库写种子的 `scripts/e2e/run_e2e.sh` 只由 T11 独占环境串行执行。
 
-`scripts/acceptance/check_evidence.py` 由 T01 创建，CLI 固定为 `--task TNN`，读取该任务证据和 T02 冻结清单。T01/T02 的健康、权限、OpenAPI 与逐身份浏览器实时探针均核命令、退出码、批次、实际输出/差异和失败/未运行原因；T03～T08 对每个分配 ID 核定向运行命令与退出码、有效及适用拒绝/异常分支、请求/响应、页面反馈、适用的权威库前后态、逐请求日志、读屏/键盘/计算样式证据和状态；无请求例外须明确标记且不得伪造库/日志。T09 逐 C-ID 核运行命令/退出码、同批 B 与完整 I 链、真实 project_id/task_id/产品 run_id 及阻塞传播。T11 逐项核后端、前端与共享全量 E2E 的命令原文、退出码、运行批次、真实输出索引和失败/未运行原因，并核 AC-1～14、五轮 TEST/UAT、I/B/C 集合。任何缺行、缺层、命令失败、输出不匹配、错误关联或失败/阻塞误计通过均非零退出。校验器逐件扫描原始 Network/HAR、截图（含图中文字）、响应和逐请求日志中的凭据、令牌、个人数据；原始件仅限受控路径和最小访问权限，公开工件仅存脱敏索引。缺原始件、无法扫描、疑似命中未处置、脱敏失败或原始件进入公开附件均非零退出并阻塞；诊断仅报文件位置和类别，不打印值。T11 再核原始证据访问范围、授权记录、保留期限与到期清理记录，缺项或逾期未清理同样阻塞。
+`scripts/acceptance/check_evidence.py` 由 T01 创建，CLI 固定为 `--task TNN`，读取该任务证据和 T02 冻结清单。T01/T02 的健康、权限、OpenAPI 与逐身份浏览器实时探针均核命令、退出码、批次、实际输出/差异和失败/未运行原因；T03～T08 对每个分配 ID 核定向运行命令与退出码、有效及适用拒绝/异常分支、请求/响应、页面反馈、适用的权威库前后态、逐请求日志、读屏/键盘/计算样式证据和状态；无请求例外须明确标记且不得伪造库/日志。T09 逐 C-ID 核运行命令/退出码、同批 B 与完整 I 链、真实 project_id/task_id/产品 run_id 及阻塞传播。T11 逐项核后端、前端与共享全量 E2E 的命令原文、退出码、运行批次、真实输出索引和失败/未运行原因，并核 AC-1～14、五轮 TEST/UAT、I/B/C 集合。任何缺行、缺层、命令失败、输出不匹配、错误关联或失败/阻塞误计通过均非零退出。校验器在清理前逐件扫描原始 Network/HAR、截图（含图中文字）、响应和逐请求日志中的凭据、令牌、个人数据；清理后的 T01/T11 校验改核可复核的脱敏扫描记录、访问权限记录、清理清单/命令/退出码与清理后不存在性，原始件仅在清理前必须存在。无法扫描、疑似命中未处置、脱敏失败、原始件进入公开附件、清理记录缺失或应清理项仍存在均非零退出并阻塞；诊断仅报文件位置和类别，不打印值。T11 再核授权记录、保留期限与到期清理记录，缺项或逾期未清理同样阻塞。
 
 ## 分母与 owner 规则
 
@@ -36,11 +38,11 @@ T02 在 `evidence/02-denominator.md` 列出**每个实际 I-ID 与 B-ID 的唯�
 
 <task id="T01" parallel="false" status="pending">
   <name>隔离验收环境和五类合成身份</name>
-  <read_files>.specs/web-delivery-acceptance/{CHANGE,REQUIREMENT,DESIGN}.md; scripts/e2e/README.md; backend/database.py; backend/main.py; scripts/acceptance/check_evidence.py</read_files>
-  <write_files>.specs/web-delivery-acceptance/evidence/01-env.md; scripts/acceptance/check_evidence.py</write_files>
-  <action>锁定提交、服务/依赖/浏览器版本、隔离 MySQL、五类合成身份、只读库与日志探查权限及原始证据保留期限；真实运行健康/权限探针，逐项记命令、退出码、批次、输出索引与失败/未运行原因。建立上述最小校验器，逐件扫描原始 Network/HAR、截图（含图中文字）、响应及逐请求日志中的凭据/个人数据，核原始件受控路径和最小权限、公开工件仅存脱敏索引；缺件、无法扫描、疑似命中未处置、脱敏失败或原始件公开均非零并阻塞，诊断仅报位置与类别、不打印值。不可用项写阻塞，不接触生产数据。</action>
-  <verify>python3 scripts/acceptance/check_evidence.py --task T01 &amp;&amp; git diff --check</verify>
-  <done>AC-10～14 的环境、身份、权限、期限及实时探针均有实际命令、批次、退出码、脱敏结果；原始 Network/HAR、截图、响应、逐请求日志的凭据/个人数据扫描成功且无未处置命中，缺项、扫描/脱敏失败或原始件越权可见均阻塞 W1。</done>
+  <read_files>.specs/web-delivery-acceptance/{CHANGE,REQUIREMENT,DESIGN}.md; scripts/e2e/README.md; backend/database.py; backend/main.py; scripts/acceptance/check_evidence.py; .logs/; .acceptance-raw/web-delivery-acceptance/T01-*/; .gitignore</read_files>
+  <write_files>.specs/web-delivery-acceptance/evidence/01-env.md; scripts/acceptance/check_evidence.py; .logs/; .acceptance-raw/web-delivery-acceptance/T01-*/; .gitignore</write_files>
+  <action>按上述已确认边界锁定提交、服务/依赖/浏览器版本和获授权的 `agentflow` schema；建立 `.logs/` 本次业务日志目录及独立的 `T01-<本次唯一批次>` 原始材料目录，核目录/文件权限及忽略规则，核实五类身份标签与实际权限映射，其中访客保持未登录，后四类使用本次前缀合成账号。先只读核对实例、账号/项目授权、日志可见范围与原始证据位置，再真实运行健康/权限探针，逐项记命令、退出码、批次、输出索引与失败/未运行原因。建立上述最小校验器；清理前逐件扫描原始 Network/HAR、截图（含图中文字）、响应及逐请求日志中的凭据/个人数据，保存可复核的脱敏扫描记录；缺件、无法扫描、疑似命中未处置、脱敏失败或原始件公开均非零并阻塞，诊断仅报位置与类别、不打印值。T01 结束时按清单仅清理其可归属的原始证据和临时业务日志，记录清理命令/退出码及清理后不存在性；合成账号/测试数据如供后续波次使用，登记归属并留至最后使用任务清理，由 T11 核对。保留脱敏工件和既有日志；不可用项写阻塞，不接触生产数据或其他 schema。</action>
+  <verify>git check-ignore -q .acceptance-raw/web-delivery-acceptance/T01-probe/file.har &amp;&amp; python3 scripts/acceptance/check_evidence.py --task T01 &amp;&amp; git diff --check</verify>
+  <done>AC-10～14 的环境、`agentflow` schema 授权、五类身份/实际权限、`.logs/` 与 `T01-` 原始材料边界、期限及实时探针均有实际命令、批次、退出码、脱敏结果；清理前原始件扫描记录、权限/忽略规则检查、清理清单/命令/退出码与清理后不存在性可核，后续仍需合成数据的归属清单已记录；任何缺项或原始件越权可见均阻塞 W1。</done>
   <depends_on></depends_on><auto>false</auto>
 </task>
 
@@ -138,7 +140,7 @@ T02 在 `evidence/02-denominator.md` 列出**每个实际 I-ID 与 B-ID 的唯�
   <name>最终 I/B/C 对账与验收报告</name>
   <read_files>.specs/web-delivery-acceptance/{REQUIREMENT,DESIGN,UI-DESIGN,TEST,UAT}.md; .specs/web-delivery-acceptance/evidence/*.md; frontend/package.json; backend/tests/*; scripts/e2e/*; scripts/acceptance/check_evidence.py</read_files>
   <write_files>.specs/web-delivery-acceptance/TEST.md; .specs/web-delivery-acceptance/UAT.md</write_files>
-  <action>按实时分母对 I/B/C 的通过、失败、阻塞、未测、排除做逐行集合核对；核资源 ID、证据索引、依赖扫描、AC 与剩余风险。TEST 写五轮金字塔状态，UAT 写逐 AC 判定；独占隔离环境在 T11 串行执行并归档后端全量 `python3 -m unittest discover -s tests`、前端 `pnpm typecheck &amp;&amp; pnpm lint &amp;&amp; pnpm test`、共享全量 `bash scripts/e2e/run_e2e.sh`，每项记运行批次、实际输出索引、退出码及失败/未运行原因。对全部原始 Network/HAR、截图、响应、逐请求日志复核扫描结果、受控路径和最小访问授权、保留期限与到期清理执行记录；疑似命中仅报位置/类别，扫描失败、越权可见或逾期未清理即阻塞。失败行须有已批准 T-FIX 及复验或保留失败。</action>
+  <action>按实时分母对 I/B/C 的通过、失败、阻塞、未测、排除做逐行集合核对；核资源 ID、证据索引、依赖扫描、AC 与剩余风险。TEST 写五轮金字塔状态，UAT 写逐 AC 判定；独占隔离环境在 T11 串行执行并归档后端全量 `python3 -m unittest discover -s tests`、前端 `pnpm typecheck &amp;&amp; pnpm lint &amp;&amp; pnpm test`、共享全量 `bash scripts/e2e/run_e2e.sh`，每项记运行批次、实际输出索引、退出码及失败/未运行原因。对全部原始 Network/HAR、截图、响应、逐请求日志复核清理前脱敏扫描记录、受控路径和最小访问授权、保留期限、清理清单/命令/退出码及清理后不存在性；已清理原始件不再要求存在，未到期限的原始件仍须按受控路径和权限现场核验；疑似命中仅报位置/类别，扫描失败、越权可见、清理记录缺失或逾期未清理即阻塞。失败行须有已批准 T-FIX 及复验或保留失败。</action>
   <verify>bash scripts/ci.sh --with-e2e &amp;&amp; python3 scripts/acceptance/check_evidence.py --task T11 &amp;&amp; git diff --check</verify>
   <done>AC-1～14、五轮 TEST/UAT、44 C 行与全部 I/B/C 分母分子集合无漏无重；后端、前端、共享全量 E2E 各有真实命令/批次/输出/退出码且通过，证据脱敏、受控访问和到期清理可核；未运行、失败、缺层或错误关联均非零且不得记通过。</done>
   <depends_on>T03,T04,T05,T06,T07,T08,T09,T10; 全部已批准 T-FIX</depends_on><auto>false</auto>
@@ -165,3 +167,11 @@ T02 在 `evidence/02-denominator.md` 列出**每个实际 I-ID 与 B-ID 的唯�
 - 资深测试工程师 ✅：`TASK.md:29,41-43,91-113,131-133,141-143` 核实原始证据失败条件、定向/全量验证和真实输出；同一提交检查退出码 0。
 - 安全审计师逐项自动化票均 👤：`TASK.md:29,41-43,91-113,127-133,141-143` 涉隔离身份、原始证据访问与供应链人工核对；本轮安全计划复核亦 ✅。
 - 结果：Task 门 4/4 ✅，T01～T11 的 `<auto>false</auto>`（三位逐项投票全为 👤）。本裁决只证明任务计划可执行；校验器、浏览器用例和功能验收尚待 4-dev 实现与实跑。
+
+### T01/T11 证据生命周期修订复核（2026-11-05）
+
+- 🟫 工程效能专家 ✅：`TASK.md:27,31,41-46,143-146` 的先扫描后清理及 T11 记录复核可行；T01→T02、关联 I 行放行、全局三槽与 T11 串行全量验证未冲突。
+- 🟦 架构师 ✅：`TASK.md:27,41-46,143-146` 限定受控原始目录、权限与单向依赖；实际身份权限由 T01 探针前核验。
+- 🟩 研发负责人 ✅：`TASK.md:27,41-46` 已把 `T01-*` 原始目录和 `.gitignore` 纳入 `write_files`，限定前缀及清理后不存在性。
+- 🔴 资深测试工程师 ✅：`TASK.md:27,31,43-45,143-145` 的清理前逐件扫描、脱敏记录及清理后核验条件消除了前次冲突；`verify` 可执行。
+- 结果：4/4 ✅，可进入 4-dev。T01～T11 仍为 `<auto>false</auto>`；本票只确认任务计划，不代表探针、清理或功能验收已执行。修订提交 `118f0153` 经 `git show --format= --check` 检查退出码 0，仅含 `TASK.md`、`STATE.md`。
