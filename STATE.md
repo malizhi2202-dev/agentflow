@@ -1,14 +1,14 @@
 # STATE — 跨会话状态
 
 > 本文件记录当前进行中的工作与上次断点。**每次会话结束前更新**。
-> 最近更新：2026-11-04（web-delivery-acceptance G1 定向复审 4/4；1-requirement 范围同步完成，待顺序复核 DESIGN §10、T09 和重开需求门；T01 pending）
+> 最近更新：2026-11-04（web-delivery-acceptance G1 定向复审 4/4；新版需求门首轮 1/4 后修订附录矩阵，待四位专家重投；T01 pending）
 
 ## 会话状态（GO.md 第一步四字段 · 2026-10-24 起必填）
 
 - **活跃 Change**：`web-delivery-acceptance`（`CHANGE.md` 修订版 G1 复审 4/4 通过；`REQUIREMENT.md` 第八版需求门 4/4 通过；v27/v28 为独立历史工作，既有未提交改动需保护）。此前活跃 change `v27-ui-polish` 的实现、验证与浏览器走查状态见 `.specs/v27-ui-polish/TEST.md`。
   - 前序**已全部提交**：`v25-r25-clearance`（五笔 `bb54ea48/92e62cc7/66913ab1/9531ed8b/45a2526f` + 用户 `34991e73`）· `v24-doc-refresh` · `ui-parity`（`51fd105d`）· `v22-*` 三件 · `v23-multica-import`——**origin/main 已追至 `66aed2d5`（用户自推）**；本会话新笔（`68c54285` + docs）未推，push 与否仍留用户定
-- **当前阶段**：1-requirement 定向同步完成，需求门新票待召集；本次以 G1 新票 4/4 的 `CHANGE.md:82-107` 为范围基线。此前定向需求门 0/4 与第八版 4/4 仅属历史，不代替本次复审。
-- **当前 Task**：交总调度顺序复核 DESIGN §10 与 T09 的范围/实现假设，完成后重开需求门；新增产品级关联已另立 MALI-13，不在本 issue 实现。
+- **当前阶段**：1-requirement 范围同步版需求门首轮 1/4 后已修订矩阵，附录 D 自检退出码 0；待四位专家重投。本次以 G1 新票 4/4 的 `CHANGE.md:82-107` 为范围基线，旧门禁票不复用。
+- **当前 Task**：召集本版需求门四票并裁决；DESIGN §10（`3ac04bd9`）与 T09（`f4f77bb0`）已顺序复核，新增产品级关联已另立 MALI-13，不在本 issue 实现。
 - **中断任务**：T01 隔离环境与证据保留范围待补齐核实，审批 pending；浏览器、服务端、数据库与日志功能验收均未执行。静态缺口不等于运行失败；新增产品关联不计本 change 的通过分母。
 - **已留档议题**：`web-acceptance-report-automation`（v2 仅为验收证据自动汇总与报表效率增强，不承接 v1 原始诉求）。
 - **ai_context_doc**：`CLAUDE.md`（2026-10-24 用户选定；`.specs/CONTEXT.md` 已作废不用）
