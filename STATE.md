@@ -1,15 +1,15 @@
 # STATE — 跨会话状态
 
 > 本文件记录当前进行中的工作与上次断点。**每次会话结束前更新**。
-> 最近更新：2026-11-04（web-delivery-acceptance G1 复审 4/4 通过；1-requirement 产物待需求门投票；历史记录保留）
+> 最近更新：2026-11-04（web-delivery-acceptance G1 复审 4/4 通过；1-requirement 需求门首轮 0/4，修订版待复审；历史记录保留）
 
 ## 会话状态（GO.md 第一步四字段 · 2026-10-24 起必填）
 
 - **活跃 Change**：`web-delivery-acceptance`（`CHANGE.md` 修订版 G1 复审 4/4 通过；`REQUIREMENT.md` 已落盘，需求门待投票；v27/v28 为独立历史工作，既有未提交改动需保护）。此前活跃 change `v27-ui-polish` 的实现、验证与浏览器走查状态见 `.specs/v27-ui-polish/TEST.md`。
   - 前序**已全部提交**：`v25-r25-clearance`（五笔 `bb54ea48/92e62cc7/66913ab1/9531ed8b/45a2526f` + 用户 `34991e73`）· `v24-doc-refresh` · `ui-parity`（`51fd105d`）· `v22-*` 三件 · `v23-multica-import`——**origin/main 已追至 `66aed2d5`（用户自推）**；本会话新笔（`68c54285` + docs）未推，push 与否仍留用户定
-- **当前阶段**：1-requirement；`.specs/web-delivery-acceptance/REQUIREMENT.md` 与 `.specs/CONTEXT.md` 已更新，需求门四票待收集，未进入设计。
-- **当前 Task**：四领域专家审查 US、逐项 AC、覆盖矩阵与安全边界；集齐四票后裁决。v27 历史自动化结果不作为本次验收结果。
-- **中断任务**：等待需求门四位专家回帖；未集齐前不裁决。后续验收前保护现有工作树。
+- **当前阶段**：1-requirement；需求门首轮四票均 ❌（0/4），`REQUIREMENT.md` 与 `.specs/CONTEXT.md` 已按意见修订，复审待投票，未进入设计。
+- **当前 Task**：复审 275 个非微调接口、242 条页面操作、36 条复杂项目单次动作及身份/Webhook/跨项目安全边界；集齐四票后裁决。v27 历史自动化结果不作为本次验收结果。
+- **中断任务**：等待需求门复审四位专家回帖；未集齐前不裁决。后续验收前保护现有工作树。
 - **已留档议题**：`web-acceptance-report-automation`（v2 仅为验收证据自动汇总与报表效率增强，不承接 v1 原始诉求）。
 - **ai_context_doc**：`CLAUDE.md`（2026-10-24 用户选定；`.specs/CONTEXT.md` 已作废不用）
 - **last_intel_scan**：（未跑；按用户选择跳过）
