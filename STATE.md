@@ -1,15 +1,15 @@
 # STATE — 跨会话状态
 
 > 本文件记录当前进行中的工作与上次断点。**每次会话结束前更新**。
-> 最近更新：2026-11-04（web-delivery-acceptance G1 复审 4/4 通过；1-requirement 第八版需求门 4/4 通过，交接 2-design；历史记录保留）
+> 最近更新：2026-11-04（web-delivery-acceptance 定向需求口径修订；需求门待复审；T01 审批 pending）
 
 ## 会话状态（GO.md 第一步四字段 · 2026-10-24 起必填）
 
 - **活跃 Change**：`web-delivery-acceptance`（`CHANGE.md` 修订版 G1 复审 4/4 通过；`REQUIREMENT.md` 第八版需求门 4/4 通过；v27/v28 为独立历史工作，既有未提交改动需保护）。此前活跃 change `v27-ui-polish` 的实现、验证与浏览器走查状态见 `.specs/v27-ui-polish/TEST.md`。
   - 前序**已全部提交**：`v25-r25-clearance`（五笔 `bb54ea48/92e62cc7/66913ab1/9531ed8b/45a2526f` + 用户 `34991e73`）· `v24-doc-refresh` · `ui-parity`（`51fd105d`）· `v22-*` 三件 · `v23-multica-import`——**origin/main 已追至 `66aed2d5`（用户自推）**；本会话新笔（`68c54285` + docs）未推，push 与否仍留用户定
-- **当前阶段**：1-requirement 已通过需求门（第八版 4/4）；下一阶段 2-design，由架构设计承接。
-- **当前 Task**：需求门裁决与交接已完成；下一步设计全接口、全页面及复杂项目的验收证据路径和任务边界。
-- **中断任务**：无需求阶段待办。浏览器及服务端功能验收尚未执行，真实请求链和项目关联仍须核对。
+- **当前阶段**：1-requirement 定向修订已落盘；依据 `2173a30a` DESIGN §10 修订 C4.2/C5.1/C5.3/C5.4/C6.2/C6.3/C6.4 与 B-099/B-134/B-252/B-253；新一轮需求门待投票，原第八版 4/4 不代替本轮。
+- **当前 Task**：召集四位需求门专家核对关联边界、零运行/指标/告警判据与产品实现范围影响；通过后交总调度顺序复核 DESIGN/TASK，尤其 T09。
+- **中断任务**：本轮需求门尚未取得四票。T01 隔离环境审批 pending；静态缺口不等于运行验收失败，浏览器、服务端、数据库与日志功能验收均未执行。
 - **已留档议题**：`web-acceptance-report-automation`（v2 仅为验收证据自动汇总与报表效率增强，不承接 v1 原始诉求）。
 - **ai_context_doc**：`CLAUDE.md`（2026-10-24 用户选定；`.specs/CONTEXT.md` 已作废不用）
 - **last_intel_scan**：（未跑；按用户选择跳过）
