@@ -1041,8 +1041,13 @@ def invoke_api_trigger(db: Session, token: str, headers, raw_body: bytes) -> tup
         return 413, {"semantics": "rejected", "delivery_id": row.id, "detail": "载荷超限"}
     try:
         body = json.loads(raw_body or b"{}")
-    except json.JSONDecodeError:
-        body = {}
+    except (UnicodeDecodeError, json.JSONDecodeError) as e:
+        row = _record_delivery(db, auto, trigger, external_id="", event="api.invoke",
+                               payload_bytes=payload_bytes, status="rejected",
+                               response_code=400, idem_key=idem_key,
+                               error=f"载荷不是合法 JSON：{e}")
+        return 400, {"semantics": "rejected", "delivery_id": row.id,
+                     "detail": "载荷不是合法 JSON"}
     if idem_key:
         seen = _find_by_keys(db, auto, idem_key=idem_key)
         if seen is not None:
