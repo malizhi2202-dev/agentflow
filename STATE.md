@@ -1,15 +1,15 @@
 # STATE — 跨会话状态
 
 > 本文件记录当前进行中的工作与上次断点。**每次会话结束前更新**。
-> 最近更新：2026-11-04（web-delivery-acceptance G1 复审 4/4 通过；1-requirement 第六版补齐绑定阻塞与项目告警/审计，需求门待新票；历史记录保留）
+> 最近更新：2026-11-04（web-delivery-acceptance G1 复审 4/4 通过；1-requirement 第七版补 Agent 管控金标集挂载请求，需求门待新票；历史记录保留）
 
 ## 会话状态（GO.md 第一步四字段 · 2026-10-24 起必填）
 
-- **活跃 Change**：`web-delivery-acceptance`（`CHANGE.md` 修订版 G1 复审 4/4 通过；`REQUIREMENT.md` 第六版已落盘，需求门待本版四票；v27/v28 为独立历史工作，既有未提交改动需保护）。此前活跃 change `v27-ui-polish` 的实现、验证与浏览器走查状态见 `.specs/v27-ui-polish/TEST.md`。
+- **活跃 Change**：`web-delivery-acceptance`（`CHANGE.md` 修订版 G1 复审 4/4 通过；`REQUIREMENT.md` 第七版已落盘，需求门待本版四票；v27/v28 为独立历史工作，既有未提交改动需保护）。此前活跃 change `v27-ui-polish` 的实现、验证与浏览器走查状态见 `.specs/v27-ui-polish/TEST.md`。
   - 前序**已全部提交**：`v25-r25-clearance`（五笔 `bb54ea48/92e62cc7/66913ab1/9531ed8b/45a2526f` + 用户 `34991e73`）· `v24-doc-refresh` · `ui-parity`（`51fd105d`）· `v22-*` 三件 · `v23-multica-import`——**origin/main 已追至 `66aed2d5`（用户自推）**；本会话新笔（`68c54285` + docs）未推，push 与否仍留用户定
-- **当前阶段**：1-requirement；第六版需求已修订并重置需求门票数，未进入设计。
+- **当前阶段**：1-requirement；第七版需求已修订并重置需求门票数，未进入设计。
 - **当前 Task**：第六版 44 条 C 行、254 条 B 行与 275 个接口的矩阵核对；C3.9 绑定入口缺失及 C6.3/C6.4 项目告警/审计关联列为阻塞判据；重新召集四专家投票。
-- **中断任务**：第六版需求门待四位专家新票；集齐后按 R13.2 裁决。浏览器及服务端功能验收尚未执行，真实请求链和项目关联仍须核对。
+- **中断任务**：第七版需求门待四位专家新票；集齐后按 R13.2 裁决。浏览器及服务端功能验收尚未执行，真实请求链和项目关联仍须核对。
 - **已留档议题**：`web-acceptance-report-automation`（v2 仅为验收证据自动汇总与报表效率增强，不承接 v1 原始诉求）。
 - **ai_context_doc**：`CLAUDE.md`（2026-10-24 用户选定；`.specs/CONTEXT.md` 已作废不用）
 - **last_intel_scan**：（未跑；按用户选择跳过）
