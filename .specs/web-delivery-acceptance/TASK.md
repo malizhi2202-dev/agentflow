@@ -142,9 +142,9 @@ T02 在 `evidence/02-denominator.md` 列出**每个实际 I-ID 与 B-ID 的唯�
   <name>补齐前端 lint 验证门禁</name>
   <read_files>frontend/package.json; frontend/package-lock.json; frontend/eslint.config.js; frontend/tsconfig.json; frontend/src/*; scripts/ci.sh; .specs/web-delivery-acceptance/DESIGN.md; .specs/web-delivery-acceptance/evidence/10-supply-chain.md</read_files>
   <write_files>frontend/package.json; frontend/package-lock.json; frontend/eslint.config.js; scripts/ci.sh; .specs/web-delivery-acceptance/evidence/10-supply-chain.md</write_files>
-  <action>当前 frontend/package.json 无 lint 脚本及 ESLint 直接依赖；以现有 npm lock 为唯一锁文件，用 npm 更新最小稳定版 ESLint 依赖及 lock，增加 lint 脚本和必要配置；scripts/ci.sh 增加同一 lint 门禁。合入前逐个新增依赖核官方 npm registry 来源、非 prerelease 的确定版本、lock 解析版本和 integrity 一致性、已知漏洞；将执行命令、结果、退出码及脱敏输出索引写入本任务供应链证据。来源、版本、lock、漏洞或安装检查失败即阻塞。实际执行 scripts/ci.sh 并记录命令、输出索引与退出码。不改业务代码、不全仓格式化；真实前端验证输出由 T11 归档。</action>
+  <action>当前 frontend/package.json 无 lint 脚本及 ESLint 直接依赖；以现有 npm lock 为唯一锁文件，用 npm 更新最小稳定版 ESLint 依赖及 lock，增加 lint 脚本和必要配置；scripts/ci.sh 增加同一 lint 门禁，并修正 Vitest 与生产构建经 tail 管道掩盖失败的退出码传播。对测试和构建分别做可控失败注入或等效验证，确认脚本返回非零，再恢复正常运行并记录命令、输出和退出码。合入前逐个新增依赖核官方 npm registry 来源、非 prerelease 的确定版本、lock 解析版本和 integrity 一致性、已知漏洞；将执行命令、结果、退出码及脱敏输出索引写入本任务供应链证据。来源、版本、lock、漏洞或安装检查失败即阻塞。实际执行 scripts/ci.sh 并记录命令、输出索引与退出码。不改业务代码、不全仓格式化；真实前端验证输出由 T11 归档。</action>
   <verify>cd frontend &amp;&amp; npm view eslint version dist.tarball --json --registry=https://registry.npmjs.org/ &amp;&amp; npm ci --ignore-scripts --dry-run &amp;&amp; npm ls eslint --depth=0 &amp;&amp; npm audit --audit-level=high &amp;&amp; pnpm typecheck &amp;&amp; pnpm lint &amp;&amp; pnpm test &amp;&amp; cd .. &amp;&amp; bash scripts/ci.sh</verify>
-  <done>新增依赖的可信来源、确定稳定版本、lock 解析版本/integrity 和漏洞检查均有命令、结果与退出码且通过；前端验证及 scripts/ci.sh 实跑有真实命令、输出与退出码，任一失败不报通过。</done>
+  <done>新增依赖的可信来源、确定稳定版本、lock 解析版本/integrity 和漏洞检查均有命令、结果与退出码且通过；Vitest 与构建失败均能使 scripts/ci.sh 非零退出，并保留两次失败注入或等效验证的命令、输出和退出码；前端验证及 scripts/ci.sh 正常实跑有真实命令、输出与退出码，任一失败不报通过。</done>
   <depends_on>T02</depends_on><auto>false</auto>
 </task>
 
@@ -152,9 +152,9 @@ T02 在 `evidence/02-denominator.md` 列出**每个实际 I-ID 与 B-ID 的唯�
   <name>最终 I/B/C 对账与验收报告</name>
   <read_files>.specs/web-delivery-acceptance/{REQUIREMENT,DESIGN,UI-DESIGN,TEST,UAT}.md; .specs/web-delivery-acceptance/evidence/*.md; frontend/package.json; backend/tests/*; scripts/e2e/*; scripts/acceptance/check_evidence.py</read_files>
   <write_files>.specs/web-delivery-acceptance/TEST.md; .specs/web-delivery-acceptance/UAT.md</write_files>
-  <action>按实时分母对 I/B/C 的通过、失败、阻塞、未测、排除做逐行集合核对；核资源 ID、证据索引、依赖扫描、AC 与剩余风险。TEST 写五轮金字塔状态，UAT 写逐 AC 判定；独占隔离环境在 T11 串行执行并归档后端全量 `python3 -m unittest discover -s tests`、前端 `pnpm typecheck &amp;&amp; pnpm lint &amp;&amp; pnpm test`、共享全量 `bash scripts/e2e/run_e2e.sh`，每项记运行批次、实际输出索引、退出码及失败/未运行原因。对全部原始 Network/HAR、截图、响应、逐请求日志复核扫描结果、受控路径和最小访问授权、保留期限与到期清理执行记录；疑似命中仅报位置/类别，扫描失败、越权可见或逾期未清理即阻塞。失败行须有已批准 T-FIX 及复验或保留失败。</action>
+  <action>按实时分母对 I/B/C 的通过、失败、阻塞、未测、排除做逐行集合核对；核资源 ID、证据索引、依赖扫描、AC 与剩余风险。TEST 写五轮金字塔状态，UAT 写逐 AC 判定；先复核 T10 对 Vitest 与构建失败退出码传播的失败注入或等效验证证据，缺证据即阻塞；再独占隔离环境在 T11 串行执行并归档后端全量 `python3 -m unittest discover -s tests`、前端 `pnpm typecheck &amp;&amp; pnpm lint &amp;&amp; pnpm test`、共享全量 `bash scripts/e2e/run_e2e.sh`，每项记运行批次、实际输出索引、退出码及失败/未运行原因。对全部原始 Network/HAR、截图、响应、逐请求日志复核扫描结果、受控路径和最小访问授权、保留期限与到期清理执行记录；疑似命中仅报位置/类别，扫描失败、越权可见或逾期未清理即阻塞。失败行须有已批准 T-FIX 及复验或保留失败。</action>
   <verify>bash scripts/ci.sh --with-e2e &amp;&amp; python3 scripts/acceptance/check_evidence.py --task T11 &amp;&amp; git diff --check</verify>
-  <done>AC-1～14、五轮 TEST/UAT、44 C 行与全部 I/B/C 分母分子集合无漏无重；后端、前端、共享全量 E2E 各有真实命令/批次/输出/退出码且通过，证据脱敏、受控访问和到期清理可核；未运行、失败、缺层或错误关联均非零且不得记通过。</done>
+  <done>AC-1～14、五轮 TEST/UAT、44 C 行与全部 I/B/C 分母分子集合无漏无重；T10 的测试与构建失败退出码传播证据已复核，后端、前端、共享全量 E2E 各有真实命令/批次/输出/退出码且通过，证据脱敏、受控访问和到期清理可核；未运行、失败、缺层或错误关联均非零且不得记通过。</done>
   <depends_on>T03,T04,T05,T06,T07,T08,T09,T10; 全部已批准 T-FIX</depends_on><auto>false</auto>
 </task>
 
@@ -162,12 +162,18 @@ T02 在 `evidence/02-denominator.md` 列出**每个实际 I-ID 与 B-ID 的唯�
 
 仅在 T03～T09 有可复现失败和单一根因后新建 `T-FIX-xx`：独立 `read_files`、具体且唯一的源文件 `write_files` 加独占 `evidence/fix-xx-retest.md`、原 I/B/C 行同条件复验命令与共享页面回归、`git diff --name-only` 边界核对；逐项重过 Task 门及自动化投票。公共契约/schema/鉴权改动另评估，不预授权。`.panel/.chip` 修复要列全使用页面和 B-ID；图表修复归失败行所在页面/组件，跨组共享文件串行锁定。未发现失败则不创建修复任务。
 
-## 门禁与自检（本轮待投票）
+## 门禁与自检
 
 - [x] 连续 T01～T11，每项含 id/name/read_files/write_files/action/verify/done/depends_on/auto；T03～T08 可并行，依赖图无环。
 - [x] write_files 对齐 DESIGN §0.5.1 的验收与最小测试能力边界，未纳入禁动的微调、生产数据、历史 change；共享写入以独占 owner 和 T-FIX 单写锁约束。
 - [x] verify 均为可执行命令；T01 创建校验器，4-dev 须实跑并核真实输出，计划文档不等于功能通过。
 - [x] W0～W5、T10 首个空闲 slot、全局至多 3 slot、每批至多 5 ID、T11 独占全量 E2E 与资源冲突串行条件已列。
-- [ ] 本轮 Task 门四位专家证据票尚未收齐；旧提交 `0c3002c2` 的 4/4 票只适用旧工件，不计入本轮。T01～T11 的 `<auto>false</auto>` 暂按保守人工策略保留；研发负责人、资深测试工程师、安全审计师须逐 task 复投后定稿。
+- [x] 本轮 `96014ce7` Task 门四票已收齐，3/4 赞成；工程效能专家反对意见已落实为 T10 退出码传播修复与 T11 证据复核。旧提交 `0c3002c2` 的 4/4 票不计入本轮。研发负责人、资深测试工程师、安全审计师对 T01～T11 逐项均投 👤，`<auto>false</auto>` 已定稿。
 
-Task 门问题：本版 TASK.md 是否完整、可验证，从各自主责维度看可进入下一阶段？投票须附文件行号或命令输出；本阶段不执行功能测试或修复。
+### 本轮 Task 门裁决（2026-11-05）
+
+- 工程效能专家 ❌：`96014ce7:TASK.md:25-31,35,133-138` 的批次和并行成本可行；`scripts/ci.sh:54-63` 的 Vitest/构建经 `tail` 管道可能吞掉失败退出码。本版 T10 action/done 明确修复并实测，T11 复核失败证据。反对票照实保留，不改写为赞成。
+- 架构师 ✅：`96014ce7:TASK.md:25-47,131-138,161-163` 的唯一 owner、C 行双判与变更边界符合 `DESIGN.md:65-79,108-121,127-130`；`git show --format= --check 96014ce7` 退出 0。
+- 研发负责人 ✅：`96014ce7:TASK.md:25-35,51-170` 的写入边界、逐批证据及 T-FIX 准入可执行；`git show --format= --check 96014ce7` 退出 0。
+- 资深测试工程师 ✅：`96014ce7:TASK.md:29-31,35-47,51-159` 的逐行证据、AC/五轮 TEST/UAT 与 verify/done 可核；当前票不代表功能已验收。
+- 结果：3/4 ✅ 按 R13.2 进入 4-dev，工程效能反对意见及修复验收条件如上。逐 task 自动化三票一致：T01～T11 均 👤，故全部 `<auto>false</auto>`。本阶段只裁定任务计划，未执行功能验收。

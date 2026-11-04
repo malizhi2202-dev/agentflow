@@ -1,15 +1,15 @@
 # STATE — 跨会话状态
 
 > 本文件记录当前进行中的工作与上次断点。**每次会话结束前更新**。
-> 最近更新：2026-11-04（web-delivery-acceptance TASK.md 按新版需求/设计/UI 与子循环结果合并，Task 门本轮待投票；历史记录保留）
+> 最近更新：2026-11-05（web-delivery-acceptance TASK 门 3/4 通过，工程效能反对意见已纳入 T10/T11；逐 task 自动化票均为 👤；交接 4-dev）
 
 ## 会话状态（GO.md 第一步四字段 · 2026-10-24 起必填）
 
 - **活跃 Change**：`web-delivery-acceptance`（`CHANGE.md` 修订版 G1 复审 4/4 通过；`REQUIREMENT.md` 第八版需求门 4/4 通过；v27/v28 为独立历史工作，既有未提交改动需保护）。此前活跃 change `v27-ui-polish` 的实现、验证与浏览器走查状态见 `.specs/v27-ui-polish/TEST.md`。
   - 前序**已全部提交**：`v25-r25-clearance`（五笔 `bb54ea48/92e62cc7/66913ab1/9531ed8b/45a2526f` + 用户 `34991e73`）· `v24-doc-refresh` · `ui-parity`（`51fd105d`）· `v22-*` 三件 · `v23-multica-import`——**origin/main 已追至 `66aed2d5`（用户自推）**；本会话新笔（`68c54285` + docs）未推，push 与否仍留用户定
-- **当前阶段**：3-task Task 门本轮待投票；旧版 4/4 和逐 task 自动化票不复用。
-- **当前 Task**：核对 T01～T11 的新版本任务边界、波次与逐 task 自动化策略，收齐本轮四位 Task 门票和三位逐 task 票；未裁决前不派 4-dev。
-- **中断任务**：本轮 Task 门及逐 task 自动化投票待收齐；功能验收未执行，T01 隔离环境待核实，实时 I/B 分母和 owner 待 T02 冻结。
+- **当前阶段**：4-dev 待执行；范围同步版 TASK 门 3/4 通过，工程效能反对票和 T10/T11 修复验收条件已记录；逐 task 自动化三票均为 👤。
+- **当前 Task**：从 T01 隔离环境与验收校验器开始；按 TASK 波次执行，T01～T11 均遵守人工介入策略及安全红线。
+- **中断任务**：功能验收未执行；T01 隔离环境待核实，实时 I/B 分母和 owner 待 T02 冻结；T10 须修正并实测 CI 失败退出码传播。
 - **已留档议题**：`web-acceptance-report-automation`（v2 仅为验收证据自动汇总与报表效率增强，不承接 v1 原始诉求）。
 - **ai_context_doc**：`CLAUDE.md`（2026-10-24 用户选定；`.specs/CONTEXT.md` 已作废不用）
 - **last_intel_scan**：（未跑；按用户选择跳过）
