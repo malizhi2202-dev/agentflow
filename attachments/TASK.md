@@ -24,9 +24,9 @@ W6  T11 最终对账
 
 W2/W3/T10 滚动重叠时全局同时最多 3 个执行者。并行组各用独立合成身份、fixture 前缀、项目/记录集合和浏览器 profile；数据库写测试必须使用隔离库/事务或命名空间，否则冲突组串行。T09 独占复杂项目资源账本。`TEST.md`、`UAT.md` 只由 T11 写；`REQUIREMENT.md` 只由 T02 写。T-FIX 涉共享 `App.tsx`、stores、`ui.css`、`tokens.css`、Panel/Chip 时单一写锁。
 
-T02～T09 是固定文件 owner 的执行容器；T02 按路由或页面把 I/B-ID 切成每批至多 5 行，T09 按同一真实项目链把 C-ID 切成每批至多 5 行。每批只占一个 slot，完成命令和证据校验后写入持久检查点并释放 slot；下一批从已核验检查点续接。每批目标 2～10 分钟，超时缩到更小批次，失败/阻塞写原因并停止依赖批次，禁止跳行或把整组交给单次上下文。每批记录 batch_id、ID 集合、身份、资源前缀、浏览器 profile、对应 I 前置、命令原文、退出码、运行版本/时间、脱敏输出索引和失败/未运行原因；校验器检查每项存在且命令输出属于该批，不接受手写“通过”。W2/W3 仅跑定向用例；会在默认 5173/8000 和同一 MySQL 库写种子的 `scripts/e2e/run_e2e.sh` 只由 T11 独占环境串行执行。
+T02～T09 是固定文件 owner 的执行容器；T02 按路由或页面把 I/B-ID 切成每批至多 5 行，T09 按同一真实项目链把 C-ID 切成每批至多 5 行。每批只占一个 slot，完成命令和证据校验后写入持久检查点并释放 slot；下一批从已核验检查点续接。每批目标 2～10 分钟，超时缩到更小批次，失败/阻塞写原因并停止依赖批次，禁止跳行或把整组交给单次上下文。每批记录 batch_id、ID 集合、身份、资源前缀、浏览器 profile、对应 I 前置、命令原文、退出码、运行版本/时间、脱敏输出索引和失败/未运行原因；校验器检查每项存在且命令输出属于该批，不接受手写“通过”。T02 冻结批次时逐批列出确切用例文件名及唯一 owner；当前 T06/T07/T08 各只可写下列固定 `06-run.mjs`/`07-run.mjs`/`08-run.mjs`，若需新增文件，先修订对应 task 的 `write_files` 清单并重过 Task 门，再写文件。W2/W3 仅跑定向用例；会在默认 5173/8000 和同一 MySQL 库写种子的 `scripts/e2e/run_e2e.sh` 只由 T11 独占环境串行执行。
 
-`scripts/acceptance/check_evidence.py` 由 T01 创建，CLI 固定为 `--task TNN`，读取该任务证据和 T02 冻结清单。T01/T02 的健康、权限、OpenAPI 与逐身份浏览器实时探针均核命令、退出码、批次、实际输出/差异和失败/未运行原因；T03～T08 对每个分配 ID 核定向运行命令与退出码、有效及适用拒绝/异常分支、请求/响应、页面反馈、适用的权威库前后态、逐请求日志、读屏/键盘/计算样式证据和状态；无请求例外须明确标记且不得伪造库/日志。T09 逐 C-ID 核运行命令/退出码、同批 B 与完整 I 链、真实 project_id/task_id/产品 run_id 及阻塞传播。T11 逐项核后端、前端与共享全量 E2E 的命令原文、退出码、运行批次、真实输出索引和失败/未运行原因，并核 AC-1～14、五轮 TEST/UAT、I/B/C 集合。任何缺行、缺层、命令失败、输出不匹配、错误关联或失败/阻塞误计通过均非零退出。校验器扫描原始 Network/HAR、截图、响应和逐请求日志中的秘密/个人数据，仅允许受控访问的脱敏证据；疑似命中只报文件位置与类别，不打印值，扫描失败即阻塞，T11 再核访问范围与到期清理记录。
+`scripts/acceptance/check_evidence.py` 由 T01 创建，CLI 固定为 `--task TNN`，读取该任务证据和 T02 冻结清单。T01/T02 的健康、权限、OpenAPI 与逐身份浏览器实时探针均核命令、退出码、批次、实际输出/差异和失败/未运行原因；T03～T08 对每个分配 ID 核定向运行命令与退出码、有效及适用拒绝/异常分支、请求/响应、页面反馈、适用的权威库前后态、逐请求日志、读屏/键盘/计算样式证据和状态；无请求例外须明确标记且不得伪造库/日志。T09 逐 C-ID 核运行命令/退出码、同批 B 与完整 I 链、真实 project_id/task_id/产品 run_id 及阻塞传播。T11 逐项核后端、前端与共享全量 E2E 的命令原文、退出码、运行批次、真实输出索引和失败/未运行原因，并核 AC-1～14、五轮 TEST/UAT、I/B/C 集合。任何缺行、缺层、命令失败、输出不匹配、错误关联或失败/阻塞误计通过均非零退出。校验器逐件扫描原始 Network/HAR、截图（含图中文字）、响应和逐请求日志中的凭据、令牌、个人数据；原始件仅限受控路径和最小访问权限，公开工件仅存脱敏索引。缺原始件、无法扫描、疑似命中未处置、脱敏失败或原始件进入公开附件均非零退出并阻塞；诊断仅报文件位置和类别，不打印值。T11 再核原始证据访问范围、授权记录、保留期限与到期清理记录，缺项或逾期未清理同样阻塞。
 
 ## 分母与 owner 规则
 
@@ -38,9 +38,9 @@ T02 在 `evidence/02-denominator.md` 列出**每个实际 I-ID 与 B-ID 的唯�
   <name>隔离验收环境和五类合成身份</name>
   <read_files>.specs/web-delivery-acceptance/{CHANGE,REQUIREMENT,DESIGN}.md; scripts/e2e/README.md; backend/database.py; backend/main.py; scripts/acceptance/check_evidence.py</read_files>
   <write_files>.specs/web-delivery-acceptance/evidence/01-env.md; scripts/acceptance/check_evidence.py</write_files>
-  <action>锁定提交、服务/依赖/浏览器版本、隔离 MySQL、五类合成身份、只读库与日志探查权限及原始证据保留期限；真实运行健康/权限探针，逐项记命令、退出码、批次、输出索引与失败/未运行原因。建立上述最小校验器及原始证据脱敏扫描：Network/HAR、截图、响应、逐请求日志只保留受控脱敏索引，疑似秘密仅报位置与类别、不打印值；扫描失败阻塞。不可用项写阻塞，不接触生产数据。</action>
+  <action>锁定提交、服务/依赖/浏览器版本、隔离 MySQL、五类合成身份、只读库与日志探查权限及原始证据保留期限；真实运行健康/权限探针，逐项记命令、退出码、批次、输出索引与失败/未运行原因。建立上述最小校验器，逐件扫描原始 Network/HAR、截图（含图中文字）、响应及逐请求日志中的凭据/个人数据，核原始件受控路径和最小权限、公开工件仅存脱敏索引；缺件、无法扫描、疑似命中未处置、脱敏失败或原始件公开均非零并阻塞，诊断仅报位置与类别、不打印值。不可用项写阻塞，不接触生产数据。</action>
   <verify>python3 scripts/acceptance/check_evidence.py --task T01 &amp;&amp; git diff --check</verify>
-  <done>AC-10～14 的环境、身份、权限、期限及实时探针均有实际命令、批次、退出码、脱敏结果；原始证据扫描无未处置命中，缺项或失败阻塞 W1。</done>
+  <done>AC-10～14 的环境、身份、权限、期限及实时探针均有实际命令、批次、退出码、脱敏结果；原始 Network/HAR、截图、响应、逐请求日志的凭据/个人数据扫描成功且无未处置命中，缺项、扫描/脱敏失败或原始件越权可见均阻塞 W1。</done>
   <depends_on></depends_on><auto>待投票</auto>
 </task>
 
@@ -48,7 +48,7 @@ T02 在 `evidence/02-denominator.md` 列出**每个实际 I-ID 与 B-ID 的唯�
   <name>重取实时 I/B/C 分母并冻结唯一归属</name>
   <read_files>.specs/web-delivery-acceptance/{REQUIREMENT,DESIGN,UI-DESIGN}.md; backend/main.py; frontend/src/App.tsx; frontend/src/pages/*; scripts/e2e/README.md; scripts/acceptance/check_evidence.py</read_files>
   <write_files>.specs/web-delivery-acceptance/evidence/02-denominator.md; .specs/web-delivery-acceptance/REQUIREMENT.md</write_files>
-  <action>运行中服务 OpenAPI 逐方法+路径、真实浏览器逐身份/状态可达控件重取分母；按路由/页面至多 5 ID 一批写持久检查点，记录探针命令、退出码、批次、实测输出、身份与差异，每批核验后释放 slot，超时缩批、失败阻塞续接。全部批次完成后才统一核对附录 A/B/C、34 流程 I/241 独立 I 与 44 C 引用，冻结唯一 owner、资源分区及对应 I 前置；有差异则重过 Task 门。</action>
+  <action>运行中服务 OpenAPI 逐方法+路径、真实浏览器逐身份/状态可达控件重取分母；按路由/页面至多 5 ID 一批写持久检查点，记录探针命令、退出码、批次、实测输出、身份与差异，每批核验后释放 slot，超时缩批、失败阻塞续接。全部批次完成后才统一核对附录 A/B/C、34 流程 I/241 独立 I 与 44 C 引用，冻结唯一 owner、资源分区、逐批确切用例文件名及对应 I 前置；新增文件须先更新对应 task 的 write_files 并重过 Task 门后写入；有分母差异同样重过 Task 门。</action>
   <verify>python3 scripts/acceptance/check_evidence.py --task T02 &amp;&amp; git diff --check</verify>
   <done>AC-1/4/8：全部持久批次的实时探针命令、退出码、输出与差异可核；最后统一冻结 I/B/C 唯一 owner、无漏无重；未对齐项阻塞后续分子。</done>
   <depends_on>T01</depends_on><auto>待投票</auto>
@@ -87,30 +87,30 @@ T02 在 `evidence/02-denominator.md` 列出**每个实际 I-ID 与 B-ID 的唯�
 <task id="T06" parallel="true" status="pending">
   <name>P-01～P-13 页面 B 行验收</name>
   <read_files>.specs/web-delivery-acceptance/{REQUIREMENT,UI-DESIGN}.md; .specs/web-delivery-acceptance/evidence/{02-denominator,03-api,04-api,05-api,06-web}.md; frontend/src/App.tsx; frontend/src/pages/*; frontend/src/stores/*; scripts/e2e/*; scripts/acceptance/check_evidence.py</read_files>
-  <write_files>.specs/web-delivery-acceptance/evidence/06-web.md; scripts/e2e/cases/06-*</write_files>
-  <action>按 T02 的不超过 5 ID 批次逐 B 行真实浏览器鼠标、键盘、关键读屏、反馈、Network 全链、适用库/日志及无权、空态、错误反馈、数据不变；B-008/B-207～231 的每个挂载请求单查，B-214 包含 I-113。无请求的本地操作明记。逐行实测 panel/chip 计算样式、对比度阈值与图表同源逐点替代数据；记录本组全部 .panel/.chip B-ID 回归集合。</action>
+  <write_files>.specs/web-delivery-acceptance/evidence/06-web.md; scripts/e2e/cases/06-run.mjs</write_files>
+  <action>按 T02 的不超过 5 ID 批次逐 B 行真实浏览器鼠标、键盘、关键读屏、反馈、Network 全链、适用库/日志及无权、空态、错误反馈、数据不变；B-008/B-207～231 的每个挂载请求单查，B-214 包含 I-113。无请求的本地操作明记。逐行实测 panel/chip 计算样式、对比度阈值与图表同源逐点替代数据；记录本组全部 .panel/.chip B-ID 回归集合。按 T01 契约扫描本组原始 Network/HAR、截图、响应、逐请求日志，疑似命中仅报位置/类别，扫描或脱敏失败即阻塞。</action>
   <verify>node scripts/e2e/cases/06-run.mjs &amp;&amp; python3 scripts/acceptance/check_evidence.py --task T06</verify>
-  <done>AC-4/5：本组每个 B-ID 有独立状态、脱敏证据索引、失败/阻塞原因；不以组级成功代替。</done>
+  <done>AC-4/5：本组每个 B-ID 有独立状态、受控原始证据的扫描结果、脱敏证据索引、失败/阻塞原因；扫描失败或未处置敏感命中不得通过，不以组级成功代替。</done>
   <depends_on>T02; 对应 I 行已取证</depends_on><auto>待投票</auto>
 </task>
 
 <task id="T07" parallel="true" status="pending">
   <name>P-14～P-27 页面 B 行验收</name>
   <read_files>.specs/web-delivery-acceptance/{REQUIREMENT,UI-DESIGN}.md; .specs/web-delivery-acceptance/evidence/{02-denominator,03-api,04-api,05-api,07-web}.md; frontend/src/App.tsx; frontend/src/pages/*; frontend/src/components/*; frontend/src/stores/*; scripts/e2e/*; scripts/acceptance/check_evidence.py</read_files>
-  <write_files>.specs/web-delivery-acceptance/evidence/07-web.md; scripts/e2e/cases/07-*</write_files>
-  <action>按 T02 的不超过 5 ID 批次逐 B 行真实浏览器操作与四层证据，核无权、空态、错误反馈和数据不变；ProjectDetail 和 EntityMonitor 每张图核同源标题、单位、范围、逐点可读替代内容、键盘/读屏、空态/失败/更新；panel/chip 计算样式、对比度阈值及全部使用 B-ID 回归集合逐行记录。</action>
+  <write_files>.specs/web-delivery-acceptance/evidence/07-web.md; scripts/e2e/cases/07-run.mjs</write_files>
+  <action>按 T02 的不超过 5 ID 批次逐 B 行真实浏览器操作与四层证据，核无权、空态、错误反馈和数据不变；ProjectDetail 和 EntityMonitor 每张图核同源标题、单位、范围、逐点可读替代内容、键盘/读屏、空态/失败/更新；panel/chip 计算样式、对比度阈值及全部使用 B-ID 回归集合逐行记录。按 T01 契约扫描本组原始 Network/HAR、截图、响应、逐请求日志，疑似命中仅报位置/类别，扫描或脱敏失败即阻塞。</action>
   <verify>node scripts/e2e/cases/07-run.mjs &amp;&amp; python3 scripts/acceptance/check_evidence.py --task T07</verify>
-  <done>AC-4/5：本组每个 B-ID 有独立状态与证据；图表和共享样式缺口逐行判定。</done>
+  <done>AC-4/5：本组每个 B-ID 有独立状态、受控原始证据扫描结果与脱敏索引；扫描失败或未处置敏感命中不得通过，图表和共享样式缺口逐行判定。</done>
   <depends_on>T02; 对应 I 行已取证</depends_on><auto>待投票</auto>
 </task>
 
 <task id="T08" parallel="true" status="pending">
   <name>P-28～P-38 页面 B 行验收</name>
   <read_files>.specs/web-delivery-acceptance/{REQUIREMENT,UI-DESIGN}.md; .specs/web-delivery-acceptance/evidence/{02-denominator,03-api,04-api,05-api,08-web}.md; frontend/src/App.tsx; frontend/src/pages/*; frontend/src/stores/*; scripts/e2e/*; scripts/acceptance/check_evidence.py</read_files>
-  <write_files>.specs/web-delivery-acceptance/evidence/08-web.md; scripts/e2e/cases/08-*</write_files>
-  <action>按 T02 的不超过 5 ID 批次逐 B 行真实浏览器鼠标、键盘、关键读屏、反馈、Network 全链、适用库/日志及无权、空态、错误反馈、数据不变；panel/chip 计算样式、对比度阈值及全部使用 B-ID 回归集合逐行核对；无请求动作明记。</action>
+  <write_files>.specs/web-delivery-acceptance/evidence/08-web.md; scripts/e2e/cases/08-run.mjs</write_files>
+  <action>按 T02 的不超过 5 ID 批次逐 B 行真实浏览器鼠标、键盘、关键读屏、反馈、Network 全链、适用库/日志及无权、空态、错误反馈、数据不变；panel/chip 计算样式、对比度阈值及全部使用 B-ID 回归集合逐行核对；无请求动作明记。按 T01 契约扫描本组原始 Network/HAR、截图、响应、逐请求日志，疑似命中仅报位置/类别，扫描或脱敏失败即阻塞。</action>
   <verify>node scripts/e2e/cases/08-run.mjs &amp;&amp; python3 scripts/acceptance/check_evidence.py --task T08</verify>
-  <done>AC-4/5：本组每个 B-ID 有独立状态和证据；T06～T08 集合覆盖实时 B 分母。</done>
+  <done>AC-4/5：本组每个 B-ID 有独立状态、受控原始证据扫描结果与脱敏索引；扫描失败或未处置敏感命中不得通过，T06～T08 集合覆盖实时 B 分母。</done>
   <depends_on>T02; 对应 I 行已取证</depends_on><auto>待投票</auto>
 </task>
 
@@ -128,9 +128,9 @@ T02 在 `evidence/02-denominator.md` 列出**每个实际 I-ID 与 B-ID 的唯�
   <name>补齐前端 lint 验证门禁</name>
   <read_files>frontend/package.json; frontend/package-lock.json; frontend/eslint.config.js; frontend/tsconfig.json; frontend/src/*; scripts/ci.sh; .specs/web-delivery-acceptance/DESIGN.md; .specs/web-delivery-acceptance/evidence/10-supply-chain.md</read_files>
   <write_files>frontend/package.json; frontend/package-lock.json; frontend/eslint.config.js; scripts/ci.sh; .specs/web-delivery-acceptance/evidence/10-supply-chain.md</write_files>
-  <action>当前 frontend/package.json 无 lint 脚本及 ESLint 直接依赖；以现有 npm lock 为唯一锁文件，用 npm 更新最小稳定版 ESLint 依赖及 lock，增加 lint 脚本和必要配置；scripts/ci.sh 增加同一 lint 门禁。核新增依赖的官方来源、确定版本、锁文件一致性与已知漏洞，将命令、退出码及脱敏结果写证据；漏洞/来源/安装检查失败即阻塞。不改业务代码、不全仓格式化；真实前端验证输出由 T11 归档。</action>
-  <verify>cd frontend &amp;&amp; npm ci --ignore-scripts --dry-run &amp;&amp; npm ls eslint --depth=0 &amp;&amp; npm audit --audit-level=high &amp;&amp; pnpm typecheck &amp;&amp; pnpm lint &amp;&amp; pnpm test</verify>
-  <done>新增依赖来源、稳定版本、锁文件与漏洞检查均有命令和退出码且通过；前端验证及 CI lint 步骤有真实退出码，失败不报通过。</done>
+  <action>当前 frontend/package.json 无 lint 脚本及 ESLint 直接依赖；以现有 npm lock 为唯一锁文件，用 npm 更新最小稳定版 ESLint 依赖及 lock，增加 lint 脚本和必要配置；scripts/ci.sh 增加同一 lint 门禁。合入前逐个新增依赖核官方 npm registry 来源、非 prerelease 的确定版本、lock 解析版本和 integrity 一致性、已知漏洞；将执行命令、结果、退出码及脱敏输出索引写入本任务供应链证据。来源、版本、lock、漏洞或安装检查失败即阻塞。实际执行 scripts/ci.sh 并记录命令、输出索引与退出码。不改业务代码、不全仓格式化；真实前端验证输出由 T11 归档。</action>
+  <verify>cd frontend &amp;&amp; npm view eslint version dist.tarball --json --registry=https://registry.npmjs.org/ &amp;&amp; npm ci --ignore-scripts --dry-run &amp;&amp; npm ls eslint --depth=0 &amp;&amp; npm audit --audit-level=high &amp;&amp; pnpm typecheck &amp;&amp; pnpm lint &amp;&amp; pnpm test &amp;&amp; cd .. &amp;&amp; bash scripts/ci.sh</verify>
+  <done>新增依赖的可信来源、确定稳定版本、lock 解析版本/integrity 和漏洞检查均有命令、结果与退出码且通过；前端验证及 scripts/ci.sh 实跑有真实命令、输出与退出码，任一失败不报通过。</done>
   <depends_on>T02</depends_on><auto>待投票</auto>
 </task>
 
@@ -138,7 +138,7 @@ T02 在 `evidence/02-denominator.md` 列出**每个实际 I-ID 与 B-ID 的唯�
   <name>最终 I/B/C 对账与验收报告</name>
   <read_files>.specs/web-delivery-acceptance/{REQUIREMENT,DESIGN,UI-DESIGN,TEST,UAT}.md; .specs/web-delivery-acceptance/evidence/*.md; frontend/package.json; backend/tests/*; scripts/e2e/*; scripts/acceptance/check_evidence.py</read_files>
   <write_files>.specs/web-delivery-acceptance/TEST.md; .specs/web-delivery-acceptance/UAT.md</write_files>
-  <action>按实时分母对 I/B/C 的通过、失败、阻塞、未测、排除做逐行集合核对；核资源 ID、证据索引、依赖扫描、AC 与剩余风险。TEST 写五轮金字塔状态，UAT 写逐 AC 判定；独占隔离环境在 T11 串行执行并归档后端全量 `python3 -m unittest discover -s tests`、前端 `pnpm typecheck &amp;&amp; pnpm lint &amp;&amp; pnpm test`、共享全量 `bash scripts/e2e/run_e2e.sh`，每项记运行批次、实际输出索引、退出码及失败/未运行原因。校验原始证据的脱敏扫描、访问控制范围和到期清理记录；扫描失败即阻塞。失败行须有已批准 T-FIX 及复验或保留失败。</action>
+  <action>按实时分母对 I/B/C 的通过、失败、阻塞、未测、排除做逐行集合核对；核资源 ID、证据索引、依赖扫描、AC 与剩余风险。TEST 写五轮金字塔状态，UAT 写逐 AC 判定；独占隔离环境在 T11 串行执行并归档后端全量 `python3 -m unittest discover -s tests`、前端 `pnpm typecheck &amp;&amp; pnpm lint &amp;&amp; pnpm test`、共享全量 `bash scripts/e2e/run_e2e.sh`，每项记运行批次、实际输出索引、退出码及失败/未运行原因。对全部原始 Network/HAR、截图、响应、逐请求日志复核扫描结果、受控路径和最小访问授权、保留期限与到期清理执行记录；疑似命中仅报位置/类别，扫描失败、越权可见或逾期未清理即阻塞。失败行须有已批准 T-FIX 及复验或保留失败。</action>
   <verify>bash scripts/ci.sh --with-e2e &amp;&amp; python3 scripts/acceptance/check_evidence.py --task T11 &amp;&amp; git diff --check</verify>
   <done>AC-1～14、五轮 TEST/UAT、44 C 行与全部 I/B/C 分母分子集合无漏无重；后端、前端、共享全量 E2E 各有真实命令/批次/输出/退出码且通过，证据脱敏、受控访问和到期清理可核；未运行、失败、缺层或错误关联均非零且不得记通过。</done>
   <depends_on>T03,T04,T05,T06,T07,T08,T09,T10; 全部已批准 T-FIX</depends_on><auto>待投票</auto>
