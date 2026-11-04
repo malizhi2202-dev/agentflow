@@ -1,28 +1,31 @@
-import { useEffect, useState } from 'react';
-import { ArrowLeft, Play, Square, RefreshCw, BarChart3, FileText, GitBranch, Bot, Clock, MessageSquare, ExternalLink, ChevronDown, ChevronRight, Network } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { ArrowLeft, Play, Square, FileText, GitBranch, Bot, Clock, MessageSquare, ExternalLink, ChevronDown, ChevronRight, Network } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts';
 import { useProjects } from '../stores/projects';
 import { useAgents } from '../stores/agents';
 import { useWorkflows } from '../stores/workflows';
-import { useMetrics } from '../stores/metrics';
 import ChatWindow from '../components/ChatWindow';
 import EntityBreakdownPanel from '../components/EntityBreakdownPanel';
 
 interface Props { projectId: number; onBack: () => void; onNavigateAgent?: (agent: any) => void; }
 
+const PROJECT_TABS = ['overview', 'chat', 'agent', 'orchestration', 'monitor', 'history'] as const;
+const PROJECT_TAB_LABELS: Record<(typeof PROJECT_TABS)[number], string> = {
+  overview: '概览', chat: '对话', agent: 'Agent', orchestration: '编排组', monitor: '监控', history: '历史',
+};
+
 export default function ProjectDetail({ projectId, onBack, onNavigateAgent }: Props) {
   const { projects, fetchProjects, executeProject, stopProject } = useProjects();
   const { agents, fetchAgents } = useAgents();
   const { workflows, fetchWorkflows } = useWorkflows();
-  const { data: metrics, fetchMetrics } = useMetrics();
 
-  const [tab, setTab] = useState<'overview' | 'chat' | 'agent' | 'orchestration' | 'monitor' | 'history'>('overview');
+  const [tab, setTab] = useState<(typeof PROJECT_TABS)[number]>('overview');
+  const loadedAgentDetails = useRef(new Set<number>());
 
   // 衍生：项目 + 绑定 Agent（提前计算，供 useEffect 使用）
   const project = projects.find(p => p.id === projectId);
   const boundAgent = project ? agents.find(a => a.id === project.agent_id) : undefined;
   const orchId = project?.orchestration_id ?? null;          // 闭包内重新收窄用
-  const modelTotals = metrics?.model_totals ?? {};           // 嵌套可选 → 一次收口
 
   // Agent tab: 消耗数据 + 会话
   const [breakdown, setBreakdown] = useState<any>(null);
@@ -34,7 +37,8 @@ export default function ProjectDetail({ projectId, onBack, onNavigateAgent }: Pr
   const toggleExpand = (key: string) => setExpanded(prev => { const n = new Set(prev); n.has(key) ? n.delete(key) : n.add(key); return n; });
 
   useEffect(() => {
-    if (tab === 'agent' && boundAgent) {
+    if (tab === 'agent' && boundAgent && !loadedAgentDetails.current.has(projectId)) {
+      loadedAgentDetails.current.add(projectId);
       fetch('/api/metrics/project/' + projectId + '/breakdown?minutes=60')
         .then(r => r.json()).then(d => setBreakdown(d)).catch(() => setBreakdown(null));
       // 编排组信息
@@ -51,7 +55,7 @@ export default function ProjectDetail({ projectId, onBack, onNavigateAgent }: Pr
           setSessions(all);
         }).catch(() => setSessions([]));
     }
-  }, [tab, boundAgent, projectId]);
+  }, [tab, boundAgent, projectId, orchId, project?.owner_id]);
 
   // 项目对话
   const [chatMessages, setChatMessages] = useState<any[]>([]);
@@ -60,7 +64,6 @@ export default function ProjectDetail({ projectId, onBack, onNavigateAgent }: Pr
   const [chatConversationId, setChatConversationId] = useState<number | null>(null);
 
   useEffect(() => { fetchProjects(); fetchAgents(); fetchWorkflows(); }, []);
-  useEffect(() => { if (projectId) fetchMetrics('project', projectId, 60); }, [projectId, tab]);
 
   const sendChatMessage = (content: string) => {
     if (!boundAgent) { setChatError('请先绑定 Agent'); return; }
@@ -99,17 +102,33 @@ export default function ProjectDetail({ projectId, onBack, onNavigateAgent }: Pr
       </div>
 
       {/* Tab 导航 */}
-      <div style={{ display: 'flex', gap: 0, marginBottom: 20, borderBottom: '1px solid var(--border-normal, #2a2d35)', overflowX: 'auto' }}>
-        {(['overview','chat','agent','orchestration','monitor','history'] as const).map(t => (
-          <button key={t} onClick={() => setTab(t)} style={{ padding: '8px 14px', background: 'none', border: 'none', borderBottom: tab === t ? '2px solid var(--color-primary)' : '2px solid transparent', color: tab === t ? 'var(--color-primary)' : 'var(--color-text-secondary)', cursor: 'pointer', fontSize: 12, fontFamily: 'var(--font-body)', whiteSpace: 'nowrap' }}>
-            {t === 'overview' ? '📋 概览' : t === 'chat' ? '💬 对话' : t === 'agent' ? '🤖 Agent' : t === 'orchestration' ? '🔀 编排组' : t === 'monitor' ? '📊 监控' : '📜 历史'}
+      <div role="tablist" aria-label="项目详情分区" style={{ display: 'flex', gap: 4, marginBottom: 12, borderBottom: '1px solid var(--border)', overflowX: 'auto' }}>
+        {PROJECT_TABS.map((t, index) => (
+          <button key={t} id={`project-tab-${t}`} role="tab" aria-controls={`project-panel-${t}`}
+                  aria-selected={tab === t} tabIndex={tab === t ? 0 : -1}
+                  className={`btn btn-ghost btn-sm${tab === t ? ' active' : ''}`}
+                  style={{ color: tab === t ? 'var(--blue)' : 'var(--text-secondary)',
+                    fontWeight: tab === t ? 600 : 400, borderBottom: tab === t ? '2px solid var(--blue)' : '2px solid transparent', borderRadius: 0 }}
+                  onClick={() => setTab(t)}
+                  onKeyDown={(event) => {
+                    let next: number | null = null;
+                    if (event.key === 'ArrowRight') next = (index + 1) % PROJECT_TABS.length;
+                    else if (event.key === 'ArrowLeft') next = (index + PROJECT_TABS.length - 1) % PROJECT_TABS.length;
+                    else if (event.key === 'Home') next = 0;
+                    else if (event.key === 'End') next = PROJECT_TABS.length - 1;
+                    if (next === null) return;
+                    event.preventDefault();
+                    setTab(PROJECT_TABS[next]);
+                    document.getElementById(`project-tab-${PROJECT_TABS[next]}`)?.focus();
+                  }}>
+            {PROJECT_TAB_LABELS[t]}
           </button>
         ))}
       </div>
 
       {/* Tab 内容 */}
       {tab === 'overview' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 16, maxWidth: 640 }}>
+        <div id="project-panel-overview" role="tabpanel" aria-labelledby="project-tab-overview" style={{ display: 'flex', flexDirection: 'column', gap: 16, maxWidth: 640 }}>
           {/* 需求 */}
           <div style={{ background: 'var(--bg-card, #181a1f)', borderRadius: 8, padding: 16, border: '1px solid var(--border-normal, #2a2d35)' }}>
             <h3 style={{ fontSize: 13, fontWeight: 600, margin: '0 0 8px 0', display: 'flex', alignItems: 'center', gap: 6 }}><FileText size={14} /> 需求文档</h3>
@@ -160,8 +179,8 @@ export default function ProjectDetail({ projectId, onBack, onNavigateAgent }: Pr
         </div>
       )}
 
-      {tab === 'chat' && (
-        <div style={{ height: 'calc(100vh - 200px)', minHeight: 400 }}>
+      <div id="project-panel-chat" role="tabpanel" aria-labelledby="project-tab-chat"
+           hidden={tab !== 'chat'} style={{ height: 'calc(100vh - 200px)', minHeight: 400 }}>
           {boundAgent ? (
             <ChatWindow
               agentId={boundAgent.id}
@@ -181,14 +200,13 @@ export default function ProjectDetail({ projectId, onBack, onNavigateAgent }: Pr
             <div style={{ textAlign: 'center', padding: 60, color: 'var(--text-dim)' }}>
               <MessageSquare size={48} style={{ marginBottom: 16, opacity: 0.3 }} />
               <p style={{ fontSize: 14, margin: '0 0 8px' }}>暂未绑定 Agent</p>
-              <p style={{ fontSize: 12, margin: 0 }}>请先在「📋 概览」中绑定一个 Agent，再使用对话功能</p>
+              <p style={{ fontSize: 12, margin: 0 }}>请先在「概览」中绑定一个 Agent，再使用对话功能</p>
             </div>
           )}
-        </div>
-      )}
+      </div>
 
       {tab === 'agent' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 16, maxWidth: 700 }}>
+        <div id="project-panel-agent" role="tabpanel" aria-labelledby="project-tab-agent" style={{ display: 'flex', flexDirection: 'column', gap: 16, maxWidth: 700 }}>
           {boundAgent ? (<>
             {/* Agent 基本信息 */}
             <div style={panel}>
@@ -420,7 +438,7 @@ export default function ProjectDetail({ projectId, onBack, onNavigateAgent }: Pr
       )}
 
       {tab === 'orchestration' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 16, maxWidth: 700 }}>
+        <div id="project-panel-orchestration" role="tabpanel" aria-labelledby="project-tab-orchestration" style={{ display: 'flex', flexDirection: 'column', gap: 16, maxWidth: 700 }}>
           {orchId ? (
             <>
               {orchInfo && (
@@ -452,39 +470,13 @@ export default function ProjectDetail({ projectId, onBack, onNavigateAgent }: Pr
       )}
 
       {tab === 'monitor' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 16, maxWidth: 700 }}>
+        <div id="project-panel-monitor" role="tabpanel" aria-labelledby="project-tab-monitor" style={{ display: 'flex', flexDirection: 'column', gap: 16, maxWidth: 700 }}>
           <EntityBreakdownPanel entityType="project" entityId={projectId} entityName={project?.name || '项目'} />
         </div>
       )}
 
-      {tab === 'monitor' && false && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 12 }}>
-            <div style={card}><span style={cardVal}>{(metrics?.total_tokens || 0).toLocaleString()}</span><span style={cardLbl}>Token 消耗</span></div>
-            <div style={card}><span style={cardVal}>{(metrics?.total_hits || 0).toLocaleString()}</span><span style={cardLbl}>工具命中</span></div>
-            <div style={card}><span style={cardVal}>{((metrics?.total_time_ms || 0) / 1000).toFixed(1)}s</span><span style={cardLbl}>执行时间</span></div>
-            <div style={card}><span style={cardVal}>{Object.keys(metrics?.model_totals || {}).length}</span><span style={cardLbl}>使用模型</span></div>
-          </div>
-          {Object.keys(modelTotals).length > 0 && (
-            <div style={{ background: 'var(--bg-card, #181a1f)', borderRadius: 8, padding: 16, border: '1px solid var(--border-normal, #2a2d35)' }}>
-              <h3 style={{ fontSize: 13, fontWeight: 600, margin: '0 0 12px 0', display: 'flex', alignItems: 'center', gap: 6 }}><BarChart3 size={14} /> 模型 Token 分布</h3>
-              {Object.entries(modelTotals).map(([name, val], i) => (
-                <div key={name} style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
-                  <span style={{ fontSize: 11, fontFamily: 'var(--font-mono)', color: 'var(--color-text)', width: 130 }}>{name}</span>
-                  <div style={{ flex: 1, height: 6, background: 'var(--bg-input)', borderRadius: 3, overflow: 'hidden' }}>
-                    <div style={{ height: '100%', width: `${Math.round((val as number) / (metrics?.total_tokens || 1) * 100)}%`, background: 'var(--color-primary)', borderRadius: 3 }} />
-                  </div>
-                  <span style={{ fontSize: 11, fontFamily: 'var(--font-mono)', color: 'var(--color-text-dim)', width: 80, textAlign: 'right' }}>{(val as number).toLocaleString()}</span>
-                </div>
-              ))}
-            </div>
-          )}
-          <button onClick={() => fetchMetrics('project', projectId, 60)} style={{ padding: '6px 12px', background: 'var(--bg-card)', color: 'var(--color-text-secondary)', border: '1px solid var(--border-normal, #2a2d35)', borderRadius: 4, cursor: 'pointer', fontSize: 11, alignSelf: 'flex-start', display: 'flex', alignItems: 'center', gap: 4 }}><RefreshCw size={12} /> 刷新</button>
-        </div>
-      )}
-
       {tab === 'history' && (
-        <div style={{ color: 'var(--color-text-dim)', fontSize: 13, padding: 20, textAlign: 'center' }}>
+        <div id="project-panel-history" role="tabpanel" aria-labelledby="project-tab-history" style={{ color: 'var(--color-text-dim)', fontSize: 13, padding: 20, textAlign: 'center' }}>
           执行历史将在 Agent 运行后自动记录
         </div>
       )}
@@ -492,9 +484,6 @@ export default function ProjectDetail({ projectId, onBack, onNavigateAgent }: Pr
   );
 }
 
-const card: React.CSSProperties = { background: 'var(--bg-card, #181a1f)', borderRadius: 8, padding: 16, border: '1px solid var(--border-normal, #2a2d35)', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 };
-const cardVal: React.CSSProperties = { fontFamily: 'var(--font-mono)', fontSize: 20, fontWeight: 600, color: 'var(--color-text)', display: 'flex', alignItems: 'center' };
-const cardLbl: React.CSSProperties = { fontSize: 11, color: 'var(--color-text-dim)' };
 const inp: React.CSSProperties = { width: '100%', padding: '8px', background: 'var(--bg-input, #0b0c10)', color: 'var(--color-text)', border: '1px solid var(--border-normal, #2a2d35)', borderRadius: 4, fontSize: 13 };
 const btn1: React.CSSProperties = { padding: '6px 14px', background: 'var(--color-primary)', color: '#fff', border: 'none', borderRadius: 4, cursor: 'pointer', fontSize: 12, display: 'flex', alignItems: 'center', gap: 4 };
 const btnDanger: React.CSSProperties = { padding: '6px 14px', background: 'var(--color-danger)', color: '#fff', border: 'none', borderRadius: 4, cursor: 'pointer', fontSize: 12, display: 'flex', alignItems: 'center', gap: 4 };
