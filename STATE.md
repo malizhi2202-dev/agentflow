@@ -1,15 +1,15 @@
 # STATE — 跨会话状态
 
 > 本文件记录当前进行中的工作与上次断点。**每次会话结束前更新**。
-> 最近更新：2026-11-04（web-delivery-acceptance 范围同步版需求门 4/4；DESIGN/TASK 已纳入当前基线，待新版 G2）
+> 最近更新：2026-11-04（web-delivery-acceptance 需求门 4/4；DESIGN/TASK 已纳入同一基线；T01 本地授权边界已交接，新版 G2 待有效四票）
 
 ## 会话状态（GO.md 第一步四字段 · 2026-10-24 起必填）
 
 - **活跃 Change**：`web-delivery-acceptance`（`CHANGE.md` 修订版 G1 复审 4/4；`d62706d9` 版 `REQUIREMENT.md` 需求门 4/4；DESIGN/TASK 定向复核已落盘；v27/v28 为独立历史工作）。此前活跃 change `v27-ui-polish` 的实现、验证与浏览器走查状态见 `.specs/v27-ui-polish/TEST.md`。
   - 前序**已全部提交**：`v25-r25-clearance`（五笔 `bb54ea48/92e62cc7/66913ab1/9531ed8b/45a2526f` + 用户 `34991e73`）· `v24-doc-refresh` · `ui-parity`（`51fd105d`）· `v22-*` 三件 · `v23-multica-import`——**origin/main 已追至 `66aed2d5`（用户自推）**；本会话新笔（`68c54285` + docs）未推，push 与否仍留用户定
 - **当前阶段**：2-design 范围同步版已与 `4b9f95d2` 需求门批准版对齐；新版 G2 四角色票待收。旧 G2 4/4 只适用于旧需求基线，不用于本轮放行。
-- **当前 Task**：复核 DESIGN §2/§3/§5/§10、ADR-001 与 TASK T09 的现有操作/静态缺口/真实失败边界；召集新版 G2 后按票裁决，才可衔接 2a-ui-design/任务拆解。
-- **中断任务**：T01 隔离环境、合成身份、只读库/日志权限与证据保留范围待核实；浏览器、服务端、数据库与日志功能验收均未执行。静态缺口不等于运行失败；新增产品关联归 MALI-13，不计本 change 的通过分母。
+- **当前 Task**：DESIGN §2/§3/§5/§10、ADR-001 与 TASK T09 已按本版需求门同基线复核；DESIGN 已补 T01 授权与清理契约，待新版 G2 有效四票裁决后才可衔接 2a-ui-design/任务拆解。旧 G2 不放行本版。
+- **中断任务**：用户已授权本地非生产 `agentflow` 候选环境及 `/tmp` 下本业务 MySQL，限本业务合成身份、库/日志核查和受控证据；测试结束删除本次生成的原始证据并记录，不删除系统、其他业务或既有内容。已知非秘密标识仅 `agentflow`、`/tmp` 位置线索和 change ID `web-delivery-acceptance`；具体 Web/API 服务、MySQL 实例及库、五类账号与角色、库/日志读取主体和范围、证据受控位置仍待开发执行只读核实，不能凭“本地”认定隔离。T01 探针及浏览器、服务端、数据库和日志功能验收均未执行，无本次原始证据待删除。静态缺口不等于运行失败；新增产品关联归 MALI-13，不计本 change 的通过分母。
 - **已留档议题**：`web-acceptance-report-automation`（v2 仅为验收证据自动汇总与报表效率增强，不承接 v1 原始诉求）。
 - **ai_context_doc**：`CLAUDE.md`（2026-10-24 用户选定；`.specs/CONTEXT.md` 已作废不用）
 - **last_intel_scan**：（未跑；按用户选择跳过）
