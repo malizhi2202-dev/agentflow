@@ -3,7 +3,7 @@
 - **Change ID**：`web-delivery-acceptance`
 - **创建日期**：2026-11-04
 - **路径建议**：完整（REQUIREMENT → DESIGN → TASK → DEV → TEST → REVIEW → INTEGRATION）
-- **状态**：原范围 G1 修订版 4/4 通过；2026-11-04 新增项目关联范围裁定已落盘，G1 定向复审待投票（旧票不计入本轮）
+- **状态**：原范围 G1 修订版 4/4 通过；2026-11-04 新增项目关联范围裁定及 G1 定向复审 4/4 通过，进入 1-requirement 定向同步（旧票不计入本轮）
 - **来源**：issue `MALI-6`「web端交付」的三项验收要求；本 change 独立于 v27/v28 历史工作。
 
 ## Why（为什么做）
