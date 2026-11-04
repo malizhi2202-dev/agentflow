@@ -1,15 +1,15 @@
 # STATE — 跨会话状态
 
 > 本文件记录当前进行中的工作与上次断点。**每次会话结束前更新**。
-> 最近更新：2026-11-04（web-delivery-acceptance G2a 第二轮 4/4 通过，交接 3-task；历史记录保留）
+> 最近更新：2026-11-04（web-delivery-acceptance 新版 G2a 四票齐全、4/4 通过；交接 3-task；T01 隔离边界待只读核实）
 
 ## 会话状态（GO.md 第一步四字段 · 2026-10-24 起必填）
 
-- **活跃 Change**：`web-delivery-acceptance`（`CHANGE.md` 修订版 G1 复审 4/4 通过；`REQUIREMENT.md` 第八版需求门 4/4 通过；v27/v28 为独立历史工作，既有未提交改动需保护）。此前活跃 change `v27-ui-polish` 的实现、验证与浏览器走查状态见 `.specs/v27-ui-polish/TEST.md`。
+- **活跃 Change**：`web-delivery-acceptance`（`CHANGE.md` 修订版 G1 复审 4/4；`d62706d9` 版 `REQUIREMENT.md` 需求门 4/4；DESIGN/TASK 定向复核已落盘；v27/v28 为独立历史工作）。此前活跃 change `v27-ui-polish` 的实现、验证与浏览器走查状态见 `.specs/v27-ui-polish/TEST.md`。
   - 前序**已全部提交**：`v25-r25-clearance`（五笔 `bb54ea48/92e62cc7/66913ab1/9531ed8b/45a2526f` + 用户 `34991e73`）· `v24-doc-refresh` · `ui-parity`（`51fd105d`）· `v22-*` 三件 · `v23-multica-import`——**origin/main 已追至 `66aed2d5`（用户自推）**；本会话新笔（`68c54285` + docs）未推，push 与否仍留用户定
-- **当前阶段**：2a-ui-design 的 `UI-DESIGN.md` 第二轮 G2a 4/4 通过；进入 3-task 任务拆解。
-- **当前 Task**：按 `REQUIREMENT.md` 的 B/I/C 行与 `UI-DESIGN.md` 判据拆分验收任务、测试用例和最小修复边界。
-- **中断任务**：浏览器及服务端功能验收尚未执行；未定义的 `--bg-panel` 与图表可读替代内容须在实际页面逐 B 行取证，真实请求链和项目关联仍须核对。
+- **当前阶段**：2a-ui-design 已按 `d62706d9` 需求门与 `43fcf60d` 设计门同步 `UI-DESIGN.md`；本版 G2a 四专家 4/4 通过，进入 3-task。旧版 G2a 票不复用。
+- **当前 Task**：任务拆解独立复核 B-149/B-134/B-138/B-252/B-099/B-253/B-196/B-206 等现有页面结果、空态、错误恢复、T06～T09 `write_files` 与最小修复边界；研发负责人 G2 弃权不计工程审查通过。
+- **中断任务**：用户已授权本地非生产 `agentflow` 候选环境及 `/tmp` 下本业务 MySQL，限本业务合成身份、库/日志核查和受控证据；测试结束删除本次生成的原始证据并记录，不删除系统、其他业务或既有内容。已知非秘密标识仅 `agentflow`、`/tmp` 位置线索和 change ID `web-delivery-acceptance`；具体 Web/API 服务、MySQL 实例及库、五类账号与角色、库/日志读取主体和范围、证据受控位置仍待开发执行只读核实，不能凭“本地”认定隔离。T01 探针及浏览器、服务端、数据库和日志功能验收均未执行，无本次原始证据待删除。静态缺口不等于运行失败；新增产品关联归 MALI-13，不计本 change 的通过分母。
 - **已留档议题**：`web-acceptance-report-automation`（v2 仅为验收证据自动汇总与报表效率增强，不承接 v1 原始诉求）。
 - **ai_context_doc**：`CLAUDE.md`（2026-10-24 用户选定；`.specs/CONTEXT.md` 已作废不用）
 - **last_intel_scan**：（未跑；按用户选择跳过）
