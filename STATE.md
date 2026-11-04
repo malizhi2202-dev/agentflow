@@ -1,15 +1,16 @@
 # STATE — 跨会话状态
 
 > 本文件记录当前进行中的工作与上次断点。**每次会话结束前更新**。
-> 最近更新：2026-11-04（web-delivery-acceptance G1 修订版 4/4 通过，交接 1-requirement；历史记录保留）
+> 最近更新：2026-11-04（web-delivery-acceptance 0-change 新增关联范围裁定已落盘；G1 定向复审待投票；T01 审批 pending）
 
 ## 会话状态（GO.md 第一步四字段 · 2026-10-24 起必填）
 
-- **活跃 Change**：`web-delivery-acceptance`（`CHANGE.md` 已落盘，G1 首轮 0/4、修订版复审 4/4 通过；v27/v28 为独立历史工作，既有未提交改动需保护）。此前活跃 change `v27-ui-polish` 的实现、验证与浏览器走查状态见 `.specs/v27-ui-polish/TEST.md`。
+- **活跃 Change**：`web-delivery-acceptance`（`CHANGE.md` 修订版 G1 复审 4/4 通过；`REQUIREMENT.md` 第八版需求门 4/4 通过；v27/v28 为独立历史工作，既有未提交改动需保护）。此前活跃 change `v27-ui-polish` 的实现、验证与浏览器走查状态见 `.specs/v27-ui-polish/TEST.md`。
   - 前序**已全部提交**：`v25-r25-clearance`（五笔 `bb54ea48/92e62cc7/66913ab1/9531ed8b/45a2526f` + 用户 `34991e73`）· `v24-doc-refresh` · `ui-parity`（`51fd105d`）· `v22-*` 三件 · `v23-multica-import`——**origin/main 已追至 `66aed2d5`（用户自推）**；本会话新笔（`68c54285` + docs）未推，push 与否仍留用户定
-- **当前阶段**：0-change 完成，G1 修订版 4/4 通过；交接 1-requirement。
-- **当前 Task**：顺序派发 1-requirement，建立用户故事、可感知 AC 与全接口/全页面/复杂项目覆盖矩阵。v27 历史自动化结果不作为本次验收结果。
-- **中断任务**：无；1-requirement 接手前核对本阶段工件，开始后续验收前保护现有未提交工作树。
+- **当前阶段**：0-change 定向范围裁定已落盘，G1 新票待收齐；定向需求门 0/4，原第八版需求门及原 G1 通过票不替代本轮。
+- **当前 Task**：新增产品级项目归属/产品运行裁定为独立 issue/change，交总调度创建；本 change 维持原三项现有能力验收分母，G1 通过后顺序同步 REQUIREMENT、DESIGN §10、T09 并重开需求门。独立 change 的新增能力未获本 issue 实现授权。
+- **中断任务**：G1 定向复审尚未完成，不下发新增产品实现或把 AC-15～22 新能力算入本次 v1；T01 隔离环境审批 pending，浏览器、服务端、数据库与日志功能验收均未执行。静态缺口不等于运行失败。
+- **已留档议题**：`web-acceptance-report-automation`（v2 仅为验收证据自动汇总与报表效率增强，不承接 v1 原始诉求）。
 - **ai_context_doc**：`CLAUDE.md`（2026-10-24 用户选定；`.specs/CONTEXT.md` 已作废不用）
 - **last_intel_scan**：（未跑；按用户选择跳过）
 
