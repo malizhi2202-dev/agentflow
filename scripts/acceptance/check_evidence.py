@@ -40,6 +40,8 @@ REQUIRED_GROUPS = {
 PATTERNS = (
     ("credential", re.compile(r'''(?i)(?:password|passwd|secret|api[_-]?key|client[_-]?secret)["']?\s*[=:]\s*["']?[^\s,;"'}]+''')),
     ("token", re.compile(r'''(?i)(?:bearer\s+[A-Za-z0-9._~+/=-]{8,}|(?:access|refresh|auth)[_-]?token["']?\s*[=:]\s*["']?[^\s,;"'}]{8,})''')),
+    ("cookie", re.compile(r'''(?i)(?:cookie|set-cookie)["']?\s*[=:]\s*["']?[^\s,;"'}]+''')),
+    ("basic_authorization", re.compile(r'''(?i)authorization["']?\s*[=:]\s*["']?basic\s+[A-Za-z0-9+/=]{8,}''')),
     ("private_key", re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----")),
     ("email", re.compile(r"(?i)\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b")),
     ("phone", re.compile(r"(?<!\d)(?:\+?86[- ]?)?1[3-9]\d{9}(?!\d)")),
@@ -59,14 +61,20 @@ def sensitive_categories(text: str) -> set[str]:
         return categories
 
     credential_keys = {"password", "passwd", "secret", "api_key", "client_secret"}
+    sensitive_header_keys = {"cookie", "set_cookie", "authorization"}
 
     def inspect(value: object) -> None:
         if isinstance(value, dict):
+            header_name = str(value.get("name", "")).strip().lower().replace("-", "_")
+            if header_name in {"cookie", "set_cookie", "authorization"} and value.get("value") not in (None, "", [], {}):
+                categories.add("cookie" if header_name in {"cookie", "set_cookie"} else "authorization")
             for key, child in value.items():
                 normalized = re.sub(r"[- ]", "_", str(key).lower())
                 if child not in (None, "", [], {}):
                     if normalized in credential_keys:
                         categories.add("credential")
+                    if normalized in sensitive_header_keys:
+                        categories.add("cookie" if normalized in {"cookie", "set_cookie"} else "authorization")
                     if normalized == "token" or normalized.endswith("_token"):
                         categories.add("token")
                 inspect(child)
