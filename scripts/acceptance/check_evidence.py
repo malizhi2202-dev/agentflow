@@ -175,12 +175,61 @@ def validate_t01_index(raw_root: Path, files: list[Path], index_path: Path) -> i
             report(index_path, "raw_evidence_missing_from_public_index")
             failures += 1
 
-    for marker, category in (
-        ("REGISTERED_MYSQL_SCHEMA_PROBE_STATUS=PASS", "registered_mysql_schema_probe_unverified"),
-        ("REMOTE_SYNTHETIC_ROLE_PROBE_STATUS=PASS", "remote_synthetic_role_probe_unverified"),
-    ):
-        if marker not in index:
-            report(index_path, category)
+    probe_manifest = raw_root / "probes.json"
+    try:
+        manifest = json.loads(probe_manifest.read_text(encoding="utf-8"))
+        probes = manifest["probes"]
+    except (OSError, UnicodeError, json.JSONDecodeError, KeyError, TypeError):
+        report(probe_manifest, "unscannable_probe_manifest")
+        return failures + 1
+
+    required_probes = {
+        "registered_mysql_schema": "registered_mysql_schema_probe_unverified",
+        "remote_synthetic_roles": "remote_synthetic_role_probe_unverified",
+    }
+    if not isinstance(probes, list):
+        report(probe_manifest, "probe_manifest_entries_invalid")
+        return failures + 1
+    by_name = {p.get("name"): p for p in probes if isinstance(p, dict)}
+    for name, category in required_probes.items():
+        probe = by_name.get(name)
+        valid = isinstance(probe, dict)
+        if valid:
+            batch_id = probe.get("batch_id")
+            command = probe.get("command")
+            output_index = probe.get("output_index")
+            exit_code = probe.get("exit_code")
+            status = probe.get("status")
+            valid = (
+                isinstance(batch_id, str) and bool(batch_id.strip()) and batch_id in index
+                and isinstance(command, str) and bool(command.strip()) and command in index
+                and isinstance(output_index, str) and output_index in index
+                and not Path(output_index).is_absolute() and ".." not in Path(output_index).parts
+                and (exit_code is None if status == "NOT_RUN" else isinstance(exit_code, int) and not isinstance(exit_code, bool))
+                and status in {"PASS", "FAIL", "BLOCKED", "NOT_RUN"}
+            )
+            output_path = raw_root / output_index if isinstance(output_index, str) else raw_root
+            try:
+                output = output_path.read_text(encoding="utf-8")
+            except (OSError, UnicodeError):
+                output = ""
+                valid = False
+            valid = valid and batch_id in output
+            expected_exit = "null" if exit_code is None else str(exit_code)
+            valid = valid and f"status={status}" in output and f"exit_code={expected_exit}" in output
+            valid = valid and command in output
+            if status == "PASS":
+                success_evidence = probe.get("success_evidence")
+                valid = valid and exit_code == 0 and isinstance(success_evidence, str) and bool(success_evidence.strip()) and success_evidence in output
+            elif status == "NOT_RUN":
+                valid = valid and bool(probe.get("reason"))
+            else:
+                valid = valid and exit_code != 0 and bool(probe.get("reason"))
+        if not valid:
+            report(probe_manifest, "probe_command_batch_exit_output_not_correlated")
+            failures += 1
+        elif status != "PASS":
+            report(probe_manifest, category)
             failures += 1
 
     metadata_path = raw_root / "network" / "live-login-page.json"
