@@ -1,94 +1,115 @@
 #!/usr/bin/env python3
-"""Fail-closed checks for private acceptance evidence; never print matched values."""
+"""Fail-closed verification of acceptance evidence without printing match values."""
 from __future__ import annotations
 
 import argparse
 import re
 import stat
+import subprocess
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 CHANGE = ROOT / ".specs/web-delivery-acceptance"
 EVIDENCE = CHANGE / "evidence"
-KINDS = ("har", "screenshot", "response", "request-log")
-
-# Match credential-like JSON keys with or without literal JSON quotes.
+KINDS = {
+    "har": lambda p: p.suffix.lower() == ".har",
+    "screenshot": lambda p: p.suffix.lower() in {".png", ".jpg", ".jpeg", ".webp"},
+    "response": lambda p: "response" in p.name.lower() and p.suffix.lower() in {".json", ".txt", ".html"},
+    "request-log": lambda p: "log" in p.name.lower() and p.suffix.lower() in {".jsonl", ".log", ".txt"},
+}
 SECRET_KEY = re.compile(
     r'''(?i)(?:"|')?(?:password|passwd|secret|token|api[_-]?key|access[_-]?key|authorization|cookie)(?:"|')?\s*[:=]'''
 )
 BEARER = re.compile(r"(?i)\bbearer\s+[a-z0-9._~+/=-]{8,}")
 EMAIL = re.compile(r"\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b", re.I)
+JWT = re.compile(r"\beyJ[a-zA-Z0-9_-]{8,}\.[a-zA-Z0-9_-]{8,}\.[a-zA-Z0-9_-]{8,}\b")
+CN_MOBILE = re.compile(r"(?<!\d)1[3-9]\d{9}(?!\d)")
+CN_ID = re.compile(r"(?<!\d)\d{17}[\dXx](?!\d)")
+PRIVATE_KEY = re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----")
+
+
+def rel(path: Path) -> str:
+    return path.relative_to(ROOT).as_posix()
 
 
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--task", required=True)
-    args = parser.parse_args()
-    task = args.task.upper()
+    task = parser.parse_args().task.upper()
     problems: list[str] = []
     env_path = EVIDENCE / "01-env.md"
-    if not env_path.is_file():
+    env = env_path.read_text(encoding="utf-8") if env_path.is_file() else ""
+    if not env:
         problems.append("01-env.md: missing environment record")
-    else:
-        env = env_path.read_text(encoding="utf-8")
-        for required in ("ISOLATED SERVICE", "ISOLATED MYSQL", "FIVE SYNTHETIC IDENTITIES",
-                         "READ-ONLY DB/LOG PRINCIPALS", "RETENTION", "CLEANUP VERIFIED"):
-            if required not in env.upper():
-                problems.append(f"01-env.md: missing {required.lower()}")
-        for kind in KINDS:
-            if not re.search(rf"(?im)^\s*\|\s*{re.escape(kind)}\s*\|", env):
-                problems.append(f"01-env.md: missing {kind} evidence index")
-        for marker in ("probe_exit=0", "mysql_probe_exit=0", "identity_probe_exit=0"):
-            if marker not in env:
-                problems.append(f"01-env.md: missing successful {marker.split('_')[0]} probe")
+    required_markers = (
+        "ISOLATED SERVICE", "ISOLATED MYSQL/SCHEMA", "FIVE SYNTHETIC IDENTITIES",
+        "READ-ONLY DB/LOG PRINCIPALS", "DATASOURCE ASSOCIATION", "RETENTION PERIOD",
+        "EXPIRY CLEANUP",
+    )
+    for marker in required_markers:
+        if marker not in env.upper():
+            problems.append(f"01-env.md: missing {marker.lower()} evidence")
+    for marker in ("service_probe_exit=0", "mysql_probe_exit=0", "identity_probe_exit=0"):
+        if marker not in env:
+            problems.append(f"01-env.md: missing successful {marker.split('_')[0]} probe")
+
     raw = EVIDENCE / task / "raw"
     if not raw.is_dir():
-        problems.append(f"{task}/raw: missing controlled raw evidence directory")
+        problems.append(f"{task}/raw: missing controlled originals directory")
     else:
-        mode = stat.S_IMODE(raw.stat().st_mode)
-        if mode & 0o077:
-            problems.append(f"{task}/raw: permissions are not owner-only")
-        for kind in KINDS:
-            matches = [p for p in raw.rglob("*") if p.is_file() and _kind_matches(kind, p)]
-            if not matches:
-                problems.append(f"{task}/raw: missing {kind} original")
-            for path in matches:
+        if stat.S_IMODE(raw.stat().st_mode) & 0o077:
+            problems.append(f"{rel(raw)}: directory permissions are not owner-only")
+        for kind, predicate in KINDS.items():
+            originals = [p for p in raw.rglob("*") if p.is_file() and predicate(p)]
+            if not originals:
+                problems.append(f"{rel(raw)}: missing {kind} original")
+            for path in originals:
                 if stat.S_IMODE(path.stat().st_mode) & 0o077:
-                    problems.append(f"{_relative(path)}: permissions are not owner-only")
+                    problems.append(f"{rel(path)}: file permissions are not owner-only")
                 try:
                     data = path.read_bytes()
                     if kind == "screenshot":
-                        problems.append(f"{_relative(path)}: OCR scan unavailable")
+                        # OCR is required; until a successful OCR record exists, image bytes alone
+                        # cannot establish that visible text was scanned.
+                        ocr_record = path.with_suffix(path.suffix + ".ocr.txt")
+                        if not ocr_record.is_file():
+                            problems.append(f"{rel(path)}: OCR scan evidence missing")
                     text = data.decode("utf-8", errors="ignore")
-                    if SECRET_KEY.search(text) or BEARER.search(text) or EMAIL.search(text):
-                        problems.append(f"{_relative(path)}: sensitive-data scan hit (redact and rescan)")
+                    if any(pattern.search(text) for pattern in (SECRET_KEY, BEARER, EMAIL, JWT, CN_MOBILE, CN_ID, PRIVATE_KEY)):
+                        problems.append(f"{rel(path)}: sensitive-data scan hit (redact and rescan)")
                 except OSError:
-                    problems.append(f"{_relative(path)}: cannot scan original")
+                    problems.append(f"{rel(path)}: cannot scan original")
+
     if task == "T01":
-        if not env_path.is_file() or "CLEANUP VERIFIED" not in env_path.read_text(encoding="utf-8").upper():
-            problems.append("01-env.md: retention expiry and cleanup verification missing")
+        for kind in KINDS:
+            if not re.search(rf"(?im)^\s*\|\s*{re.escape(kind)}\s*\|", env):
+                problems.append(f"01-env.md: missing per-item {kind} scan/index row")
+        tracked = subprocess.run(
+            ["git", "ls-files", "--", f"{CHANGE.as_posix()}/evidence/**/raw/**", f"{CHANGE.as_posix()}/evidence/**/local-runtime/**"],
+            cwd=ROOT, capture_output=True, text=True, check=False,
+        )
+        if tracked.returncode != 0:
+            problems.append("git ls-files: tracked-original check failed")
+        elif tracked.stdout.strip():
+            problems.append("repository: tracked raw/local-runtime evidence exists")
+        if "retention_24h_confirmed=yes" not in env or "cleanup_verified=yes" not in env:
+            problems.append("01-env.md: retention period or expiry cleanup not verified")
+        ignore_probes = (
+            ".specs/web-delivery-acceptance/evidence/T01/raw/probe.har",
+            ".specs/web-delivery-acceptance/evidence/T11/local-runtime/probe.log",
+        )
+        for probe in ignore_probes:
+            result = subprocess.run(["git", "check-ignore", "-q", probe], cwd=ROOT, check=False)
+            if result.returncode != 0:
+                problems.append(f".gitignore: check-ignore failed for {probe}")
+
     if problems:
         print(f"{task}: BLOCKED ({len(problems)} issue(s))")
-        for item in problems:
-            print(f"- {item}")
+        for problem in problems:
+            print(f"- {problem}")
         return 1
     print(f"{task}: evidence checks passed")
     return 0
-
-
-def _relative(path: Path) -> str:
-    return path.relative_to(ROOT).as_posix()
-
-
-def _kind_matches(kind: str, path: Path) -> bool:
-    name = path.name.lower()
-    if kind == "har":
-        return name.endswith(".har")
-    if kind == "screenshot":
-        return path.suffix.lower() in {".png", ".jpg", ".jpeg", ".webp"}
-    if kind == "response":
-        return "response" in name and path.suffix.lower() in {".json", ".txt", ".html"}
-    return "log" in name and path.suffix.lower() in {".jsonl", ".log", ".txt"}
 
 
 if __name__ == "__main__":
