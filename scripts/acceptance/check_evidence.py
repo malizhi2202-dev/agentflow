@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fail closed when T01 raw evidence is absent, exposed, or contains sensitive data."""
+"""Fail closed when task evidence is absent, exposed, or contains sensitive data."""
 
 from __future__ import annotations
 
@@ -12,8 +12,20 @@ from pathlib import Path
 
 CHANGE_ROOT = Path(".specs/web-delivery-acceptance")
 EVIDENCE_ROOT = CHANGE_ROOT / "evidence"
-RAW_ROOT = EVIDENCE_ROOT / "T01" / "raw"
-PUBLIC_RECORD = EVIDENCE_ROOT / "01-env.md"
+TASKS = tuple(f"T{i:02d}" for i in range(1, 12))
+PUBLIC_RECORDS = {
+    "T01": (EVIDENCE_ROOT / "01-env.md",),
+    "T02": (EVIDENCE_ROOT / "02-denominator.md",),
+    "T03": (EVIDENCE_ROOT / "03-api.md",),
+    "T04": (EVIDENCE_ROOT / "04-api.md",),
+    "T05": (EVIDENCE_ROOT / "05-api.md",),
+    "T06": (EVIDENCE_ROOT / "06-web.md",),
+    "T07": (EVIDENCE_ROOT / "07-web.md",),
+    "T08": (EVIDENCE_ROOT / "08-web.md",),
+    "T09": (EVIDENCE_ROOT / "09-project.md",),
+    "T10": (EVIDENCE_ROOT / "10-supply-chain.md",),
+    "T11": (CHANGE_ROOT / "TEST.md", CHANGE_ROOT / "UAT.md"),
+}
 
 REQUIRED_GROUPS = {
     "network_har": {"har", "json"},
@@ -23,8 +35,8 @@ REQUIRED_GROUPS = {
 }
 
 PATTERNS = (
-    ("credential", re.compile(r"(?i)(?:password|passwd|secret|api[_-]?key|client[_-]?secret)\s*[=:]\s*[^\s,;\"']+")),
-    ("token", re.compile(r"(?i)(?:bearer\s+[A-Za-z0-9._~+/=-]{8,}|(?:access|refresh|auth)[_-]?token\s*[=:]\s*[^\s,;\"']{8,})")),
+    ("credential", re.compile(r'''(?i)(?:password|passwd|secret|api[_-]?key|client[_-]?secret)["']?\s*[=:]\s*["']?[^\s,;"'}]+''')),
+    ("token", re.compile(r'''(?i)(?:bearer\s+[A-Za-z0-9._~+/=-]{8,}|(?:access|refresh|auth)[_-]?token["']?\s*[=:]\s*["']?[^\s,;"'}]{8,})''')),
     ("private_key", re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----")),
     ("email", re.compile(r"(?i)\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b")),
     ("phone", re.compile(r"(?<!\d)(?:\+?86[- ]?)?1[3-9]\d{9}(?!\d)")),
@@ -114,63 +126,64 @@ def scan_image(path: Path) -> bool:
     return not categories
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--task", required=True, choices=("T01",))
-    args = parser.parse_args()
-    del args
-
+def scan_task(task: str) -> int:
+    raw_root = EVIDENCE_ROOT / task / "raw"
+    public_records = PUBLIC_RECORDS[task]
     failures = 0
-    if RAW_ROOT.is_symlink():
-        report(RAW_ROOT, "raw_evidence_path_must_not_be_a_symlink")
+    if raw_root.is_symlink():
+        report(raw_root, "raw_evidence_path_must_not_be_a_symlink")
         failures += 1
-    elif not RAW_ROOT.is_dir():
-        report(RAW_ROOT, "raw_evidence_directory_missing")
+    elif not raw_root.is_dir():
+        report(raw_root, "raw_evidence_directory_missing")
         failures += 1
-    elif not check_permissions(RAW_ROOT, True):
+    elif not check_permissions(raw_root, True):
         failures += 1
 
-    files = [p for p in RAW_ROOT.rglob("*") if p.is_file()] if RAW_ROOT.is_dir() else []
-    directories = [p for p in RAW_ROOT.rglob("*") if p.is_dir()] if RAW_ROOT.is_dir() else []
+    files = [p for p in raw_root.rglob("*") if p.is_file()] if raw_root.is_dir() else []
+    directories = [p for p in raw_root.rglob("*") if p.is_dir()] if raw_root.is_dir() else []
     for directory in directories:
         if directory.is_symlink():
             report(directory, "raw_evidence_path_must_not_be_a_symlink")
             failures += 1
         elif not check_permissions(directory, True):
             failures += 1
-    for group, extensions in REQUIRED_GROUPS.items():
-        matches = [p for p in files if p.suffix.lower().lstrip(".") in extensions]
-        # Each category has its own required evidence, including both network and HAR data.
-        if group == "network_har":
-            if not any(p.suffix.lower() == ".har" for p in matches) or not any(
-                p.suffix.lower() == ".json" for p in matches
-            ):
-                report(RAW_ROOT, "network_and_har_evidence_required")
-                failures += 1
-                continue
-        elif not matches:
-            report(RAW_ROOT, f"{group}_evidence_missing")
+
+    found_groups = {group: set() for group in REQUIRED_GROUPS}
+    for path in files:
+        if path.is_symlink():
+            report(path, "raw_evidence_path_must_not_be_a_symlink")
             failures += 1
             continue
-        for path in matches:
-            if path.is_symlink():
-                report(path, "raw_evidence_path_must_not_be_a_symlink")
-                failures += 1
-                continue
-            if tracked(path):
-                report(path, "raw_evidence_is_tracked_publicly")
-                failures += 1
-            if not check_permissions(path, False):
-                failures += 1
-                continue
-            ext = path.suffix.lower()
-            ok = scan_har(path) if ext == ".har" else scan_image(path) if ext in {".png", ".jpg", ".jpeg", ".webp"} else scan_text(path)
-            if not ok:
-                failures += 1
+        if tracked(path):
+            report(path, "raw_evidence_is_tracked_publicly")
+            failures += 1
+        if not check_permissions(path, False):
+            failures += 1
+            continue
+        ext = path.suffix.lower().lstrip(".")
+        group = next((name for name, extensions in REQUIRED_GROUPS.items() if ext in extensions), None)
+        if group is None:
+            report(path, "unsupported_or_unscannable_raw_evidence_format")
+            failures += 1
+            continue
+        found_groups[group].add(ext)
+        is_image = ext in {"png", "jpg", "jpeg", "webp"}
+        ok = scan_har(path) if ext == "har" else scan_image(path) if is_image else scan_text(path)
+        if not ok:
+            failures += 1
 
-    # T01's declared write set has one public artifact. Keep the redacted index
-    # in 01-env.md instead of requiring an undeclared standalone index file.
-    for public_path in (PUBLIC_RECORD,):
+    # Every task keeps the same evidence layers in its own restricted raw directory.
+    for group, found in found_groups.items():
+        if group == "network_har":
+            missing = {"har", "json"} - found
+            if missing:
+                report(raw_root, "network_and_har_evidence_required")
+                failures += 1
+        elif not found:
+            report(raw_root, f"{group}_evidence_missing")
+            failures += 1
+
+    for public_path in public_records:
         if not public_path.is_file():
             report(public_path, "public_redacted_index_missing")
             failures += 1
@@ -178,10 +191,17 @@ def main() -> int:
             failures += 1
 
     if failures:
-        print(f"T01 evidence check blocked: {failures} issue(s); values were not emitted.")
+        print(f"{task} evidence check blocked: {failures} issue(s); values were not emitted.")
         return 1
-    print("T01 evidence check passed: raw evidence scanned; public index contains no detected sensitive data.")
+    print(f"{task} evidence check passed: raw evidence scanned; public index contains no detected sensitive data.")
     return 0
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--task", required=True, choices=TASKS)
+    args = parser.parse_args()
+    return scan_task(args.task)
 
 
 if __name__ == "__main__":
