@@ -516,6 +516,9 @@ def validate_task_batches(task: str, raw_root: Path, index_path: Path) -> int:
         elif status != "PASS" and (exit_code == 0 or not str(batch.get("reason", "")).strip()):
             report(manifest_path, "task_failed_batch_reason_or_exit_invalid")
             failures += 1
+        if status != "PASS":
+            report(manifest_path, "task_batch_not_passed")
+            failures += 1
         refs = batch["output_index"]
         if not isinstance(refs, list) or not refs:
             report(manifest_path, "task_batch_output_index_missing")
@@ -582,8 +585,10 @@ def validate_task_batches(task: str, raw_root: Path, index_path: Path) -> int:
         if status not in {"PASS", "FAIL", "BLOCKED", "NOT_RUN"}:
             report(manifest_path, "task_per_id_status_invalid")
             failures += 1
-        if status != "PASS" and not str(case.get("reason", "")).strip():
-            report(manifest_path, "task_per_id_failure_reason_missing")
+        if status != "PASS":
+            if not str(case.get("reason", "")).strip():
+                report(manifest_path, "task_per_id_failure_reason_missing")
+            report(manifest_path, "task_per_id_not_passed")
             failures += 1
         if batch_id not in batch_ids or item_id not in batch_ids.get(batch_id, set()):
             report(manifest_path, "task_per_id_batch_link_invalid")
@@ -692,8 +697,13 @@ def scan_task(task: str) -> int:
         failures += validate_t01_index(raw_root, files, public_records[0])
     if task == "T02" and raw_root.is_dir() and len(public_records) == 1 and public_records[0].is_file():
         failures += validate_t02_batches(raw_root, public_records[0])
-    if task not in {"T01", "T02"} and raw_root.is_dir() and len(public_records) == 1 and public_records[0].is_file():
-        failures += validate_task_batches(task, raw_root, public_records[0])
+    if task not in {"T01", "T02"} and raw_root.is_dir():
+        manifest_path = raw_root / "batches.json"
+        if not manifest_path.is_file():
+            report(manifest_path, "task_batch_manifest_missing")
+            failures += 1
+        else:
+            failures += validate_task_batches(task, raw_root, public_records[0])
 
     if failures:
         print(f"{task} evidence check blocked: {failures} issue(s); values were not emitted.")
