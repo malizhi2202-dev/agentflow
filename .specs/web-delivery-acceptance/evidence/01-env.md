@@ -68,3 +68,13 @@ MySQL 初始化失败后没有回退连接共享实例，也没有读取任何�
 ## 下一步
 
 先获得可在本任务目录初始化 MySQL 的受控运行条件，或待登记测试主机 `192.168.36.129:3306` 恢复可达；再建立独立 schema 与本任务服务实例，并以不暴露凭据的只读输出交叉核实 datasource。按现有授权在完成验收后清理原始件；先建立五类合成身份、独立只读 DB/日志主体，再用可用的受控浏览器与 OCR 工具逐身份采集四类原始件并逐件扫描及清理核验。随后在同一批准 TASK 基线上重跑完整 verify；在缺项清零且命令退出 0 前保持 W1/T02 锁定。不得通过读取现存密钥、他人数据或修改系统安全配置来绕过当前阻塞。
+
+
+## OCR sidecar permissions recheck (2026-11-06)
+
+- 已查阅 L-013：采用最小精确补丁，并运行 Python 编译检查、真实 CLI 回归与 diff 核对；差异是当前只为 OCR 侧车补充 owner-only 权限判定。已查阅 L-014：不使用 SQLite 替代登记 MySQL 现场。
+- `scripts/acceptance/check_evidence.py` 现在对 `.ocr.txt` 侧车拒绝 group/other 任一读写执行权限（`stat.S_IMODE(...) & 0o077`），并只输出侧车相对路径与类别。原有 symlink 拒绝仍有效。实际 diff：该脚本 2 行新增。
+- 宽权限合成拒绝回归：在受控 `T01/raw/` 临时创建无敏感内容的 `synthetic-wide-ocr.png`（0600）及 `.ocr.txt`（0644），执行 `python3 scripts/acceptance/check_evidence.py --task T01` → exit 1；输出 `T01: BLOCKED (7 issue(s))`，其中明确含 `synthetic-wide-ocr.png.ocr.txt: OCR evidence permissions are not owner-only`，不含 fixture 内容。断言宽权限诊断存在且内容未泄露通过；PNG 和侧车随后删除。
+- `python3 -m py_compile scripts/acceptance/check_evidence.py` → exit 0。
+- 按本批准 TASK 第 42 行执行完整命令：`python3 scripts/acceptance/check_evidence.py --task T01 && git check-ignore -q .specs/web-delivery-acceptance/evidence/T01/raw/probe.har && git check-ignore -q .specs/web-delivery-acceptance/evidence/T11/local-runtime/probe.log && git diff --check` → exit 1；stdout `T01: BLOCKED (7 issue(s))`，stderr 为空。阻塞精确为：缺成功 service、MySQL、identity 探针，以及 HAR、screenshot、response、request-log 四类现场原件。由于校验器首段退出 1，完整链的后续检查未运行；拆开独立核验 `git check-ignore -q`（T01/T11）和 `git diff --check` 均 exit 0。
+- 这次权限回归只证明宽权限侧车被拒绝；它不提供隔离服务/MySQL schema 归属、datasource 关联、五类身份、独立只读主体或任何真实现场原件。上述缺项仍须待提报人解决 MySQL 可达性/任务目录权限后，以真实现场补采、逐件扫描和清理，并交原专家复核；未用合成现场或 SQLite 折算验收。

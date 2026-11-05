@@ -76,6 +76,8 @@ def main() -> int:
                         if not ocr_record.is_file() or ocr_record.is_symlink():
                             problems.append(f"{rel(path)}: OCR scan evidence missing or unsafe")
                         else:
+                            if stat.S_IMODE(ocr_record.stat().st_mode) & 0o077:
+                                problems.append(f"{rel(ocr_record)}: OCR evidence permissions are not owner-only")
                             ocr_text = ocr_record.read_text(encoding="utf-8")
                             if not ocr_text.strip():
                                 problems.append(f"{rel(path)}: OCR scan evidence is empty")
