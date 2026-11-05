@@ -54,8 +54,8 @@ def main() -> int:
             problems.append(f"01-env.md: missing successful {marker.split('_')[0]} probe")
 
     raw = EVIDENCE / task / "raw"
-    if not raw.is_dir():
-        problems.append(f"{task}/raw: missing controlled originals directory")
+    if not raw.is_dir() or raw.is_symlink():
+        problems.append(f"{task}/raw: missing controlled originals directory or path is a symlink")
     else:
         if stat.S_IMODE(raw.stat().st_mode) & 0o077:
             problems.append(f"{rel(raw)}: directory permissions are not owner-only")
@@ -64,21 +64,29 @@ def main() -> int:
             if not originals:
                 problems.append(f"{rel(raw)}: missing {kind} original")
             for path in originals:
+                if path.is_symlink():
+                    problems.append(f"{rel(path)}: original path is a symlink")
+                    continue
                 if stat.S_IMODE(path.stat().st_mode) & 0o077:
                     problems.append(f"{rel(path)}: file permissions are not owner-only")
                 try:
-                    data = path.read_bytes()
+                    texts = [path.read_bytes().decode("utf-8", errors="ignore")]
                     if kind == "screenshot":
-                        # OCR is required; until a successful OCR record exists, image bytes alone
-                        # cannot establish that visible text was scanned.
                         ocr_record = path.with_suffix(path.suffix + ".ocr.txt")
-                        if not ocr_record.is_file():
-                            problems.append(f"{rel(path)}: OCR scan evidence missing")
-                    text = data.decode("utf-8", errors="ignore")
-                    if any(pattern.search(text) for pattern in (SECRET_KEY, BEARER, EMAIL, JWT, CN_MOBILE, CN_ID, PRIVATE_KEY)):
-                        problems.append(f"{rel(path)}: sensitive-data scan hit (redact and rescan)")
-                except OSError:
-                    problems.append(f"{rel(path)}: cannot scan original")
+                        if not ocr_record.is_file() or ocr_record.is_symlink():
+                            problems.append(f"{rel(path)}: OCR scan evidence missing or unsafe")
+                        else:
+                            ocr_text = ocr_record.read_text(encoding="utf-8")
+                            if not ocr_text.strip():
+                                problems.append(f"{rel(path)}: OCR scan evidence is empty")
+                            else:
+                                texts.append(ocr_text)
+                    patterns = (SECRET_KEY, BEARER, EMAIL, JWT, CN_MOBILE, CN_ID, PRIVATE_KEY)
+                    if any(pattern.search(text) for text in texts for pattern in patterns):
+                        location = f"{rel(path)} (image/OCR)" if kind == "screenshot" else rel(path)
+                        problems.append(f"{location}: sensitive-data scan hit (redact and rescan)")
+                except (OSError, UnicodeError):
+                    problems.append(f"{rel(path)}: cannot scan original/OCR")
 
     if task == "T01":
         for kind in KINDS:
@@ -92,7 +100,8 @@ def main() -> int:
             problems.append("git ls-files: tracked-original check failed")
         elif tracked.stdout.strip():
             problems.append("repository: tracked raw/local-runtime evidence exists")
-        if "retention_24h_confirmed=yes" not in env or "cleanup_verified=yes" not in env:
+        retention = re.search(r"(?m)^-\s+`retention_period=([^`]+)`", env)
+        if not retention or not retention.group(1).strip() or "cleanup_verified=yes" not in env:
             problems.append("01-env.md: retention period or expiry cleanup not verified")
         ignore_probes = (
             ".specs/web-delivery-acceptance/evidence/T01/raw/probe.har",

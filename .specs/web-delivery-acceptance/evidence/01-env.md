@@ -2,9 +2,15 @@
 
 状态：**BLOCKED，未验收；W1/T02 未解锁。** 本记录只包含本工作树本轮可复核的输出；不把历史工作树或其他批次结果折算为本次证据。
 
+## 跨任务失败检查
+
+- 已查阅 L-013：本次改动 Python 校验器，旧教训是文本替换可能造成语法合法的函数遮蔽；此次差异是限定单一精确代码块，替换前检查锚点存在且唯一，替换后运行 `py_compile`、实际 CLI 回归并审阅完整 diff。
+- 已查阅 L-014：真实 MySQL 与 SQLite 语义不可互换；本次不使用 SQLite 替代 MySQL，不把旧批次结果计入现场，通过此前初始化 errno 13 与登记 MySQL TCP ECONNREFUSED 记录阻塞。
+
 ## 基线与依赖
 
 - MALI-16 原分支 `agent/agent/mali-16` 从 `47a2231fd983a7a67fb25f1b7d9dffc46042f225` 快进合入对齐分支 `agent/align/mali-16-task-5ac0f8b6` 的 HEAD `18ef19e78a49ff33ab237678e70c4e1e1bc08cb2`；`git merge-base --is-ancestor 47a2231 HEAD` → 0。当前 HEAD 的 TASK blob 与批准源 `5ac0f8b6` 完全一致：两者 `git rev-parse <rev>:.specs/web-delivery-acceptance/TASK.md` 均为 `703daf7be74ebaaaec5c2a35ec596b8f6928d4d4`。本次只合入既有交接提交，没有覆盖三个 T01 写集成果。
+- 本轮工作树起点为 `5a5a91d4e4c111022bc5d715cdd414a7c1c48c69`，批准 TASK blob 仍为 `703daf7be74ebaaaec5c2a35ec596b8f6928d4d4`；写集为本文件、`scripts/acceptance/check_evidence.py`、`.gitignore`。
 - `mysqld --version` → `mysqld  Ver 8.0.46-0ubuntu0.22.04.4 for Linux on x86_64 ((Ubuntu))`。
 - `python3 --version` → `Python 3.14.0`；`node --version` → `v22.23.0`。
 - `command -v tesseract chromium chromium-browser google-chrome playwright`（逐项检查）→ 全部 `unavailable`。没有可用浏览器/OCR，故本轮未生成 UI 截图，也未声称完成图中文字扫描。
@@ -46,16 +52,19 @@ MySQL 初始化失败后没有回退连接共享实例，也没有读取任何�
 
 ## 留存、到期清理与忽略
 
-- 原始件留存期限：未获知/未建立；未把拟议期限写成已批准策略。到期清理执行主体、到期时点和删除核验记录：缺失；未声称清理完成。
+- `retention_period=until T01 verification completes, then delete`：依据用户在评论 `01a1a677-225b-7a8f-88f7-bec7a7e9a6f6` 明确授权“保留期限测试完毕就删除”。本轮合成 OCR 回归截图与 OCR 文本仅在校验期间保留，测试结束立即删除；命令 `test ! -e .specs/web-delivery-acceptance/evidence/T01/raw/synthetic-ocr-regression.png && test ! -e .specs/web-delivery-acceptance/evidence/T01/raw/synthetic-ocr-regression.png.ocr.txt` → exit 0，`cleanup_verified=yes`。这只证明本轮自建合成件到期清理，不代表存在的真实原始件已扫描或清理；真实原件未采集，尚无其访问权限/逐件清理可核验材料。
+- 本轮环境复探：Python 3.14.0、Node v22.23.1、MySQL 8.0.46；`tesseract/chromium/chromium-browser/google-chrome/playwright` 均 unavailable；登记 `192.168.36.129:3306` TCP connect → errno 111 (ECONNREFUSED)。没有访问服务、数据库或凭据。
 - 仓库 `.gitignore` 已含覆盖 T01–T11 任意层级 `raw/` 和 `local-runtime/` 的规则。两个 `git check-ignore -q` 探针分别退出 0；原始件已跟踪检查由校验器运行 `git ls-files` 完成。当前 `raw/` 与 `local-runtime/` 均在忽略范围内，目录下未采集任何原始件。
-- 工作区没有本轮采集的原始件或待清理数据；但这不能替代期限/清理流程证据。
+- 工作区没有本轮采集的真实原始件或待清理数据；合成回归件的保留期与到期清理已按上述用户授权执行。
 
 ## 校验器回归与判定
 
 - 凭据键回归：合成输入 `"password": "synthetic-sentinel"` 被凭据键正则识别；断言只输出命中状态、不打印哨兵值。
+- OCR 漏检回归：生成包含合成敏感文字的 PNG 与对应 `.png.ocr.txt`。HEAD 旧校验器退出 1 但未输出 sensitive-data hit（复现漏检）；修复后退出 1 且报告 `synthetic-ocr-regression.png (image/OCR): sensitive-data scan hit`，stdout/stderr 均不含合成值。合成截图和 OCR 文本均已删除并经上述 `test ! -e` 验证。
+- 本轮批准 TASK 第 42 行完整 verify：`python3 scripts/acceptance/check_evidence.py --task T01 && git check-ignore -q .specs/web-delivery-acceptance/evidence/T01/raw/probe.har && git check-ignore -q .specs/web-delivery-acceptance/evidence/T11/local-runtime/probe.log && git diff --check` → exit 1；stdout `T01: BLOCKED (4 issue(s))`，stderr 为空。阻塞项：service、mysql、identity 成功探针缺失，`T01/raw` 原始件目录不存在。由于首命令非零，`&&` 后续项未执行；独立两个 `git check-ignore -q` 分别 exit 0，`git diff --check` exit 0。
 - 批准 TASK 第 42 行完整 verify（创建受控 `raw/` 目录后）：`python3 scripts/acceptance/check_evidence.py --task T01 && git check-ignore -q .specs/web-delivery-acceptance/evidence/T01/raw/probe.har && git check-ignore -q .specs/web-delivery-acceptance/evidence/T11/local-runtime/probe.log && git diff --check` → **exit 1**；stdout：`T01: BLOCKED (8 issue(s))`，缺成功 service、MySQL、identity 探针、HAR/screenshot/response/request-log 四类原件及留存/清理证据；stderr 为空。由于首段退出 1，链式命令后续步骤未执行。独立运行两个 `git check-ignore -q` 均 exit 0；`git diff --check` exit 0。校验器的 T01 被阻塞状态与 `done` 条件一致，不能释放 W1/T02。
-- 失败/未运行原因已逐项记录。T01 **未通过**：缺少归属可证的隔离 MySQL/schema 和 datasource 关联、五类身份、只读主体、实时探针、四类原始件及其扫描索引、留存期限与到期清理核验。不可释放 W1/T02。
+- 失败/未运行原因已逐项记录。T01 **未通过**：缺少归属可证的隔离 MySQL/schema 和 datasource 关联、五类身份、只读主体、实时探针、四类真实原始件及其逐件扫描/脱敏索引与对应清理材料。合成回归件的授权保留期和到期清理已核验，但不折算为真实验收原件。不可释放 W1/T02。
 
 ## 下一步
 
-先获得可在本任务目录初始化 MySQL 的受控运行条件，或待登记测试主机 `192.168.36.129:3306` 恢复可达；再建立独立 schema 与本任务服务实例，并以不暴露凭据的只读输出交叉核实 datasource。由登记环境授权流程提供五类合成身份、独立只读 DB/日志主体和获准留存期限/到期清理机制；用可用的受控浏览器与 OCR 工具逐身份采集四类原始件并扫描。随后在同一批准 TASK 基线上重跑完整 verify；在缺项清零且命令退出 0 前保持 W1/T02 锁定。不得通过读取现存密钥、他人数据或修改系统安全配置来绕过当前阻塞。
+先获得可在本任务目录初始化 MySQL 的受控运行条件，或待登记测试主机 `192.168.36.129:3306` 恢复可达；再建立独立 schema 与本任务服务实例，并以不暴露凭据的只读输出交叉核实 datasource。按现有授权在完成验收后清理原始件；先建立五类合成身份、独立只读 DB/日志主体，再用可用的受控浏览器与 OCR 工具逐身份采集四类原始件并逐件扫描及清理核验。随后在同一批准 TASK 基线上重跑完整 verify；在缺项清零且命令退出 0 前保持 W1/T02 锁定。不得通过读取现存密钥、他人数据或修改系统安全配置来绕过当前阻塞。
