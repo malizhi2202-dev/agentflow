@@ -21,3 +21,7 @@ lcov.info
 
 # 本地隔离工作树
 .worktrees/
+
+# T01 raw acceptance evidence and temporary runtime material (all task depths)
+**/raw/
+**/local-runtime/
