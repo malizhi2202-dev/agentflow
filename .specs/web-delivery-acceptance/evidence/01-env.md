@@ -2,54 +2,49 @@
 
 ## 基线与执行范围
 
-- 批准基线：`75a1cc98519b517594636072074f5f8a5c4d6fe8`；目标提交：`7c4c876e7204f36a75a8564d8acaaa3939bd89fa`。目标提交基于批准基线的独立分支 `agent/agent/mali-16-t01`，此次续办在该分支进行；只允许写本文件与 `scripts/acceptance/check_evidence.py`。
-- 登记环境：`192.168.36.129` 的 `agentflow` schema、项目根 `./logs`、guest/admin/owner/participant/operator 合成身份。授权动作含合成身份映射与验收、数据库建测数据及项目日志操作；本次数据库和日志只读探查没有成功建立，未创建或删除数据，未读取凭据、未改数据库/系统配置、未接触生产数据。
-- 本地执行器：Python `3.10.12`、Node `v22.23.1`、npm `10.9.8`；`tesseract`、Chromium/Chrome、Firefox、Playwright 与 pytesseract 未发现。Python Pillow、PyMySQL 可用。运行服务构建 SHA 与依赖版本尚未核实。
-- 用户已确认原始证据仅保留至本轮测试完成，随后删除。本轮未取得原始件，因此未创建证据留存目录。
+- 批准基线：`75a1cc98519b517594636072074f5f8a5c4d6fe8`；T01 实现提交：`7c4c876e7204f36a75a8564d8acaaa3939bd89fa`；本次探针从独立 worktree 的 `bcad04a552d9f3cf49c1f20f229f5252b9aa7ca5` 继续。
+- 登记环境：`192.168.36.129` 的 `agentflow` schema、自建 schema、项目根 `./logs`，以及 guest/admin/owner/participant/operator 合成身份。登记授权包含身份映射与验收、数据库建测数据和项目日志操作；本轮只读探测，未读凭据、未改数据库/系统配置、未触及生产或他人 schema/日志。
+- 用户本轮自决：身份映射在可达测试环境内自行创建/查询；DB/日志只读范围限登记的自建 schema 与本项目 `./logs`；OCR 缺失记录为不可用并使用 DOM 文本、响应体、可访问性树替代；原始证据保留期 30 天，见本目录 `README.md`。当前无法访问服务身份接口、数据库或日志目录，因此尚未能实际创建/查询身份或取得替代证据。
+- 本地执行器：Python `3.10.12`、Node `v22.23.1`、npm `10.9.8`。系统 Python 无 Pillow、PyMySQL、Playwright、pytesseract 模块；未发现项目虚拟环境，于项目 worktree 创建 `.venv` 并执行 `python3 -m venv .venv && .venv/bin/python -m pip install pytesseract`，退出码 `0`，安装 `pytesseract 0.3.13` 与 Pillow。`tesseract --version` 报 `command not found`，所以 OCR 引擎仍不可用；未发现浏览器。`python3 -c "import pytesseract"`（系统 Python）报 `ModuleNotFoundError`。无 DOM/响应体/可访问性树采集能力，替代证据待取得。
+- 服务构建 SHA、服务依赖版本及浏览器版本未核实；健康路由可达不证明实例归属或构建版本。
 
 ## 身份、权限与数据范围
 
-| 项目 | 现场结果 | 判定 |
+下表中的 guest/admin/owner/participant/operator 是被授权的合成身份类别，不是已核验的实际账号或授权结论；未发现或创建账号，也未对项目授权作推断。
+
+| 合成身份类别 | 实际身份 | 实际角色 | 项目授权 | 判定 |
+| --- | --- | --- | --- | --- |
+| guest | 未取得 | 未核验 | 未核验 | BLOCKED：身份接口需认证，数据库不可达 |
+| admin | 未取得 | 未核验 | 未核验 | BLOCKED：身份接口需认证，数据库不可达 |
+| owner | 未取得 | 未核验 | 未核验 | BLOCKED：身份接口需认证，数据库不可达 |
+| participant | 未取得 | 未核验 | 未核验 | BLOCKED：身份接口需认证，数据库不可达 |
+| operator | 未取得 | 未核验 | 未核验 | BLOCKED：身份接口需认证，数据库不可达 |
+
+| 探查范围 | 现场结果 | 判定 |
 | --- | --- | --- |
-| guest/admin/owner/participant/operator 实际身份与权限 | 未获取身份材料、未发身份请求；无目标实例角色映射证据 | BLOCKED：需可核验的五类合成身份及实际角色权限 |
-| 匿名访问保护路由 | `GET /api/projects` 与 `GET /api/auth/me` 均 HTTP 401 | 仅证明匿名请求被拒绝，不证明任一合成身份的权限 |
-| `agentflow` schema 只读权限 | 对登记地址 `192.168.36.129:3306` TCP 连接被拒绝；未建立数据库会话 | BLOCKED：数据库端口当前不可达，schema、实例归属及 grants 均未核实 |
-| 项目根 `./logs` 只读探查 | 当前项目工作树不存在 `./logs` 目录；没有读取日志 | BLOCKED：业务日志目录/来源与实际读取权限未核实 |
-| 原始证据范围与清理 | 无 `evidence/T01/raw/`、无脱敏索引、无原始响应/截图/HAR/逐请求日志 | BLOCKED：现场原始证据缺失；完成测试后按用户要求删除原始件 |
+| 匿名访问保护路由 | `/api/projects`、`/api/auth/me` 均 HTTP 401；响应正文已丢弃 | 仅证明匿名请求被拒绝，不证明合成身份的实际权限 |
+| 登记 MySQL `agentflow` / 自建 schema | `192.168.36.129:3306` TCP 连接返回 `ConnectionRefusedError`；未建立 DB 会话 | BLOCKED：未读取 schema、grants 或数据 |
+| 项目根 `./logs` | worktree 和项目根均无 `./logs` 目录 | BLOCKED：未读取任何日志 |
 
 ## 探针批次
 
-批次 `T01-env-20261105-02`。以下请求均只针对获准测试地址的只读 GET/TCP 探测；不保留响应正文，不发送身份凭据，不将健康响应折算为业务库、日志或角色权限通过。
+批次 `T01-env-20261105-03`。以下请求均未携带身份凭据，响应正文已丢弃。命令记录：Python `urllib.request.urlopen(Request(url, method='GET'), timeout=3)` 分别请求登记测试地址 `/api/health`、`/api/ping`、`/api/projects`、`/api/auth/me`、`/openapi.json`；逐项返回 HTTP `200`、`200`、`401`、`401`、`401`，探针进程退出码 `0`。数据库探针为 `socket.create_connection(('192.168.36.129', 3306), timeout=2)`，结果 `ConnectionRefusedError`，无 DB 会话。日志探针为 `Path('logs').is_dir()`，worktree 与项目根均为 `False`。本批未产生可公开的响应内容索引。
 
-| 探针 | 命令/目标 | 退出/结果 | 证据与结论 |
-| --- | --- | --- | --- |
-| 后端健康 | Python `urllib.request.urlopen(url, timeout=3)`；`GET http://192.168.36.129:8000/api/health` | 命令退出 0；HTTP 200 | 仅健康路由可达，响应正文丢弃；不证明服务构建、DB、日志或身份 |
-| 后端 ping | 同一只读命令；`GET http://192.168.36.129:8000/api/ping` | 命令退出 0；HTTP 200 | 仅 ping 路由可达，响应正文丢弃 |
-| 匿名身份边界 | Python `urllib`；分别 GET `/api/projects`、`/api/auth/me` | 命令退出 0；均 HTTP 401 | 匿名访问被拒绝；五类合成身份仍 BLOCKED |
-| OpenAPI/服务版本 | Python `urllib`；GET `/openapi.json` | HTTP 401 | 版本与路由清单不可匿名读取，服务版本/依赖版本未核实 |
-| MySQL 端口 | Python `socket.create_connection(('192.168.36.129', 3306), timeout=2)` | `ConnectionRefusedError` | 数据库现场不可达，未连接/查询 |
-| 日志目录 | `Path('logs').is_dir()` 与文件计数 | 目录不存在 | 无可读取的项目日志；日志来源与权限未核实 |
-| 浏览器/OCR | `shutil.which` 检查浏览器和 Tesseract；Python 模块检查 Playwright/pytesseract | 均不可用 | 当前无浏览器现场操作能力。校验器只在实际存在截图时调用 OCR；无截图时报告截图证据缺失并阻塞，不额外报 OCR 不可用 |
-
-上述命令只索引了状态码/错误类别，未保留响应正文或网络包。运行目标的服务归属与构建 SHA 仍未证明。
+| 探针 | 实际结果 | 证据与结论 |
+| --- | --- | --- |
+| 服务健康及 ping | HTTP 200 / HTTP 200 | 状态码已记录，正文丢弃；不证明 DB、日志、身份或版本 |
+| 匿名身份边界 | HTTP 401 / HTTP 401 | 未向任何身份发送请求；实际角色/项目授权未核验 |
+| OpenAPI/服务版本 | HTTP 401 | 服务路由清单、版本未核实 |
+| MySQL 端口 | `ConnectionRefusedError` | 未连接、未查询 |
+| 项目日志 | worktree 与项目根均不存在 `./logs` | 未读取日志 |
+| OCR/浏览器 | Tesseract 命令、Playwright、浏览器不可用；pytesseract 已安装到项目 `.venv` | OCR 不可用；无截图 OCR，也无 DOM/响应体/可访问性树替代证据 |
 
 ## 原始证据与安全扫描
 
-- 校验器要求受控原始件目录 `.specs/web-delivery-acceptance/evidence/T01/raw/`，目录权限 `0700`、文件权限 `0600` 且不得被 Git 跟踪；公开工件只保留脱敏索引。
-- 当前目录没有 Network/HAR、截图、响应、逐请求日志或 `evidence/T01/index.md`。无截图时校验器不会调用 OCR；截图本身仍是 TASK 要求的证据项，缺失仍须非零退出。具备截图时若 OCR 工具不可用/失败则该截图不可扫描并阻塞。
-- 实际校验命令输出：
+- 校验器要求受控原始件目录 `.specs/web-delivery-acceptance/evidence/T01/raw/`，目录权限 `0700`、文件权限 `0600` 且不得被 Git 跟踪；公开工件只存脱敏索引。
+- 当前没有 Network/HAR、截图、响应、逐请求日志或 `evidence/T01/index.md`。本轮无可供 OCR 或替代采集的授权身份请求；未创建虚构证据。
+- 精确 verify：`python3 scripts/acceptance/check_evidence.py --task T01 && git diff --check`。校验器因缺少原始证据和脱敏索引退出 `1`，所以 `&&` 后的 diff 检查未由该命令执行；另行执行的 `git diff --check` 结果记录在交付摘要中。
 
-```text
-BLOCKED .specs/web-delivery-acceptance/evidence/T01/raw: raw_evidence_directory_missing
-BLOCKED .specs/web-delivery-acceptance/evidence/T01/raw: network_and_har_evidence_required
-BLOCKED .specs/web-delivery-acceptance/evidence/T01/raw: screenshots_evidence_missing
-BLOCKED .specs/web-delivery-acceptance/evidence/T01/raw: responses_evidence_missing
-BLOCKED .specs/web-delivery-acceptance/evidence/T01/raw: request_logs_evidence_missing
-BLOCKED .specs/web-delivery-acceptance/evidence/T01/index.md: public_redacted_index_missing
-T01 evidence check blocked: 6 issue(s); values were not emitted.
-退出码：1
-```
+## 结论
 
-## 结论与最小外部缺口
-
-**BLOCKED；W1/T02 继续锁定。** 可达证据仅有健康/ping HTTP 200 和两个匿名保护路由 HTTP 401。不可达/缺失项为：MySQL `192.168.36.129:3306` 拒绝连接、项目工作树没有 `./logs`、无经核验的五类合成身份与角色映射、OpenAPI 被匿名访问拒绝、无浏览器与 OCR 可执行环境、无 Network/HAR/截图/响应/逐请求日志及脱敏索引。最小外部缺口：恢复登记测试库的可达性并提供非秘密实例归属与只读合成账号角色映射；提供已授权业务日志目录/只读范围；提供五类合成身份的可用测试登录方式；在具备浏览器和 OCR 的验收执行环境中运行真实请求并安全采集所需证据。齐备后重跑 TASK 精确 verify。健康检查和匿名 401 均不计为数据库、日志或身份实权通过。
+**BLOCKED；不释放 W1/T02。** 自决项已落盘：五类身份尝试以实际环境为准、范围限定在登记授权、OCR 不可用、原始证据保留 30 天。当前现场仍缺数据库连通性、可用的受认证合成身份访问方式、项目 `./logs`、浏览器及替代文本证据、原始 Network/HAR/截图/响应/逐请求日志和脱敏索引。健康/ping 200 与匿名 401 不计为身份、数据库或日志通过。现场条件恢复后需补采实际证据并重跑精确 verify。
