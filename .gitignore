@@ -21,3 +21,7 @@ lcov.info
 
 # 本地隔离工作树
 .worktrees/
+
+# Web delivery acceptance: raw evidence and self-owned runtime state, at any depth.
+.specs/web-delivery-acceptance/evidence/**/raw/
+.specs/web-delivery-acceptance/evidence/**/local-runtime/
