@@ -1,114 +1,175 @@
 #!/usr/bin/env python3
-"""T01 evidence integrity gate. Raw inputs are optional; unsupported formats fail closed."""
+"""Fail-closed checks for the web acceptance evidence ledger.
+
+This checker never reads process environment or prints evidence contents. It
+checks durable ignore coverage, tracked originals, and scans controlled raw
+text/image files without exposing matching values.
+"""
 
 from __future__ import annotations
 
 import argparse
+import os
 import re
-import shutil
 import subprocess
 import sys
 from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[2]
-EVIDENCE = ROOT / ".specs/web-delivery-acceptance/evidence"
-REPORT = EVIDENCE / "01-env.md"
-RAW = EVIDENCE / "raw"
-TEXT_TYPES = {".har", ".json", ".jsonl", ".txt", ".log", ".html", ".csv"}
-IMAGE_TYPES = {".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp"}
-SENSITIVE = (
-    re.compile(r"(?i)\bauthorization\s*[:=]\s*bearer\s+[A-Za-z0-9._~+/=-]{12,}"),
-    re.compile(r"(?i)\b(password|passwd|secret|api[_-]?key)\s*[:=]\s*[\"']?[^\s\"',;}]{8,}"),
-    re.compile(r"(?i)(__Host-session|af_session)\s*[:=]\s*[A-Za-z0-9._~-]{16,}"),
-)
+CHANGE = ".specs/web-delivery-acceptance"
+EVIDENCE = ROOT / CHANGE / "evidence"
+SKIP_DIRS = {".git", "node_modules", ".venv", "venv", "__pycache__"}
+SENSITIVE = {
+    "credential-like assignment": re.compile(
+        r"(?i)['\"]?\b(password|passwd|secret|api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|private[_-]?key|cookie)\b['\"]?\s*[:=]\s*['\"]?[^\s'\",}]+"
+    ),
+    "bearer token": re.compile(r"(?i)['\"]?authorization['\"]?\s*[:=]\s*['\"]?bearer\s+\S+"),
+    "email address": re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b"),
+    "phone number": re.compile(
+        r"(?<!\d)(?:\+?86[- .]?)?1[3-9](?:[- .]?\d){9}(?!\d)|"
+        r"(?<!\d)\+\d(?:[- .]?\d){9,14}(?!\d)|"
+        r"(?<!\d)(?:\+?1[- .]?)?\(?\d{3}\)?[- .]\d{3}[- .]\d{4}(?!\d)"
+    ),
+    "JWT-like token": re.compile(r"\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b"),
+    "national identity number": re.compile(r"(?<!\d)\d{17}[\dXx](?!\d)"),
+}
+TEXT_SUFFIXES = {".txt", ".log", ".json", ".har", ".html", ".htm", ".xml", ".csv", ".md", ".yaml", ".yml"}
+IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".webp", ".tif", ".tiff", ".bmp"}
 
 
-def scan_raw_files() -> tuple[int, list[str]]:
-    if not RAW.exists():
-        return 0, []
-    errors: list[str] = []
-    count = 0
-    tesseract = shutil.which("tesseract")
-    for path in sorted(RAW.rglob("*")):
-        if path.is_dir():
-            continue
-        count += 1
-        rel = path.relative_to(EVIDENCE).as_posix()
-        if path.is_symlink():
-            errors.append(f"{rel}: symlink")
-            continue
-        suffix = path.suffix.lower()
-        if suffix in TEXT_TYPES:
-            try:
-                content = path.read_text(encoding="utf-8")
-            except (OSError, UnicodeError):
-                errors.append(f"{rel}: unreadable text")
-                continue
-        elif suffix in IMAGE_TYPES:
-            if not tesseract:
-                errors.append(f"{rel}: OCR tool unavailable")
-                continue
-            result = subprocess.run(
-                [tesseract, str(path), "stdout", "quiet"],
-                capture_output=True,
-                text=True,
-                check=False,
-            )
-            if result.returncode:
-                errors.append(f"{rel}: OCR failed")
-                continue
-            content = result.stdout
-        elif suffix == ".pdf":
-            pdftotext = shutil.which("pdftotext")
-            if not pdftotext:
-                errors.append(f"{rel}: PDF scanner unavailable")
-                continue
-            result = subprocess.run(
-                [pdftotext, "-layout", str(path), "-"],
-                capture_output=True,
-                text=True,
-                check=False,
-            )
-            if result.returncode:
-                errors.append(f"{rel}: PDF scan failed")
-                continue
-            content = result.stdout
-        else:
-            errors.append(f"{rel}: unsupported file type")
-            continue
-        if any(pattern.search(content) for pattern in SENSITIVE):
-            errors.append(f"{rel}: sensitive-data pattern")
-    return count, errors
+def git(*args: str) -> subprocess.CompletedProcess[bytes]:
+    return subprocess.run(["git", *args], cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False)
+
+
+def fail(message: str) -> None:
+    print(f"BLOCKED: {message}")
+
+
+def raw_roots() -> list[Path]:
+    roots: list[Path] = []
+    walk_errors: list[OSError] = []
+    for base, dirs, _files in os.walk(ROOT, onerror=walk_errors.append):
+        dirs[:] = [d for d in dirs if d not in SKIP_DIRS]
+        for name in tuple(dirs):
+            if name in {"raw", "local-runtime"}:
+                roots.append(Path(base) / name)
+                dirs.remove(name)
+    if walk_errors:
+        raise OSError("one or more repository paths could not be enumerated")
+    return roots
+
+
+def scan_file(path: Path) -> list[str]:
+    suffix = path.suffix.lower()
+    if suffix in IMAGE_SUFFIXES:
+        tool = next((candidate for candidate in (Path("/usr/bin/tesseract"), Path("/usr/local/bin/tesseract")) if candidate.is_file()), None)
+        if tool is None:
+            return ["image OCR unavailable"]
+        result = subprocess.run([str(tool), str(path), "stdout"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, check=False)
+        if result.returncode:
+            return ["image OCR failed"]
+        content = result.stdout.decode("utf-8", errors="replace")
+    elif suffix in TEXT_SUFFIXES or not suffix:
+        try:
+            content = path.read_text(encoding="utf-8")
+        except (OSError, UnicodeError):
+            return ["text decoding/read failed"]
+    else:
+        return ["unsupported original format"]
+    # IPv4 endpoints are network metadata, not telephone numbers.
+    content = re.sub(r"(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?![\d.])", "[ipv4]", content)
+    return [category for category, pattern in SENSITIVE.items() if pattern.search(content)]
 
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--task", required=True, choices=("T01",))
+    parser.add_argument("--task", required=True, choices=[f"T{i:02}" for i in range(1, 12)])
     args = parser.parse_args()
-    if not REPORT.is_file():
-        print("BLOCKED: T01 evidence file missing")
-        return 2
-    report = REPORT.read_text(encoding="utf-8")
-    required = (
-        "T01 现场判定：BLOCKED",
-        "命令与退出码",
-        "五类合成身份",
-        "schema",
-        "审计日志",
-        "W1：锁定",
-        "工作区外副作用",
-    )
-    missing = [marker for marker in required if marker not in report]
-    count, errors = scan_raw_files()
-    if missing:
-        print("BLOCKED: report fields missing: " + ", ".join(missing))
-    if errors:
-        print("BLOCKED: raw evidence scan issues: " + "; ".join(errors))
-    if missing or errors:
+    problems: list[str] = []
+
+    # Prove ignore rules for every task, both directory classes, and nested paths.
+    probes = [
+        f".specs/web-delivery-acceptance/T{i:02}/{kind}/{nested}/sample.dat"
+        for i in range(1, 12)
+        for kind in ("raw", "local-runtime")
+        for nested in ("sample", "nested/deeper")
+    ]
+    ignored_paths_checked = 0
+    for candidate in probes:
+        ignored_paths_checked += 1
+        if git("check-ignore", "-q", "--", candidate).returncode != 0:
+            problems.append(f"ignore rule missing for {candidate}")
+
+    tracked = git("ls-files", "-z")
+    tracked_count = 0
+    tracked_original_count = 0
+    if tracked.returncode:
+        problems.append("git ls-files failed; tracked-original audit unavailable")
+    else:
+        for item in tracked.stdout.decode("utf-8", errors="replace").split("\0"):
+            if item:
+                tracked_count += 1
+                if any(part in {"raw", "local-runtime"} for part in Path(item).parts):
+                    tracked_original_count += 1
+                    problems.append(f"tracked original exists: {item}")
+
+    try:
+        roots = raw_roots()
+    except OSError:
+        roots = []
+        problems.append("repository paths could not be fully enumerated; original scan incomplete")
+    for root in roots:
+        if root.is_symlink():
+            problems.append(f"controlled original directory is a symlink: {root.relative_to(ROOT)}")
+            continue
+        try:
+            files = [p for p in root.rglob("*") if p.is_file()]
+        except OSError:
+            problems.append(f"cannot enumerate controlled originals: {root.relative_to(ROOT)}")
+            continue
+        for path in files:
+            try:
+                relative = path.relative_to(ROOT).as_posix()
+                if not path.resolve().is_relative_to(ROOT.resolve()):
+                    problems.append(f"controlled original resolves outside repository: {relative}")
+                    continue
+            except ValueError:
+                problems.append("controlled original resolves outside repository")
+                continue
+            for category in scan_file(path):
+                problems.append(f"original scan {category}: {relative}")
+
+    evidence_file = EVIDENCE / ("01-env.md" if args.task == "T01" else f"{int(args.task[1:]):02d}-" + {
+        "T02": "denominator", "T03": "api", "T04": "api", "T05": "api",
+        "T06": "web", "T07": "web", "T08": "web", "T09": "project",
+        "T10": "ci", "T11": "final",
+    }[args.task] + ".md")
+    if not evidence_file.is_file():
+        problems.append(f"required evidence file missing: {evidence_file.relative_to(ROOT)}")
+    elif args.task == "T01":
+        evidence = evidence_file.read_text(encoding="utf-8", errors="replace")
+        for category in scan_file(evidence_file):
+            problems.append(f"public evidence scan {category}: {evidence_file.relative_to(ROOT)}")
+        for marker, label in (
+            ("datasource_association: PASS", "service-to-approved-schema association"),
+            ("runtime_versions: PASS", "service/runtime versions"),
+            ("browser_version: PASS", "browser version"),
+            ("synthetic_identities: PASS", "five synthetic identities and role mapping"),
+            ("database_log_read_only: PASS", "database/log read-only permissions"),
+            ("raw_original_scan: PASS", "raw-original scan and controlled storage"),
+            ("probe_status: PASS", "required live probes"),
+        ):
+            if marker not in evidence:
+                problems.append(f"evidence gate incomplete: {label}")
+
+    for problem in problems:
+        fail(problem)
+    print(f"STATIC: ignore probes {ignored_paths_checked}/{len(probes)}; tracked files {tracked_count}; tracked originals {tracked_original_count}")
+    if problems:
+        print(f"{args.task} evidence gate: {len(problems)} blocking issue(s); no evidence values were printed")
         return 1
-    print(f"OK: T01 evidence complete; raw files scanned={count}; unhandled scan findings=0")
-    print("NOTE: evidence integrity passed; this does not release W1 when the report records BLOCKED")
+    print(f"{args.task} evidence gate: PASS; 44 ignore probes checked; no tracked originals; scan clean")
     return 0
 
 
