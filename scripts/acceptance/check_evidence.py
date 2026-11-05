@@ -4,9 +4,11 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
 import subprocess
+from collections import Counter
 from pathlib import Path
 
 
@@ -149,6 +151,83 @@ def scan_image(path: Path) -> bool:
     return not categories
 
 
+def validate_t01_index(raw_root: Path, files: list[Path], index_path: Path) -> int:
+    try:
+        index = index_path.read_text(encoding="utf-8")
+    except (OSError, UnicodeError):
+        report(index_path, "unreadable_t01_index")
+        return 1
+
+    failures = 0
+    for path in files:
+        reference = (Path("raw") / path.relative_to(raw_root)).as_posix()
+        if reference not in index:
+            report(index_path, "raw_evidence_missing_from_public_index")
+            failures += 1
+
+    for marker, category in (
+        ("REGISTERED_MYSQL_SCHEMA_PROBE_STATUS=PASS", "registered_mysql_schema_probe_unverified"),
+        ("REMOTE_SYNTHETIC_ROLE_PROBE_STATUS=PASS", "remote_synthetic_role_probe_unverified"),
+    ):
+        if marker not in index:
+            report(index_path, category)
+            failures += 1
+
+    metadata_path = raw_root / "network" / "live-login-page.json"
+    try:
+        metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError):
+        report(metadata_path, "unscannable_batch_metadata")
+        return failures + 1
+
+    if metadata.get("batch") != "T01-live-page-20261105-01" or metadata["batch"] not in index:
+        report(metadata_path, "batch_id_missing_or_unindexed")
+        failures += 1
+
+    for path_key, digest_key in (
+        ("network_path", "network_sha256"),
+        ("screenshot_path", "screenshot_sha256"),
+        ("browser_request_log_path", "browser_request_log_sha256"),
+        ("service_request_log_path", "service_request_log_sha256"),
+    ):
+        relative = Path(metadata.get(path_key, ""))
+        if relative.parts and relative.parts[0] == "raw":
+            relative = Path(*relative.parts[1:])
+        if not relative.parts or relative.is_absolute() or ".." in relative.parts:
+            report(metadata_path, "batch_evidence_path_invalid")
+            failures += 1
+            continue
+        artifact = raw_root / relative
+        try:
+            digest = hashlib.sha256(artifact.read_bytes()).hexdigest()
+        except OSError:
+            report(artifact, "batch_evidence_missing_or_unreadable")
+            failures += 1
+            continue
+        if digest != metadata.get(digest_key):
+            report(artifact, "batch_evidence_hash_mismatch")
+            failures += 1
+
+    if not metadata.get("service_journal_command") or metadata.get("service_journal_exit_code") != 0:
+        report(metadata_path, "service_probe_command_or_exit_code_missing")
+        failures += 1
+    try:
+        service_log_path = Path(metadata["service_request_log_path"])
+        if service_log_path.parts and service_log_path.parts[0] == "raw":
+            service_log_path = Path(*service_log_path.parts[1:])
+        service_lines = (raw_root / service_log_path).read_text(encoding="utf-8").splitlines()
+        actual = Counter(tuple(line.split()[1:]) for line in service_lines)
+        expected = Counter((entry["method"], entry["path"], str(entry["status"])) for entry in metadata["api_entries"])
+        if not expected or actual < expected:
+            report(metadata_path, "batch_api_entries_not_correlated_with_service_log")
+            failures += 1
+    except (OSError, UnicodeError, KeyError, TypeError):
+        report(metadata_path, "batch_service_log_unreadable_or_unlinked")
+        failures += 1
+
+    return failures
+
+
 def scan_task(task: str) -> int:
     raw_root = EVIDENCE_ROOT / task / "raw"
     public_records = PUBLIC_RECORDS[task]
@@ -216,6 +295,9 @@ def scan_task(task: str) -> int:
             failures += 1
         elif not scan_text(public_path):
             failures += 1
+
+    if task == "T01" and raw_root.is_dir() and len(public_records) == 1 and public_records[0].is_file():
+        failures += validate_t01_index(raw_root, files, public_records[0])
 
     if failures:
         print(f"{task} evidence check blocked: {failures} issue(s); values were not emitted.")

@@ -3,7 +3,7 @@
 ## 批次与基线
 
 - 批准基线：`75a1cc98519b517594636072074f5f8a5c4d6fe8`；T01 实现提交：`7c4c876e7204f36a75a8564d8acaaa3939bd89fa`；此前记录的续跑 HEAD `184cfa5c0bf7a4894381257a1d9192b986eef5c0` 是旧快照；本轮复核起点为 T01 分支 HEAD `3856af7781e032f1195eff1a6181a81da159b609`，批准基线是其祖先（`git merge-base --is-ancestor` exit 0）。
-- 批次：`T01-local-20261105-01`。状态：**本地替代环境的 T01 证据扫描与精确 verify 已通过；登记远端 MySQL 与五类远端角色权限仍未核验。本地结果不代表远端现场通过。**
+- 批次：`T01-local-20261105-01`。状态：**T01/W1 阻塞**；`REGISTERED_MYSQL_SCHEMA_PROBE_STATUS=UNVERIFIED`；`REMOTE_SYNTHETIC_ROLE_PROBE_STATUS=UNVERIFIED`。本地替代证据不代表远端现场通过。
 - R1.8 检查：已查阅 active `L-002` 与 `L-014`。本地 SQLite 仍与登记 MySQL 方言不同；因此本地启动迁移只证明替代环境可用，不折算为 MySQL 通过，也不重试依赖现成库的方案。
 
 ## 本地替代环境及差异
