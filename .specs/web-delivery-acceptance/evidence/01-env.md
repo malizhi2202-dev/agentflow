@@ -46,3 +46,13 @@
 ## T01 验收结论
 
 本地替代环境已实际走通登录、会话签发与身份权限读取；它无法证明登记 MySQL 环境上的身份映射、浏览器渲染或 MySQL 方言行为。精确校验器仍需对 PNG 执行 OCR；当前缺少 OCR 可执行引擎，因此扫描失败并按 fail-closed 规则阻止释放 W1/T02。不得把本地替代结果记为远端现场通过。
+
+## MALI-16 OCR 恢复与真实页面补充（2026-11-05）
+
+- OCR 缺口已在自有 T01 worktree 内恢复。检查 PATH 与本机工作区后未找到可复用 tesseract；用 apt download 下载 Ubuntu Jammy 的 tesseract-ocr、libtesseract4、liblept5、libgif7、tesseract-ocr-eng、tesseract-ocr-osd、tesseract-ocr-chi-sim 包，并用 dpkg-deb -x 解压至未跟踪的 evidence/T01/local-runtime/portable-tools/，无 sudo，未写系统目录或系统配置。便携包装器将 LD_LIBRARY_PATH、TESSDATA_PREFIX 限定在当前进程，并使用 eng+chi_sim。
+- tesseract --version → exit 0，版本 4.1.1；tesseract --list-langs → exit 0，包含 eng、chi_sim、osd。夹具实际扫描命令 tesseract raw/screenshots/local-ocr-fixture.png stdout → exit 0（OCR 输出只留在受限本地临时目录）；该 PNG 仍只是引擎夹具，不计产品截图。真实页截图扫描 tesseract raw/screenshots/live-login-page.png stdout → exit 0。
+- 真实页面批次 T01-live-page-20261105-01 使用 Playwright 1.64.1 与现有 Chromium headless shell，访问 http://192.168.36.129:5173/login；页面 HTTP 200、标题 AgentFlow，截图为 raw/screenshots/live-login-page.png。它是真实产品登录页，未使用 PNG 夹具替代。新 HAR 有 163 个 Network 条目；其中 GET /api/auth/me 与两次 GET /api/auth/list 均为 401，完整脱敏请求索引见 raw/network/live-login-page.json。
+- 对应服务请求日志以 journalctl --user --since 15 minutes ago --no-pager -o json（exit 0）只读读取，并仅保存匹配的时间、方法、路径和状态；三条 API Network 记录均找到唯一 journal 记录，时间差不超过 1 秒。脱敏记录为 raw/request-logs/live-page-service-requests.log；不保留原始 journal 消息。HAR、截图、客户端请求记录和服务日志均为 0600，父目录为 0700；这些原始材料及 OCR 工具/输出均未跟踪或提交。
+- LESSONS grep 命中 active L-009（systemd/端口重复进程）：已查阅；本次只对现存 5173/8000 服务取证，没有启动或重启服务，因此不复用历史手工启动方案。此前 L-002 已查阅；此增量只恢复本地 OCR 并补匿名真实页面证据，不重试数据库迁移方案。
+- 本地替代差异仍在：之前五类合成身份的登录和权限来自本地 SQLite，不能证明登记服务上的五类实权或实际 datasource/schema；本次真实页面和匿名 401 也不能替代这些验证。因此扫描器可通过仍不等于 T01 现场门槛通过，T02 继续锁定。
+- 本轮精确 verify：python3 scripts/acceptance/check_evidence.py --task T01 && git diff --check；实际输出与退出码记录于本次 issue 回复。提交写集只含 .specs/web-delivery-acceptance/evidence/01-env.md；便携工具及原始证据留在本地受控目录，不提交。
