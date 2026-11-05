@@ -82,6 +82,49 @@ def scan_file(path: Path) -> list[str]:
     return [category for category, pattern in SENSITIVE.items() if pattern.search(content)]
 
 
+def validate_task_records(task: str, evidence: str) -> list[str]:
+    """Require traceable batch records instead of accepting a file's existence."""
+    required_columns = {
+        "batch_id", "ID", "identity", "command", "exit_code", "output_index",
+        "status", "reason",
+    }
+    if task in {"T01", "T02"}:
+        required_columns.update({"version", "timestamp", "difference"})
+    if task in {"T03", "T04", "T05"}:
+        required_columns.update({"response", "database_before_after", "request_log"})
+    if task in {"T06", "T07", "T08"}:
+        required_columns.update({"request_response", "page_feedback", "request_log", "raw_scan"})
+    if task == "T09":
+        required_columns.update({"B_ID", "I_chain", "project_task_id", "operation_result", "dependency_status"})
+    if task == "T11":
+        required_columns.update({"AC", "TEST_UAT", "raw_scan", "retention", "cleanup"})
+
+    normalized = evidence.lower()
+    missing_headers = sorted(column for column in required_columns if column.lower() not in normalized)
+    problems = [f"evidence record contract missing field: {field}" for field in missing_headers]
+
+    # Every declared record must identify a concrete batch/ID, command result,
+    # output index and disposition. A status-only PASS marker is not evidence.
+    records = [line for line in evidence.splitlines() if line.lstrip().startswith("|")]
+    if len(records) < 3:
+        problems.append("evidence record contract has no tabular header and data rows")
+    else:
+        header = [cell.strip().lower().replace(" ", "_") for cell in records[0].strip().strip("|").split("|")]
+        indexes = {name: index for index, name in enumerate(header)}
+        missing = sorted(name for name in required_columns if name.lower() not in indexes)
+        for field in missing:
+            problems.append(f"evidence record table missing column: {field}")
+        for row_number, line in enumerate(records[2:], start=3):
+            cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
+            for field in ("batch_id", "ID", "command", "exit_code", "output_index", "status"):
+                index = indexes.get(field.lower())
+                if index is None:
+                    continue
+                if index >= len(cells) or not cells[index] or cells[index].lower() in {"-", "n/a", "待补", "todo"}:
+                    problems.append(f"evidence record row {row_number} missing {field}")
+    return problems
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--task", required=True, choices=[f"T{i:02}" for i in range(1, 12)])
@@ -147,21 +190,23 @@ def main() -> int:
     }[args.task] + ".md")
     if not evidence_file.is_file():
         problems.append(f"required evidence file missing: {evidence_file.relative_to(ROOT)}")
-    elif args.task == "T01":
+    else:
         evidence = evidence_file.read_text(encoding="utf-8", errors="replace")
         for category in scan_file(evidence_file):
             problems.append(f"public evidence scan {category}: {evidence_file.relative_to(ROOT)}")
-        for marker, label in (
-            ("datasource_association: PASS", "service-to-approved-schema association"),
-            ("runtime_versions: PASS", "service/runtime versions"),
-            ("browser_version: PASS", "browser version"),
-            ("synthetic_identities: PASS", "five synthetic identities and role mapping"),
-            ("database_log_read_only: PASS", "database/log read-only permissions"),
-            ("raw_original_scan: PASS", "raw-original scan and controlled storage"),
-            ("probe_status: PASS", "required live probes"),
-        ):
-            if marker not in evidence:
-                problems.append(f"evidence gate incomplete: {label}")
+        problems.extend(validate_task_records(args.task, evidence))
+        if args.task == "T01":
+            for marker, label in (
+                ("datasource_association: PASS", "service-to-approved-schema association"),
+                ("runtime_versions: PASS", "service/runtime versions"),
+                ("browser_version: PASS", "browser version"),
+                ("synthetic_identities: PASS", "five synthetic identities and role mapping"),
+                ("database_log_read_only: PASS", "database/log read-only permissions"),
+                ("raw_original_scan: PASS", "raw-original scan and controlled storage"),
+                ("probe_status: PASS", "required live probes"),
+            ):
+                if marker not in evidence:
+                    problems.append(f"evidence gate incomplete: {label}")
 
     for problem in problems:
         fail(problem)
