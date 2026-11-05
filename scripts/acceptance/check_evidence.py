@@ -144,7 +144,7 @@ def check_permissions(path: Path, is_dir: bool) -> bool:
         report(path, "unreadable")
         return False
     allowed = 0o700 if is_dir else 0o600
-    if mode & 0o077 or mode & 0o700 != allowed:
+    if mode != allowed:
         report(path, "raw_evidence_permissions_must_be_0700_directories_and_0600_files")
         return False
     return True
@@ -217,6 +217,26 @@ def validate_t01_index(raw_root: Path, files: list[Path], index_path: Path) -> i
         return 1
 
     failures = 0
+    required_records = (
+        "Python 3.14.0", "FastAPI 0.139.0", "SQLAlchemy 2.0.51",
+        "Uvicorn 0.49.0", "PyMySQL 2.2.8", "Playwright 1.64.1",
+        "Chromium 156.0.8078.4", "身份→角色→项目权限",
+        "DB 最小只读主体与范围：**BLOCKED**",
+        "日志最小只读主体与范围", "目录均为 `0700`，文件均为 `0600`",
+        "T01-handoff-20261106-01", "mysql_tcp=connected", "health_http=200",
+        "playwright=unavailable", "T01 当前状态 **BLOCKED**",
+    )
+    for marker in required_records:
+        if marker not in index:
+            report(index_path, "t01_environment_identity_permission_or_live_probe_record_missing")
+            failures += 1
+    if ("DB 最小只读主体与范围：**BLOCKED**" in index
+            or "T01 当前状态 **BLOCKED**" in index
+            or "本轮浏览器实时探针未运行" in index
+            or "五类登录、数据库 schema/主体、日志主体本轮未完整复探" in index):
+        report(index_path, "t01_required_live_environment_evidence_blocked")
+        failures += 1
+
     for path in files:
         reference = (Path("raw") / path.relative_to(raw_root)).as_posix()
         if reference not in index:
@@ -726,7 +746,7 @@ def scan_task(task: str) -> int:
             failures += 1
 
     for public_path in public_records:
-        if not public_path.is_file():
+        if public_path.is_symlink() or not public_path.is_file():
             report(public_path, "public_redacted_index_missing")
             failures += 1
         elif not scan_text(public_path):
@@ -751,11 +771,37 @@ def scan_task(task: str) -> int:
     return 0
 
 
+TASK_PREREQUISITES = {
+    "T02": ("T01",),
+    "T03": ("T01", "T02"),
+    "T04": ("T01", "T02"),
+    "T05": ("T01", "T02"),
+    "T06": ("T01", "T02"),
+    "T07": ("T01", "T02"),
+    "T08": ("T01", "T02"),
+    "T09": ("T01", "T02"),
+    "T11": tuple(f"T{i:02d}" for i in range(1, 11)),
+}
+
+
+def scan_task_with_prerequisites(task: str) -> int:
+    """A task cannot pass while any required upstream evidence is blocked."""
+    failures = 0
+    for prerequisite in TASK_PREREQUISITES.get(task, ()):
+        if scan_task(prerequisite) != 0:
+            report(EVIDENCE_ROOT / task, f"required_prerequisite_{prerequisite}_blocked")
+            failures += 1
+    if failures:
+        print(f"{task} evidence check blocked: {failures} prerequisite(s) failed; values were not emitted.")
+        return 1
+    return scan_task(task)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--task", required=True, choices=TASKS)
     args = parser.parse_args()
-    return scan_task(args.task)
+    return scan_task_with_prerequisites(args.task)
 
 
 if __name__ == "__main__":
