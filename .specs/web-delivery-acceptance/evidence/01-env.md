@@ -3,7 +3,7 @@
 ## 批次与基线
 
 - 批准基线：`75a1cc98519b517594636072074f5f8a5c4d6fe8`；T01 实现提交：`7c4c876e7204f36a75a8564d8acaaa3939bd89fa`；此前记录的续跑 HEAD `184cfa5c0bf7a4894381257a1d9192b986eef5c0` 是旧快照；本轮复核起点为 T01 分支 HEAD `3856af7781e032f1195eff1a6181a81da159b609`，批准基线是其祖先（`git merge-base --is-ancestor` exit 0）。
-- 批次：`T01-local-20261105-01`。状态：**T01/W1 阻塞**；`REGISTERED_MYSQL_SCHEMA_PROBE_STATUS=UNVERIFIED`；`REMOTE_SYNTHETIC_ROLE_PROBE_STATUS=UNVERIFIED`。本地替代证据不代表远端现场通过。
+- 批次：`T01-local-20261105-01`。状态：历史批次 T01/W1 曾阻塞；详见本文末尾的最新复探记录。
 - R1.8 检查：已查阅 active `L-002` 与 `L-014`。本地 SQLite 仍与登记 MySQL 方言不同；因此本地启动迁移只证明替代环境可用，不折算为 MySQL 通过，也不重试依赖现成库的方案。
 
 ## 本地替代环境及差异
@@ -39,7 +39,7 @@
 - `raw/network/network.json`：批次号、请求数、HTTP 状态码与脱敏说明。
 - `raw/network/live-login-page.har` 与 `raw/network/live-login-page.json`：批次 `T01-live-page-20261105-01` 的脱敏 Network/HAR 原始件及索引。
 - `raw/request-logs/live-login-page.log` 与 `raw/request-logs/live-page-service-requests.log`：客户端与服务端逐请求日志索引；后者与三条 API Network 记录逐一匹配。
-- `raw/probes.json`、`raw/probes/mysql.txt`、`raw/probes/roles.txt`：登记环境探针的结构化命令/批次/状态/退出码/输出索引关联记录；MySQL 失败与角色未运行均保留为阻塞证据。
+- `raw/probes.json` 与 `raw/probes/` 下的历史探针输出：保留旧端点拒绝连接及身份未运行的记录；最新本地隔离 MySQL 与角色探针见本文末尾。
 - `raw/screenshots/live-login-page.png`：真实产品登录页截图；OCR 扫描记录见补充批次。
 - `raw/responses/response.txt`：10 条路由状态码索引，无响应正文。
 - `raw/request-logs/requests.log`：应用生成的 10 条请求日志，不含认证载荷。
@@ -49,7 +49,7 @@
 
 ## T01 验收结论
 
-本地替代环境已实际走通登录、会话签发与身份权限读取；它无法证明登记 MySQL 环境上的身份映射或 MySQL 方言行为。补齐便携 OCR 与真实产品登录页证据后，当前 T01 原始证据扫描及精确 verify 均通过；这仅验证本地替代环境和已采集的匿名产品页面，不代表登记 MySQL 或五类远端角色权限通过。
+截至本节原始记录，本地 SQLite 结果不能证明 MySQL 方言或登记 API 的角色权限；后续在负责人指定的隔离 MySQL 与测试 API 上补做的实测见下方最新补充。
 
 ## MALI-16 OCR 恢复与真实页面补充（2026-11-05）
 
@@ -59,7 +59,7 @@
 - 对应服务请求日志以 journalctl --user --since 15 minutes ago --no-pager -o json（exit 0）只读读取，并仅保存匹配的时间、方法、路径和状态；三条 API Network 记录均找到唯一 journal 记录，时间差不超过 1 秒。脱敏记录为 raw/request-logs/live-page-service-requests.log；不保留原始 journal 消息。HAR、截图、客户端请求记录和服务日志均为 0600，父目录为 0700；这些原始材料及 OCR 工具/输出均未跟踪或提交。
 - LESSONS grep 命中 active L-009（systemd/端口重复进程）：已查阅；本次只对现存 5173/8000 服务取证，没有启动或重启服务，因此不复用历史手工启动方案。此前 L-002 已查阅；此增量只恢复本地 OCR 并补匿名真实页面证据，不重试数据库迁移方案。
 - 本地替代差异仍在：之前五类合成身份的登录和权限来自本地 SQLite，不能证明登记服务上的五类实权或实际 datasource/schema；本次真实页面和匿名 401 也不能替代这些验证。因此扫描器可通过仍不等于 T01 现场门槛通过，T02 继续锁定。
-- 本轮精确 verify（修复前）曾退出码 0；该结果不再作为当前校验器的复核依据。远端 MySQL/schema 与五类远端角色实权仍未核验，因此 T01/W1 保持阻塞。
+- 本轮精确 verify（修复前）曾退出码 0；该结果不再作为当前校验器的复核依据。远端 MySQL/schema 与五类远端角色实权仍未核验，因此当时 T01/W1 保持阻塞；后续环境说明与复探结果见本文末尾。
 
 ## 扫描器复核补充（2026-11-05）
 
@@ -90,3 +90,14 @@ T02 除四类原始证据及公开脱敏索引外，必须在 `raw/batches.json`
 - 五类远端角色命令 `NOT RUN: remote role probe`，退出码为 null（未运行），输出索引 `raw/probes/roles.txt` 记录未发送角色请求及原因；状态 NOT_RUN。没有角色实权证据，不标 PASS。
 - 校验器现要求探针清单的名称、批次 ID、命令原文、退出码/未运行状态、状态和输出索引逐项关联；PASS 另需退出码 0 与非空成功证据，失败/阻塞/未运行仍会阻塞 T01。上述关联只确保证据彼此对应，不会把登记环境的失败或缺测转成通过。
 - 复探批次 `T01-registered-readonly-20261105-02` 实际命令 `timeout 3 bash -c 'exec 3<>/dev/tcp/192.168.36.129/3306'` 退出码 1，脱敏 stderr 为 `Connection refused`，errno 111；脱敏输出索引仍为 `raw/probes/mysql.txt`，未到达 schema。五类身份仍未运行，原因为没有可授权的远端凭据签发路径；本次没有发送登录请求。
+
+## MALI-16 本地 MySQL 与五类身份补充（2026-11-05）
+
+- 按触发线程中项目负责人的环境说明，使用其提供的隔离 MySQL `127.0.0.1:3307` / `agentflow`（MySQL 8.0.46），项目 API 为 `http://192.168.36.129:8000`。该补充明确此前 `192.168.36.129:3306` 拒绝连接的探针针对旧端点；本批不访问其他库或表数据。只读元数据命令见 `raw/mysql.txt`：66 张表、5 个本批合成用户和 1 个本批合成项目，退出码 0。
+- 只在确认目标 ID 与 T01 项目无冲突后创建 1 个私有 T01 合成项目和 guest/admin/owner/participant/operator 五个合成身份；随机口令哈希写入本地 AppUser 记录，口令仅保存在 `local-runtime/mysql/credentials.txt`（0600），不在公开工件或原始证据中。目标项目 ID 仅赋给这些身份。 实测权限映射：guest=`user`/无权限；admin=`admin`/全局角色权限；owner=`user`/`project:read`,`project:write`；participant=`user`/`project:read`；operator=`user`/`project:read`,`task:read`,`task:run`。
+- 在 `http://192.168.36.129:8000` 实测每个身份 `POST /api/auth/login` + `GET /api/auth/me`，共 10 个请求均 HTTP 200，退出码 0。`raw/roles.txt` 记录 persona、后端角色、项目范围数量与有效权限，不含会话 cookie、口令或响应正文；这证明服务端实际读取了上述 MySQL 合成身份。
+- 批次和原始输出关联见 `raw/probes.json`；输出索引：`raw/mysql.txt`、`raw/roles.txt`、`raw/probes.json`。这批是在用户提供的隔离本地 MySQL 与现有测试服务上的实测，标记为本地替代环境；不扩大到其他环境或数据。
+
+- 历史批次 `T01-registered-readonly-20261105-02` 的旧端点命令和原始输出仍在 `raw/probes/mysql.txt`、`raw/probes/roles.txt`；其命令、状态和失败原因也保留在 `raw/probes.json`。负责人随后提供 `mysql -h 127.0.0.1 -P 3307 -u root` 作为隔离测试 MySQL 连接方式。本次实际使用 `--no-defaults` 防止客户端隐式读取本机配置，实际 SQL 命令逐字记录在 `raw/mysql.txt`。
+- 最新 MySQL 批次 `T01-live-mysql-20261105-02`：命令 `mysql --no-defaults --protocol TCP -h 127.0.0.1 -P 3307 -u root --batch --skip-column-names agentflow -e 'SELECT VERSION(); SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE(); SELECT COUNT(*) FROM app_users WHERE id IN ("t01-guest","t01-admin","t01-owner","t01-participant","t01-operator"); SELECT COUNT(*) FROM projects WHERE name="T01 synthetic authorization fixture" AND owner_id="t01-owner";'`，状态 PASS，退出码 0；`raw/mysql.txt` 包含批次号、命令、状态、退出码和成功证据。
+- 最新身份批次 `T01-live-roles-20261105-02`：命令 `python3.14 urllib POST /api/auth/login + GET /api/auth/me for five synthetic identities at http://192.168.36.129:8000`，状态 PASS，退出码 0；`raw/roles.txt` 包含批次号、命令、状态、退出码和 10/10 成功探针结果。
