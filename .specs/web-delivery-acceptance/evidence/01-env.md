@@ -79,6 +79,6 @@ T02 除四类原始证据及公开脱敏索引外，必须在 `raw/batches.json`
 ## G3 复核批次（2026-11-05）
 
 - 批次 `T01-g3-review-20261105-01`：以 `python3 -c` 将两条合成 JSON 字符串分别嵌入 `response.content.text`，调用 `sensitive_categories`。`password` 反例返回 `credential`，`access_token` 反例返回 `token`；Python 进程退出码 0。只输出类别，不输出合成字段值。
-- 未知格式反例沿用本地临时 `raw/unsupported-test.bin`：`python3 scripts/acceptance/check_evidence.py --task T01` 的合成目录复核报告 `unsupported_or_unscannable_raw_evidence_format`，退出码 1，且诊断无内容值。该临时文件不属于公开索引或已跟踪文件。
+- 未知格式反例使用临时 `raw/unsupported-review.bin`，内容为带合成口令的 JSON 文本：校验器退出码 1，并报告 `unsupported_or_unscannable_raw_evidence_format`、`possible_credential` 和 `raw_evidence_missing_from_public_index`；诊断未泄露值。测试文件已删除，不属于公开索引或已跟踪文件。
 - 登记环境只读探针批次 `T01-registered-readonly-20261105-01`：Python `socket.create_connection(('192.168.36.129', 3306), timeout=3)` 退出码 1，脱敏输出 `mysql_tcp=failed errno=111 error=ConnectionRefusedError`；未连接数据库、读取凭据或访问 schema。匿名 `GET /api/health` 与 `GET /api/auth/me` 分别返回 HTTP 200、401；探针进程退出码 0，未发送身份凭据。该匿名探针不能证明 datasource/schema 或五类角色实权；因 MySQL 端口拒绝连接且无可用获批签发路径，本批五类远端身份权限探针未运行（BLOCKED），不是 PASS。
 - 本轮精确校验命令：`PATH=".specs/web-delivery-acceptance/evidence/T01/local-runtime/portable-tools/bin:$PATH" python3 scripts/acceptance/check_evidence.py --task T01`，退出码 1；诊断仅 `registered_mysql_schema_probe_unverified` 与 `remote_synthetic_role_probe_unverified`，总结 `T01 evidence check blocked: 2 issue(s); values were not emitted.`。`git diff --check` 单独运行退出码 0。扫描器未检出 HAR 内嵌 JSON 敏感值；登记现场缺证据仍阻塞 W1/T02。
