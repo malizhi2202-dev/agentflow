@@ -2,15 +2,15 @@
 
 ## 批次与基线
 
-- 批准基线：`75a1cc98519b517594636072074f5f8a5c4d6fe8`；T01 实现提交：`7c4c876e7204f36a75a8564d8acaaa3939bd89fa`；本次续跑分支 HEAD：`184cfa5c0bf7a4894381257a1d9192b986eef5c0`。本轮只在该批准基线独立 worktree 上续跑，没有基于挂载 HEAD `62fc829ed9c27d24b1d3d0e16eb16705847b46ee` 实施。
+- 批准基线：`75a1cc98519b517594636072074f5f8a5c4d6fe8`；T01 实现提交：`7c4c876e7204f36a75a8564d8acaaa3939bd89fa`；此前记录的续跑 HEAD `184cfa5c0bf7a4894381257a1d9192b986eef5c0` 是旧快照；本轮复核起点为 T01 分支 HEAD `3856af7781e032f1195eff1a6181a81da159b609`，批准基线是其祖先（`git merge-base --is-ancestor` exit 0）。
 - 批次：`T01-local-20261105-01`。状态：**本地替代环境的 T01 证据扫描与精确 verify 已通过；登记远端 MySQL 与五类远端角色权限仍未核验。本地结果不代表远端现场通过。**
-- R1.8 检查：已查阅 active `L-002`。本次与曾依赖仓库中现成迁移库的方案不同：数据库文件由本任务新建、应用启动时显式执行迁移、所有账号均为合成身份。
+- R1.8 检查：已查阅 active `L-002` 与 `L-014`。本地 SQLite 仍与登记 MySQL 方言不同；因此本地启动迁移只证明替代环境可用，不折算为 MySQL 通过，也不重试依赖现成库的方案。
 
 ## 本地替代环境及差异
 
 - 在 `evidence/T01/local-runtime/` 启动应用自己的 SQLite 文件库，未连接、枚举或读取本机其它数据库。项目后端由 Python 3.14.0、FastAPI 0.139.0、SQLAlchemy 2.0.51、Uvicorn 0.49.0、PyMySQL 2.2.8 启动；SQLite 迁移启动输出为 38 项已应用、默认域已创建。Python 3.10.12 是任务校验器运行时；Node v22.23.1、npm 10.9.8。系统 MySQL 二进制为 8.0.46，但自建数据目录初始化被拒绝（errno 13），没有读写系统实例、数据或配置；因此本批使用 SQLite，与登记的 MySQL 权威方言存在方言差异。
 - `PROJECT_ROOT` 指向本目录下自建的 `project/`，用户文件、SQLite、审计日志、后端日志和合成口令均保存在此本地私有目录；目录权限 0700、文件 0600。合成口令哈希按项目 `backend/passwords.py` 生成，认证代码按 `backend/routes/auth_api.py` 的用户名/口令登录与 `backend/services/session_service.py` 的随机会话 cookie 签发方式运行。Cookie、口令和响应正文未写入原始证据或公开索引。
-- 本机浏览器和 Tesseract OCR 不可用；已尝试安装 Playwright 与 RapidOCR 备用环境，但大体积依赖下载缓慢而停止。截图目录中的 PNG 是本地生成的 OCR 扫描夹具，不是产品浏览器截图；不得将它解读为浏览器验收证据。真实浏览器版本未核实。
+- 初始采集时本机浏览器和 Tesseract OCR 不可用；此状态已被下方 2026-11-05 补充记录取代：之后恢复便携 Tesseract，并用 Playwright 1.64.1 / Chromium 156.0.8078.4 采集真实产品登录页。`local-ocr-fixture.png` 仍仅为 OCR 夹具；`live-login-page.png` 才是产品截图。
 - 远端登记测试环境此前只读探针曾返回 `/api/health` 与 `/api/ping` HTTP 200、匿名 `/api/projects` 与 `/api/auth/me` HTTP 401；这些仅代表当时状态码，不证明当前实例归属、数据库、日志或任一身份权限。
 
 ## 五类合成身份与权限映射
@@ -37,6 +37,9 @@
 
 - `raw/network/network.har`：10 个已认证请求的脱敏 HAR 元数据；登录载荷、cookie、响应正文在保存前省略。
 - `raw/network/network.json`：批次号、请求数、HTTP 状态码与脱敏说明。
+- `raw/network/live-login-page.har` 与 `raw/network/live-login-page.json`：批次 `T01-live-page-20261105-01` 的脱敏 Network/HAR 原始件及索引。
+- `raw/request-logs/live-login-page.log` 与 `raw/request-logs/live-page-service-requests.log`：客户端与服务端逐请求日志索引；后者与三条 API Network 记录逐一匹配。
+- `raw/screenshots/live-login-page.png`：真实产品登录页截图；OCR 扫描记录见补充批次。
 - `raw/responses/response.txt`：10 条路由状态码索引，无响应正文。
 - `raw/request-logs/requests.log`：应用生成的 10 条请求日志，不含认证载荷。
 - `raw/screenshots/local-ocr-fixture.png`：本地合成的 OCR 扫描夹具，不是产品截图。
@@ -55,4 +58,10 @@
 - 对应服务请求日志以 journalctl --user --since 15 minutes ago --no-pager -o json（exit 0）只读读取，并仅保存匹配的时间、方法、路径和状态；三条 API Network 记录均找到唯一 journal 记录，时间差不超过 1 秒。脱敏记录为 raw/request-logs/live-page-service-requests.log；不保留原始 journal 消息。HAR、截图、客户端请求记录和服务日志均为 0600，父目录为 0700；这些原始材料及 OCR 工具/输出均未跟踪或提交。
 - LESSONS grep 命中 active L-009（systemd/端口重复进程）：已查阅；本次只对现存 5173/8000 服务取证，没有启动或重启服务，因此不复用历史手工启动方案。此前 L-002 已查阅；此增量只恢复本地 OCR 并补匿名真实页面证据，不重试数据库迁移方案。
 - 本地替代差异仍在：之前五类合成身份的登录和权限来自本地 SQLite，不能证明登记服务上的五类实权或实际 datasource/schema；本次真实页面和匿名 401 也不能替代这些验证。因此扫描器可通过仍不等于 T01 现场门槛通过，T02 继续锁定。
-- 本轮精确 verify：`PATH=".specs/web-delivery-acceptance/evidence/T01/local-runtime/portable-tools/bin:$PATH" python3 scripts/acceptance/check_evidence.py --task T01 && git diff --check`；退出码 0，输出 `T01 evidence check passed: raw evidence scanned; public index contains no detected sensitive data.`，diff 检查无输出且退出码 0。提交写集只含 `.specs/web-delivery-acceptance/evidence/01-env.md`；便携工具及原始证据留在本地受控目录，不提交。
+- 本轮精确 verify（修复前）曾退出码 0；该结果不再作为当前校验器的复核依据。远端 MySQL/schema 与五类远端角色实权仍未核验，因此 T01/W1 保持阻塞。
+
+## 扫描器复核补充（2026-11-05）
+
+- `scripts/acceptance/check_evidence.py` 现在解析 JSON 对象中的敏感字段名和值，并对 `raw/` 下未知扩展名先尝试文本扫描、同时始终按未知格式阻塞；所有已知格式仍按文本、HAR JSON 或 OCR 路径扫描。
+- JSON 反例 `{\"password\":\"dummy-pass-123\"}` → `credential`；`{\"access_token\":\"dummy-token-12345678\"}` → `token`。未知格式反例输出 `BLOCKED .specs/web-delivery-acceptance/evidence/T01/raw/unsupported-test.bin: unsupported_or_unscannable_raw_evidence_format`，`T01 evidence check blocked: 1 issue(s); values were not emitted.`，退出码 1。
+- 原始件列表及四类证据分别见上方索引；它们均保存在受控 raw 路径，权限由校验器逐目录/逐文件核验。此扫描结果不补足登记 MySQL 与远端角色实权的现场证据。

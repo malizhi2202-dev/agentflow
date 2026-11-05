@@ -49,7 +49,30 @@ def report(path: Path, category: str) -> None:
 
 
 def sensitive_categories(text: str) -> set[str]:
-    return {category for category, pattern in PATTERNS if pattern.search(text)}
+    categories = {category for category, pattern in PATTERNS if pattern.search(text)}
+    try:
+        document = json.loads(text)
+    except (json.JSONDecodeError, TypeError):
+        return categories
+
+    credential_keys = {"password", "passwd", "secret", "api_key", "client_secret"}
+
+    def inspect(value: object) -> None:
+        if isinstance(value, dict):
+            for key, child in value.items():
+                normalized = re.sub(r"[- ]", "_", str(key).lower())
+                if child not in (None, "", [], {}):
+                    if normalized in credential_keys:
+                        categories.add("credential")
+                    if normalized == "token" or normalized.endswith("_token"):
+                        categories.add("token")
+                inspect(child)
+        elif isinstance(value, list):
+            for child in value:
+                inspect(child)
+
+    inspect(document)
+    return categories
 
 
 def tracked(path: Path) -> bool:
@@ -165,6 +188,10 @@ def scan_task(task: str) -> int:
         if group is None:
             report(path, "unsupported_or_unscannable_raw_evidence_format")
             failures += 1
+            # Still attempt a text scan so an unknown extension cannot hide a
+            # readable secret. The unsupported format remains a hard failure.
+            if not scan_text(path):
+                failures += 1
             continue
         found_groups[group].add(ext)
         is_image = ext in {"png", "jpg", "jpeg", "webp"}
