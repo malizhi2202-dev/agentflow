@@ -51,8 +51,8 @@ T02 在 `evidence/02-denominator.md` 列出**每个实际 I-ID 与 B-ID 的唯�
 <task id="T01" parallel="false" status="pending">
   <name>隔离验收环境和五类合成身份</name>
   <read_files>.specs/web-delivery-acceptance/{CHANGE,REQUIREMENT,DESIGN}.md; scripts/e2e/README.md; backend/database.py; backend/main.py; scripts/acceptance/check_evidence.py</read_files>
-  <write_files>.specs/web-delivery-acceptance/evidence/01-env.md; scripts/acceptance/check_evidence.py</write_files>
-  <action>锁定提交、服务/依赖/浏览器版本、隔离 MySQL、五类合成身份、只读库与日志探查权限及原始证据保留期限；真实运行健康/权限探针，逐项记命令、退出码、批次、输出索引与失败/未运行原因。建立上述最小校验器，逐件扫描原始 Network/HAR、截图（含图中文字）、响应及逐请求日志中的凭据/个人数据，核原始件受控路径和最小权限、公开工件仅存脱敏索引；缺件、无法扫描、疑似命中未处置、脱敏失败或原始件公开均非零并阻塞，诊断仅报位置与类别、不打印值。不可用项写阻塞，不接触生产数据。</action>
+  <write_files>.specs/web-delivery-acceptance/TASK.md; .specs/web-delivery-acceptance/evidence/01-env.md; scripts/acceptance/check_evidence.py; STATE.md</write_files>
+  <action>锁定提交、服务/依赖/浏览器版本、隔离库、五类合成身份、只读库与业务日志探查权限及原始证据保留期限；按证据类型逐项记录 PASS/BLOCKED/NOT APPLICABLE、命令、退出码、批次、脱敏输出和失败/未运行原因。数据库必须按运行服务真实 datasource/schema 验证，不固定假定端口或引擎；只读核查服务归属、业务日志范围和五类身份实权，无授权连接方式或身份材料则记录最小外部缺口，不用模拟值折算通过。逐件扫描实际原始 Network/HAR、截图、响应及逐请求日志中的凭据/个人数据；仅截图需要 OCR，其他类型按适用扫描器处理。原始件核受控路径和最小权限，公开工件仅存脱敏索引；缺件/无法扫描/未处置命中/脱敏失败/原件公开均阻塞。诊断仅报位置与类别、不打印值，不接触生产数据。</action>
   <verify>python3 scripts/acceptance/check_evidence.py --task T01 &amp;&amp; git diff --check</verify>
   <done>AC-10～14 的环境、身份、权限、期限及实时探针均有实际命令、批次、退出码、脱敏结果；原始 Network/HAR、截图、响应、逐请求日志的凭据/个人数据扫描成功且无未处置命中，缺项、扫描/脱敏失败或原始件越权可见均阻塞 W1。</done>
   <depends_on></depends_on><auto>true</auto>
