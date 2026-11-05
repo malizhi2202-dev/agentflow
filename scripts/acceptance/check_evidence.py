@@ -241,7 +241,7 @@ def validate_t01_local_substitute(raw_root: Path, index: str) -> bool:
     expected = {"t01-guest", "t01-admin", "t01-owner", "t01-participant", "t01-operator"}
     results = identities.get("results") if isinstance(identities, dict) else None
     identity_ok = (
-        identities.get("batch") == "T01-local-substitute-20261106-01"
+        identities.get("batch") == "T01-local-substitute-20261106-03"
         and isinstance(results, list)
         and {item.get("identity") for item in results if isinstance(item, dict)} == expected
         and all(item.get("status") == 200 for item in results if isinstance(item, dict))
@@ -249,7 +249,7 @@ def validate_t01_local_substitute(raw_root: Path, index: str) -> bool:
     browser_ok = (
         browser.get("health") == 200 and browser.get("identities") == 5
         and browser.get("browser") == "1.64.1" and browser.get("chromium") == "156.0.8078.4"
-        and network.get("batch") == "T01-local-substitute-20261106-01"
+        and network.get("batch") == "T01-local-substitute-20261106-03"
         and any(item.get("method") == "POST" and item.get("url") == "/api/auth/login" and item.get("status") == 200 for item in network.get("api", []))
         and any(item.get("method") == "GET" and item.get("url") == "/api/auth/me" and item.get("status") == 200 for item in network.get("api", []))
         and isinstance(health, dict)
@@ -298,6 +298,7 @@ def validate_t01_index(raw_root: Path, files: list[Path], index_path: Path) -> i
         "Python 3.14.0", "FastAPI 0.139.0", "SQLAlchemy 2.0.51",
         "Uvicorn 0.49.0", "PyMySQL 2.2.8", "Playwright 1.64.1",
         "Chromium 156.0.8078.4", "身份→角色→项目权限",
+        "T01-local-substitute-20261106-03",
         "DB 最小只读主体与范围：**BLOCKED**",
         "日志最小只读主体与范围", "目录均为 `0700`，文件均为 `0600`",
         "T01-handoff-20261106-01", "mysql_tcp=connected", "health_http=200",
