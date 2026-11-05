@@ -26,7 +26,7 @@ W2/W3/T10 滚动重叠时全局同时最多 3 个执行者。并行组各用独�
 
 T02～T09 是固定文件 owner 的执行容器；T02 按路由或页面把 I/B-ID 切成每批至多 5 行，T09 按同一真实项目链把 C-ID 切成每批至多 5 行。每批只占一个 slot，完成命令和证据校验后写入持久检查点并释放 slot；下一批从已核验检查点续接。每批目标 2～10 分钟，超时缩到更小批次，失败/阻塞写原因并停止依赖批次，禁止跳行或把整组交给单次上下文。每批记录 batch_id、ID 集合、身份、资源前缀、浏览器 profile、对应 I 前置、命令原文、退出码、运行版本/时间、脱敏输出索引和失败/未运行原因；校验器检查每项存在且命令输出属于该批，不接受手写“通过”。T02 冻结批次时逐批列出确切用例文件名及唯一 owner；当前 T06/T07/T08 各只可写下列固定 `06-run.mjs`/`07-run.mjs`/`08-run.mjs`，若需新增文件，先修订对应 task 的 `write_files` 清单并重过 Task 门，再写文件。W2/W3 仅跑定向用例；会在默认 5173/8000 和同一 MySQL 库写种子的 `scripts/e2e/run_e2e.sh` 只由 T11 独占环境串行执行。
 
-`scripts/acceptance/check_evidence.py` 由 T01 创建，CLI 固定为 `--task TNN`，读取该任务证据和 T02 冻结清单。T01/T02 的健康、权限、OpenAPI 与逐身份浏览器实时探针均核命令、退出码、批次、实际输出/差异和失败/未运行原因；T03～T08 对每个分配 ID 核定向运行命令与退出码、有效及适用拒绝/异常分支、请求/响应、页面反馈、适用的权威库前后态、逐请求日志、读屏/键盘/计算样式证据和状态；无请求例外须明确标记且不得伪造库/日志。T09 逐 C-ID 核运行命令/退出码、同批 B 与完整 I 链、真实 project_id/task_id/产品 run_id 及阻塞传播。T11 逐项核后端、前端与共享全量 E2E 的命令原文、退出码、运行批次、真实输出索引和失败/未运行原因，并核 AC-1～14、五轮 TEST/UAT、I/B/C 集合。任何缺行、缺层、命令失败、输出不匹配、错误关联或失败/阻塞误计通过均非零退出。校验器逐件扫描原始 Network/HAR、截图（含图中文字）、响应和逐请求日志中的凭据、令牌、个人数据；原始件仅限受控路径和最小访问权限，公开工件仅存脱敏索引。缺原始件、无法扫描、疑似命中未处置、脱敏失败或原始件进入公开附件均非零退出并阻塞；诊断仅报文件位置和类别，不打印值。T11 再核原始证据访问范围、授权记录、保留期限与到期清理记录，缺项或逾期未清理同样阻塞。
+`scripts/acceptance/check_evidence.py` 由 T01 创建，CLI 固定为 `--task TNN`，读取该任务证据和 T02 冻结清单。T01 在仓库级持久 `.gitignore` 中覆盖本 change 所有任务的 `raw/`、`local-runtime/` 目录（含任意层级的任务子目录）；校验器核实际证据路径均被忽略、没有原始件进入已跟踪文件或公开附件，忽略规则不代替访问控制和到期清理。T01/T02 的健康、权限、OpenAPI 与逐身份浏览器实时探针均核命令、退出码、批次、实际输出/差异和失败/未运行原因；T03～T08 对每个分配 ID 核定向运行命令与退出码、有效及适用拒绝/异常分支、请求/响应、页面反馈、适用的权威库前后态、逐请求日志、读屏/键盘/计算样式证据和状态；无请求例外须明确标记且不得伪造库/日志。T09 逐 C-ID 核运行命令/退出码、同批 B 与完整 I 链、真实 project_id/task_id/产品 run_id 及阻塞传播。T11 逐项核后端、前端与共享全量 E2E 的命令原文、退出码、运行批次、真实输出索引和失败/未运行原因，并核 AC-1～14、五轮 TEST/UAT、I/B/C 集合。任何缺行、缺层、命令失败、输出不匹配、错误关联或失败/阻塞误计通过均非零退出。校验器逐件扫描原始 Network/HAR、截图（含图中文字）、响应和逐请求日志中的凭据、令牌、个人数据；原始件仅限受控路径和最小访问权限，公开工件仅存脱敏索引。缺原始件、无法扫描、疑似命中未处置、脱敏失败或原始件进入公开附件均非零退出并阻塞；诊断仅报文件位置和类别，不打印值。T11 再核原始证据访问范围、授权记录、保留期限与到期清理记录，缺项或逾期未清理同样阻塞。
 
 ## 分母与 owner 规则
 
@@ -36,12 +36,12 @@ T02 在 `evidence/02-denominator.md` 列出**每个实际 I-ID 与 B-ID 的唯�
 
 <task id="T01" parallel="false" status="pending">
   <name>隔离验收环境和五类合成身份</name>
-  <read_files>.specs/web-delivery-acceptance/{CHANGE,REQUIREMENT,DESIGN}.md; scripts/e2e/README.md; backend/database.py; backend/main.py; scripts/acceptance/check_evidence.py</read_files>
-  <write_files>.specs/web-delivery-acceptance/evidence/01-env.md; scripts/acceptance/check_evidence.py</write_files>
-  <action>锁定提交、服务/依赖/浏览器版本、隔离 MySQL、五类合成身份、只读库与日志探查权限及原始证据保留期限；真实运行健康/权限探针，逐项记命令、退出码、批次、输出索引与失败/未运行原因。建立上述最小校验器，逐件扫描原始 Network/HAR、截图（含图中文字）、响应及逐请求日志中的凭据/个人数据，核原始件受控路径和最小权限、公开工件仅存脱敏索引；缺件、无法扫描、疑似命中未处置、脱敏失败或原始件公开均非零并阻塞，诊断仅报位置与类别、不打印值。不可用项写阻塞，不接触生产数据。</action>
-  <verify>python3 scripts/acceptance/check_evidence.py --task T01 &amp;&amp; git diff --check</verify>
-  <done>AC-10～14 的环境、身份、权限、期限及实时探针均有实际命令、批次、退出码、脱敏结果；原始 Network/HAR、截图、响应、逐请求日志的凭据/个人数据扫描成功且无未处置命中，缺项、扫描/脱敏失败或原始件越权可见均阻塞 W1。</done>
-  <depends_on></depends_on><auto>false</auto>
+  <read_files>.specs/web-delivery-acceptance/{CHANGE,REQUIREMENT,DESIGN}.md; scripts/e2e/README.md; backend/database.py; backend/main.py; scripts/acceptance/check_evidence.py; .gitignore</read_files>
+  <write_files>.specs/web-delivery-acceptance/evidence/01-env.md; scripts/acceptance/check_evidence.py; .gitignore</write_files>
+  <action>锁定提交、服务/依赖/浏览器版本、隔离 MySQL、五类合成身份、只读库与日志探查权限及原始证据保留期限；真实运行健康/权限探针，逐项记命令、退出码、批次、输出索引与失败/未运行原因。datasource 归属必须重采服务版本/实例与获批 MySQL schema 的只读、非秘密关联证据，例如获批的脱敏部署清单、已脱敏启动记录与该 schema 只读查询的可关联结果；每条注明来源、时间、实例标识和交叉核对结果。禁止读取进程环境（含 /proc/*/environ、环境变量转储及携带环境的进程/服务查询）、密钥或可能含凭据的配置原文；仅有端口、health、401 或单独的 schema 查询不能证明服务 datasource 归属，无法建立关联就记 BLOCKED。建立上述最小校验器，逐件扫描原始 Network/HAR、截图（含图中文字）、响应及逐请求日志中的凭据/个人数据，核原始件受控路径和最小权限、公开工件仅存脱敏索引；在仓库 `.gitignore` 加入覆盖本 change 所有任务任意层级 `raw/` 与 `local-runtime/` 的持久规则，并用 `git check-ignore` 和已跟踪文件检查核实。缺件、无法扫描、疑似命中未处置、脱敏失败、原始件公开或忽略规则失效均非零并阻塞，诊断仅报位置与类别、不打印值。不可用项写阻塞，不接触生产数据。</action>
+  <verify>python3 scripts/acceptance/check_evidence.py --task T01 &amp;&amp; git check-ignore -q .specs/web-delivery-acceptance/evidence/T01/raw/probe.har &amp;&amp; git check-ignore -q .specs/web-delivery-acceptance/evidence/T11/local-runtime/probe.log &amp;&amp; git diff --check</verify>
+  <done>AC-10～14 的环境、身份、权限、期限及实时探针均有实际命令、批次、退出码、脱敏结果；datasource 有不读取进程环境或密钥的只读关联证据；仓库级持久忽略覆盖所有任务的 raw/local-runtime 且无已跟踪原始件；原始 Network/HAR、截图、响应、逐请求日志的凭据/个人数据扫描成功且无未处置命中。任一缺项、扫描/脱敏失败、忽略失效或原始件越权可见均阻塞 W1/T02。</done>
+  <depends_on></depends_on><auto>true</auto>
 </task>
 
 <task id="T02" parallel="false" status="pending">
@@ -151,11 +151,17 @@ T02 在 `evidence/02-denominator.md` 列出**每个实际 I-ID 与 B-ID 的唯�
 ## 门禁与自检
 
 - [x] 连续 T01～T11，包含可并行 T03～T08；依赖图无反向边。
-- [x] 每项列 `id/name/read_files/write_files/action/verify/done/depends_on/auto`；三位专家逐项投票均为 👤，T01～T11 的 `auto` 已定稿为 `false`。
-- [x] `write_files` 限于 DESIGN §0.5.1 的验收文件或有证据后最小测试能力；未列禁动的微调/生产数据/历史 change。
+- [x] 每项列 `id/name/read_files/write_files/action/verify/done/depends_on/auto`；T01 为工作区内可逆任务，按当前 Workspace Context 的 R13 覆盖标 `auto=true`，其余任务原票仍需按各自执行边界复核。
+- [ ] T01 新增 `.gitignore` 为 DESIGN D4 原始证据隔离的仓库级持久控制；是否符合 DESIGN §0.5.1 写集边界，待本次架构师与研发负责人复核。未触碰禁动的微调/生产数据/历史 change。
 - [x] verify 均为可执行命令；T01 规划的校验器核探针、逐行浏览器命令/退出码、四层证据、敏感扫描及最终全量命令输出；实现和功能验收仍待 4-dev，本文未声称已通过。
 - [x] 共享全量 E2E 只在 T11 串行运行；T02～T09 按至多 5 ID 的持久批次、失败阻塞续接与释放 slot 滚动验收；T10 提前到 T02 后首个空闲 slot，限定配置文件及供应链证据文件。
-- [x] 逐 task 自动化三票已收齐：研发负责人、资深测试工程师、安全审计师对 T01～T11 均投 👤。第三轮修订版 `0c3002c2` 的 Task 门四票已收齐：工程效能专家、架构师、研发负责人、资深测试工程师均 ✅，4/4 通过，可进入 4-dev。
+- [ ] 逐 task 自动化旧票及第三轮 `0c3002c2` 的 Task 门 4/4 只适用旧版，不覆盖本次 T01 写集、取证约束与 `auto` 修订；本版待四位 Task 门专家复核，T01 未重新通过且完成验证前不释放 W1/T02。
+
+### T01 边界修订待复核（2026-11-05）
+
+- 新增仓库级 `.gitignore` 至 T01 `read_files/write_files`，以覆盖本 change 所有任务任意层级的 `raw/`、`local-runtime/`；`verify` 加两端路径的 `git check-ignore` 探针，校验器还须核实际路径与已跟踪文件。
+- datasource 归属只接受不读取进程环境、密钥或含凭据配置原文的只读关联证据；服务实例与获批 schema 无法关联时保持 BLOCKED。
+- 旧版 4/4 结果保留为历史票据。本次修订的 Task 门票数：0/4（待复核）；T01 的工作区内实现按 Workspace Context 标 `auto=true`，不代表运行证据已通过。
 
 ### 第三轮 Task 门裁决（2026-11-04）
 
