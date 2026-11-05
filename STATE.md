@@ -1,15 +1,15 @@
 # STATE — 跨会话状态
 
 > 本文件记录当前进行中的工作与上次断点。**每次会话结束前更新**。
-> 最近更新：2026-11-05（web-delivery-acceptance T01 写集与 datasource 取证边界修订，Task 门待复核；历史记录保留）
+> 最近更新：2026-11-05（web-delivery-acceptance T01 修订版 Task 门 3/4 多数通过；工程效能专家反对意见已纳入实施验收；历史记录保留）
 
 ## 会话状态（GO.md 第一步四字段 · 2026-10-24 起必填）
 
 - **活跃 Change**：`web-delivery-acceptance`（`CHANGE.md` 修订版 G1 复审 4/4 通过；`REQUIREMENT.md` 第八版需求门 4/4 通过；v27/v28 为独立历史工作，既有未提交改动需保护）。此前活跃 change `v27-ui-polish` 的实现、验证与浏览器走查状态见 `.specs/v27-ui-polish/TEST.md`。
   - 前序**已全部提交**：`v25-r25-clearance`（五笔 `bb54ea48/92e62cc7/66913ab1/9531ed8b/45a2526f` + 用户 `34991e73`）· `v24-doc-refresh` · `ui-parity`（`51fd105d`）· `v22-*` 三件 · `v23-multica-import`——**origin/main 已追至 `66aed2d5`（用户自推）**；本会话新笔（`68c54285` + docs）未推，push 与否仍留用户定
-- **当前阶段**：3-task 局部修订待 Task 门复核；旧版第三轮 4/4 票不覆盖本次 T01 写集与 datasource 取证边界。父 issue 仍在 4-dev 执行，W1/T02 保持锁定。
-- **当前 Task**：T01 新增 `.gitignore` 写集及全任务 `raw/`、`local-runtime/` 持久忽略约束；datasource 归属须用非秘密只读证据重采；T01 按当前工作区协议 `<auto>true</auto>`，待新 Task 门与实际验证。
-- **中断任务**：T01 新版 Task 门待四票、隔离环境与 datasource 归属待实际验证；W1/T02 不释放；实时 I/B 分母与逐行 owner 待 T02 冻结；`--bg-panel`、图表可读替代内容及项目关联待真实页面逐行取证。
+- **当前阶段**：3-task 局部修订已获 Task 门 3/4 多数通过，进入 4-dev 的 T01 实施；旧版第三轮 4/4 票不覆盖本次修订。父 issue 仍在 4-dev 执行，W1/T02 保持锁定。
+- **当前 Task**：T01 新增 `.gitignore` 写集及全任务 `raw/`、`local-runtime/` 持久忽略约束；datasource 归属须用非秘密只读证据重采；T01 `<auto>true</auto>`，待实际验证。工程效能专家要求逐测 T01～T11 两类目录及嵌套样例，已跟踪原始件检查失败须非零退出。
+- **中断任务**：隔离环境、datasource 归属、全任务忽略与证据扫描待 T01 实际验证；W1/T02 不释放；实时 I/B 分母与逐行 owner 待 T02 冻结；`--bg-panel`、图表可读替代内容及项目关联待真实页面逐行取证。
 - **已留档议题**：`web-acceptance-report-automation`（v2 仅为验收证据自动汇总与报表效率增强，不承接 v1 原始诉求）。
 - **ai_context_doc**：`CLAUDE.md`（2026-10-24 用户选定；`.specs/CONTEXT.md` 已作废不用）
 - **last_intel_scan**：（未跑；按用户选择跳过）
