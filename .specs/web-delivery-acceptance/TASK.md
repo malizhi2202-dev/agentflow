@@ -7,8 +7,9 @@
 ## 波次与依赖
 
 ```text
-W0  T01 隔离环境与身份
- ↓
+W0a T00 静态测试用例编制（仅计划，不接触现场；可立即执行）
+W0b T01 隔离环境与身份（真实证据仍 BLOCKED；与 T00 可并行）
+ ↓ 仅 T00 与 T01 均完成且 T01 verify 退出码 0 才释放 W1
 W1  T02 实时分母与唯一 owner 冻结
  ↓
 W2  T03[P] T04[P] T05[P]   接口逐行取证，至多 3 个并行
@@ -30,18 +31,35 @@ T02～T09 是固定文件 owner 的执行容器；T02 按路由或页面把 I/B-
 
 ## 分母与 owner 规则
 
+### 2026-11-05 T01/W1 依赖复核（待本轮 Task 门投票）
+
+- 当前挂载 HEAD `19d92ee4`；`git status --short --branch` 仅见未跟踪 `.multica/`、`AGENTS.md`。`git cat-file -t 5212a92e` 返回 `commit`，但当前 HEAD 下 `scripts/acceptance/`、`evidence/`、`logs/` 均未出现。`5212a92e` 的 T01 实现是历史提交证据，不视为当前 worktree 的已验证产物；回收时先核对提交归属与文件集，保护现有改动，不 reset。
+- 开发执行在评论 `01a1aaac-1346-76d1-99ea-2b91cd3dd04a` 报告 T01 校验器 verify exit 2、`git diff --check` exit 0；服务归属 PASS，原始件/文本扫描/截图 OCR 为 NOT APPLICABLE；datasource/schema、业务日志、五类身份实权及访问留存仍 BLOCKED。该输出属于其工作树，当前挂载未复跑，不折算为 T01 完成。
+- T00 只编制静态候选用例，属于工作区内文档任务，`auto=true`；T01 仅工作区内实现/测试部分按最新工作区协议 `auto=true`，其中需要读密钥、变更系统/数据库配置的动作仍禁止。T02 的真实分母和唯一 owner 冻结须同时等 T00 产物与 T01 verify 退出码 0；T03～T09 与 T11 的现场接口、权威库、业务日志、五类身份及复杂项目验收继续 BLOCKED，不以静态用例、health 200、匿名 401 或端口监听抵扣。
+- **W1 回收点**：回收 T00 的 `00-case-plan.md` 与原样 verify 输出；再从包含 T01 实现的正确 worktree/提交核对 `01-env.md`、校验器及真实现场证据，重跑 T01 verify 并记录退出码。两者齐备且 Task 门复核通过后，才由开发执行启动 T02 的实时 OpenAPI/浏览器探针及差异冻结。
+
 T02 在 `evidence/02-denominator.md` 列出**每个实际 I-ID 与 B-ID 的唯一 owner**、对应方法+路径或页面+身份+状态+动作、实测源和差异。I-ID 按实际 OpenAPI handler 所在路由文件归 T03（身份/Agent/工具/工作流/编排）、T04（项目/任务/执行/会话/指标/告警/审计）、T05（其余）；跨文件以真实 handler 唯一归属。B-ID 按实际所属页面归 T06（P-01～P-13，P-04 的 B-008/B-207～B-231 均归此组）、T07（P-14～P-27）、T08（P-28～P-38）。B-214 必核 I-113；跨组 C 引用不转移 B 结果 owner。页面 P-ID 和 B-ID 的异常映射以附录 B 所列实际 P-ID 为准，T02 明记冲突行。T02 完成前各组不得把旧 275/254/44 计为通过；新增/缺失/重复/多请求先修矩阵并重过 Task 门。逐行 owner 集合必须无漏无重；C 行全归 T09。
 
 ## 任务清单
 
-<task id="T01" parallel="false" status="pending">
+<task id="T00" parallel="true" status="pending">
+  <name>编制 W1 静态候选测试用例与现场回收清单</name>
+  <read_files>.specs/web-delivery-acceptance/{REQUIREMENT,DESIGN,UI-DESIGN,TASK}.md; backend/main.py; frontend/src/App.tsx; frontend/src/pages/*; scripts/e2e/README.md</read_files>
+  <write_files>.specs/web-delivery-acceptance/evidence/00-case-plan.md</write_files>
+  <action>依据附录 A/B/C/D 与源码快照编制 T02 的候选用例：每条写静态 I/B/C ID、身份/状态/动作、预期反馈、适用数据与日志断言、候选 owner、对应浏览器或 HTTP 探针命令、现场待取得的证据及 BLOCKED 回收条件；按至多 5 ID 分批规划。明确静态候选不能替代实时 OpenAPI、逐身份浏览器分母或 T01 现场验证；不连接服务/数据库，不生成通过数，不写 TEST/UAT。</action>
+  <verify>git diff --check &amp;&amp; test -s .specs/web-delivery-acceptance/evidence/00-case-plan.md &amp;&amp; rg -q 'W1 回收点' .specs/web-delivery-acceptance/evidence/00-case-plan.md</verify>
+  <done>AC-1/4/8 的静态候选用例与 W1 回收点已落盘；全部现场断言仍标 BLOCKED/待实测，T01 未通过时不释放 T02。</done>
+  <depends_on></depends_on><auto>true</auto>
+</task>
+
+<task id="T01" parallel="false" status="blocked">
   <name>隔离验收环境和五类合成身份</name>
   <read_files>.specs/web-delivery-acceptance/{CHANGE,REQUIREMENT,DESIGN}.md; scripts/e2e/README.md; backend/database.py; backend/main.py; scripts/acceptance/check_evidence.py</read_files>
   <write_files>.specs/web-delivery-acceptance/evidence/01-env.md; scripts/acceptance/check_evidence.py</write_files>
   <action>锁定提交、服务/依赖/浏览器版本、隔离 MySQL、五类合成身份、只读库与日志探查权限及原始证据保留期限；真实运行健康/权限探针，逐项记命令、退出码、批次、输出索引与失败/未运行原因。建立上述最小校验器，逐件扫描原始 Network/HAR、截图（含图中文字）、响应及逐请求日志中的凭据/个人数据，核原始件受控路径和最小权限、公开工件仅存脱敏索引；缺件、无法扫描、疑似命中未处置、脱敏失败或原始件公开均非零并阻塞，诊断仅报位置与类别、不打印值。不可用项写阻塞，不接触生产数据。</action>
   <verify>python3 scripts/acceptance/check_evidence.py --task T01 &amp;&amp; git diff --check</verify>
   <done>AC-10～14 的环境、身份、权限、期限及实时探针均有实际命令、批次、退出码、脱敏结果；原始 Network/HAR、截图、响应、逐请求日志的凭据/个人数据扫描成功且无未处置命中，缺项、扫描/脱敏失败或原始件越权可见均阻塞 W1。</done>
-  <depends_on></depends_on><auto>false</auto>
+  <depends_on></depends_on><auto>true</auto>
 </task>
 
 <task id="T02" parallel="false" status="pending">
@@ -51,7 +69,7 @@ T02 在 `evidence/02-denominator.md` 列出**每个实际 I-ID 与 B-ID 的唯�
   <action>运行中服务 OpenAPI 逐方法+路径、真实浏览器逐身份/状态可达控件重取分母；按路由/页面至多 5 ID 一批写持久检查点，记录探针命令、退出码、批次、实测输出、身份与差异，每批核验后释放 slot，超时缩批、失败阻塞续接。全部批次完成后才统一核对附录 A/B/C、34 流程 I/241 独立 I 与 44 C 引用，冻结唯一 owner、资源分区、逐批确切用例文件名及对应 I 前置；新增文件须先更新对应 task 的 write_files 并重过 Task 门后写入；有分母差异同样重过 Task 门。</action>
   <verify>python3 scripts/acceptance/check_evidence.py --task T02 &amp;&amp; git diff --check</verify>
   <done>AC-1/4/8：全部持久批次的实时探针命令、退出码、输出与差异可核；最后统一冻结 I/B/C 唯一 owner、无漏无重；未对齐项阻塞后续分子。</done>
-  <depends_on>T01</depends_on><auto>false</auto>
+  <depends_on>T00,T01</depends_on><auto>false</auto>
 </task>
 
 <task id="T03" parallel="true" status="pending">
