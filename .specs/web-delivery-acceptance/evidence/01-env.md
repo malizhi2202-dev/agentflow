@@ -1,41 +1,38 @@
-# T01 环境与身份证据
+# T01 — 隔离环境与证据记录
 
-- task: T01
-- status: BLOCKED（W1/T02 保持锁定）
-- verified_at: 2026-11-05（本地工作区时区）
-- checkout: `agent/agent/mali-6-1b5606ac2741-0d452b57892b`
-- checkout_head_at_probe: `9d12df412e8784417fda1f248a4beb85e762c942`
-- approved_environment: `192.168.36.129` / `agentflow`（test-environments 登记）
-- raw_materials_created: none
-- retention: 本轮未产生原始截图/HAR/响应/逐请求日志；无清理对象。后续原始材料须只放在受控且被忽略的目录，并在 T11 核验清理；公开工件只保留脱敏摘要与索引。
+状态：**BLOCKED，未验收；W1/T02 保持锁定。** 本记录只陈述本工作树内可复核的事实，不将其他工作树/历史批次的结果当作本次证据。任务基线 `HEAD`：`9d12df41`（开始时）。
 
-## 实际只读探针
+## 环境归属与探针
 
-| 批次 | 命令 | 退出码 | 脱敏结果 |
-|---|---|---:|---|
-| T01-env-01 | `systemctl --user --no-pager --type=service --state=running --plain` | 0 | `agentflow-backend.service`、`agentflow-frontend.service`、`agentflow-mysql.service` 均 active；MySQL unit 描述绑定本机 `127.0.0.1:3307`。 |
-| T01-env-02 | `ss -ltn` | 0 | MySQL 3307 仅监听 `127.0.0.1`；API 8000 与前端 5173 监听 `0.0.0.0`。监听地址不单独视作隔离证明。 |
-| T01-env-03 | `systemctl --user show agentflow-backend.service --property=Id,ActiveState,MainPID,FragmentPath`；MySQL unit 同命令 | 0 | API unit PID `1921`，MySQL unit PID `985`；未读取 unit 原文或进程环境。 |
-| T01-env-04 | `mysql --no-defaults --protocol=tcp -h127.0.0.1 -P3307 -uroot --connect-timeout=2 --batch --skip-column-names -e "SELECT VERSION(); SELECT SCHEMA_NAME FROM information_schema.schemata WHERE SCHEMA_NAME='agentflow';"` | 0 | 版本 `8.0.46-0ubuntu0.22.04.4`；获批 schema `agentflow` 存在。只读查询；没有修改 schema 或数据。 |
-| T01-env-05 | `mysql --no-defaults --protocol=tcp -h127.0.0.1 -P3307 -uroot --connect-timeout=2 --batch --skip-column-names -e "SELECT ID, USER, HOST, DB, COMMAND FROM information_schema.PROCESSLIST WHERE DB='agentflow';"` | 0 | 三条连接均为 `DB=agentflow`、`COMMAND=Sleep`；仅记录非秘密连接元数据。查询身份为 `root`，不能证明最小只读权限。 |
-| T01-env-06 | `ss -tnp | rg ':(54774\|54778\|54758)([[:space:]]|$)'` | 0 | MySQL 3307 的三个对端 socket 均对应 `python` PID `1921`；与 API unit PID 相同，关联到获批 `agentflow` schema。未读取进程环境。 |
-| T01-env-07 | `curl --silent --show-error --max-time 3 http://127.0.0.1:8000/api/health --output /dev/null --write-out 'HTTP %{http_code}\n'` | 0 | HTTP 200；健康路由响应未输出或保存正文。 |
-| T01-env-08 | `ls -ld /tmp/mysql /var/tmp/agentflow-mysql/data .logs logs` | 2 | `/tmp/mysql`、项目 `.logs`、`logs` 不存在；现有 MySQL 数据目录为 `/var/tmp/agentflow-mysql/data`。仅列目录元数据。 |
-| T01-env-09 | `python3 --version; node --version; pnpm --version` | 0 | Python `3.14.0`、Node `22.23.1`、pnpm `12.15.0`。 |
-| T01-env-10 | `mysql --no-defaults --protocol=tcp -h127.0.0.1 -P3307 -uroot --connect-timeout=2 --batch --skip-column-names -e "SELECT VERSION();"` | 0 | MySQL `8.0.46-0ubuntu0.22.04.4`。 |
-| T01-env-11 | `for browser in chromium chromium-browser google-chrome firefox; do command -v "$browser" || true; done` | 0 | 没有发现这些浏览器在当前命令搜索路径中的可执行文件；未启动浏览器。 |
+| 项目 | 归属/实际证据 | 结果 |
+|---|---|---|
+| 隔离服务 | 本轮没有启动独立 FastAPI 服务；既有本机服务所有权未确认，未探测或使用 | 未运行 |
+| ISOLATED MYSQL | 当前 `backend/database.py` 默认连接项目 `platform.db`；本轮未创建并启动独立 MySQL/schema，也未连接现存服务 | 未运行；阻塞 |
+| 认证 | 未创建本轮五类身份；未向任何现存服务发认证请求 | 未运行；阻塞 |
+| 只读 DB/LOG 主体 | 未创建独立主体或授权；未访问共享库/日志 | 未建立；阻塞 |
+| 实际健康/权限探针 | 未运行（没有可证明归属的服务/schema/身份） | `probe_exit=NOT_RUN`；`mysql_probe_exit=NOT_RUN`；`identity_probe_exit=NOT_RUN` |
 
-## 闭锁项
+该工作树当前 HEAD `9d12df41` 不含先前记录所称提交 `f6cbc3e254854970b2d624069964cacba4fee7ef`；该对象在当前检出不可解析。仓库 `.git/info/exclude` 有旧的绝对路径忽略项，但本次新增仓库级忽略规则并以 `git check-ignore` 验证，不将 exclude 规则作为交付。
 
-- `datasource_association: PASS`：以 service unit PID、socket 对端、只读 `PROCESSLIST.DB` 将 API 进程关联到本机 MySQL `agentflow` schema；未查看 `DATABASE_URL` 实际值、进程环境、密钥或含凭据配置原文。
-- `runtime_versions: BLOCKED`：已记录 MySQL 与 Python/Node/pnpm 版本，但 backend/frontend 服务构建版本及实际依赖锁定状态未形成证据。
-- `browser_version: BLOCKED`：命令搜索路径未发现 Chromium/Chrome/Firefox；T01 浏览器版本与真实浏览器探针未核实。
-- `synthetic_identities: BLOCKED`：guest/admin/owner/participant/operator 五类账号的实际合成账号标识、角色映射及签发路径尚无非秘密证据；没有创建身份或调用登录/API。
-- `database_log_read_only: BLOCKED`：schema 探针使用 `root` 只执行只读 SELECT，不能证明该主体具备最小只读权限；日志位置/查询主体与可见范围未核实，`.logs`/`logs` 均不存在。登记范围为项目 `./logs`，但无目录或日志读取授权证据。
-- `raw_original_scan: BLOCKED`：本轮未生成原始网络记录、HAR、截图、响应或逐请求日志；因此尚无可扫描原始件，也没有证据证明图中文字 OCR、疑似命中处理、访问控制和到期清理链路。原始件进入前不得解除此项。
-- `probe_status: BLOCKED`：健康探针通过；完整 T01 权限、身份与原始件安全条件未满足，不能据此判定 AC-10～14 完成。
-- W1/T02：LOCKED；须补足以上全部条件并重新运行 T01 校验器。
+## 原始件索引与访问控制
 
-## 证据边界
+四类必需原始件均未在本轮采集。受控路径应为 `evidence/T01/raw/`，目录权限应为 `0700`、文件 `0600`；公开索引仅允许脱敏元数据。未采集意味着无原件可扫描，权限和脱敏均**未核验**。
 
-所有 SQL 都是显式只读 SELECT；没有创建账号、改库、写业务数据、读取日志、读取进程环境/凭据或保存原始网络响应。MySQL `root` 仅用于本次只读识别查询，不作为后续验收身份或只读权限证明。
+| kind | 原始件相对路径 | 脱敏索引 | 扫描/权限 |
+|---|---|---|---|
+| har | 缺失 | 缺失 | 未扫描 |
+| screenshot | 缺失 | 缺失 | OCR 不可据此声称完成 |
+| response | 缺失 | 缺失 | 未扫描 |
+| request-log | 缺失 | 缺失 | 未扫描 |
+
+## 留存与清理
+
+保留期限、授权范围、到期清理执行主体和清理记录均未建立；无原始件可清理。期限与清理核验：**未完成**，不得将计划期限写成实际留存证据。
+
+## 校验器回归
+
+`scripts/acceptance/check_evidence.py` 的凭据键检测覆盖未加引号及 JSON 双引号形式（例如 `password:` 与 `"password":`），并对 bearer token、邮箱形式数据检查。验证时只报告类别/位置，不输出匹配值。执行回归：以标准库 `re.search` 检查 `"password": "synthetic-sentinel"` 被匹配，且 `"password":` 不回显 sentinel；结果记录于本轮终端命令。
+
+## 判定
+
+T01 未通过。缺少可证明归属的隔离服务、独立 MySQL/schema、五类合成身份、只读 DB/日志主体、四类原始件、实际探针以及留存清理证据。不得释放 T02。
