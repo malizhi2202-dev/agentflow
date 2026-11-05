@@ -97,6 +97,26 @@ def tracked(path: Path) -> bool:
     return result.returncode == 0
 
 
+def reject_protected_paths_in_index() -> int:
+    """Keep restricted runtime credentials and raw evidence out of Git's index."""
+    result = subprocess.run(
+        ["git", "ls-files", "--cached", "--", str(EVIDENCE_ROOT)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if result.returncode != 0:
+        report(EVIDENCE_ROOT, "git_index_could_not_be_checked")
+        return 1
+    failures = 0
+    for name in result.stdout.splitlines():
+        parts = Path(name).parts
+        if "raw" in parts or "local-runtime" in parts:
+            report(Path(name), "restricted_evidence_must_not_be_tracked_or_staged")
+            failures += 1
+    return failures
+
+
 def check_permissions(path: Path, is_dir: bool) -> bool:
     try:
         mode = path.stat().st_mode & 0o777
@@ -186,6 +206,7 @@ def validate_t01_index(raw_root: Path, files: list[Path], index_path: Path) -> i
     required_probes = {
         "registered_mysql_schema": "registered_mysql_schema_probe_unverified",
         "remote_synthetic_roles": "remote_synthetic_role_probe_unverified",
+        "service_datasource_schema": "service_datasource_schema_unverified",
     }
     if not isinstance(probes, list):
         report(probe_manifest, "probe_manifest_entries_invalid")
@@ -221,6 +242,19 @@ def validate_t01_index(raw_root: Path, files: list[Path], index_path: Path) -> i
             if status == "PASS":
                 success_evidence = probe.get("success_evidence")
                 valid = valid and exit_code == 0 and isinstance(success_evidence, str) and bool(success_evidence.strip()) and success_evidence in output
+                if name == "service_datasource_schema":
+                    valid = valid and all(
+                        evidence in output
+                        for evidence in (
+                            "listener=0.0.0.0:8000",
+                            "health_http=200",
+                            "datasource_host=127.0.0.1",
+                            "datasource_port=3307",
+                            "datasource_schema=agentflow",
+                            "active_mysql_connection=127.0.0.1:3307",
+                            "credentials=redacted",
+                        )
+                    )
             elif status == "NOT_RUN":
                 valid = valid and bool(probe.get("reason"))
             else:
@@ -380,10 +414,216 @@ def validate_t02_batches(raw_root: Path, index_path: Path) -> int:
     return failures
 
 
+def validate_task_batches(task: str, raw_root: Path, index_path: Path) -> int:
+    """Fail closed unless each downstream task batch is linked to its evidence."""
+    failures = 0
+    manifest_path = raw_root / "batches.json"
+    if not manifest_path.is_file() or manifest_path.is_symlink():
+        report(manifest_path, "task_batch_manifest_missing")
+        return 1
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        index = index_path.read_text(encoding="utf-8")
+    except (OSError, UnicodeError, json.JSONDecodeError):
+        report(manifest_path, "task_batch_manifest_unreadable")
+        return 1
+    batches = manifest.get("batches") if isinstance(manifest, dict) else None
+    expected_ids = manifest.get("expected_ids") if isinstance(manifest, dict) else None
+    expected_batches = manifest.get("expected_batches") if isinstance(manifest, dict) else None
+    if not isinstance(batches, list) or not batches:
+        report(manifest_path, "task_batches_required")
+        return 1
+    if (not isinstance(expected_ids, list) or not expected_ids
+            or any(not isinstance(item, str) or not item.strip() for item in expected_ids)
+            or len(set(expected_ids)) != len(expected_ids)):
+        report(manifest_path, "task_expected_id_set_invalid")
+        failures += 1
+        expected_ids = []
+    if (not isinstance(expected_batches, list) or not expected_batches
+            or any(not isinstance(item, str) or not item.strip() for item in expected_batches)
+            or len(set(expected_batches)) != len(expected_batches)):
+        report(manifest_path, "task_expected_batch_set_invalid")
+        failures += 1
+        expected_batches = []
+    task_ids = set(expected_ids)
+    if task in {"T03", "T04", "T05", "T06", "T07", "T08", "T09", "T11"}:
+        denominator = EVIDENCE_ROOT / "02-denominator.md"
+        try:
+            lines = denominator.read_text(encoding="utf-8").splitlines()
+        except (OSError, UnicodeError):
+            report(denominator, "task_denominator_missing_or_unreadable")
+            failures += 1
+            lines = []
+        id_pattern = re.compile(r"\b(?:I-\d{3}|B-\d{3}|C\d+\.\d+)\b")
+        owned_ids: set[str] = set()
+        all_ids: set[str] = set()
+        for line in lines:
+            found = set(id_pattern.findall(line))
+            all_ids.update(found)
+            if task == "T11":
+                owned_ids.update(found)
+            elif re.search(rf"\b{task}\b", line):
+                prefixes = {"T03": "I-", "T04": "I-", "T05": "I-",
+                            "T06": "B-", "T07": "B-", "T08": "B-", "T09": "C"}
+                owned_ids.update(item for item in found if item.startswith(prefixes[task]))
+        if not task_ids or task_ids != (all_ids if task == "T11" else owned_ids):
+            report(manifest_path, "task_expected_ids_do_not_match_frozen_denominator")
+            failures += 1
+    if f"raw/{manifest_path.relative_to(raw_root).as_posix()}" not in index:
+        report(index_path, "task_batch_manifest_not_indexed")
+        failures += 1
+    seen_batches: set[str] = set()
+    seen_ids: list[str] = []
+    batch_ids: dict[str, set[str]] = {}
+    required = {"batch_id", "ids", "command", "exit_code", "status", "output_index"}
+    for batch in batches:
+        if not isinstance(batch, dict) or not required.issubset(batch):
+            report(manifest_path, "task_batch_fields_incomplete")
+            failures += 1
+            continue
+        batch_id, ids = batch["batch_id"], batch["ids"]
+        if not isinstance(batch_id, str) or not batch_id.strip() or batch_id in seen_batches:
+            report(manifest_path, "task_batch_id_missing_or_duplicate")
+            failures += 1
+            continue
+        seen_batches.add(batch_id)
+        batch_ids[batch_id] = set(ids) if isinstance(ids, list) else set()
+        limit = 10000 if task == "T11" else 5
+        if (not isinstance(ids, list) or not ids or len(ids) > limit
+                or any(not isinstance(item, str) or not item.strip() for item in ids)
+                or len(set(ids)) != len(ids)):
+            report(manifest_path, "task_batch_id_set_invalid")
+            failures += 1
+            continue
+        seen_ids.extend(ids)
+        command, exit_code, status = batch["command"], batch["exit_code"], batch["status"]
+        if not isinstance(command, str) or not command.strip():
+            report(manifest_path, "task_batch_command_missing")
+            failures += 1
+        if status not in {"PASS", "FAIL", "BLOCKED", "NOT_RUN"}:
+            report(manifest_path, "task_batch_status_invalid")
+            failures += 1
+        if status == "NOT_RUN":
+            if exit_code is not None or not str(batch.get("reason", "")).strip():
+                report(manifest_path, "task_not_run_reason_or_exit_invalid")
+                failures += 1
+        elif not isinstance(exit_code, int) or isinstance(exit_code, bool):
+            report(manifest_path, "task_batch_exit_code_invalid")
+            failures += 1
+        elif status == "PASS" and exit_code != 0:
+            report(manifest_path, "task_pass_has_nonzero_exit")
+            failures += 1
+        elif status != "PASS" and (exit_code == 0 or not str(batch.get("reason", "")).strip()):
+            report(manifest_path, "task_failed_batch_reason_or_exit_invalid")
+            failures += 1
+        refs = batch["output_index"]
+        if not isinstance(refs, list) or not refs:
+            report(manifest_path, "task_batch_output_index_missing")
+            failures += 1
+            continue
+        if not isinstance(batch.get("command"), str):
+            continue
+        for reference in refs:
+            if not isinstance(reference, str):
+                report(manifest_path, "task_batch_output_reference_invalid")
+                failures += 1
+                continue
+            relative = Path(reference)
+            if relative.is_absolute() or ".." in relative.parts:
+                report(manifest_path, "task_batch_output_path_invalid")
+                failures += 1
+                continue
+            path = raw_root / relative
+            try:
+                output = path.read_text(encoding="utf-8")
+            except (OSError, UnicodeError):
+                report(path, "task_batch_output_missing_or_unreadable")
+                failures += 1
+                continue
+            expected_exit = "null" if exit_code is None else str(exit_code)
+            if (f"raw/{relative.as_posix()}" not in index or batch_id not in output
+                    or command not in output or f"exit_code={expected_exit}" not in output
+                    or any(item not in output for item in ids)):
+                report(path, "task_batch_command_id_exit_output_not_correlated")
+                failures += 1
+    if sorted(seen_ids) != sorted(expected_ids):
+        report(manifest_path, "task_batch_ids_do_not_match_expected_set")
+        failures += 1
+    if sorted(seen_batches) != sorted(expected_batches):
+        report(manifest_path, "task_batch_ids_do_not_match_expected_batch_set")
+        failures += 1
+    if len(seen_ids) != len(set(seen_ids)):
+        report(manifest_path, "task_batch_id_assigned_more_than_once")
+        failures += 1
+
+    cases = manifest.get("cases") if isinstance(manifest, dict) else None
+    if not isinstance(cases, dict) or set(cases) != task_ids:
+        report(manifest_path, "task_per_id_results_missing_or_extra")
+        failures += 1
+        cases = cases if isinstance(cases, dict) else {}
+    required_layers = {
+        "T03": {"request", "response", "database_before", "database_after", "request_log", "identity"},
+        "T04": {"request", "response", "database_before", "database_after", "request_log", "identity"},
+        "T05": {"request", "response", "database_before", "database_after", "request_log", "identity"},
+        "T06": {"interaction", "feedback", "network", "screenshot", "accessibility", "request_log", "computed_style", "contrast"},
+        "T07": {"interaction", "feedback", "network", "screenshot", "accessibility", "request_log", "computed_style", "contrast"},
+        "T08": {"interaction", "feedback", "network", "screenshot", "accessibility", "request_log", "computed_style", "contrast"},
+        "T09": {"operation", "b_chain", "i_chain", "project_id", "task_id", "dependency", "request_log"},
+        "T10": {"npm_source", "lock", "audit", "failure_injection_test", "failure_injection_build", "typecheck", "lint", "test", "ci"},
+        "T11": {"backend", "frontend", "shared_e2e", "ac_reconciliation", "test_report", "uat_report", "id_reconciliation", "raw_scan", "cleanup"},
+    }[task]
+    for item_id in task_ids:
+        case = cases.get(item_id)
+        if not isinstance(case, dict) or not {"status", "batch_id", "evidence"}.issubset(case):
+            report(manifest_path, "task_per_id_result_fields_incomplete")
+            failures += 1
+            continue
+        status, batch_id, evidence = case["status"], case["batch_id"], case["evidence"]
+        if status not in {"PASS", "FAIL", "BLOCKED", "NOT_RUN"}:
+            report(manifest_path, "task_per_id_status_invalid")
+            failures += 1
+        if status != "PASS" and not str(case.get("reason", "")).strip():
+            report(manifest_path, "task_per_id_failure_reason_missing")
+            failures += 1
+        if batch_id not in batch_ids or item_id not in batch_ids.get(batch_id, set()):
+            report(manifest_path, "task_per_id_batch_link_invalid")
+            failures += 1
+        if not isinstance(evidence, dict) or not required_layers.issubset(evidence):
+            report(manifest_path, "task_per_id_evidence_layers_incomplete")
+            failures += 1
+            continue
+        for layer in required_layers:
+            value = evidence[layer]
+            if isinstance(value, dict) and set(value) == {"not_applicable"} and str(value["not_applicable"]).strip():
+                continue
+            refs = value if isinstance(value, list) else [value]
+            if not refs or any(not isinstance(ref, str) or not ref.strip() for ref in refs):
+                report(manifest_path, "task_per_id_evidence_reference_invalid")
+                failures += 1
+                continue
+            for reference in refs:
+                relative = Path(reference)
+                if relative.is_absolute() or ".." in relative.parts:
+                    report(manifest_path, "task_per_id_evidence_path_invalid")
+                    failures += 1
+                    continue
+                path = raw_root / relative
+                try:
+                    content = path.read_text(encoding="utf-8")
+                except (OSError, UnicodeError):
+                    report(path, "task_per_id_evidence_missing_or_unreadable")
+                    failures += 1
+                    continue
+                if f"raw/{relative.as_posix()}" not in index or item_id not in content:
+                    report(path, "task_per_id_evidence_not_correlated")
+                    failures += 1
+    return failures
+
+
 def scan_task(task: str) -> int:
     raw_root = EVIDENCE_ROOT / task / "raw"
     public_records = PUBLIC_RECORDS[task]
-    failures = 0
+    failures = reject_protected_paths_in_index()
     if raw_root.is_symlink():
         report(raw_root, "raw_evidence_path_must_not_be_a_symlink")
         failures += 1
@@ -452,6 +692,8 @@ def scan_task(task: str) -> int:
         failures += validate_t01_index(raw_root, files, public_records[0])
     if task == "T02" and raw_root.is_dir() and len(public_records) == 1 and public_records[0].is_file():
         failures += validate_t02_batches(raw_root, public_records[0])
+    if task not in {"T01", "T02"} and raw_root.is_dir() and len(public_records) == 1 and public_records[0].is_file():
+        failures += validate_task_batches(task, raw_root, public_records[0])
 
     if failures:
         print(f"{task} evidence check blocked: {failures} issue(s); values were not emitted.")
