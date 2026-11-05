@@ -21,3 +21,6 @@ lcov.info
 
 # 本地隔离工作树
 .worktrees/
+
+# T01 私有、短期原始验收证据
+.acceptance-raw/web-delivery-acceptance/T01-*/
