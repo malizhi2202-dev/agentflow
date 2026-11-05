@@ -63,8 +63,11 @@
 ## 扫描器复核补充（2026-11-05）
 
 - `scripts/acceptance/check_evidence.py` 现在解析 JSON 对象中的敏感字段名和值，并对 `raw/` 下未知扩展名先尝试文本扫描、同时始终按未知格式阻塞；所有已知格式仍按文本、HAR JSON 或 OCR 路径扫描。
-- JSON 反例 `{\"password\":\"dummy-pass-123\"}` → `credential`；`{\"access_token\":\"dummy-token-12345678\"}` → `token`。未知格式反例输出 `BLOCKED .specs/web-delivery-acceptance/evidence/T01/raw/unsupported-test.bin: unsupported_or_unscannable_raw_evidence_format`，`T01 evidence check blocked: 1 issue(s); values were not emitted.`，退出码 1。
+- 合成 JSON 反例 A（带引号键 password 与非空合成值）→ `credential`；反例 B（带引号键 access_token 与非空合成值）→ `token`。未知格式反例输出 `BLOCKED .specs/web-delivery-acceptance/evidence/T01/raw/unsupported-test.bin: unsupported_or_unscannable_raw_evidence_format`，`T01 evidence check blocked: 1 issue(s); values were not emitted.`，退出码 1。
 - 原始件列表及四类证据分别见上方索引；它们均保存在受控 raw 路径，权限由校验器逐目录/逐文件核验。此扫描结果不补足登记 MySQL 与远端角色实权的现场证据。
 
 - 修复提交：`86e406372b0b1d8b920c8286e509c58ddd03516f`。复核器直接调用 `sensitive_categories` 的两个 JSON 反例分别输出 `password [credential]`、`access_token [token]`；未知扩展名文本反例退出 1，含 JSON 口令的未知扩展名输出 `unsupported_or_unscannable_raw_evidence_format` 与 `possible_credential` 两类诊断，退出 1，均不输出敏感值。
 - 在修复提交 HEAD `86e406372b0b1d8b920c8286e509c58ddd03516f` 执行精确命令 `PATH=".specs/web-delivery-acceptance/evidence/T01/local-runtime/portable-tools/bin:$PATH" python3 scripts/acceptance/check_evidence.py --task T01 && git diff --check`：退出码 0；校验器输出 `T01 evidence check passed: raw evidence scanned; public index contains no detected sensitive data.`；`git diff --check` 无输出、退出码 0。该结果只证明本地原始证据扫描及索引无命中，不替代远端 MySQL/schema、五类远端角色实权与现场权限探针。
+
+- 最终修复提交：`fc55a1266efbba1cfb8821f9abca2ad2d5d36916`。精确命令 `PATH=".specs/web-delivery-acceptance/evidence/T01/local-runtime/portable-tools/bin:$PATH" python3 scripts/acceptance/check_evidence.py --task T01` 实际退出码 1，诊断仅为 `registered_mysql_schema_probe_unverified` 与 `remote_synthetic_role_probe_unverified`，输出 `T01 evidence check blocked: 2 issue(s); values were not emitted.`。这表明原始文件扫描、索引引用、页面批次哈希及 API/服务日志关联检查通过，但真实登记 MySQL/schema 和五类远端角色探针缺失，W1/T02 继续阻塞。随后 `git diff --check` 无输出、退出码 0。
+- `python3 scripts/acceptance/check_evidence.py --task T02` 已接受参数并按缺少 T02 材料退出 1（非参数解析错误）；当前不存在 T02 raw 证据或公开索引，不得进入 T02。
