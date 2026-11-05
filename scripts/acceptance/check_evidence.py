@@ -282,7 +282,7 @@ def validate_t01_local_substitute(raw_root: Path, index: str) -> bool:
     )
 
 
-def validate_t01_index(raw_root: Path, files: list[Path], index_path: Path) -> int:
+def validate_t01_index(raw_root: Path, files: list[Path], index_path: Path) -> tuple[int, bool]:
     try:
         index = index_path.read_text(encoding="utf-8")
     except (OSError, UnicodeError):
@@ -327,43 +327,75 @@ def validate_t01_index(raw_root: Path, files: list[Path], index_path: Path) -> i
         probes = manifest["probes"]
     except (OSError, UnicodeError, json.JSONDecodeError, KeyError, TypeError):
         report(probe_manifest, "unscannable_probe_manifest")
-        return failures + 1
+        return failures + 1, False
 
     required_probes = {
         "registered_mysql_schema": "registered_mysql_schema_probe_unverified",
         "remote_synthetic_roles": "remote_synthetic_role_probe_unverified",
+        "registered_log_authorization": "registered_log_authorization_probe_unverified",
     }
     if not isinstance(probes, list):
         report(probe_manifest, "probe_manifest_entries_invalid")
-        return failures + 1
-    by_name = {p.get("name"): p for p in probes if isinstance(p, dict)}
+        return failures + 1, False
+    by_name: dict[str, list[dict[str, object]]] = {}
+    for probe_entry in probes:
+        if isinstance(probe_entry, dict) and isinstance(probe_entry.get("name"), str):
+            by_name.setdefault(probe_entry["name"], []).append(probe_entry)
+    authority_probe_pass: dict[str, bool] = {}
     for name, category in required_probes.items():
-        probe = by_name.get(name)
+        candidates = by_name.get(name, [])
+        probe = candidates[0] if len(candidates) == 1 else None
         valid = isinstance(probe, dict)
+        status: object = None
+        exit_code: object = None
         if valid:
             batch_id = probe.get("batch_id")
             command = probe.get("command")
             output_index = probe.get("output_index")
             exit_code = probe.get("exit_code")
             status = probe.get("status")
+            principal = probe.get("authorized_principal")
+            scope = probe.get("authorized_scope")
+            authorization_index = probe.get("authorization_index")
             valid = (
                 isinstance(batch_id, str) and bool(batch_id.strip()) and batch_id in index
                 and isinstance(command, str) and bool(command.strip()) and command in index
-                and isinstance(output_index, str) and output_index in index
+                and isinstance(output_index, str) and f"raw/{output_index}" in index
                 and not Path(output_index).is_absolute() and ".." not in Path(output_index).parts
+                and output_index.startswith("probes/")
+                and isinstance(principal, str) and bool(principal.strip()) and principal in index
+                and isinstance(scope, str) and bool(scope.strip()) and scope in index
+                and isinstance(authorization_index, str) and bool(authorization_index.strip())
+                and not Path(authorization_index).is_absolute()
+                and ".." not in Path(authorization_index).parts
+                and authorization_index.startswith("probes/")
+                and f"raw/{authorization_index}" in index
                 and (exit_code is None if status == "NOT_RUN" else isinstance(exit_code, int) and not isinstance(exit_code, bool))
                 and status in {"PASS", "FAIL", "BLOCKED", "NOT_RUN"}
             )
             output_path = raw_root / output_index if isinstance(output_index, str) else raw_root
+            authorization_path = raw_root / authorization_index if isinstance(authorization_index, str) else raw_root
+            valid = valid and output_path in files and authorization_path in files
             try:
                 output = output_path.read_text(encoding="utf-8")
             except (OSError, UnicodeError):
                 output = ""
                 valid = False
+            try:
+                authorization = authorization_path.read_text(encoding="utf-8")
+            except (OSError, UnicodeError):
+                authorization = ""
+                valid = False
             valid = valid and batch_id in output
             expected_exit = "null" if exit_code is None else str(exit_code)
             valid = valid and f"status={status}" in output and f"exit_code={expected_exit}" in output
             valid = valid and command in output
+            valid = valid and f"authorized_principal={principal}" in output
+            valid = valid and f"authorized_scope={scope}" in output
+            valid = valid and f"batch_id={batch_id}" in authorization
+            valid = valid and f"authorized_principal={principal}" in authorization
+            valid = valid and f"authorized_scope={scope}" in authorization
+            valid = valid and "approval_status=APPROVED" in authorization
             if status == "PASS":
                 success_evidence = probe.get("success_evidence")
                 valid = valid and exit_code == 0 and isinstance(success_evidence, str) and bool(success_evidence.strip()) and success_evidence in output
@@ -377,6 +409,7 @@ def validate_t01_index(raw_root: Path, files: list[Path], index_path: Path) -> i
         elif status != "PASS":
             report(probe_manifest, category)
             failures += 1
+        authority_probe_pass[name] = bool(valid and status == "PASS" and exit_code == 0)
 
     # The historic datasource probe read /proc/<pid>/environ. It is not
     # accepted as evidence. Require the replacement's safe socket/session
@@ -412,7 +445,7 @@ def validate_t01_index(raw_root: Path, files: list[Path], index_path: Path) -> i
         metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
     except (OSError, UnicodeError, json.JSONDecodeError):
         report(metadata_path, "unscannable_batch_metadata")
-        return failures + 1
+        return failures + 1, False
 
     if metadata.get("batch") != "T01-live-page-20261105-01" or metadata["batch"] not in index:
         report(metadata_path, "batch_id_missing_or_unindexed")
@@ -459,7 +492,7 @@ def validate_t01_index(raw_root: Path, files: list[Path], index_path: Path) -> i
         report(metadata_path, "batch_service_log_unreadable_or_unlinked")
         failures += 1
 
-    return failures
+    return failures, all(authority_probe_pass.get(name, False) for name in required_probes)
 
 
 def validate_t02_batches(raw_root: Path, index_path: Path) -> int:
@@ -837,6 +870,7 @@ def scan_task(task: str) -> int:
             failures += 1
 
     local_substitute_ok = False
+    authoritative_ok = False
     t01_index_path = public_records[0] if task == "T01" and len(public_records) == 1 else None
     t01_index = ""
     if t01_index_path is not None and t01_index_path.is_file():
@@ -846,7 +880,8 @@ def scan_task(task: str) -> int:
             pass
     if task == "T01" and raw_root.is_dir() and len(public_records) == 1 and public_records[0].is_file():
         local_substitute_ok = validate_t01_local_substitute(raw_root, t01_index)
-        failures += validate_t01_index(raw_root, files, public_records[0])
+        t01_failures, authoritative_ok = validate_t01_index(raw_root, files, public_records[0])
+        failures += t01_failures
     if task == "T02" and raw_root.is_dir() and len(public_records) == 1 and public_records[0].is_file():
         failures += validate_t02_batches(raw_root, public_records[0])
     if task not in {"T01", "T02"} and raw_root.is_dir():
@@ -860,22 +895,16 @@ def scan_task(task: str) -> int:
     if task == "T01":
         # Keep the local substitute result visible, but never let it satisfy
         # the authoritative environment prerequisite consumed by T02.
-        authority_markers = (
-            "登记 MySQL/schema 权威探针 **PASS**",
-            "远端五类身份实权 **PASS**",
-            "登记日志主体与授权范围 **PASS**",
-        )
-        missing_authority = [marker for marker in authority_markers if marker not in t01_index]
-        if missing_authority:
-            report(t01_index_path or raw_root, "t01_authoritative_environment_prerequisite_unverified")
-            failures += len(missing_authority)
+        if not authoritative_ok:
+            report(raw_root / "probes.json", "t01_authoritative_environment_prerequisite_unverified")
+            failures += 1
         print(
             "T01 local substitute: PASS" if local_substitute_ok
             else "T01 local substitute: BLOCKED"
         )
         print(
             "T01 authoritative prerequisite: PASS"
-            if not missing_authority
+            if authoritative_ok
             else "T01 authoritative prerequisite: BLOCKED"
         )
     if failures:

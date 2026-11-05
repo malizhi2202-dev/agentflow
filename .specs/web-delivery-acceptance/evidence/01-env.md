@@ -182,3 +182,10 @@ T02 除四类原始证据及公开脱敏索引外，必须在 `raw/batches.json`
 - T01 权威环境前置：**BLOCKED**；登记 MySQL/schema、远端五类身份实权、登记日志主体与授权范围均未验证。此前校验器曾允许本地替代成功覆盖非 PASS 登记探针，故此前 `T01` 整体验收退出码 0 不代表权威环境通过，也不得解除 T02 前置。
 - 修正后的校验器分别输出上述两种状态；T01 总结果及依赖 T01 的 T02 仅在权威环境证据通过后返回成功。此处不修改 TASK 的范围或依赖。
 - 原始证据位于受控 `raw/`，目录 `0700`、文件 `0600`；持久 `.gitignore` 覆盖所有任务嵌套 `raw/` 与 `local-runtime/`。公开工件仅引用脱敏索引，不含原始值；原始件保留期 30 天。
+
+## 权威前置证据校验修订（2026-11-06）
+
+- 权威结果不再从本公开索引里的 `**PASS**` 文本推断。校验器现分别要求 `registered_mysql_schema`、`remote_synthetic_roles`、`registered_log_authorization` 三个唯一探针；每项都必须在受控 `raw/probes.json` 声明非空批次、获批主体、获批范围、实际命令、退出码、状态、受控原始输出路径及独立授权记录路径。
+- 每个原始输出必须在公开索引中逐文件列出，并同时精确包含 manifest 的批次、命令、主体、范围、状态和退出码；授权记录也必须逐文件列出，且包含同批次、主体、范围及 `approval_status=APPROVED`。路径必须指向受控 `raw/probes/` 下已扫描文件，重复声明同名权威探针、缺项、输出不对应、授权不匹配或状态非 `PASS` 均保持非零；T01 权威 `PASS` 仅由三项校验成功且退出码均为 0 后产生。本地替代闭环仍单独显示，不替代这三项。
+- 当前受控 `raw/probes.json` 仍是旧批次记录：缺获批主体/范围、独立授权记录及登记日志探针原始输出，因此按新契约 T01/T02 继续 BLOCKED。此修订没有将旧记录补写成成功证据，也没有生成权威 PASS。
+- 修订后实际复验：`python3 scripts/acceptance/check_evidence.py --task T01` exit 1，输出三项 `probe_command_batch_exit_output_not_correlated`、`t01_authoritative_environment_prerequisite_unverified`、`T01 local substitute: PASS`、`T01 authoritative prerequisite: BLOCKED`；`python3 scripts/acceptance/check_evidence.py --task T02` exit 1，输出 `required_prerequisite_T01_blocked`；`git diff --check` exit 0。前两项非零是现有权威原始证据不满足新契约的预期阻断，不能作为验收通过。
