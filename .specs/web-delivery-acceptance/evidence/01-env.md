@@ -53,7 +53,7 @@ MySQL 初始化失败后没有回退连接共享实例，也没有读取任何�
 ## 校验器回归与判定
 
 - 凭据键回归：合成输入 `"password": "synthetic-sentinel"` 被凭据键正则识别；断言只输出命中状态、不打印哨兵值。
-- 批准 TASK 第 42 行完整 verify（HEAD `18ef19e78a49ff33ab237678e70c4e1e1bc08cb2`，创建受控 `raw/` 目录后）：`python3 scripts/acceptance/check_evidence.py --task T01 && git check-ignore -q .specs/web-delivery-acceptance/evidence/T01/raw/probe.har && git check-ignore -q .specs/web-delivery-acceptance/evidence/T11/local-runtime/probe.log && git diff --check` → **exit 1**；stdout：`T01: BLOCKED (8 issue(s))`，缺成功 service、MySQL、identity 探针、HAR/screenshot/response/request-log 四类原件及留存/清理证据；stderr 为空。由于首段退出 1，链式命令后续步骤未执行。独立运行两个 `git check-ignore -q` 均 exit 0；`git diff --check` exit 0。校验器的 T01 被阻塞状态与 `done` 条件一致，不能释放 W1/T02。
+- 批准 TASK 第 42 行完整 verify（创建受控 `raw/` 目录后）：`python3 scripts/acceptance/check_evidence.py --task T01 && git check-ignore -q .specs/web-delivery-acceptance/evidence/T01/raw/probe.har && git check-ignore -q .specs/web-delivery-acceptance/evidence/T11/local-runtime/probe.log && git diff --check` → **exit 1**；stdout：`T01: BLOCKED (8 issue(s))`，缺成功 service、MySQL、identity 探针、HAR/screenshot/response/request-log 四类原件及留存/清理证据；stderr 为空。由于首段退出 1，链式命令后续步骤未执行。独立运行两个 `git check-ignore -q` 均 exit 0；`git diff --check` exit 0。校验器的 T01 被阻塞状态与 `done` 条件一致，不能释放 W1/T02。
 - 失败/未运行原因已逐项记录。T01 **未通过**：缺少归属可证的隔离 MySQL/schema 和 datasource 关联、五类身份、只读主体、实时探针、四类原始件及其扫描索引、留存期限与到期清理核验。不可释放 W1/T02。
 
 ## 下一步
