@@ -62,6 +62,10 @@
 
 ## 扫描器复核补充（2026-11-05）
 
+### 下游 T02 批次校验契约
+
+T02 除四类原始证据及公开脱敏索引外，必须在 `raw/batches.json` 提供非空 `batches` 数组。每批包含唯一 `batch_id`、不超过 5 个且不重复的 `ids`、`identity`、`resource_prefix`、`browser_profile`、`prerequisite_i`、实际 `command`、整数 `exit_code`、`output_index` 和 `status`（`PASS`/`FAIL`/`BLOCKED`/`NOT_RUN`）；非零退出必须有 `reason`。`output_index` 是 `raw/` 内受控输出文件的相对路径，文件内容须包含该批 batch ID 和该批全部 ID。校验器拒绝缺字段、重复/空批次 ID、超量/重复行 ID、无命令或无关联输出；仅四类材料齐全不能判 T02 通过。当前没有 T02 批次清单或现场输出，这段仅定义校验契约，不代表 T02 已执行。
+
 - `scripts/acceptance/check_evidence.py` 现在解析 JSON 对象中的敏感字段名和值，并对 `raw/` 下未知扩展名先尝试文本扫描、同时始终按未知格式阻塞；所有已知格式仍按文本、HAR JSON 或 OCR 路径扫描。
 - 合成 JSON 反例 A（带引号键 password 与非空合成值）→ `credential`；反例 B（带引号键 access_token 与非空合成值）→ `token`。未知格式反例输出 `BLOCKED .specs/web-delivery-acceptance/evidence/T01/raw/unsupported-test.bin: unsupported_or_unscannable_raw_evidence_format`，`T01 evidence check blocked: 1 issue(s); values were not emitted.`，退出码 1。
 - 原始件列表及四类证据分别见上方索引；它们均保存在受控 raw 路径，权限由校验器逐目录/逐文件核验。此扫描结果不补足登记 MySQL 与远端角色实权的现场证据。

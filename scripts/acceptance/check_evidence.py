@@ -72,6 +72,16 @@ def sensitive_categories(text: str) -> set[str]:
         elif isinstance(value, list):
             for child in value:
                 inspect(child)
+        elif isinstance(value, str):
+            # HAR request/response bodies are often JSON encoded inside a
+            # string. Decode nested JSON so escaped key names cannot bypass
+            # the structured sensitive-field checks.
+            try:
+                nested = json.loads(value)
+            except (json.JSONDecodeError, TypeError):
+                return
+            if isinstance(nested, (dict, list)):
+                inspect(nested)
 
     inspect(document)
     return categories
@@ -228,6 +238,99 @@ def validate_t01_index(raw_root: Path, files: list[Path], index_path: Path) -> i
     return failures
 
 
+def validate_t02_batches(raw_root: Path, index_path: Path) -> int:
+    """Require an auditable per-batch probe manifest for the live denominator."""
+    failures = 0
+    manifest_path = raw_root / "batches.json"
+    if not manifest_path.is_file() or manifest_path.is_symlink():
+        report(manifest_path, "t02_batch_manifest_missing")
+        return 1
+    indexed_manifest = (Path("raw") / manifest_path.relative_to(raw_root)).as_posix()
+    if indexed_manifest not in index_path.read_text(encoding="utf-8"):
+        report(index_path, "t02_batch_manifest_not_indexed")
+        failures += 1
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError):
+        report(manifest_path, "t02_batch_manifest_unreadable")
+        return failures + 1
+
+    batches = manifest.get("batches") if isinstance(manifest, dict) else None
+    if not isinstance(batches, list) or not batches:
+        report(manifest_path, "t02_batches_required")
+        return failures + 1
+    seen: set[str] = set()
+    required = {
+        "batch_id", "ids", "identity", "resource_prefix", "browser_profile",
+        "prerequisite_i", "command", "exit_code", "output_index", "status",
+    }
+    for batch in batches:
+        if not isinstance(batch, dict) or not required.issubset(batch):
+            report(manifest_path, "t02_batch_fields_incomplete")
+            failures += 1
+            continue
+        batch_id = batch["batch_id"]
+        ids = batch["ids"]
+        if not isinstance(batch_id, str) or not batch_id.strip() or batch_id in seen:
+            report(manifest_path, "t02_batch_id_missing_or_duplicate")
+            failures += 1
+            continue
+        seen.add(batch_id)
+        if (not isinstance(ids, list) or not ids or len(ids) > 5
+                or any(not isinstance(item, str) or not item.strip() for item in ids)
+                or len(set(ids)) != len(ids)):
+            report(manifest_path, "t02_batch_id_set_invalid")
+            failures += 1
+            if not isinstance(ids, list):
+                continue
+        for field in ("identity", "resource_prefix", "browser_profile", "command"):
+            if not isinstance(batch[field], str) or not batch[field].strip():
+                report(manifest_path, f"t02_batch_{field}_missing")
+                failures += 1
+        if not isinstance(batch["prerequisite_i"], list):
+            report(manifest_path, "t02_batch_prerequisite_i_invalid")
+            failures += 1
+        if not isinstance(batch["exit_code"], int) or isinstance(batch["exit_code"], bool):
+            report(manifest_path, "t02_batch_exit_code_invalid")
+            failures += 1
+        if batch["status"] not in {"PASS", "FAIL", "BLOCKED", "NOT_RUN"}:
+            report(manifest_path, "t02_batch_status_invalid")
+            failures += 1
+        if batch["status"] == "PASS" and batch["exit_code"] != 0:
+            report(manifest_path, "t02_batch_pass_has_nonzero_exit")
+            failures += 1
+        if batch["exit_code"] != 0 and not str(batch.get("reason", "")).strip():
+            report(manifest_path, "t02_failed_batch_reason_missing")
+            failures += 1
+
+        output_index = batch["output_index"]
+        if not isinstance(output_index, list) or not output_index:
+            report(manifest_path, "t02_batch_output_index_missing")
+            failures += 1
+            continue
+        for reference in output_index:
+            if not isinstance(reference, str):
+                report(manifest_path, "t02_batch_output_reference_invalid")
+                failures += 1
+                continue
+            relative = Path(reference)
+            if relative.is_absolute() or ".." in relative.parts:
+                report(manifest_path, "t02_batch_output_path_invalid")
+                failures += 1
+                continue
+            output_path = raw_root / relative
+            try:
+                output = output_path.read_text(encoding="utf-8")
+            except (OSError, UnicodeError):
+                report(output_path, "t02_batch_output_missing_or_unreadable")
+                failures += 1
+                continue
+            if batch_id not in output or any(item not in output for item in ids):
+                report(output_path, "t02_batch_output_not_correlated")
+                failures += 1
+    return failures
+
+
 def scan_task(task: str) -> int:
     raw_root = EVIDENCE_ROOT / task / "raw"
     public_records = PUBLIC_RECORDS[task]
@@ -298,6 +401,8 @@ def scan_task(task: str) -> int:
 
     if task == "T01" and raw_root.is_dir() and len(public_records) == 1 and public_records[0].is_file():
         failures += validate_t01_index(raw_root, files, public_records[0])
+    if task == "T02" and raw_root.is_dir() and len(public_records) == 1 and public_records[0].is_file():
+        failures += validate_t02_batches(raw_root, public_records[0])
 
     if failures:
         print(f"{task} evidence check blocked: {failures} issue(s); values were not emitted.")
