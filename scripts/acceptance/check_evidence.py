@@ -374,7 +374,7 @@ def validate_t01_index(raw_root: Path, files: list[Path], index_path: Path) -> i
         if not valid:
             report(probe_manifest, "probe_command_batch_exit_output_not_correlated")
             failures += 1
-        elif status != "PASS" and not local_substitute_ok:
+        elif status != "PASS":
             report(probe_manifest, category)
             failures += 1
 
@@ -836,7 +836,16 @@ def scan_task(task: str) -> int:
         elif not scan_text(public_path):
             failures += 1
 
+    local_substitute_ok = False
+    t01_index_path = public_records[0] if task == "T01" and len(public_records) == 1 else None
+    t01_index = ""
+    if t01_index_path is not None and t01_index_path.is_file():
+        try:
+            t01_index = t01_index_path.read_text(encoding="utf-8")
+        except (OSError, UnicodeError):
+            pass
     if task == "T01" and raw_root.is_dir() and len(public_records) == 1 and public_records[0].is_file():
+        local_substitute_ok = validate_t01_local_substitute(raw_root, t01_index)
         failures += validate_t01_index(raw_root, files, public_records[0])
     if task == "T02" and raw_root.is_dir() and len(public_records) == 1 and public_records[0].is_file():
         failures += validate_t02_batches(raw_root, public_records[0])
@@ -848,6 +857,27 @@ def scan_task(task: str) -> int:
         else:
             failures += validate_task_batches(task, raw_root, public_records[0])
 
+    if task == "T01":
+        # Keep the local substitute result visible, but never let it satisfy
+        # the authoritative environment prerequisite consumed by T02.
+        authority_markers = (
+            "登记 MySQL/schema 权威探针 **PASS**",
+            "远端五类身份实权 **PASS**",
+            "登记日志主体与授权范围 **PASS**",
+        )
+        missing_authority = [marker for marker in authority_markers if marker not in t01_index]
+        if missing_authority:
+            report(t01_index_path or raw_root, "t01_authoritative_environment_prerequisite_unverified")
+            failures += len(missing_authority)
+        print(
+            "T01 local substitute: PASS" if local_substitute_ok
+            else "T01 local substitute: BLOCKED"
+        )
+        print(
+            "T01 authoritative prerequisite: PASS"
+            if not missing_authority
+            else "T01 authoritative prerequisite: BLOCKED"
+        )
     if failures:
         print(f"{task} evidence check blocked: {failures} issue(s); values were not emitted.")
         return 1

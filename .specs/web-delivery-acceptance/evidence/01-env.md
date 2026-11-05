@@ -175,4 +175,10 @@ T02 除四类原始证据及公开脱敏索引外，必须在 `raw/batches.json`
 - 环境补足：第一次 `./.venv/bin/python .../run_local_acceptance.py` 退出码 1，服务日志摘要 `No module named uvicorn`。在工作树 `.venv/` 执行 `./.venv/bin/python -m pip install -r backend/requirements.txt` 退出码 0（所有安装仅写本地虚拟环境）。依赖补齐后的首次运行发现本任务自有 `audit.jsonl` 为 `0400`，追加审计日志时报 `PermissionError: [Errno 13] Permission denied`；将该自有本地运行文件调为 `0600` 后复跑，退出码 0。批次结束后再次设为 `0400` 并验证只读打开成功、追加写被拒，探针 exit 0。没有读取日志内容或凭据。
 - 本地替代真实探针：批次 `T01-local-substitute-20261106-03`；实际命令 `./.venv/bin/python .specs/web-delivery-acceptance/evidence/T01/local-runtime/run_local_acceptance.py` 退出码 0，输出 `local health and five browser logins passed; evidence files written under restricted raw/local-substitute` 与 `local OCR exit_code=0; service_access_entries=20`。脱敏原始索引 `raw/local-substitute/probe-summary.txt` 记录 health HTTP 200、身份登录 5/5；`browser-result.json` 记录 Playwright 1.64.1、Chromium 156.0.8078.4；`identity-results.json` 记录 guest/admin/owner/participant/operator 的本地合成响应与有效权限；`network.har`、`network.json`、`browser-requests.log`、`service-requests.log` 对应本批真实浏览器/API 请求；两张真实产品截图及 `screenshot-ocr.txt` 为截图和可读文本证据，OCR exit 0。没有读取或保存 cookie/口令/哈希到公开索引。
 - 本地权限/归属等价探针：`raw/local-substitute/sqlite-readonly.txt` 记录自建 SQLite 文件只读连接 67 张表、写入探针拒绝（exit 0）；`service-db-association.txt` 记录本批服务 PID 仅关联自建 SQLite FD（不读 environ，exit 0）；`log-readonly.txt` 记录当前本地 UID 对自建审计文件只读成功、追加写拒绝（exit 0）。这些是本地替代范围证据；登记 MySQL/schema、远端五类身份实权及登记日志主体/授权范围仍分别**未验证**，不计现场通过。
+
+## 当前门禁状态复核（2026-11-06）
+
+- 本地替代闭环：**PASS**（仅限本地 FastAPI/SQLite、五类本地合成身份与自有日志的取证闭环）。
+- T01 权威环境前置：**BLOCKED**；登记 MySQL/schema、远端五类身份实权、登记日志主体与授权范围均未验证。此前校验器曾允许本地替代成功覆盖非 PASS 登记探针，故此前 `T01` 整体验收退出码 0 不代表权威环境通过，也不得解除 T02 前置。
+- 修正后的校验器分别输出上述两种状态；T01 总结果及依赖 T01 的 T02 仅在权威环境证据通过后返回成功。此处不修改 TASK 的范围或依赖。
 - 原始证据位于受控 `raw/`，目录 `0700`、文件 `0600`；持久 `.gitignore` 覆盖所有任务嵌套 `raw/` 与 `local-runtime/`。公开工件仅引用脱敏索引，不含原始值；原始件保留期 30 天。
