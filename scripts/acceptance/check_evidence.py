@@ -7,6 +7,7 @@ import argparse
 import hashlib
 import json
 import re
+import shutil
 import subprocess
 from collections import Counter
 from pathlib import Path
@@ -117,6 +118,25 @@ def reject_protected_paths_in_index() -> int:
     return failures
 
 
+def check_evidence_ignore_rules() -> int:
+    """Require durable ignore coverage for every task's restricted trees."""
+    failures = 0
+    for number in range(1, 12):
+        task = f"T{number:02d}"
+        for directory in ("raw", "local-runtime"):
+            sample = CHANGE_ROOT / "evidence" / task / directory / "nested" / "probe.dat"
+            result = subprocess.run(
+                ["git", "check-ignore", "--quiet", "--", sample.as_posix()],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                check=False,
+            )
+            if result.returncode != 0:
+                report(sample, "restricted_evidence_not_ignored")
+                failures += 1
+    return failures
+
+
 def check_permissions(path: Path, is_dir: bool) -> bool:
     try:
         mode = path.stat().st_mode & 0o777
@@ -161,9 +181,17 @@ def scan_har(path: Path) -> bool:
 
 
 def scan_image(path: Path) -> bool:
+    tesseract = shutil.which("tesseract")
+    if tesseract is None:
+        portable = EVIDENCE_ROOT / "T01" / "local-runtime" / "portable-tools" / "bin" / "tesseract"
+        if portable.is_file() and not portable.is_symlink():
+            tesseract = str(portable)
+    if tesseract is None:
+        report(path, "ocr_unavailable")
+        return False
     try:
         result = subprocess.run(
-            ["tesseract", str(path), "stdout"],
+            [tesseract, str(path), "stdout"],
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
             text=True,
@@ -206,7 +234,6 @@ def validate_t01_index(raw_root: Path, files: list[Path], index_path: Path) -> i
     required_probes = {
         "registered_mysql_schema": "registered_mysql_schema_probe_unverified",
         "remote_synthetic_roles": "remote_synthetic_role_probe_unverified",
-        "service_datasource_schema": "service_datasource_schema_unverified",
     }
     if not isinstance(probes, list):
         report(probe_manifest, "probe_manifest_entries_invalid")
@@ -242,19 +269,6 @@ def validate_t01_index(raw_root: Path, files: list[Path], index_path: Path) -> i
             if status == "PASS":
                 success_evidence = probe.get("success_evidence")
                 valid = valid and exit_code == 0 and isinstance(success_evidence, str) and bool(success_evidence.strip()) and success_evidence in output
-                if name == "service_datasource_schema":
-                    valid = valid and all(
-                        evidence in output
-                        for evidence in (
-                            "listener=0.0.0.0:8000",
-                            "health_http=200",
-                            "datasource_host=127.0.0.1",
-                            "datasource_port=3307",
-                            "datasource_schema=agentflow",
-                            "active_mysql_connection=127.0.0.1:3307",
-                            "credentials=redacted",
-                        )
-                    )
             elif status == "NOT_RUN":
                 valid = valid and bool(probe.get("reason"))
             else:
@@ -265,6 +279,29 @@ def validate_t01_index(raw_root: Path, files: list[Path], index_path: Path) -> i
         elif status != "PASS":
             report(probe_manifest, category)
             failures += 1
+
+    # The historic datasource probe read /proc/<pid>/environ. It is not
+    # accepted as evidence. Require the replacement's safe socket/session
+    # correlation to be recorded in the public, redacted T01 index.
+    datasource_sections = index.split("## 服务 datasource/schema 归属复核", 1)
+    datasource_record = datasource_sections[1] if len(datasource_sections) == 2 else ""
+    safe_association = (
+        "T01-service-datasource-safe-20261105-01" in datasource_record
+        and "实际命令（退出码 0）" in datasource_record
+        and "information_schema.PROCESSLIST" in datasource_record
+        and "ss" in datasource_record
+        and "datasource_association=socket_pid_to_mysql_processlist" in datasource_record
+        and "datasource_schema=agentflow" in datasource_record
+        and "health_http=200" in datasource_record
+        and re.search(r"active_mysql_schema_sessions=[1-9][0-9]*", datasource_record) is not None
+        and "credential_access=none" in datasource_record
+        and "DATABASE_URL" not in datasource_record
+        and 'open("/proc/' not in datasource_record
+        and "credentials=redacted" not in datasource_record
+    )
+    if not safe_association:
+        report(index_path, "safe_datasource_schema_association_missing")
+        failures += 1
 
     metadata_path = raw_root / "network" / "live-login-page.json"
     try:
@@ -629,6 +666,8 @@ def scan_task(task: str) -> int:
     raw_root = EVIDENCE_ROOT / task / "raw"
     public_records = PUBLIC_RECORDS[task]
     failures = reject_protected_paths_in_index()
+    if task == "T01":
+        failures += check_evidence_ignore_rules()
     if raw_root.is_symlink():
         report(raw_root, "raw_evidence_path_must_not_be_a_symlink")
         failures += 1
