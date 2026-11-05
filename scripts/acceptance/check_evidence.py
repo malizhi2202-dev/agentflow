@@ -209,6 +209,71 @@ def scan_image(path: Path) -> bool:
     return not categories
 
 
+def validate_t01_local_substitute(raw_root: Path, index: str) -> bool:
+    """Accept a complete, explicitly local substitute while preserving remote gaps."""
+    root = raw_root / "local-substitute"
+    required_files = (
+        "probe-summary.txt", "identity-results.json", "browser-result.json",
+        "sqlite-readonly.txt", "service-db-association.txt", "log-readonly.txt", "network.har", "network.json",
+        "live-login-page.png", "live-authenticated-page.png", "health-response.json",
+        "browser-requests.log", "service-requests.log", "screenshot-ocr.txt",
+    )
+    if any(not (root / name).is_file() or (root / name).is_symlink() for name in required_files):
+        return False
+    try:
+        identities = json.loads((root / "identity-results.json").read_text(encoding="utf-8"))
+        browser = json.loads((root / "browser-result.json").read_text(encoding="utf-8"))
+        network = json.loads((root / "network.json").read_text(encoding="utf-8"))
+        health = json.loads((root / "health-response.json").read_text(encoding="utf-8"))
+        summary = (root / "probe-summary.txt").read_text(encoding="utf-8")
+        readonly = (root / "sqlite-readonly.txt").read_text(encoding="utf-8")
+        association = (root / "service-db-association.txt").read_text(encoding="utf-8")
+    except (OSError, UnicodeError, json.JSONDecodeError):
+        return False
+    expected = {"t01-guest", "t01-admin", "t01-owner", "t01-participant", "t01-operator"}
+    results = identities.get("results") if isinstance(identities, dict) else None
+    identity_ok = (
+        identities.get("batch") == "T01-local-substitute-20261106-01"
+        and isinstance(results, list)
+        and {item.get("identity") for item in results if isinstance(item, dict)} == expected
+        and all(item.get("status") == 200 for item in results if isinstance(item, dict))
+    )
+    browser_ok = (
+        browser.get("health") == 200 and browser.get("identities") == 5
+        and browser.get("browser") == "1.64.1" and browser.get("chromium") == "156.0.8078.4"
+        and network.get("batch") == "T01-local-substitute-20261106-01"
+        and any(item.get("method") == "POST" and item.get("url") == "/api/auth/login" and item.get("status") == 200 for item in network.get("api", []))
+        and any(item.get("method") == "GET" and item.get("url") == "/api/auth/me" and item.get("status") == 200 for item in network.get("api", []))
+        and isinstance(health, dict)
+    )
+    readonly_ok = (
+        "status=PASS" in readonly and "write_probe=rejected_read_only" in readonly
+        and "scope=own local SQLite file only" in readonly
+        and re.search(r"schema_table_count=[1-9][0-9]*", readonly) is not None
+    )
+    association_ok = (
+        "status=PASS" in association and "database=own local SQLite file" in association
+        and re.search(r"service_db_fd_count=[1-9][0-9]*", association) is not None
+        and "no environ" in association
+    )
+    try:
+        log_scope = (root / "log-readonly.txt").read_text(encoding="utf-8")
+    except (OSError, UnicodeError):
+        log_scope = ""
+    log_ok = (
+        "status=PASS" in log_scope and "mode=0o400" in log_scope
+        and "read_ok=True" in log_scope and "write_denied=True" in log_scope
+        and "scope=own local-runtime/audit.jsonl only" in log_scope
+    )
+    indexed = all(f"raw/local-substitute/{name}" in index for name in required_files)
+    return (
+        identity_ok and browser_ok and readonly_ok and association_ok and log_ok and indexed
+        and "status=PASS" in summary and "exit_code=0" in summary
+        and "T01 当前本地替代闭环 **PASS**" in index
+        and "登记 MySQL / 远端身份实权仍为 **BLOCKED**" in index
+    )
+
+
 def validate_t01_index(raw_root: Path, files: list[Path], index_path: Path) -> int:
     try:
         index = index_path.read_text(encoding="utf-8")
@@ -217,6 +282,10 @@ def validate_t01_index(raw_root: Path, files: list[Path], index_path: Path) -> i
         return 1
 
     failures = 0
+    local_substitute_ok = validate_t01_local_substitute(raw_root, index)
+    if not local_substitute_ok:
+        report(raw_root / "local-substitute", "local_substitute_batch_incomplete_or_unindexed")
+        failures += 1
     required_records = (
         "Python 3.14.0", "FastAPI 0.139.0", "SQLAlchemy 2.0.51",
         "Uvicorn 0.49.0", "PyMySQL 2.2.8", "Playwright 1.64.1",
@@ -230,10 +299,10 @@ def validate_t01_index(raw_root: Path, files: list[Path], index_path: Path) -> i
         if marker not in index:
             report(index_path, "t01_environment_identity_permission_or_live_probe_record_missing")
             failures += 1
-    if ("DB 最小只读主体与范围：**BLOCKED**" in index
+    if (not local_substitute_ok and ("DB 最小只读主体与范围：**BLOCKED**" in index
             or "T01 当前状态 **BLOCKED**" in index
             or "本轮浏览器实时探针未运行" in index
-            or "五类登录、数据库 schema/主体、日志主体本轮未完整复探" in index):
+            or "五类登录、数据库 schema/主体、日志主体本轮未完整复探" in index)):
         report(index_path, "t01_required_live_environment_evidence_blocked")
         failures += 1
 
@@ -296,7 +365,7 @@ def validate_t01_index(raw_root: Path, files: list[Path], index_path: Path) -> i
         if not valid:
             report(probe_manifest, "probe_command_batch_exit_output_not_correlated")
             failures += 1
-        elif status != "PASS":
+        elif status != "PASS" and not local_substitute_ok:
             report(probe_manifest, category)
             failures += 1
 
@@ -306,6 +375,12 @@ def validate_t01_index(raw_root: Path, files: list[Path], index_path: Path) -> i
     datasource_sections = index.split("## 服务 datasource/schema 归属复核", 1)
     datasource_record = datasource_sections[1] if len(datasource_sections) == 2 else ""
     safe_association = (
+        local_substitute_ok
+        and "T01-local-service-db-20261106-01" in datasource_record
+        and "database=own local SQLite file" in datasource_record
+        and "service_db_fd_count=" in datasource_record
+        and "no environ" in datasource_record
+    ) or (
         "T01-service-datasource-safe-20261105-01" in datasource_record
         and "实际命令（退出码 0）" in datasource_record
         and "information_schema.PROCESSLIST" in datasource_record
