@@ -9,7 +9,7 @@
 ```text
 W0  T00[P] 静态测试用例首批（不依赖现场）；T01[P] 隔离环境与身份
  ↓
-W1  T02 实时分母与唯一 owner 冻结（仅 T01 实证通过后释放）
+W1  T02 实时分母与唯一 owner 冻结（T01 实证通过后可启动；完成前须回收 T00 五行检查点）
  ↓
 W2  T03[P] T04[P] T05[P]   接口逐行取证，至多 3 个并行
  ↓ 关联 I 行取证后可滚动释放页面组
@@ -24,9 +24,9 @@ W5  T11 最终对账
 
 W2/W3/T10 滚动重叠时全局同时最多 3 个执行者。并行组各用独立合成身份、fixture 前缀、项目/记录集合和浏览器 profile；数据库写测试必须使用隔离库/事务或命名空间，否则冲突组串行。T09 独占复杂项目资源账本。`TEST.md`、`UAT.md` 只由 T11 写；`REQUIREMENT.md` 只由 T02 写。T-FIX 涉共享 `App.tsx`、stores、`ui.css`、`tokens.css`、Panel/Chip 时单一写锁。
 
-T00 只编制附录 B 的首批静态用例，不运行服务、不取实时分母、不宣称任何 I/B/C 行通过。T00 的检查点是 `evidence/00-static-cases.md` 中 B-001～B-005 各有独立用例、AC/预期/拒绝与失败分支、候选 I-ID、待现场核验项及状态 `UNTESTED`；T02 恢复时按真实浏览器与 OpenAPI 对这五行逐一重映射，差异另记，T00 完成不释放 W1。现场接口、数据库前后态、业务日志、五类身份实际权限及复杂项目执行在 T01/T02/T03～T09 中继续 BLOCKED，不能用静态用例抵扣。
+T00 只编制附录 B 的首批静态用例，不运行服务、不取实时分母、不宣称任何 I/B/C 行通过。T00 的检查点是 `evidence/00-static-cases.md` 中 B-001～B-005 各有独立用例、AC/预期/拒绝与失败分支、候选 I-ID、待现场核验项及状态 `UNTESTED`；T02 启动只依赖 T01 实证，但 T02 完成前须回收 T00 检查点，按真实浏览器与 OpenAPI 对这五行逐一重映射并另记差异。T00 完成不释放 W1。现场接口、数据库前后态、业务日志、五类身份实际权限及复杂项目执行在 T01/T02/T03～T09 中继续 BLOCKED，不能用静态用例抵扣。
 
-W0 只在隔离库、五类合成身份、只读库/日志权限、证据保留和真实探针均核实后释放 T01；W1 只在实时 OpenAPI、浏览器分母、唯一 owner、确切用例文件和资源分区冻结后释放 T02。W2 的 I 批次每批核验检查点后释放 slot；W3 的 B 批次仅在关联 I 行已取证且身份/fixture/profile 不冲突时滚动占位。T10 从 W2 起用首个空闲 slot，结果须在 T11 前收齐；T09 的 C 批次独占复杂项目账本，只有实际失败或必需前置缺失才停依赖行。T11 待 T03～T10 及全部已批准 T-FIX 结果收齐后独占环境执行。批次失败只停依赖批次，无依赖批次继续。
+W0 的 T00 可立即编制；T01 须核实隔离库、五类合成身份、只读库/日志权限、证据保留和真实探针并通过 verify。T01 实证通过后释放 W1/T02；T02 冻结实时 OpenAPI、浏览器分母、唯一 owner、确切用例文件和资源分区，且回收 T00 五行检查点后释放 W2。W2 的 I 批次每批核验检查点后释放 slot；W3 的 B 批次仅在关联 I 行已取证且身份/fixture/profile 不冲突时滚动占位。T10 从 W2 起用首个空闲 slot，结果须在 T11 前收齐；T09 的 C 批次独占复杂项目账本，只有实际失败或必需前置缺失才停依赖行。T11 待 T03～T10 及全部已批准 T-FIX 结果收齐后独占环境执行。批次失败只停依赖批次，无依赖批次继续。
 
 T02～T09 是固定文件 owner 的执行容器；T02 按路由或页面把 I/B-ID 切成每批至多 5 行，T09 按同一真实项目链把 C-ID 切成每批至多 5 行。每批只占一个 slot，完成命令和证据校验后写入持久检查点并释放 slot；下一批从已核验检查点续接。每批目标 2～10 分钟，超时缩到更小批次，失败/阻塞写原因并停止依赖批次，禁止跳行或把整组交给单次上下文。每批记录 batch_id、ID 集合、身份、资源前缀、浏览器 profile、对应 I 前置、命令原文、退出码、运行版本/时间、脱敏输出索引和失败/未运行原因；校验器检查每项存在且命令输出属于该批，不接受手写“通过”。T02 冻结批次时逐批列出确切用例文件名及唯一 owner；当前 T06/T07/T08 各只可写下列固定 `06-run.mjs`/`07-run.mjs`/`08-run.mjs`，若需新增文件，先修订对应 task 的 `write_files` 清单并重过 Task 门，再写文件。W2/W3 仅跑定向用例；会在默认 5173/8000 和同一 MySQL 库写种子的 `scripts/e2e/run_e2e.sh` 只由 T11 独占环境串行执行。
 
@@ -72,11 +72,11 @@ T02 在 `evidence/02-denominator.md` 列出**每个实际 I-ID 与 B-ID 的唯�
 
 <task id="T02" parallel="false" status="pending">
   <name>重取实时 I/B/C 分母并冻结唯一归属</name>
-  <read_files>.specs/web-delivery-acceptance/{REQUIREMENT,DESIGN,UI-DESIGN}.md; backend/main.py; frontend/src/App.tsx; frontend/src/pages/*; scripts/e2e/README.md; scripts/acceptance/check_evidence.py</read_files>
+  <read_files>.specs/web-delivery-acceptance/{REQUIREMENT,DESIGN,UI-DESIGN}.md; .specs/web-delivery-acceptance/evidence/00-static-cases.md; backend/main.py; frontend/src/App.tsx; frontend/src/pages/*; scripts/e2e/README.md; scripts/acceptance/check_evidence.py</read_files>
   <write_files>.specs/web-delivery-acceptance/evidence/02-denominator.md; .specs/web-delivery-acceptance/REQUIREMENT.md</write_files>
-  <action>运行中服务 OpenAPI 逐方法+路径、真实浏览器逐身份/状态可达控件重取分母；按路由/页面至多 5 ID 一批写持久检查点，记录探针命令、退出码、批次、实测输出、身份与差异，每批核验后释放 slot，超时缩批、失败阻塞续接。全部批次完成后才统一核对附录 A/B/C、34 流程 I/241 独立 I 与 44 C 引用，冻结唯一 owner、资源分区、逐批确切用例文件名及对应 I 前置；新增文件须先更新对应 task 的 write_files 并重过 Task 门后写入；有分母差异同样重过 Task 门。</action>
+  <action>运行中服务 OpenAPI 逐方法+路径、真实浏览器逐身份/状态可达控件重取分母；按路由/页面至多 5 ID 一批写持久检查点，记录探针命令、退出码、批次、实测输出、身份与差异，每批核验后释放 slot，超时缩批、失败阻塞续接。T00 不是启动前置；完成前必须读取其五行 UNTESTED 检查点，按实测结果逐行重映射 B-001～B-005，记录差异，缺失则不得完成 T02。全部批次完成后才统一核对附录 A/B/C、34 流程 I/241 独立 I 与 44 C 引用，冻结唯一 owner、资源分区、逐批确切用例文件名及对应 I 前置；新增文件须先更新对应 task 的 write_files 并重过 Task 门后写入；有分母差异同样重过 Task 门。</action>
   <verify>python3 scripts/acceptance/check_evidence.py --task T02 &amp;&amp; git diff --check</verify>
-  <done>AC-1/4/8：全部持久批次的实时探针命令、退出码、输出与差异可核；最后统一冻结 I/B/C 唯一 owner、无漏无重；未对齐项阻塞后续分子。</done>
+  <done>AC-1/4/8：全部持久批次的实时探针命令、退出码、输出与差异可核；T00 五行检查点逐行回收并重映射；最后统一冻结 I/B/C 唯一 owner、无漏无重；缺 T00 检查点或未对齐项阻塞后续分子。</done>
   <depends_on>T01</depends_on><auto>true</auto>
 </task>
 
