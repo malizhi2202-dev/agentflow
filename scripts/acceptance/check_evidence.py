@@ -13,7 +13,6 @@ from pathlib import Path
 CHANGE_ROOT = Path(".specs/web-delivery-acceptance")
 EVIDENCE_ROOT = CHANGE_ROOT / "evidence"
 RAW_ROOT = EVIDENCE_ROOT / "T01" / "raw"
-PUBLIC_INDEX = EVIDENCE_ROOT / "T01" / "index.md"
 PUBLIC_RECORD = EVIDENCE_ROOT / "01-env.md"
 
 REQUIRED_GROUPS = {
@@ -169,7 +168,9 @@ def main() -> int:
             if not ok:
                 failures += 1
 
-    for public_path in (PUBLIC_INDEX, PUBLIC_RECORD):
+    # T01's declared write set has one public artifact. Keep the redacted index
+    # in 01-env.md instead of requiring an undeclared standalone index file.
+    for public_path in (PUBLIC_RECORD,):
         if not public_path.is_file():
             report(public_path, "public_redacted_index_missing")
             failures += 1

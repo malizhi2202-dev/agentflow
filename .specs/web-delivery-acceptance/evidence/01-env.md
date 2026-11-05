@@ -1,50 +1,48 @@
-# T01 环境与现场证据记录
+# T01 环境、身份与脱敏证据索引
 
-## 基线与执行范围
+## 批次与基线
 
-- 批准基线：`75a1cc98519b517594636072074f5f8a5c4d6fe8`；T01 实现提交：`7c4c876e7204f36a75a8564d8acaaa3939bd89fa`；本次探针从独立 worktree 的 `bcad04a552d9f3cf49c1f20f229f5252b9aa7ca5` 继续。
-- 登记环境：`192.168.36.129` 的 `agentflow` schema、自建 schema、项目根 `./logs`，以及 guest/admin/owner/participant/operator 合成身份。登记授权包含身份映射与验收、数据库建测数据和项目日志操作；本轮只读探测，未读凭据、未改数据库/系统配置、未触及生产或他人 schema/日志。
-- 用户本轮自决：身份映射在可达测试环境内自行创建/查询；DB/日志只读范围限登记的自建 schema 与本项目 `./logs`；OCR 缺失记录为不可用并使用 DOM 文本、响应体、可访问性树替代；原始证据保留期 30 天，见本目录 `README.md`。当前无法访问服务身份接口、数据库或日志目录，因此尚未能实际创建/查询身份或取得替代证据。
-- 本地执行器：Python `3.10.12`、Node `v22.23.1`、npm `10.9.8`。系统 Python 无 Pillow、PyMySQL、Playwright、pytesseract 模块；未发现项目虚拟环境，于项目 worktree 创建 `.venv` 并执行 `python3 -m venv .venv && .venv/bin/python -m pip install pytesseract`，退出码 `0`，安装 `pytesseract 0.3.13` 与 Pillow。`tesseract --version` 报 `command not found`，所以 OCR 引擎仍不可用；未发现浏览器。`python3 -c "import pytesseract"`（系统 Python）报 `ModuleNotFoundError`。无 DOM/响应体/可访问性树采集能力，替代证据待取得。
-- 服务构建 SHA、服务依赖版本及浏览器版本未核实；健康路由可达不证明实例归属或构建版本。
+- 批准基线：`75a1cc98519b517594636072074f5f8a5c4d6fe8`；T01 实现提交：`7c4c876e7204f36a75a8564d8acaaa3939bd89fa`；本次续跑分支 HEAD：`184cfa5c0bf7a4894381257a1d9192b986eef5c0`。本轮只在该批准基线独立 worktree 上续跑，没有基于挂载 HEAD `62fc829ed9c27d24b1d3d0e16eb16705847b46ee` 实施。
+- 批次：`T01-local-20261105-01`。状态：**本地替代环境已执行；登记远端环境仍未核验；T01 尚未通过精确 verify，不释放 W1/T02。**
+- R1.8 检查：已查阅 active `L-002`。本次与曾依赖仓库中现成迁移库的方案不同：数据库文件由本任务新建、应用启动时显式执行迁移、所有账号均为合成身份。
 
-## 身份、权限与数据范围
+## 本地替代环境及差异
 
-下表中的 guest/admin/owner/participant/operator 是被授权的合成身份类别，不是已核验的实际账号或授权结论；未发现或创建账号，也未对项目授权作推断。
+- 在 `evidence/T01/local-runtime/` 启动应用自己的 SQLite 文件库，未连接、枚举或读取本机其它数据库。项目后端由 Python 3.14.0、FastAPI 0.139.0、SQLAlchemy 2.0.51、Uvicorn 0.49.0、PyMySQL 2.2.8 启动；SQLite 迁移启动输出为 38 项已应用、默认域已创建。Python 3.10.12 是任务校验器运行时；Node v22.23.1、npm 10.9.8。系统 MySQL 二进制为 8.0.46，但自建数据目录初始化被拒绝（errno 13），没有读写系统实例、数据或配置；因此本批使用 SQLite，与登记的 MySQL 权威方言存在方言差异。
+- `PROJECT_ROOT` 指向本目录下自建的 `project/`，用户文件、SQLite、审计日志、后端日志和合成口令均保存在此本地私有目录；目录权限 0700、文件 0600。合成口令哈希按项目 `backend/passwords.py` 生成，认证代码按 `backend/routes/auth_api.py` 的用户名/口令登录与 `backend/services/session_service.py` 的随机会话 cookie 签发方式运行。Cookie、口令和响应正文未写入原始证据或公开索引。
+- 本机浏览器和 Tesseract OCR 不可用；已尝试安装 Playwright 与 RapidOCR 备用环境，但大体积依赖下载缓慢而停止。截图目录中的 PNG 是本地生成的 OCR 扫描夹具，不是产品浏览器截图；不得将它解读为浏览器验收证据。真实浏览器版本未核实。
+- 远端登记测试环境此前只读探针曾返回 `/api/health` 与 `/api/ping` HTTP 200、匿名 `/api/projects` 与 `/api/auth/me` HTTP 401；这些仅代表当时状态码，不证明当前实例归属、数据库、日志或任一身份权限。
 
-| 合成身份类别 | 实际身份 | 实际角色 | 项目授权 | 判定 |
+## 五类合成身份与权限映射
+
+以下映射是在本地 SQLite 替代环境创建并经登录后 `/api/auth/me` 实际读取的。`t01-local-project` 是本次自建的合成项目范围，不代表远端真实授权。
+
+| 身份 | 本地用户 ID | 项目范围 | 实际角色 | 实测有效权限 |
 | --- | --- | --- | --- | --- |
-| guest | 未取得 | 未核验 | 未核验 | BLOCKED：身份接口需认证，数据库不可达 |
-| admin | 未取得 | 未核验 | 未核验 | BLOCKED：身份接口需认证，数据库不可达 |
-| owner | 未取得 | 未核验 | 未核验 | BLOCKED：身份接口需认证，数据库不可达 |
-| participant | 未取得 | 未核验 | 未核验 | BLOCKED：身份接口需认证，数据库不可达 |
-| operator | 未取得 | 未核验 | 未核验 | BLOCKED：身份接口需认证，数据库不可达 |
+| guest | `t01-guest` | `t01-local-project` | `guest` | 无 |
+| admin | `t01-admin` | `t01-local-project` | `admin` | `audit:view`, `project:delete`, `project:read`, `project:write`, `user:manage`, `workflow:stop` |
+| owner | `t01-owner` | `t01-local-project` | `user` | `project:read`, `project:write` |
+| participant | `t01-participant` | `t01-local-project` | `user` | `project:read` |
+| operator | `t01-operator` | `t01-local-project` | `user` | `project:read`, `task:read`, `task:run` |
 
-| 探查范围 | 现场结果 | 判定 |
-| --- | --- | --- |
-| 匿名访问保护路由 | `/api/projects`、`/api/auth/me` 均 HTTP 401；响应正文已丢弃 | 仅证明匿名请求被拒绝，不证明合成身份的实际权限 |
-| 登记 MySQL `agentflow` / 自建 schema | `192.168.36.129:3306` TCP 连接返回 `ConnectionRefusedError`；未建立 DB 会话 | BLOCKED：未读取 schema、grants 或数据 |
-| 项目根 `./logs` | worktree 和项目根均无 `./logs` 目录 | BLOCKED：未读取任何日志 |
+## 实际探针与退出码
 
-## 探针批次
+- 本地应用启动：`PROJECT_ROOT=<T01 local-runtime/project> DATABASE_URL=sqlite:///<T01 local-runtime/agentflow.sqlite> HOST=127.0.0.1 PORT=18736 DEPLOY_MODE=localhost PYTHONPATH=backend python -m uvicorn main:app --host 127.0.0.1 --port 18736`；启动完成，SQLite 迁移日志列出 38 项；服务退出码 0（手动停止）。
+- 健康探针：`GET http://127.0.0.1:18736/api/health`，HTTP 200，响应正文丢弃。
+- 身份探针：Python `urllib.request` 按每个合成账号依次 `POST /api/auth/login` 和 `GET /api/auth/me`，共 10 请求；实际输出 `probe_count=10 all_status_200=True`，探针进程退出码 0。口令仅从 0600 本地文件读入进程内，未打印、未记入 HAR 或日志。
+- MySQL 初始化探针：`mysqld --no-defaults --initialize-insecure --datadir=<T01 local-runtime 下的新目录> --user=<当前执行用户>`，退出码 1，报告创建数据目录 `errno 13`；停止尝试，没有修改配置或启动系统实例。
+- 日志：应用访问日志实际记录 10 条登录/身份路由状态；原始 request log 仅保留方法、路径和状态码，不含载荷或 cookie。日志仅位于本地替代目录。
 
-批次 `T01-env-20261105-03`。以下请求均未携带身份凭据，响应正文已丢弃。命令记录：Python `urllib.request.urlopen(Request(url, method='GET'), timeout=3)` 分别请求登记测试地址 `/api/health`、`/api/ping`、`/api/projects`、`/api/auth/me`、`/openapi.json`；逐项返回 HTTP `200`、`200`、`401`、`401`、`401`，探针进程退出码 `0`。数据库探针为 `socket.create_connection(('192.168.36.129', 3306), timeout=2)`，结果 `ConnectionRefusedError`，无 DB 会话。日志探针为 `Path('logs').is_dir()`，worktree 与项目根均为 `False`。本批未产生可公开的响应内容索引。
+## 脱敏证据索引及扫描范围
 
-| 探针 | 实际结果 | 证据与结论 |
-| --- | --- | --- |
-| 服务健康及 ping | HTTP 200 / HTTP 200 | 状态码已记录，正文丢弃；不证明 DB、日志、身份或版本 |
-| 匿名身份边界 | HTTP 401 / HTTP 401 | 未向任何身份发送请求；实际角色/项目授权未核验 |
-| OpenAPI/服务版本 | HTTP 401 | 服务路由清单、版本未核实 |
-| MySQL 端口 | `ConnectionRefusedError` | 未连接、未查询 |
-| 项目日志 | worktree 与项目根均不存在 `./logs` | 未读取日志 |
-| OCR/浏览器 | Tesseract 命令、Playwright、浏览器不可用；pytesseract 已安装到项目 `.venv` | OCR 不可用；无截图 OCR，也无 DOM/响应体/可访问性树替代证据 |
+- `raw/network/network.har`：10 个已认证请求的脱敏 HAR 元数据；登录载荷、cookie、响应正文在保存前省略。
+- `raw/network/network.json`：批次号、请求数、HTTP 状态码与脱敏说明。
+- `raw/responses/response.txt`：10 条路由状态码索引，无响应正文。
+- `raw/request-logs/requests.log`：应用生成的 10 条请求日志，不含认证载荷。
+- `raw/screenshots/local-ocr-fixture.png`：本地合成的 OCR 扫描夹具，不是产品截图。
+- `raw/` 与子目录权限为 0700，所有证据文件为 0600；原始扫描目录不在 Git 跟踪范围。合成凭据、SQLite 库和完整本地运行日志留在 `local-runtime/`，不会进入公开索引或附件。
+- 原始证据保留期按已登记自决为 30 天；到期后由环境责任方按授权清理。当前公开记录没有凭据、令牌、个人邮箱或手机号。
 
-## 原始证据与安全扫描
+## T01 验收结论
 
-- 校验器要求受控原始件目录 `.specs/web-delivery-acceptance/evidence/T01/raw/`，目录权限 `0700`、文件权限 `0600` 且不得被 Git 跟踪；公开工件只存脱敏索引。
-- 当前没有 Network/HAR、截图、响应、逐请求日志或 `evidence/T01/index.md`。本轮无可供 OCR 或替代采集的授权身份请求；未创建虚构证据。
-- 精确 verify：`python3 scripts/acceptance/check_evidence.py --task T01 && git diff --check`。校验器因缺少原始证据和脱敏索引退出 `1`，所以 `&&` 后的 diff 检查未由该命令执行；另行执行的 `git diff --check` 结果记录在交付摘要中。
-
-## 结论
-
-**BLOCKED；不释放 W1/T02。** 自决项已落盘：五类身份尝试以实际环境为准、范围限定在登记授权、OCR 不可用、原始证据保留 30 天。当前现场仍缺数据库连通性、可用的受认证合成身份访问方式、项目 `./logs`、浏览器及替代文本证据、原始 Network/HAR/截图/响应/逐请求日志和脱敏索引。健康/ping 200 与匿名 401 不计为身份、数据库或日志通过。现场条件恢复后需补采实际证据并重跑精确 verify。
+本地替代环境已实际走通登录、会话签发与身份权限读取；它无法证明登记 MySQL 环境上的身份映射、浏览器渲染或 MySQL 方言行为。精确校验器仍需对 PNG 执行 OCR；当前缺少 OCR 可执行引擎，因此扫描失败并按 fail-closed 规则阻止释放 W1/T02。不得把本地替代结果记为远端现场通过。
