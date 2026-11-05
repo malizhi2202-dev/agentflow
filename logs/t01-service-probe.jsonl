@@ -1,0 +1,6 @@
+{"timestamp_epoch":1793863920,"command":"python3 TCP connect probe 192.168.36.129:3306 timeout=2s","exit_code":1,"result":"ConnectionRefusedError: [Errno 111] Connection refused"}
+{"timestamp_epoch":1793863920,"command":"python3 TCP connect probe 192.168.36.129:3307 timeout=2s","exit_code":1,"result":"ConnectionRefusedError: [Errno 111] Connection refused"}
+{"timestamp_epoch":1793863920,"command":"GET http://192.168.36.129:8000/api/health timeout=4s","exit_code":0,"result":"HTTP 200"}
+{"timestamp_epoch":1793863920,"command":"GET http://192.168.36.129:8000/api/projects timeout=4s","exit_code":0,"result":"HTTP 401"}
+{"timestamp_epoch":1793863920,"command":"GET http://192.168.36.129:8000/api/auth/me timeout=4s","exit_code":0,"result":"HTTP 401"}
+{"timestamp_epoch":1793863920,"command":"GET http://192.168.36.129:8000/api/roles timeout=4s","exit_code":0,"result":"HTTP 401"}
