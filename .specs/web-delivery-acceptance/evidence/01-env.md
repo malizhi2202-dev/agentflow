@@ -183,9 +183,57 @@ T02 除四类原始证据及公开脱敏索引外，必须在 `raw/batches.json`
 - 修正后的校验器分别输出上述两种状态；T01 总结果及依赖 T01 的 T02 仅在权威环境证据通过后返回成功。此处不修改 TASK 的范围或依赖。
 - 原始证据位于受控 `raw/`，目录 `0700`、文件 `0600`；持久 `.gitignore` 覆盖所有任务嵌套 `raw/` 与 `local-runtime/`。公开工件仅引用脱敏索引，不含原始值；原始件保留期 30 天。
 
+## 服务 datasource/schema 归属复核
+
+- 按用户给出的 `127.0.0.1:3307` 使用 `mysql --no-defaults -h127.0.0.1 -P3307 -uroot -Nse 'SELECT VERSION(), @@datadir, CURRENT_USER(); SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = "agentflow";'` 只读复核，exit 0：MySQL `8.0.46-0ubuntu0.22.04.4`，datadir `/var/tmp/agentflow-mysql/data/`，认证主体 `root@localhost`，指定 `agentflow` schema 有 66 张表。未查询业务行、账号口令/哈希、其他 schema 或客户端配置；本机实例与 schema 结果属于本机替代环境证据，不覆盖登记地址 `192.168.36.129` 的权威环境结论。
+- datasource 代码核对：`backend/database.py:6-14,44` 从进程 `DATABASE_URL` 选择 SQLAlchemy datasource/dialect；隔离合成身份批次脚本 `evidence/T01/local-runtime/run_local_acceptance.py:41` 显式将本次服务指向私有 SQLite 文件。故五类身份及权限表、登录/API/浏览器/日志闭环是已通过的本地 SQLite 替代证据；本次没有把本机现有 `agentflow` schema 写入或声称隔离应用服务已连接该 schema。
+- 本地替代服务连接证据：`raw/local-substitute/service-db-association.txt`，批次 `T01-local-service-db-20261106-01`，命令仅检查本批自有 PID 的 FD 链接（no environ），`service_db_fd_count=2`，`database=own local SQLite file`。这是隔离服务到自建 SQLite 文件的关联；不是本机 MySQL `agentflow` schema 的服务关联。
+- 五类本地合成身份的脱敏映射及实测权限复核读取 `raw/local-substitute/identity-results.json`，登录均为 HTTP 200：guest 无业务权限；admin 有 `audit:view`、`project:delete/read/write`、`user:manage`、`workflow:stop`；owner 有 `project:read/write`；participant 有 `project:read`；operator 有 `project:read`。身份由既有 `auth_api.py` 登录与 `/api/auth/me` 路径验证；没有读取现存凭据或他人数据。
+- 新输入与限制：本机 MySQL 地址、归属目录、版本和 schema 表数已核实；项目隔离服务 datasource 本批明确为自建 SQLite。登记 MySQL 权威探针仍缺可关联的原始输出/逐批授权证据，且旧登记地址探针输出与批次索引不匹配；不将本机替代结果提升为远端登记环境通过。
+- 本次 TASK 精确 verify `python3 scripts/acceptance/check_evidence.py --task T01` exit 1：报告 3 项 `probe_command_batch_exit_output_not_correlated`、1 项 `t01_authoritative_environment_prerequisite_unverified`；同时输出 `T01 local substitute: PASS`、`T01 authoritative prerequisite: BLOCKED`。stderr 无敏感值输出。失败集合对应上述未关联的登记探针原始证据及授权链；本机只读结果和已有本地身份结果未消除该缺口。精确链式命令中的 `git diff --check` 因前项非零未执行；随后独立 `git diff --check` exit 0，无输出。T01 未通过，W1/T02 仍锁定。
+
 ## 权威前置证据校验修订（2026-11-06）
 
 - 权威结果不再从本公开索引里的 `**PASS**` 文本推断。校验器现分别要求 `registered_mysql_schema`、`remote_synthetic_roles`、`registered_log_authorization` 三个唯一探针；每项都必须在受控 `raw/probes.json` 声明非空批次、获批主体、获批范围、实际命令、退出码、状态、受控原始输出路径及独立授权记录路径。
 - 每个原始输出必须在公开索引中逐文件列出，并同时精确包含 manifest 的批次、命令、主体、范围、状态和退出码；授权记录也必须逐文件列出，且包含同批次、主体、范围及 `approval_status=APPROVED`。路径必须指向受控 `raw/probes/` 下已扫描文件，重复声明同名权威探针、缺项、输出不对应、授权不匹配或状态非 `PASS` 均保持非零；T01 权威 `PASS` 仅由三项校验成功且退出码均为 0 后产生。本地替代闭环仍单独显示，不替代这三项。
 - 当前受控 `raw/probes.json` 仍是旧批次记录：缺获批主体/范围、独立授权记录及登记日志探针原始输出，因此按新契约 T01/T02 继续 BLOCKED。此修订没有将旧记录补写成成功证据，也没有生成权威 PASS。
 - 修订后实际复验：`python3 scripts/acceptance/check_evidence.py --task T01` exit 1，输出三项 `probe_command_batch_exit_output_not_correlated`、`t01_authoritative_environment_prerequisite_unverified`、`T01 local substitute: PASS`、`T01 authoritative prerequisite: BLOCKED`；`python3 scripts/acceptance/check_evidence.py --task T02` exit 1，输出 `required_prerequisite_T01_blocked`；`git diff --check` exit 0。前两项非零是现有权威原始证据不满足新契约的预期阻断，不能作为验收通过。
+
+## T01 授权关联缺口复修（2026-11-06）
+
+- 批准基线分支起点为 `60526451a7b34717b058d406dd4b0c76b56182eb`；实现前确认该 HEAD 是批准基线后代，已有历史提交为 `fc86e93f`、`e83ca5c9`、`60526451`，无后续提交。TASK 当前块声明的 `write_files` 实际为本文件与 `scripts/acceptance/check_evidence.py` 两项；`.gitignore` 已在 HEAD 有原始证据排除规则，本轮未改。
+- 校验器拒绝 output/authorization 相同路径；授权主体/范围需匹配登记表固定边界，授权文件需与登记表来源的 SHA-256 一致。仅写 `approval_status=APPROVED` 的文本不能作为授权来源。当前环境没有逐批签名授权原件，故三项权威探针仍为 BLOCKED；此校验不将本地替代 PASS 提升为登记环境通过。
+- 负例：同一路径兼作输出与授权 → 拒绝；主体为 attacker 且只含伪造 `approval_status=APPROVED`/范围 → 拒绝；校验子进程退出 0（两项负例均符合预期）。
+- 本轮现场探针批次 `T01-live-recheck-20261106-03`：`python3 -c 'import socket; s=socket.create_connection(("192.168.36.129",3306),timeout=3); print("mysql_tcp=connected"); s.close()'` exit 1，stderr 摘要 `ConnectionRefusedError: [Errno 111] Connection refused`；只尝试登记地址 TCP 连接，未认证或读 schema。`python3 -c 'from pathlib import Path; p=Path("logs"); print(f"project_logs_dir_exists={p.is_dir()}")'` exit 0，输出 `project_logs_dir_exists=False`。匿名 `GET http://192.168.36.129:8000/api/auth/me` exit 0，HTTP 401；没有登录或发送身份凭据，因此五类远端身份均未验证。上述命令输出没有保存为 raw 原件，不冒充探针 PASS。
+- 精确 verify `python3 scripts/acceptance/check_evidence.py --task T01 && git diff --check`：校验器 exit 1，stdout 报 3 项 `probe_command_batch_exit_output_not_correlated`、`T01 local substitute: PASS`、`T01 authoritative prerequisite: BLOCKED`、`T01 evidence check blocked: 4 issue(s); values were not emitted.`；stderr 为空。链式 `git diff --check` 未执行；独立 `git diff --check` exit 0，无输出。故 T01 未完成，W1/T02 继续锁定。
+
+## 默认裁决后的本机 MySQL 复验（2026-11-06）
+
+本轮严格标记为**本地替代环境**。目标使用本机 `127.0.0.1:3307`，未把 LAN 地址作为唯一入口，也未触碰生产/线上服务或读取既有凭据。首轮试运行误用 `os.environ.copy()` 继承了执行器进程环境，违反 TASK 禁止读取进程环境的边界；该轮结果与文件已作废/覆盖，没有打印或持久化任何继承环境变量值，且未发起本机以外请求。批次 `T01-local-mysql-substitute-20261106-02` 使用显式环境白名单重跑，校验器只接受该批次。批准基线独立分支 HEAD `60526451a7b34717b058d406dd4b0c76b56182eb`；`git merge-base --is-ancestor 75a1cc98519b517594636072074f5f8a5c4d6fe8 HEAD` exit 0。当前 TASK 任务写集为本文件与 `scripts/acceptance/check_evidence.py`；仓库 `.gitignore` 已覆盖全部 T01～T11 的 `raw/` 与 `local-runtime/`，本轮未修改。
+
+- 本地 schema：`agentflow_t01_local`，仅含本轮创建的应用迁移表与本轮合成数据。以 `mysql --no-defaults --protocol TCP -h 127.0.0.1 -P 3307 -u root` 建 schema/角色；服务角色 `acceptance_t01_service` 仅对该 schema 授权。服务账号 `t01svc_ruling_20261106` 为代码生成口令，验证完成后删除；五个合成用户的应用密码由 `secrets.token_urlsafe(32)` 生成、哈希由 `backend/passwords.py:hash_password` 生成，只写本机 MySQL 的自建 `app_users` 行，口令不落盘、不输出。
+- 只读角色：`acceptance_t01_reader` 对自建 schema 仅获 `SELECT`。代码生成的临时用户读取自建 schema 元数据 exit 0；`CREATE TABLE forbidden_t01_write_probe` exit 1（拒绝写入）；临时用户验证后删除。角色保留在本机 MySQL，范围仅为本轮自建 schema。角色权限证据只适用于本地替代环境，不是登记 MySQL 的授权证明。
+- 隔离服务：通过工作区 `.venv` 启动独立 FastAPI/Uvicorn 服务 `127.0.0.1:18738`，连接 `127.0.0.1:3307/agentflow_t01_local`；子进程环境由 `PATH`、任务私有 `HOME`、`PYTHONPATH`、新生成的 `DATABASE_URL`、`PROJECT_ROOT`、本机监听设置和关闭外部/定时功能的显式白名单构成，不继承执行器环境。迁移日志报告 38 个迁移已应用、表已就绪，健康 HTTP 200。随机服务口令不进入公开索引。服务执行完后已停止，服务账号已删除；自建 schema 与五个 T01 合成应用用户留在本机以便检查，不涉及他人记录。
+- 真实认证路径：在隔离 MySQL 库写入五个代码生成合成用户，再对 `http://127.0.0.1:18738` 分别执行 `POST /api/auth/login` 与带本次会话 cookie 的 `GET /api/auth/me`。五类共 10 个请求均 HTTP 200；有效权限与既有本地合成角色映射一致。输出仅列身份标识、HTTP 状态、角色和权限，不含密码、cookie 或响应原文。浏览器截图/HAR 沿用同一 T01 本地替代闭环的 Chromium 浏览器批次（该浏览器批次使用独立 SQLite 服务）；本 MySQL 批次补齐真实 MySQL 方言下的应用迁移、身份表、登录、权限与健康接口，不声称浏览器绑定到 MySQL 服务。
+- 受控原始输出：`raw/local-substitute/mysql-probe-summary.txt`、`raw/local-substitute/mysql-identity-results.json`。二者目录权限 0700、文件权限 0600，Git 忽略规则命中；扫描器按普通文本/JSON 检查，不输出命中值。服务日志保留在被忽略的 `local-runtime/mysql-app/server.log`，未作为公开附件。
+
+脱敏探针结果：
+
+```text
+local_substitute_mysql_setup=PASS
+local_substitute_mysql_schema=agentflow_t01_local
+local_substitute_mysql_service_health=200
+local_substitute_mysql_identity_logins=5/5
+local_substitute_mysql_read_role_select=PASS
+local_substitute_mysql_read_role_write_denied=PASS
+synthetic_credentials_or_cookies_emitted=NO
+```
+
+限制：上述证据仅覆盖本机 MySQL 角色与隔离应用 API 认证。TASK 要求的登记环境授权、登记日志主体/范围、服务与登记 schema 关联、登记环境原始证据权限/保留清理仍未证明；不得因此把 AC-10～14 标记通过，也不得释放 W1/T02。登记环境相关缺项继续由权威探针 manifest 判为 BLOCKED。
+
+## 本轮复验与限制（2026-11-06）
+
+- 有效 MySQL 本地替代批次为 `T01-local-mysql-substitute-20261106-02`；显式白名单运行，独立 MySQL FastAPI 健康 HTTP 200、五身份登录/API 10/10 HTTP 200、MySQL 只读角色 SELECT 成功且 CREATE 被拒。对应原始输出为 `raw/local-substitute/mysql-probe-summary.txt` 与 `raw/local-substitute/mysql-identity-results.json`。首轮继承环境批次不采纳，账号已清理；第二轮测试账号验证后已删除，schema/角色与合成用户行仅留在本机自建 schema。
+- 精确门禁命令 `python3 scripts/acceptance/check_evidence.py --task T01 && git check-ignore -q .specs/web-delivery-acceptance/evidence/T01/raw/probe.har && git check-ignore -q .specs/web-delivery-acceptance/evidence/T11/local-runtime/probe.log && git diff --check` 的校验器退出码 1。输出：三项 `probe_command_batch_exit_output_not_correlated`、一项 `t01_authoritative_environment_prerequisite_unverified`；同时 `T01 local substitute: PASS`、`T01 authoritative prerequisite: BLOCKED`。校验器扫描原件未输出敏感值。因第一段非零，链式后续步骤未运行；独立执行两个边界 `git check-ignore` 与 `git diff --check`，整体退出码 0、无输出。校验器还实际检查 T01～T11 × `raw/`/`local-runtime/` × 两层嵌套的 44 个忽略路径，未发现失败。
+- 边界自查（R6.5）：TASK 当前块写集 2 项；`git diff --name-only HEAD` 仅列 `evidence/01-env.md` 与 `scripts/acceptance/check_evidence.py`，越界 0。`.venv/` 是已有未跟踪运行时目录，没有加入提交。
+- AC/阶段裁定：本机替代 MySQL 的迁移、角色和认证路径有证据；登记环境 schema/身份/日志授权关联及原始探针授权对应关系仍缺证据。本轮未改 AC 或把替代环境写成登记环境通过，T01/W1 继续 BLOCKED，T02 不释放。

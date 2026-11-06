@@ -37,6 +37,16 @@ REQUIRED_GROUPS = {
     "request_logs": {"log", "jsonl", "ndjson", "txt"},
 }
 
+# This policy is copied from the registered test-environment entry. Raw files
+# may prove a probe result, but cannot expand the registered authorization.
+REGISTERED_AUTHORITY = {
+    "principal": "workspace owner",
+    "scope_fragments": ("192.168.36.129", "agentflow schema", "./logs", "guest/admin/owner/participant/operator"),
+    # SHA-256 of the registered test-environments/SKILL.md source used for
+    # this run. A raw self-assertion or a copied approval sentence is not proof.
+    "source_sha256": "9756a1d0bd7b64bafc7e9ac45de20f8d974db9c82387d699cef5600ccef39c07",
+}
+
 PATTERNS = (
     ("credential", re.compile(r'''(?i)(?:password|passwd|secret|api[_-]?key|client[_-]?secret)["']?\s*[=:]\s*["']?[^\s,;"'}]+''')),
     ("token", re.compile(r'''(?i)(?:bearer\s+[A-Za-z0-9._~+/=-]{8,}|(?:access|refresh|auth)[_-]?token["']?\s*[=:]\s*["']?[^\s,;"'}]{8,})''')),
@@ -96,6 +106,23 @@ def sensitive_categories(text: str) -> set[str]:
     return categories
 
 
+def authorization_matches_registration(
+    output_index: object, authorization_index: object, principal: object,
+    scope: object, authorization: str,
+) -> bool:
+    """Reject probe output reused as approval and self-declared authority."""
+    return (
+        isinstance(output_index, str)
+        and isinstance(authorization_index, str)
+        and output_index != authorization_index
+        and principal == REGISTERED_AUTHORITY["principal"]
+        and isinstance(scope, str)
+        and all(fragment in scope for fragment in REGISTERED_AUTHORITY["scope_fragments"])
+        and hashlib.sha256(authorization.encode("utf-8")).hexdigest()
+        == REGISTERED_AUTHORITY["source_sha256"]
+    )
+
+
 def tracked(path: Path) -> bool:
     result = subprocess.run(
         ["git", "ls-files", "--error-unmatch", "--", path.as_posix()],
@@ -132,16 +159,17 @@ def check_evidence_ignore_rules() -> int:
     for number in range(1, 12):
         task = f"T{number:02d}"
         for directory in ("raw", "local-runtime"):
-            sample = CHANGE_ROOT / "evidence" / task / directory / "nested" / "probe.dat"
-            result = subprocess.run(
-                ["git", "check-ignore", "--quiet", "--", sample.as_posix()],
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                check=False,
-            )
-            if result.returncode != 0:
-                report(sample, "restricted_evidence_not_ignored")
-                failures += 1
+            for nesting in ("nested", "nested/level-two"):
+                sample = CHANGE_ROOT / "evidence" / task / directory / nesting / "probe.dat"
+                result = subprocess.run(
+                    ["git", "check-ignore", "--quiet", "--", sample.as_posix()],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    check=False,
+                )
+                if result.returncode != 0:
+                    report(sample, "restricted_evidence_not_ignored")
+                    failures += 1
     return failures
 
 
@@ -225,6 +253,7 @@ def validate_t01_local_substitute(raw_root: Path, index: str) -> bool:
         "sqlite-readonly.txt", "service-db-association.txt", "log-readonly.txt", "network.har", "network.json",
         "live-login-page.png", "live-authenticated-page.png", "health-response.json",
         "browser-requests.log", "service-requests.log", "screenshot-ocr.txt",
+        "mysql-probe-summary.txt", "mysql-identity-results.json",
     )
     if any(not (root / name).is_file() or (root / name).is_symlink() for name in required_files):
         return False
@@ -233,7 +262,9 @@ def validate_t01_local_substitute(raw_root: Path, index: str) -> bool:
         browser = json.loads((root / "browser-result.json").read_text(encoding="utf-8"))
         network = json.loads((root / "network.json").read_text(encoding="utf-8"))
         health = json.loads((root / "health-response.json").read_text(encoding="utf-8"))
+        mysql_identities = json.loads((root / "mysql-identity-results.json").read_text(encoding="utf-8"))
         summary = (root / "probe-summary.txt").read_text(encoding="utf-8")
+        mysql_summary = (root / "mysql-probe-summary.txt").read_text(encoding="utf-8")
         readonly = (root / "sqlite-readonly.txt").read_text(encoding="utf-8")
         association = (root / "service-db-association.txt").read_text(encoding="utf-8")
     except (OSError, UnicodeError, json.JSONDecodeError):
@@ -273,9 +304,27 @@ def validate_t01_local_substitute(raw_root: Path, index: str) -> bool:
         and "read_ok=True" in log_scope and "write_denied=True" in log_scope
         and "scope=own local-runtime/audit.jsonl only" in log_scope
     )
+    mysql_results = mysql_identities.get("results") if isinstance(mysql_identities, dict) else None
+    expected_mysql = {"t01-guest", "t01-admin", "t01-owner", "t01-participant", "t01-operator"}
+    mysql_identity_ok = (
+        mysql_identities.get("batch") == "T01-local-mysql-substitute-20261106-02"
+        and mysql_identities.get("environment_policy") == "explicit-whitelist"
+        and mysql_identities.get("database") == "agentflow_t01_local"
+        and mysql_identities.get("host") == "127.0.0.1"
+        and mysql_identities.get("port") == 3307
+        and isinstance(mysql_results, list)
+        and {item.get("identity") for item in mysql_results if isinstance(item, dict)} == expected_mysql
+        and all(item.get("login_status") == 200 and item.get("me_status") == 200 for item in mysql_results if isinstance(item, dict))
+        and "status=PASS" in mysql_summary and "exit_code=0" in mysql_summary
+        and "batch=T01-local-mysql-substitute-20261106-02" in mysql_summary
+        and "environment_policy=explicit-whitelist" in mysql_summary
+        and "service_db_socket=127.0.0.1:3307" in mysql_summary
+        and "read_only_role_select_exit=0" in mysql_summary
+        and "read_only_role_write_denied=yes" in mysql_summary
+    )
     indexed = all(f"raw/local-substitute/{name}" in index for name in required_files)
     return (
-        identity_ok and browser_ok and readonly_ok and association_ok and log_ok and indexed
+        identity_ok and browser_ok and readonly_ok and association_ok and log_ok and mysql_identity_ok and indexed
         and "status=PASS" in summary and "exit_code=0" in summary
         and "T01 当前本地替代闭环 **PASS**" in index
         and "登记 MySQL / 远端身份实权仍为 **BLOCKED**" in index
@@ -370,6 +419,7 @@ def validate_t01_index(raw_root: Path, files: list[Path], index_path: Path) -> t
                 and ".." not in Path(authorization_index).parts
                 and authorization_index.startswith("probes/")
                 and f"raw/{authorization_index}" in index
+                and output_index != authorization_index
                 and (exit_code is None if status == "NOT_RUN" else isinstance(exit_code, int) and not isinstance(exit_code, bool))
                 and status in {"PASS", "FAIL", "BLOCKED", "NOT_RUN"}
             )
@@ -395,7 +445,9 @@ def validate_t01_index(raw_root: Path, files: list[Path], index_path: Path) -> t
             valid = valid and f"batch_id={batch_id}" in authorization
             valid = valid and f"authorized_principal={principal}" in authorization
             valid = valid and f"authorized_scope={scope}" in authorization
-            valid = valid and "approval_status=APPROVED" in authorization
+            valid = valid and authorization_matches_registration(
+                output_index, authorization_index, principal, scope, authorization
+            )
             if status == "PASS":
                 success_evidence = probe.get("success_evidence")
                 valid = valid and exit_code == 0 and isinstance(success_evidence, str) and bool(success_evidence.strip()) and success_evidence in output
