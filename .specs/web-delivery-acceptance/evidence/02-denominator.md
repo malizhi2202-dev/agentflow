@@ -18,6 +18,8 @@ T02 在隔离 MySQL `agentflow_t01_local` 同批启动本地 API 与浏览器，
 
 下表每个 I/B/C-ID 都逐项写入 `raw/batches.json` 的 assignment 与 ≤5 ID batch；下列 owner 固定且不重叠。表内“未测”是实际功能验收状态，不影响本阶段对冻结映射的 PASS。
 
+I 行 handler 对账补充：校验器现在从 `backend.main.app` 的 FastAPI 注册 route table 递归读取 method+path→endpoint `__module__`，按 REQUIREMENT 附录 A 的每个 I-ID 逐一核对清单 `module`，并由该实际模块计算 T03/T04/T05 owner。当前代码基线内 route table 有 286 个 method/path 键，275/275 个批准 I 行均唯一命中，逐行清单模块差异 0、缺失/歧义 0；owner 仍为 T03=103、T04=61、T05=111。动态导入使用 `DATABASE_URL=sqlite:///:memory:` 仅构造应用路由，不连接或写入任何数据库。回归负例把 I-001 的声明模块替换为 `routes.definitely_wrong`，校验器返回非零；另一个针对性断言把 I-001 的路由 handler 改为 `routes.projects_api`，同时验证模块和 owner 均报错。实现和负例位于 `scripts/acceptance/check_evidence.py` 与 `scripts/acceptance/test_check_evidence.py`。
+
 | 分母 | ID | 唯一 owner | 确切用例文件 | 关联/分组 | 功能验收 |
 |---|---|---|---|---|---|
 | I | I-001 | T03 | `backend/tests/test_acceptance_03.py` | `DELETE /api/agents/knowledge-sources/{source_id}/tags/{tag_id}` · `routes.agent_knowledge_api` | 未测，待 T03 |

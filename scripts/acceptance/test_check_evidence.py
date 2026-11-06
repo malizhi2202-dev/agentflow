@@ -15,6 +15,8 @@ import check_evidence as checker
 
 def fixture() -> tuple[dict, str, dict[str, str]]:
     expected = checker.t02_expected_ids()
+    runtime_routes = checker.t02_runtime_route_modules()
+    operation_by_id = checker.t02_expected_operation_by_id()
     requirements = (checker.CHANGE_ROOT / "REQUIREMENT.md").read_text(encoding="utf-8")
     b_section = requirements.split("### 附录 B", 1)[1].split("### 附录 C", 1)[0]
     page_by_id = {}
@@ -35,6 +37,15 @@ def fixture() -> tuple[dict, str, dict[str, str]]:
                 page_number = int(page_by_id[item_id][2:])
                 owner_groups["T06" if page_number <= 13 else "T07" if page_number <= 27 else "T08"].append(item_id)
             groups = list(owner_groups.values())
+        elif kind == "I":
+            owner_groups = {"T03": [], "T04": [], "T05": []}
+            for item_id in sorted(expected[kind]):
+                modules = runtime_routes.get(operation_by_id[item_id], set())
+                module = next(iter(modules)) if len(modules) == 1 else "missing.handler"
+                owner = ("T03" if module in checker.T02_I_T03_MODULES
+                         else "T04" if module in checker.T02_I_T04_MODULES else "T05")
+                owner_groups[owner].append(item_id)
+            groups = list(owner_groups.values())
         batch_number = 0
         for ids in groups:
           for offset in range(0, len(ids), 5):
@@ -46,6 +57,8 @@ def fixture() -> tuple[dict, str, dict[str, str]]:
             owner = ("T03" if kind == "I" else "T09" if kind == "C" else
                      "T06" if int(page_by_id[chunk[0]][2:]) <= 13 else
                      "T07" if int(page_by_id[chunk[0]][2:]) <= 27 else "T08")
+            if kind == "I":
+                owner = next(name for name, ids in zip(("T03", "T04", "T05"), groups) if chunk[0] in ids)
             use_case = {
                 "T03": "backend/tests/test_acceptance_03.py",
                 "T04": "backend/tests/test_acceptance_04.py",
@@ -62,7 +75,18 @@ def fixture() -> tuple[dict, str, dict[str, str]]:
                     "batch_id": batch_id,
                 }
                 if kind == "I":
-                    assignment["module"] = "routes.agents_api"
+                    operation = operation_by_id[item_id]
+                    modules = runtime_routes.get(operation, set())
+                    assignment["module"] = next(iter(modules)) if len(modules) == 1 else "missing.handler"
+                    assignment["owner"] = (
+                        "T03" if assignment["module"] in checker.T02_I_T03_MODULES
+                        else "T04" if assignment["module"] in checker.T02_I_T04_MODULES else "T05"
+                    )
+                    assignment["use_case_file"] = {
+                        "T03": "backend/tests/test_acceptance_03.py",
+                        "T04": "backend/tests/test_acceptance_04.py",
+                        "T05": "backend/tests/test_acceptance_05.py",
+                    }[assignment["owner"]]
                 elif kind == "B":
                     assignment["page_id"] = page_by_id[item_id]
                 assignments.append(assignment)
@@ -146,6 +170,22 @@ class T02LocalClosureTests(unittest.TestCase):
         manifest, index, outputs = fixture()
         manifest["counts"]["I_standalone"] -= 1
         self.assertGreater(self.validate(manifest, index, outputs), 0)
+
+    def test_wrong_manifest_module_is_rejected_against_runtime_route(self) -> None:
+        manifest, index, outputs = fixture()
+        assignment = next(row for row in manifest["assignments"] if row["denominator"] == "I")
+        original = assignment["module"]
+        assignment["module"] = "routes.definitely_wrong"
+        self.assertGreater(self.validate(manifest, index, outputs), 0)
+        assignment["module"] = original
+
+    def test_runtime_route_owner_is_derived_from_handler_module(self) -> None:
+        operation_by_id = checker.t02_expected_operation_by_id()
+        assignment = {"id": "I-001", "denominator": "I", "module": "routes.agents_api", "owner": "T03"}
+        self.assertEqual(
+            checker.t02_route_module_issues([assignment], {operation_by_id["I-001"]: {"routes.projects_api"}}),
+            ["t02_runtime_route_module_mismatch", "t02_runtime_route_owner_mismatch"],
+        )
 
 
 if __name__ == "__main__":
