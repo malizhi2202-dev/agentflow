@@ -603,6 +603,13 @@ I 行 handler 对账补充：校验器现在从 `backend.main.app` 的 FastAPI �
 - `raw/network/` 保存脱敏 HAR 与 OpenAPI method/path；`raw/responses/` 保存状态摘要；`raw/request_logs/` 保存逐身份浏览器可见项和状态。`raw/screenshots/admin-projects.png` 是本地真实浏览器页面；OCR 输出在受限 raw。没有保存 header/cookie/body、口令或 token。四类 raw 证据均 0700 目录/0600 文件、gitignore 排除。
 - `raw/runtime/credentials.json` 仅供隔离播种时临时使用，已在本轮结束前删除；其余全量原始 OpenAPI 与浏览器材料在受限目录，不作为公开文档。
 
+### 受控 raw 恢复入口
+
+- 受控来源定位：Multica 保留工作树 `mali-46-bd8ea510211d/worktree`，分支 `agent/agent/mali-46`，基线提交 `8d4522370d76fd1d452d7a3f4469d0f810f5a029`，目录 `.specs/web-delivery-acceptance/evidence/T02/raw/`（被仓库 `.gitignore` 排除）。来源 raw 有 169 个文件、目录权限 0700、文件权限 0600；本轮恢复副本与该来源逐文件一致。恢复清单按相对路径排序后，将每行 `相对路径␠␠文件 SHA-256\n` 串接计算的 SHA-256 为 `8c76857d88e23547696144c4c78711b24e359f84e92763028c668de8f6283a53`。
+- 恢复步骤：在同一受控主机、以可访问该保留工作树的 owner 账号，从来源目录复制全部内容到当前 checkout 的 `.specs/web-delivery-acceptance/evidence/T02/raw/`；确保不跟踪、不暂存 raw；递归设置目录 0700、文件 0600；对来源和目标逐文件比对，并重新计算上述相对路径清单 SHA-256。之后执行本节最终 verify。访问要求为同一受控主机的 owner 账号；不得复制到公开工件、附件或其他共享目录。
+- 恢复核对：`diff -qr <受控来源>/raw <当前 checkout>/.specs/web-delivery-acceptance/evidence/T02/raw` 无输出、退出码 0；169 个文件，manifest SHA-256 与上项一致。该入口依赖该 Multica 保留工作树继续受控保留；T11 完成前不得清理来源或恢复副本。
+- 当前 checkout 的 `.gitignore` 与受控来源基线不同：本分支 `HEAD 20e58f8` 的 `.gitignore` 没有上述 `evidence/**/raw/` 规则，`git check-ignore` 对 T02 raw 返回 1，恢复文件显示为未跟踪。按 T02 当前 `write_files` 边界，本轮不改 `.gitignore`；raw 不得暂存或提交。下游可复现性所需的仓库级忽略规则仍待研发负责人先扩展 TASK `write_files` 并重过 Task 门，再补齐。
+
 ## 操作与退出摘要
 
 | 探针 | 实际命令/操作 | 结果 | 退出码 | 输出索引 |
@@ -614,7 +621,7 @@ I 行 handler 对账补充：校验器现在从 `backend.main.app` 的 FastAPI �
 
 ## 本轮最终 verify
 
-按 T02 的精确顺序执行：`python3 -m unittest discover -s scripts/acceptance -p 'test_check_evidence.py'`（7 tests，退出码 0）；`python3 scripts/acceptance/check_evidence.py --task T02`（输出 `T02 evidence check passed: raw evidence scanned; public index contains no detected sensitive data.`，退出码 0）；`git diff --check`（无输出，退出码 0）。两条 Python 命令的进程 PATH 前置了本任务私有 `local-runtime/portable-tools/bin`，以便校验器调用隔离 OCR 工具；命令参数与任务 verify 相同。
+按 T02 的精确顺序执行。使用保留项目工作树 `.venv` Python 3.10.12（FastAPI 0.162.0），并将 T01 受控 `local-runtime/portable-tools/bin` 前置 PATH 以供 OCR：`python -m unittest discover -s scripts/acceptance -p 'test_check_evidence.py'` → 13 tests，退出码 0；`python scripts/acceptance/check_evidence.py --task T02` → `T02 evidence check passed: raw evidence scanned; public index contains no detected sensitive data.`，退出码 0；`git diff --check` → 无输出，退出码 0。系统 Python 3.14.0 缺 `fastapi`，不能用它作为完整单测结果；本次实际命令由上述项目 Python 执行。两条 Python 命令均对当前干净代码 checkout 与已恢复 raw 执行。
 
 ## 最终边界
 
