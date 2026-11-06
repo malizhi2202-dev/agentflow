@@ -37,6 +37,14 @@ const INPUT: React.CSSProperties = {
 const TEXTAREA: React.CSSProperties = { ...INPUT, width: '100%', minHeight: 46, resize: 'vertical' };
 
 const EMPTY_RUNBOOK: Runbook = { goal: '', background: '', constraints: '', steps: '' };
+const PAGE_TABS = [
+  { id: 'list', label: '清单' },
+  { id: 'configuration', label: '配置' },
+  { id: 'triggers', label: '触发器' },
+  { id: 'execution', label: '执行方式' },
+  { id: 'records', label: '运行与投递' },
+  { id: 'governance', label: '治理与权限' },
+] as const;
 
 /** ISO（含偏移）→ `MM-DD HH:mm`：按服务端给的墙钟切，不在浏览器时区里重算。 */
 function fmtNextRun(iso: string): string {
@@ -184,6 +192,7 @@ export default function Automations() {
   } = store;
 
   const [actionError, setActionError] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<(typeof PAGE_TABS)[number]['id']>('list');
   const [showCreate, setShowCreate] = useState(false);
   const [confirmArchive, setConfirmArchive] = useState(false);
   const [selectedRunId, setSelectedRunId] = useState<number | null>(null);
@@ -231,6 +240,7 @@ export default function Automations() {
   const webhookTriggers = useMemo(() => triggers.filter((t) => t.kind === 'webhook'), [triggers]);
   const selectedRun: AutomationRun | null = useMemo(
     () => runs.find((r) => r.id === selectedRunId) || null, [runs, selectedRunId]);
+  const changeTab = (index: number) => setActiveTab(PAGE_TABS[index].id);
 
   // ── 写操作 ──────────────────────────────────────────────
   const submitRunbook = () => run(() => saveSections(detail!.id, { runbook: runbookDraft }));
@@ -277,7 +287,42 @@ export default function Automations() {
 
   return (
     <div>
-      {/* 页级工具栏：只读元信息 + 页面级动作（页名在壳层 crumb 里） */}
+      <div className="toolbar" role="tablist" aria-label="自动化中心分区" style={{ marginBottom: 10, overflowX: 'auto' }}>
+        {PAGE_TABS.map((tab, index) => (
+          <button key={tab.id} id={`automations-tab-${tab.id}`} role="tab"
+                  aria-selected={activeTab === tab.id} aria-controls={`automations-panel-${tab.id}`}
+                  disabled={tab.id !== 'list' && !detail}
+                  tabIndex={activeTab === tab.id ? 0 : -1}
+                  className={`btn btn-ghost btn-sm${activeTab === tab.id ? ' active' : ''}`}
+                  style={{ color: activeTab === tab.id ? 'var(--blue)' : 'var(--text-secondary)',
+                    fontWeight: activeTab === tab.id ? 600 : 400, borderBottom: activeTab === tab.id ? '2px solid var(--blue)' : '2px solid transparent', borderRadius: 0 }}
+                  onClick={() => setActiveTab(tab.id)}
+                  onKeyDown={(event) => {
+                    let next: number | null = null;
+                    if (event.key === 'ArrowRight') next = (index + 1) % PAGE_TABS.length;
+                    else if (event.key === 'ArrowLeft') next = (index + PAGE_TABS.length - 1) % PAGE_TABS.length;
+                    else if (event.key === 'Home') next = 0;
+                    else if (event.key === 'End') next = PAGE_TABS.length - 1;
+                    if (next === null || (PAGE_TABS[next].id !== 'list' && !detail)) return;
+                    event.preventDefault();
+                    changeTab(next);
+                    document.getElementById(`automations-tab-${PAGE_TABS[next].id}`)?.focus();
+                  }}>
+            {tab.label}
+          </button>
+        ))}
+      </div>
+      {(actionError || error) && <div role="alert" className="page-note" style={{ color: 'var(--red)' }}>
+        <AlertCircle size={14} /> {actionError || error}
+      </div>}
+      {notice && <p className="page-note" role="status">{notice}</p>}
+      {secretOnce && <div className="page-note" role="status" style={{ ...MONO, wordBreak: 'break-all' }}>
+        webhook URL（写-only · 只此一次）：{secretOnce.webhook_url}<br />{secretOnce.note}
+      </div>}
+
+      {/* 页级清单与新建入口（页名由壳层 crumb 承担） */}
+      <div id="automations-panel-list" role="tabpanel" aria-labelledby="automations-tab-list"
+           hidden={activeTab !== 'list'}>
       <section className="panel" aria-label="自动化清单（①）">
         <div className="toolbar">
           <span className="section-title">① 自动化清单 —— 名称 / 负责人轨 / 触发器摘要 / 执行模式 / 状态 / 近 7d 失败率 / 操作</span>
@@ -356,7 +401,7 @@ export default function Automations() {
                   <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
                     <button className="btn btn-ghost btn-sm" aria-pressed={selectedId === a.id}
                             aria-label={`选中 ${a.name}`}
-                            onClick={() => run(async () => { await select(a.id); return { ok: true }; })}>
+                            onClick={() => run(async () => { await select(a.id); setActiveTab('configuration'); return { ok: true }; })}>
                       详情
                     </button>
                     <button className="btn btn-ghost btn-sm" disabled
@@ -378,18 +423,6 @@ export default function Automations() {
           </table>
         </div>
 
-        {(actionError || error) && (
-          <div role="alert" style={{ color: 'var(--red)', fontSize: 12, marginTop: 8, display: 'flex', gap: 6 }}>
-            <AlertCircle size={14} /> {actionError || error}
-          </div>
-        )}
-        {notice && <p className="page-note" role="status">{notice}</p>}
-        {secretOnce && (
-          <div className="page-note" role="status" style={{ ...MONO, wordBreak: 'break-all' }}>
-            webhook URL（写-only · 只此一次）：{secretOnce.webhook_url}
-            <br />{secretOnce.note}
-          </div>
-        )}
       </section>
 
       {/* 新建自动化（局部表单：三段仍各存各的账） */}
@@ -432,8 +465,9 @@ export default function Automations() {
           </div>
         </section>
       )}
+      </div>
 
-      {!detail && (
+      {!detail && activeTab === 'list' && (
         <section className="panel" aria-label="未选中自动化">
           <p className="page-note">
             从上面清单选一条自动化，右侧显示它的<b>三段构成</b>、<b>触发器</b>、<b>两级账本</b>、
@@ -444,6 +478,8 @@ export default function Automations() {
 
       {detail && (
         <>
+          <div id="automations-panel-configuration" role="tabpanel" aria-labelledby="automations-tab-configuration"
+               hidden={activeTab !== 'configuration'}>
           {/* ② 三段构成 */}
           <section className="panel" aria-label="三段构成（②）">
             <div className="toolbar">
@@ -501,6 +537,10 @@ export default function Automations() {
             <RuleVersionSection versions={ruleVersions} current={detail.spec_version} readError={ruleVersionsError} />
           </section>
 
+          </div>
+
+          <div id="automations-panel-triggers" role="tabpanel" aria-labelledby="automations-tab-triggers"
+               hidden={activeTab !== 'triggers'}>
           {/* ③ schedule */}
           <section className="panel" aria-label="schedule 触发器（③）">
             <div className="toolbar">
@@ -680,6 +720,9 @@ export default function Automations() {
             </div>
           </section>
 
+          </div>
+          <div id="automations-panel-execution" role="tabpanel" aria-labelledby="automations-tab-execution"
+               hidden={activeTab !== 'execution'}>
           {/* ⑤ 执行模式 */}
           <section className="panel" aria-label="执行模式（⑤）">
             <div className="toolbar">
@@ -717,6 +760,10 @@ export default function Automations() {
             </div>
           </section>
 
+          </div>
+
+          <div id="automations-panel-records" role="tabpanel" aria-labelledby="automations-tab-records"
+               hidden={activeTab !== 'records'}>
           {/* ⑥ 两级账本 + Replay */}
           <section className="panel" aria-label="两级账本（⑥）">
             <div className="toolbar">
@@ -824,6 +871,10 @@ export default function Automations() {
             )}
           </section>
 
+          </div>
+
+          <div id="automations-panel-governance" role="tabpanel" aria-labelledby="automations-tab-governance"
+               hidden={activeTab !== 'governance'}>
           {/* ⑦ 失败治理 */}
           <section className="panel" aria-label="失败治理（⑦）">
             <div className="toolbar">
@@ -993,6 +1044,7 @@ export default function Automations() {
               </tbody>
             </table>
           </section>
+          </div>
         </>
       )}
     </div>
