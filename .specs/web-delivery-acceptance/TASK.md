@@ -9,7 +9,9 @@
 ```text
 W0  T01 隔离环境与身份
  ↓
-W1  T02 实时分母与唯一 owner 冻结
+W1a T02-1 本地五身份 bootstrap、登录与受控 OpenAPI 探针
+ ↓
+W1b T02 实时分母与唯一 owner 冻结、受限原件恢复复验
  ↓
 W2  T03[P] T04[P] T05[P]   接口逐行取证，至多 3 个并行
  ↓ 关联 I 行取证后可滚动释放页面组
@@ -24,7 +26,7 @@ W5  T11 最终对账
 
 W2/W3/T10 滚动重叠时全局同时最多 3 个执行者。并行组各用独立合成身份、fixture 前缀、项目/记录集合和浏览器 profile；数据库写测试必须使用隔离库/事务或命名空间，否则冲突组串行。T09 独占复杂项目资源账本。`TEST.md`、`UAT.md` 只由 T11 写；`REQUIREMENT.md` 只由 T02 写。T-FIX 涉共享 `App.tsx`、stores、`ui.css`、`tokens.css`、Panel/Chip 时单一写锁。
 
-W0 只在隔离库、五类合成身份、只读库/日志权限、证据保留和真实探针均核实后释放 T01；W1 只在实时 OpenAPI、浏览器分母、唯一 owner、确切用例文件和资源分区冻结后释放 T02。W2 的 I 批次每批核验检查点后释放 slot；W3 的 B 批次仅在关联 I 行已取证且身份/fixture/profile 不冲突时滚动占位。T10 从 W2 起用首个空闲 slot，结果须在 T11 前收齐；T09 的 C 批次独占复杂项目账本，只有实际失败或必需前置缺失才停依赖行。T11 待 T03～T10 及全部已批准 T-FIX 结果收齐后独占环境执行。批次失败只停依赖批次，无依赖批次继续。
+W0 先核隔离库、五类合成身份的候选来源、只读库/日志权限、证据保留和真实探针；W1a 仅在 T01 已核隔离边界内完成五身份 bootstrap/login 与认证 OpenAPI 探针；W1b 只在实时 OpenAPI、浏览器 B/C 分母、唯一 owner、确切用例文件、资源分区和受限原件干净检出复验全部通过后释放 T02。T02 未通过时 T03～T05 及其余 T02 下游均锁定。W2 的 I 批次每批核验检查点后释放 slot；W3 的 B 批次仅在关联 I 行已取证且身份/fixture/profile 不冲突时滚动占位。T10 从 W2 起用首个空闲 slot，结果须在 T11 前收齐；T09 的 C 批次独占复杂项目账本，只有实际失败或必需前置缺失才停依赖行。T11 待 T03～T10 及全部已批准 T-FIX 结果收齐后独占环境执行。批次失败只停依赖批次，无依赖批次继续。
 
 T02～T09 是固定文件 owner 的执行容器；T02 按路由或页面把 I/B-ID 切成每批至多 5 行，T09 按同一真实项目链把 C-ID 切成每批至多 5 行。每批只占一个 slot，完成命令和证据校验后写入持久检查点并释放 slot；下一批从已核验检查点续接。每批目标 2～10 分钟，超时缩到更小批次，失败/阻塞写原因并停止依赖批次，禁止跳行或把整组交给单次上下文。每批记录 batch_id、ID 集合、身份、资源前缀、浏览器 profile、对应 I 前置、命令原文、退出码、运行版本/时间、脱敏输出索引和失败/未运行原因；校验器检查每项存在且命令输出属于该批，不接受手写“通过”。T02 冻结批次时逐批列出确切用例文件名及唯一 owner；当前 T06/T07/T08 各只可写下列固定 `06-run.mjs`/`07-run.mjs`/`08-run.mjs`，若需新增文件，先修订对应 task 的 `write_files` 清单并重过 Task 门，再写文件。W2/W3 仅跑定向用例；会在默认 5173/8000 和同一 MySQL 库写种子的 `scripts/e2e/run_e2e.sh` 只由 T11 独占环境串行执行。
 
@@ -58,14 +60,24 @@ T02 在 `evidence/02-denominator.md` 列出**每个实际 I-ID 与 B-ID 的唯�
   <depends_on></depends_on><auto>true</auto>
 </task>
 
+<task id="T02-1" parallel="false" status="pending">
+  <name>在隔离 MySQL 建立五类合成身份和受控认证探针</name>
+  <read_files>.specs/web-delivery-acceptance/{REQUIREMENT,DESIGN}.md; .specs/web-delivery-acceptance/evidence/01-env.md; backend/{main,auth,database,passwords}.py; backend/routes/auth_api.py; backend/services/{user_store,session_service}.py; backend/tests/_auth_harness.py; scripts/acceptance/check_evidence.py</read_files>
+  <write_files>scripts/acceptance/bootstrap_local_auth.py; scripts/acceptance/test_bootstrap_local_auth.py</write_files>
+  <action>只对 T01 已证实由本任务控制的本机隔离 MySQL schema 生成 admin/guest/owner/participant/operator 合成用户；复用既有密码哈希、用户存储、POST /api/auth/login 与 GET /api/auth/me，分别签发会话并核角色/权限和 must_change_password 状态。admin 初始口令仅经任务私有受限环境注入或生成，不入命令行、日志、Git 或公开证据；必要的改密按现有接口完成。用真实会话访问同一任务 checkout 启动的 /openapi.json，应为 200 且可解析，匿名应为 401；不关闭鉴权、不放宽来源闸门、不改产品全局认证或公共 API。输出仅记录脱敏命令、服务 SHA、身份类别、HTTP 状态、退出码和受控原件索引；MySQL 账号无本业务隔离 schema 权限时用本任务自建等价实例，仍不可用则如实阻塞。任何产品鉴权缺陷需另立 T-FIX 并过门，不在本任务暗改。</action>
+  <verify>python3 -m unittest discover -s scripts/acceptance -p 'test_bootstrap_local_auth.py' &amp;&amp; python3 scripts/acceptance/bootstrap_local_auth.py --verify &amp;&amp; git diff --check</verify>
+  <done>AC-10～14 的本地替代身份前置：五类用户在隔离库与真实 API 分别登录、/me 可核且权限符合角色；受控 OpenAPI 200、匿名 401，原件仅在受限位置且无凭据公开。失败不得进入 T02 分母重采；登记环境仍为 NOT_VERIFIED。</done>
+  <depends_on>T01</depends_on><auto>true</auto>
+</task>
+
 <task id="T02" parallel="false" status="pending">
   <name>重取实时 I/B/C 分母并冻结唯一归属</name>
-  <read_files>.specs/web-delivery-acceptance/{REQUIREMENT,DESIGN,UI-DESIGN}.md; backend/main.py; frontend/src/App.tsx; frontend/src/pages/*; scripts/e2e/README.md; scripts/acceptance/check_evidence.py</read_files>
-  <write_files>.specs/web-delivery-acceptance/evidence/02-denominator.md; .specs/web-delivery-acceptance/REQUIREMENT.md</write_files>
-  <action>运行中服务 OpenAPI 逐方法+路径、真实浏览器逐身份/状态可达控件重取分母；按路由/页面至多 5 ID 一批写持久检查点，记录探针命令、退出码、批次、实测输出、身份与差异，每批核验后释放 slot，超时缩批、失败阻塞续接。全部批次完成后才统一核对附录 A/B/C、34 流程 I/241 独立 I 与 44 C 引用，冻结唯一 owner、资源分区、逐批确切用例文件名及对应 I 前置；新增文件须先更新对应 task 的 write_files 并重过 Task 门后写入；有分母差异同样重过 Task 门。</action>
-  <verify>python3 scripts/acceptance/check_evidence.py --task T02 &amp;&amp; git diff --check</verify>
-  <done>AC-1/4/8：全部持久批次的实时探针命令、退出码、输出与差异可核；最后统一冻结 I/B/C 唯一 owner、无漏无重；未对齐项阻塞后续分子。</done>
-  <depends_on>T01</depends_on><auto>true</auto>
+  <read_files>.specs/web-delivery-acceptance/{REQUIREMENT,DESIGN,UI-DESIGN}.md; .specs/web-delivery-acceptance/evidence/{01-env,02-denominator}.md; backend/main.py; frontend/src/App.tsx; frontend/src/pages/*; scripts/e2e/README.md; scripts/acceptance/{bootstrap_local_auth,collect_t02,check_evidence,test_check_evidence}.py</read_files>
+  <write_files>.specs/web-delivery-acceptance/evidence/02-denominator.md; .specs/web-delivery-acceptance/REQUIREMENT.md; scripts/acceptance/collect_t02.py; scripts/acceptance/test_collect_t02.py; scripts/acceptance/check_evidence.py; scripts/acceptance/test_check_evidence.py</write_files>
+  <action>以 MALI-63 分支 agent/agent/mali-63、cf475fef 的 02-denominator.md 和既有 70 件受限原件清单为恢复起点；先核该提交与当前执行 HEAD 的差异，不覆盖已采的 275 个 I handler/owner 静态映射。只从本任务 checkout 启动同批本地 MySQL/API/前端；使用 T02-1 五个隔离会话对受控 OpenAPI 发请求，明确匿名 401 与已认证 200，不修改全局认证中间件或公开 OpenAPI。真实浏览器逐身份/状态采 B/C 可达分母，按路由/页面至多 5 ID 一批写持久检查点，记录命令、退出码、时间、身份、服务 SHA、输出索引与差异；B/C 功能动作未执行仍记 NOT_RUN。70 件旧原件若有独立受控来源，先逐件核相对路径/字节数/SHA-256，失败即重采，不从 Git blob 或其他 checkout 冒充；新增原件同样制清单。原件只存任务私有 0700 目录、0600 文件，恢复到校验器要求的 evidence/T02/raw 前先核本地 ignore 生效，禁止提交/附件公开；扫描 Network/HAR、截图 OCR、响应和逐请求日志，公开证据仅留脱敏索引。相同提交的干净检出从独立清单恢复或重采后重跑精确 verify，失败保留原因与 stderr 摘要。全部批次完成后统一核附录 A/B/C、34 流程 I/241 独立 I 与 44 C 引用，冻结唯一 owner、资源分区、逐批确切用例文件及 I 前置；若实测分母变动，先修矩阵并重过 Task 门。登记远端始终 NOT_VERIFIED。</action>
+  <verify>python3 -m unittest discover -s scripts/acceptance -p 'test_collect_t02.py' &amp;&amp; python3 -m unittest discover -s scripts/acceptance -p 'test_check_evidence.py' &amp;&amp; python3 scripts/acceptance/collect_t02.py --verify &amp;&amp; python3 scripts/acceptance/check_evidence.py --task T02 &amp;&amp; git diff --check</verify>
+  <done>AC-1/4/8：同批受控 OpenAPI 已认证 200、匿名 401 和五身份浏览器会话实测；I/B/C 全部持久批次命令、退出码、输出、差异及唯一 owner 无漏无重；70 件旧原件或逐件重采替代均有独立来源与哈希核对，干净检出同 SHA 复验和敏感扫描通过。任一缺件、B/C 分母或批次缺失、命令失败均阻塞，不以静态 275/254/44 或历史 PASS 解锁 T03～T05。</done>
+  <depends_on>T02-1</depends_on><auto>true</auto>
 </task>
 
 <task id="T03" parallel="true" status="pending">
@@ -163,6 +175,14 @@ T02 在 `evidence/02-denominator.md` 列出**每个实际 I-ID 与 B-ID 的唯�
 仅在 T03～T09 有可复现失败和单一根因后新建 `T-FIX-xx`：独立 `read_files`、具体且唯一的源文件 `write_files` 加独占 `evidence/fix-xx-retest.md`、原 I/B/C 行同条件复验命令与共享页面回归、`git diff --name-only` 边界核对；逐项重过 Task 门及自动化投票。公共契约/schema/鉴权改动另评估，不预授权。`.panel/.chip` 修复要列全使用页面和 B-ID；图表修复归失败行所在页面/组件，跨组共享文件串行锁定。未发现失败则不创建修复任务。
 
 ## 门禁与自检
+
+### MALI-67 T02 修订依据与待复核
+
+MALI-63 在 `agent/agent/mali-63` 的 `cf475fef` 留有 70 件受限原件恢复和哈希比对方法；其同 SHA 干净检出复验单测 11/11 通过、checker 退出 1、`git diff --check` 退出 0。checker 八项阻断归为：认证 OpenAPI 401、浏览器缺有效会话、B/C 实时分母缺失、B/C 批次缺失、ID 集合与计数无法对账。`backend/main.py:317-359` 显示 OpenAPI 经过认证中间件，现有 T02 写集仅证据与需求文档，无法落下 bootstrap/探针脚本。T02-1 因此只授权新验收脚本及测试；T02 扩写收集脚本和校验器测试的写集，不授权产品鉴权更改。旧 I=275 的静态 handler/owner 对账仅作候选，不能抵扣实时探针；B/C 功能未运行仍为 NOT_RUN，登记远端为 NOT_VERIFIED。
+
+- [x] 本次修订的 T02-1/T02 均有 id/name/read_files/write_files/action/verify/done/depends_on/auto；新增写集属于 DESIGN §0.5.1 的验收工具范围，未触禁动清单。
+- [x] 两项 verify 均为落盘实现后可执行命令；T02-1 → T02 → T03～T05 为无环串行屏障，不改变 T03～T08 的后续并行波次。
+- [ ] 本次修订的依赖分析、波次调度、逐 task 自动化三票与 Task 门四票待复核；以下 2026-11-05 票仅证明旧版 TASK，不计本次票数。
 
 - [x] 连续 T01～T11，每项含 id/name/read_files/write_files/action/verify/done/depends_on/auto；T03～T08 可并行，依赖图无环。
 - [x] write_files 对齐 DESIGN §0.5.1 的验收与最小测试能力边界，未纳入禁动的微调、生产数据、历史 change；共享写入以独占 owner 和 T-FIX 单写锁约束。
