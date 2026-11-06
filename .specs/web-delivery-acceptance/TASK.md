@@ -30,7 +30,7 @@ T02～T09 是固定文件 owner 的执行容器；T02 按路由或页面把 I/B-
 
 `scripts/acceptance/check_evidence.py` 由 T01 创建，CLI 固定为 `--task TNN`，读取该任务证据和 T02 冻结清单。T01/T02 的健康、权限、OpenAPI 与逐身份浏览器实时探针均核命令、退出码、批次、实际输出/差异和失败/未运行原因；T03～T08 对每个分配 ID 核定向运行命令与退出码、有效及适用拒绝/异常分支、请求/响应、页面反馈、适用的权威库前后态、逐请求日志、读屏/键盘/计算样式证据和状态；无请求例外须明确标记且不得伪造库/日志。T09 逐 C-ID 核运行命令/退出码、同次 B 与完整 I 链、实际可见的项目/任务 ID、现行操作结果和依赖状态；产品运行 ID 仅在现行回执或可查询持久记录确实提供时记录，平台 Agent 运行 ID 另列且不得替代。T09 将已查路径缺少稳定归属记为静态缺口，将 T01 未具备或尚未实跑记为待运行取证，将获批环境同次响应、页面、适用数据库及日志证实的错误记为实际失败；只有真实失败或现行操作的必需前置缺失才传播阻塞，缺 MALI-13 新增 ID 不阻塞批次。T11 逐项核后端、前端与共享全量 E2E 的命令原文、退出码、运行批次、真实输出索引和失败/未运行原因，并核 AC-1～14、五轮 TEST/UAT、I/B/C 集合。任何缺行、缺层、命令失败、输出不匹配、错误关联或失败/阻塞误计通过均非零退出。校验器逐件扫描原始 Network/HAR、截图（含图中文字）、响应和逐请求日志中的凭据、令牌、个人数据；原始件仅限受控路径和最小访问权限，公开工件仅存脱敏索引。缺原始件、无法扫描、疑似命中未处置、脱敏失败或原始件进入公开附件均非零退出并阻塞；诊断仅报文件位置和类别，不打印值。T11 再核原始证据访问范围、授权记录、保留期限与到期清理记录，缺项或逾期未清理同样阻塞。
 
-T02 修改校验器的前置判断：`T01 local substitute: PASS` 加本地 MySQL 批次证据可解锁 T02～T11；登记远端缺证须继续单列 `NOT_VERIFIED`，不得写成 `PASS` 或折算为 AC 通过。校验器对真实失败、缺证、未运行、敏感值命中及错误关联仍非零退出；T02 自身未实测同批浏览器/API/MySQL 时也须非零。此校验器修改属于未来 T02 的明确写集，本 issue 只修订任务文档。
+T02 修改校验器的前置判断：`T01 local substitute: PASS` 加本地 MySQL 批次证据可解锁 T02～T11；登记远端缺证须继续单列 `NOT_VERIFIED`，不得写成 `PASS` 或折算为 AC 通过。校验器对真实失败、缺证、未运行、敏感值命中及错误关联仍非零退出；T02 自身未实测同批浏览器/API/MySQL 时也须非零。T02 须用隔离的校验器负例用例机判失败、缺证、未运行、错批关联均非零，并断言登记远端 `NOT_VERIFIED` 不被判成 `PASS`。此校验器及其测试修改属于未来 T02 的明确写集，本 issue 只修订任务文档。
 
 ## 分母与 owner 规则
 
@@ -62,11 +62,11 @@ T02 在 `evidence/02-denominator.md` 列出**每个实际 I-ID 与 B-ID 的唯�
 
 <task id="T02" parallel="false" status="pending">
   <name>重取实时 I/B/C 分母并冻结唯一归属</name>
-  <read_files>.specs/web-delivery-acceptance/{REQUIREMENT,DESIGN,UI-DESIGN}.md; backend/main.py; frontend/src/App.tsx; frontend/src/pages/*; scripts/e2e/README.md; scripts/acceptance/check_evidence.py</read_files>
-  <write_files>.specs/web-delivery-acceptance/evidence/02-denominator.md; .specs/web-delivery-acceptance/REQUIREMENT.md; scripts/acceptance/check_evidence.py</write_files>
-  <action>先合入 T01 的 `4745ef14`，在自建隔离 MySQL `agentflow_t01_local` 与五类合成身份上启动同批 API/浏览器，逐方法+路径、逐身份/状态可达控件重取 I/B/C 分母；T01 旧 SQLite 浏览器材料只作历史，不抵扣本批。按路由/页面至多 5 ID 一批写持久检查点，记录探针命令、退出码、批次、实测输出、身份与差异，每批核验后释放 slot，超时缩批、失败阻塞续接。将校验器 T01/T02 及下游前置改为本地 MySQL 闭环准入、登记远端未验证单列；不得放松实际失败/缺证/未运行非零门。全部批次完成后才统一核对附录 A/B/C、34 流程 I/241 独立 I 与 44 C 引用，冻结唯一 owner、资源分区、逐批确切用例文件名及对应 I 前置；新增文件须先更新对应 task 的 write_files 并重过 Task 门后写入；有分母差异同样重过 Task 门。</action>
-  <verify>python3 scripts/acceptance/check_evidence.py --task T02 &amp;&amp; git diff --check</verify>
-  <done>AC-1/4/8：本地隔离 MySQL 同批 API/浏览器的全部持久批次探针命令、退出码、输出与差异可核；最后统一冻结 I/B/C 唯一 owner、无漏无重。登记远端未验证单列，真实失败、缺证、未运行或未对齐项使校验器非零并阻塞依赖分子。</done>
+  <read_files>.specs/web-delivery-acceptance/{REQUIREMENT,DESIGN,UI-DESIGN}.md; backend/main.py; frontend/src/App.tsx; frontend/src/pages/*; scripts/e2e/README.md; scripts/acceptance/check_evidence.py; scripts/acceptance/test_check_evidence.py</read_files>
+  <write_files>.specs/web-delivery-acceptance/evidence/02-denominator.md; .specs/web-delivery-acceptance/REQUIREMENT.md; scripts/acceptance/check_evidence.py; scripts/acceptance/test_check_evidence.py</write_files>
+  <action>先合入 T01 的 `4745ef14`，在自建隔离 MySQL `agentflow_t01_local` 与五类合成身份上启动同批 API/浏览器，逐方法+路径、逐身份/状态可达控件重取 I/B/C 分母；T01 旧 SQLite 浏览器材料只作历史，不抵扣本批。按路由/页面至多 5 ID 一批写持久检查点，记录探针命令、退出码、批次、实测输出、身份与差异，每批核验后释放 slot，超时缩批、失败阻塞续接。将校验器 T01/T02 及下游前置改为本地 MySQL 闭环准入、登记远端未验证单列；以隔离临时证据输入添加负例测试，断言真实失败、缺证、未运行、错批关联均非零，登记远端 `NOT_VERIFIED` 不误判为 `PASS`，不改动真实证据。全部批次完成后才统一核对附录 A/B/C、34 流程 I/241 独立 I 与 44 C 引用，冻结唯一 owner、资源分区、逐批确切用例文件名及对应 I 前置；新增文件须先更新对应 task 的 write_files 并重过 Task 门后写入；有分母差异同样重过 Task 门。</action>
+  <verify>python3 -m unittest discover -s scripts/acceptance -p 'test_check_evidence.py' &amp;&amp; python3 scripts/acceptance/check_evidence.py --task T02 &amp;&amp; git diff --check</verify>
+  <done>AC-1/4/8：本地隔离 MySQL 同批 API/浏览器的全部持久批次探针命令、退出码、输出与差异可核；最后统一冻结 I/B/C 唯一 owner、无漏无重。隔离负例实测失败、缺证、未运行、错批关联均非零，登记远端 `NOT_VERIFIED` 不误判通过；真实证据里的失败或未对齐项仍阻塞依赖分子。</done>
   <depends_on>T01</depends_on><auto>true</auto>
 </task>
 
