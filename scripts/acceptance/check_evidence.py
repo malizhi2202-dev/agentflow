@@ -5,10 +5,13 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import importlib
 import json
+import os
 import re
 import shutil
 import subprocess
+import sys
 from collections import Counter
 from pathlib import Path
 
@@ -729,6 +732,102 @@ def t02_expected_operations() -> set[str]:
     }
 
 
+def t02_expected_operation_by_id() -> dict[str, str]:
+    """Map every approved I-ID to its method/path from REQUIREMENT.md."""
+    try:
+        text = (CHANGE_ROOT / "REQUIREMENT.md").read_text(encoding="utf-8")
+        appendix = text.split("### 附录 A", 1)[1].split("### 附录 B", 1)[0]
+    except (OSError, UnicodeError, IndexError):
+        return {}
+    return {
+        match.group(1): match.group(2)
+        for line in appendix.splitlines()
+        if (match := re.match(r"\| (I-\d+) \| `([^`]+)` \|", line))
+    }
+
+
+def t02_runtime_route_modules() -> dict[str, set[str]]:
+    """Read method/path -> endpoint module from the actual FastAPI route table.
+
+    FastAPI currently stores included routers as lazy _IncludedRouter entries;
+    recursively walk their registered APIRoutes. SQLite memory is used only to
+    allow app construction without touching a configured or persistent DB.
+    """
+    backend = Path("backend").resolve()
+    old_database_url = os.environ.get("DATABASE_URL")
+    os.environ["DATABASE_URL"] = "sqlite:///:memory:"
+    added_path = str(backend) not in sys.path
+    if added_path:
+        sys.path.insert(0, str(backend))
+    try:
+        app = importlib.import_module("main").app
+    except Exception:
+        return {}
+    finally:
+        if added_path:
+            sys.path.remove(str(backend))
+        if old_database_url is None:
+            os.environ.pop("DATABASE_URL", None)
+        else:
+            os.environ["DATABASE_URL"] = old_database_url
+
+    routes: dict[str, set[str]] = {}
+
+    def visit(entries: object, prefix: str = "") -> None:
+        for route in entries if isinstance(entries, (list, tuple)) else ():
+            child = getattr(route, "original_router", None)
+            if child is not None:
+                include_prefix = getattr(getattr(route, "include_context", None), "prefix", "")
+                visit(getattr(child, "routes", ()), prefix + include_prefix)
+                continue
+            path = getattr(route, "path_format", None) or getattr(route, "path", None)
+            endpoint = getattr(route, "endpoint", None)
+            module = getattr(endpoint, "__module__", None)
+            if not isinstance(path, str) or not isinstance(module, str):
+                continue
+            if prefix and not path.startswith(prefix):
+                path = prefix.rstrip("/") + "/" + path.lstrip("/")
+            for method in getattr(route, "methods", ()) or ():
+                key = f"{method.upper()} {path}"
+                routes.setdefault(key, set()).add(module)
+
+    visit(getattr(app, "routes", ()))
+    return routes
+
+
+def t02_route_module_issues(
+    assignments: object, runtime_routes: dict[str, set[str]],
+) -> list[str]:
+    """Require each I owner module to match its live method/path handler."""
+    if not isinstance(assignments, list):
+        return ["t02_runtime_route_assignment_missing"]
+    operation_by_id = t02_expected_operation_by_id()
+    issues: list[str] = []
+    for assignment in assignments:
+        if not isinstance(assignment, dict) or assignment.get("denominator") != "I":
+            continue
+        item_id = assignment.get("id")
+        operation = operation_by_id.get(item_id) if isinstance(item_id, str) else None
+        if operation is None:
+            issues.append("t02_runtime_route_operation_missing")
+            continue
+        modules = runtime_routes.get(operation, set())
+        if len(modules) != 1:
+            issues.append("t02_runtime_route_handler_ambiguous_or_missing")
+            continue
+        actual_module = next(iter(modules))
+        if assignment.get("module") != actual_module:
+            issues.append("t02_runtime_route_module_mismatch")
+        expected_owner = (
+            "T03" if actual_module in T02_I_T03_MODULES
+            else "T04" if actual_module in T02_I_T04_MODULES
+            else "T05"
+        )
+        if assignment.get("owner") != expected_owner:
+            issues.append("t02_runtime_route_owner_mismatch")
+    return issues
+
+
 def t02_expected_flow_ids() -> set[str]:
     try:
         text = (CHANGE_ROOT / "REQUIREMENT.md").read_text(encoding="utf-8")
@@ -852,6 +951,7 @@ def t02_local_closure_issues(manifest: object, index_text: str = "") -> list[str
             issues.append("t02_assignment_id_set_mismatch")
         if any(count != 1 for count in seen.values()):
             issues.append("t02_duplicate_owner_assignment")
+    issues.extend(t02_route_module_issues(assignments, t02_runtime_route_modules()))
     return issues
 
 
