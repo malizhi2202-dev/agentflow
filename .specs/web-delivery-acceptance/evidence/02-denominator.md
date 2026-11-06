@@ -669,3 +669,40 @@ print({"counts":{k:len(v) for k,v in ids.items()},"flow":len(c.t02_expected_flow
 4. 对 Network/HAR、截图（含 OCR）、响应和逐请求日志完成敏感项扫描，只在公开索引写文件位置/类别与 SHA-256，不写口令、token、个人数据或原始响应内容。重跑精确 verify；任一原件缺失、哈希不一致、不可扫描或扫描失败均保持阻塞。
 
 下一步需在可访问的本地 MySQL 隔离实例上完成五类合成身份和服务关联，并为当前 checkout 提供可用浏览器/OCR 运行时（或能够安装这些依赖的包源）；之后从该 checkout 启动本地服务、逐批重采，并在同一 SHA 的干净 checkout 按上述恢复/重采步骤复验。不得以其他 checkout 的服务或旧 raw 抵扣。
+
+
+## MALI-63 本轮恢复重采与干净检出复验（2026-11-07 01:42 +0800）
+
+**当前裁决：BLOCKED；T02 未通过，T03～T05 不放行。** 本节优先于本文较早的历史 PASS/分母冻结记载：那些结论依赖未能受控恢复到本 checkout 的旧 raw，本轮不以旧 raw 或旧 branch blob 抵扣。当前执行分支 `agent/agent/mali-63`，代码 HEAD `cf475fef4646b6e1782043351856507e04f8f1e4`；未 reset、覆盖或 cherry-pick 旧提交。
+
+### 执行前检查与方案差异
+
+- 已查阅 `.specs/LESSONS.md` L-014（第 355–366 行）。MySQL 是本次目标方言；API 路由表生成不读数据库行，不能用 SQLite 结果替代 MySQL 探针。实际数据库探针与本地 API 启动均使用登记的 MySQL `127.0.0.1:3307`。
+- 当前复核沿用本 change 已批准的隔离 schema `agentflow_t01_local`，没有读取旧 raw、其他 checkout 的服务或凭据。现有 T01 五类合成身份记录可见，但本轮未生成新身份，也未取得可用登录方式。
+
+### 本轮探针结果
+
+- MySQL 本地探针退出码 0：MySQL `8.0.46-0ubuntu0.22.04.4`，`127.0.0.1:3307`，schema `agentflow_t01_local` 存在、67 张表。只读取版本、监听地址、当前本地连接主体和 schema/table 元数据；未用 SQL 读取应用表行或写入数据。
+- 在当前 checkout 使用该 MySQL schema 启动本地 API（8001）和 Vite 页面（5174）；API `/api/health` 返回 200，`/api/auth/list` 返回 200。HTTP `/openapi.json` 返回 401（响应 22 bytes），因此不把受保护的 HTTP OpenAPI 请求写成成功。
+- 同一 checkout 的 FastAPI `app.openapi()` 与当前 route table 在配置 MySQL `DATABASE_URL` 时得到 277 个 method/path；排除两项微调后为 275。与需求附录 A 的 275 项差异为新增 0、缺失 0；275/275 每项唯一命中 handler module，当前 I owner 候选为 T03/T04/T05 = 103/61/111。该数据是当前代码的 in-process 路由清单，不代替 HTTP OpenAPI 响应，也不单独解锁 T02。
+- Playwright `1.65.0` / Chromium `156.0.8078.4` 在真实浏览器打开当前 checkout 登录页；本地 API 请求明确转到 8001，外部源请求被拦截。五个已有合成身份候选（guest/admin/owner/participant/operator）均到达密码输入页；单次 admin 合成账户登录尝试返回 401，没有建立会话。截图与 HAR 不含密码或 session；HAR 内容采用 omit。登录后页面控件未取证，B 分母未测；C 项目链未执行，C 分母未测。B=254、C=44 仍仅是静态候选数，非本轮实测冻结值。远端保持 `NOT_VERIFIED`，未执行动作保持 `NOT_RUN`。
+- 浏览器采集生成 5 张身份选择截图、HAR、浏览器请求日志、API 状态摘要和后端 access-log 摘要。外部请求没有放行。OCR 使用任务自建 `.worktrees/mali63-t02/ocr-root` 内的 Tesseract `4.1.1`；扫描 70 个 raw 文件无敏感命中。任务依赖版本：Node `v22.23.1`、npm `10.9.8`、Vite `5.4.21`。
+
+### Raw 保管、哈希与干净检出恢复
+
+- 当前 raw 唯一持久副本位于本地忽略路径 `.worktrees/mali63-t02/raw/`，目录权限 `0700`、文件权限 `0600`；`.worktrees/` 命中 `.gitignore:23`。目录包含 `batches.json`、`runtime-openapi-summary.json`、`mysql-probe-summary.json`、浏览器截图、HAR、请求日志及 57 个 I route inventory 批次输出。`integrity.json` 列出其余 70 个文件的相对路径、字节数与 SHA-256；清单 SHA-256 为 `dfe7b0992c801655f0421c818ade216d98bf6703dcfcc4e84f2036000b297817`。
+- 在干净 detached worktree `cf475fef4646b6e1782043351856507e04f8f1e4` 将受控 raw 恢复到校验器要求的 `evidence/T02/raw/`，恢复 70 个清单文件并逐个重算 SHA-256，差异 0。该 checkout 的原生 `.gitignore` 不忽略 `evidence/T02/raw/`；此次仅对验收命令设置位于 `.worktrees/mali63-t02/git-exclude` 的临时 `core.excludesFile`，`git check-ignore` 返回命中，未改 `.gitignore`，raw 未进入 Git 跟踪。原件仍只保留在 `.worktrees/mali63-t02/raw/`。
+- 机器清单只包含实测到的 275 个 I handler/owner；API probe 与 browser probe 明确为 `BLOCKED`，没有 B/C assignment 或 batch，也没有把静态候选数写作实测分母。故 checker 应保持 fail-closed。
+
+### 精确 verify
+
+系统默认 `python3` 首次运行单测 11 项中 2 项失败：该解释器无法加载当前后端 route runtime，测试 fixture 得到 `missing.handler`。按 issue 授权在 `.worktrees/mali63-t02/.venv` 建私有 venv 并安装 `backend/requirements.txt`（pip 退出码 0）；Python `3.14.0`、FastAPI `0.162.0`、SQLAlchemy `2.1.8`、Pydantic `2.14.3`、Uvicorn `0.54.0`。在干净 checkout 中将该 venv 的 `bin` 放在 PATH 前端后，按原参数执行：
+
+`python3 -m unittest discover -s scripts/acceptance -p 'test_check_evidence.py' && python3 scripts/acceptance/check_evidence.py --task T02 && git diff --check`
+
+单测：`Ran 11 tests in 5.494s — OK`，退出码 0。checker 退出码 1，输出 8 项阻断：`t02_api_probe_not_passed`、`t02_browser_probe_not_passed`、`t02_b_denominator_set_mismatch`、`t02_c_denominator_set_mismatch`、`t02_denominator_count_reconciliation_mismatch`、`t02_assignment_id_set_mismatch`、`t02_b_batch_set_mismatch`、`t02_c_batch_set_mismatch`；输出未含数据值。`&&` 因 checker 退出 1 短路，故 `git diff --check` 未在复合链执行；随后单独运行于同一干净 checkout，退出码 0、无输出。stderr 仅有既有 `backend/config.py:190` 未关闭 `project_state.json` 的 `ResourceWarning`，没有凭据值。
+
+**下一步所需条件：**提供可安全创建/登录本轮五类合成身份的受控 bootstrap 方式，并使当前 checkout 的 HTTP OpenAPI 可由本地验收主体访问；随后重采登录后 B 控件及 C 项目链、补齐 B/C ≤5 ID 批次与原件，在干净 checkout 按同一哈希恢复/重采流程再跑精确 verify。当前没有 T02 PASS，也没有放行下游任务。
+
+
+**本轮最终复核补记：** 当前 checkout 复跑时先因未将本地 Tesseract 的 `TESSDATA_PREFIX` 指向 `.../tessdata`，产生 5 条 `ocr_failed`；修正运行环境后再次运行 checker，截图 OCR 项通过，输出与干净 checkout 一致的 8 项 T02 阻断（退出码 1）。单测 11/11 通过；`git diff --check` 退出码 0。此次不更改 checker，也不将环境误配造成的临时 13 项输出作为最终结论。
