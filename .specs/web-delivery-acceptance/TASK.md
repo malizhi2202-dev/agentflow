@@ -26,7 +26,7 @@ W5  T11 最终对账
 
 W2/W3/T10 滚动重叠时全局同时最多 3 个执行者。并行组各用独立合成身份、fixture 前缀、项目/记录集合和浏览器 profile；数据库写测试必须使用隔离库/事务或命名空间，否则冲突组串行。T09 独占复杂项目资源账本。`TEST.md`、`UAT.md` 只由 T11 写；`REQUIREMENT.md` 只由 T02 写。T-FIX 涉共享 `App.tsx`、stores、`ui.css`、`tokens.css`、Panel/Chip 时单一写锁。
 
-W0 先核隔离库、五类合成身份的候选来源、只读库/日志权限、证据保留和真实探针；W1a 仅在 T01 已核隔离边界内完成五身份 bootstrap/login 与认证 OpenAPI 探针；W1b 只在实时 OpenAPI、浏览器 B/C 分母、唯一 owner、确切用例文件、资源分区和受限原件干净检出复验全部通过后释放 T02。T02 未通过时 T03～T05 及其余 T02 下游均锁定。W2 的 I 批次每批核验检查点后释放 slot；W3 的 B 批次仅在关联 I 行已取证且身份/fixture/profile 不冲突时滚动占位。T10 从 W2 起用首个空闲 slot，结果须在 T11 前收齐；T09 的 C 批次独占复杂项目账本，只有实际失败或必需前置缺失才停依赖行。T11 待 T03～T10 及全部已批准 T-FIX 结果收齐后独占环境执行。批次失败只停依赖批次，无依赖批次继续。
+W0 先核隔离库、五类合成身份的候选来源与创建权限、只读库/日志权限、证据保留和环境健康/权限探针；W0 不以五身份已创建、已登录或 OpenAPI 已认证为完成条件。W1a 仅在 T01 已核隔离边界内完成五身份 bootstrap/login 与认证 OpenAPI 探针，先将脱敏结果和受控原件索引落到 `evidence/02-1-auth.md`，再放行 W1b；W1b 只在实时 OpenAPI、浏览器 B/C 分母、唯一 owner、确切用例文件、资源分区和受限原件干净检出复验全部通过后释放 T02。T02 未通过时 T03～T05 及其余 T02 下游均锁定。W2 的 I 批次每批核验检查点后释放 slot；W3 的 B 批次仅在关联 I 行已取证且身份/fixture/profile 不冲突时滚动占位。T10 从 W2 起用首个空闲 slot，结果须在 T11 前收齐；T09 的 C 批次独占复杂项目账本，只有实际失败或必需前置缺失才停依赖行。T11 待 T03～T10 及全部已批准 T-FIX 结果收齐后独占环境执行。批次失败只停依赖批次，无依赖批次继续。
 
 T02～T09 是固定文件 owner 的执行容器；T02 按路由或页面把 I/B-ID 切成每批至多 5 行，T09 按同一真实项目链把 C-ID 切成每批至多 5 行。每批只占一个 slot，完成命令和证据校验后写入持久检查点并释放 slot；下一批从已核验检查点续接。每批目标 2～10 分钟，超时缩到更小批次，失败/阻塞写原因并停止依赖批次，禁止跳行或把整组交给单次上下文。每批记录 batch_id、ID 集合、身份、资源前缀、浏览器 profile、对应 I 前置、命令原文、退出码、运行版本/时间、脱敏输出索引和失败/未运行原因；校验器检查每项存在且命令输出属于该批，不接受手写“通过”。T02 冻结批次时逐批列出确切用例文件名及唯一 owner；当前 T06/T07/T08 各只可写下列固定 `06-run.mjs`/`07-run.mjs`/`08-run.mjs`，若需新增文件，先修订对应 task 的 `write_files` 清单并重过 Task 门，再写文件。W2/W3 仅跑定向用例；会在默认 5173/8000 和同一 MySQL 库写种子的 `scripts/e2e/run_e2e.sh` 只由 T11 独占环境串行执行。
 
@@ -51,30 +51,30 @@ T02 在 `evidence/02-denominator.md` 列出**每个实际 I-ID 与 B-ID 的唯�
 ## 任务清单
 
 <task id="T01" parallel="false" status="pending">
-  <name>隔离验收环境和五类合成身份</name>
+  <name>核实隔离验收环境与五类合成身份候选来源</name>
   <read_files>.specs/web-delivery-acceptance/{CHANGE,REQUIREMENT,DESIGN}.md; scripts/e2e/README.md; backend/database.py; backend/main.py; scripts/acceptance/check_evidence.py</read_files>
   <write_files>.specs/web-delivery-acceptance/evidence/01-env.md; scripts/acceptance/check_evidence.py</write_files>
-  <action>锁定提交、服务/依赖/浏览器版本、隔离 MySQL、五类合成身份、只读库与日志探查权限及原始证据保留期限；真实运行健康/权限探针，逐项记命令、退出码、批次、输出索引与失败/未运行原因。建立上述最小校验器，逐件扫描原始 Network/HAR、截图（含图中文字）、响应及逐请求日志中的凭据/个人数据，核原始件受控路径和最小权限、公开工件仅存脱敏索引；缺件、无法扫描、疑似命中未处置、脱敏失败或原始件公开均非零并阻塞，诊断仅报位置与类别、不打印值。不可用项写阻塞，不接触生产数据。</action>
+  <action>锁定提交、服务/依赖/浏览器版本、隔离 MySQL、五类合成身份的候选来源与本任务创建权限、只读库与日志探查权限及原始证据保留期限；真实运行环境健康/库与日志权限探针，逐项记命令、退出码、批次、输出索引与失败/未运行原因。建立上述最小校验器，逐件扫描原始 Network/HAR、截图（含图中文字）、响应及逐请求日志中的凭据/个人数据，核原始件受控路径和最小权限、公开工件仅存脱敏索引；缺件、无法扫描、疑似命中未处置、脱敏失败或原始件公开均非零并阻塞，诊断仅报位置与类别、不打印值。不可用项写阻塞，不接触生产数据。</action>
   <verify>python3 scripts/acceptance/check_evidence.py --task T01 &amp;&amp; git diff --check</verify>
-  <done>AC-10～14 的环境、身份、权限、期限及实时探针均有实际命令、批次、退出码、脱敏结果；原始 Network/HAR、截图、响应、逐请求日志的凭据/个人数据扫描成功且无未处置命中，缺项、扫描/脱敏失败或原始件越权可见均阻塞 W1。</done>
+  <done>AC-10～14 的环境隔离、五身份候选来源与创建权限、只读权限、期限及环境健康/权限探针均有实际命令、批次、退出码、脱敏结果；本任务实际产生的原始 Network/HAR、截图、响应、逐请求日志逐件扫描且无未处置命中，缺项、扫描/脱敏失败或原始件越权可见均阻塞 W1。五身份真实创建/登录、/me 和认证 OpenAPI 留给 T02-1 判定。</done>
   <depends_on></depends_on><auto>true</auto>
 </task>
 
 <task id="T02-1" parallel="false" status="pending">
   <name>在隔离 MySQL 建立五类合成身份和受控认证探针</name>
   <read_files>.specs/web-delivery-acceptance/{REQUIREMENT,DESIGN}.md; .specs/web-delivery-acceptance/evidence/01-env.md; backend/{main,auth,database,passwords}.py; backend/routes/auth_api.py; backend/services/{user_store,session_service}.py; backend/tests/_auth_harness.py; scripts/acceptance/check_evidence.py</read_files>
-  <write_files>scripts/acceptance/bootstrap_local_auth.py; scripts/acceptance/test_bootstrap_local_auth.py</write_files>
-  <action>只对 T01 已证实由本任务控制的本机隔离 MySQL schema 生成 admin/guest/owner/participant/operator 合成用户；复用既有密码哈希、用户存储、POST /api/auth/login 与 GET /api/auth/me，分别签发会话并核角色/权限和 must_change_password 状态。admin 初始口令仅经任务私有受限环境注入或生成，不入命令行、日志、Git 或公开证据；必要的改密按现有接口完成。用真实会话访问同一任务 checkout 启动的 /openapi.json，应为 200 且可解析，匿名应为 401；不关闭鉴权、不放宽来源闸门、不改产品全局认证或公共 API。输出仅记录脱敏命令、服务 SHA、身份类别、HTTP 状态、退出码和受控原件索引；MySQL 账号无本业务隔离 schema 权限时用本任务自建等价实例，仍不可用则如实阻塞。任何产品鉴权缺陷需另立 T-FIX 并过门，不在本任务暗改。</action>
-  <verify>python3 -m unittest discover -s scripts/acceptance -p 'test_bootstrap_local_auth.py' &amp;&amp; python3 scripts/acceptance/bootstrap_local_auth.py --verify &amp;&amp; git diff --check</verify>
-  <done>AC-10～14 的本地替代身份前置：五类用户在隔离库与真实 API 分别登录、/me 可核且权限符合角色；受控 OpenAPI 200、匿名 401，原件仅在受限位置且无凭据公开。失败不得进入 T02 分母重采；登记环境仍为 NOT_VERIFIED。</done>
+  <write_files>scripts/acceptance/bootstrap_local_auth.py; scripts/acceptance/test_bootstrap_local_auth.py; .specs/web-delivery-acceptance/evidence/02-1-auth.md; .gitignore</write_files>
+  <action>只对 T01 已证实由本任务控制的本机隔离 MySQL schema 生成 admin/guest/owner/participant/operator 合成用户；复用既有密码哈希、用户存储、POST /api/auth/login 与 GET /api/auth/me，分别签发会话并核角色/权限和 must_change_password 状态。admin 初始口令仅经任务私有受限环境注入或生成，不入命令行、日志、Git 或公开证据；必要的改密按现有接口完成。用真实会话访问同一任务 checkout 启动的 /openapi.json，应为 200 且可解析，匿名应为 401；不关闭鉴权、不放宽来源闸门、不改产品全局认证或公共 API。在独占的 `evidence/02-1-auth.md` 逐身份记录脱敏命令、服务 SHA、身份类别、登录与 /me 的 HTTP 状态、角色/权限与 must_change_password 判定、OpenAPI 200/匿名 401、退出码、运行批次和受控原件索引，供 T02 交接；原件仅存任务私有 `evidence/T02-1/raw`（0700 目录、0600 文件），在 `.gitignore` 仅追加 `/.specs/web-delivery-acceptance/evidence/T02-1/raw/` 与 `/.specs/web-delivery-acceptance/evidence/T02/raw/` 的精确忽略规则并以 `git check-ignore` 核实，不纳入 Git 或公开附件；MySQL 账号无本业务隔离 schema 权限时用本任务自建等价实例，仍不可用则如实阻塞。任何产品鉴权缺陷需另立 T-FIX 并过门，不在本任务暗改。</action>
+  <verify>python3 -m unittest discover -s scripts/acceptance -p 'test_bootstrap_local_auth.py' &amp;&amp; python3 scripts/acceptance/bootstrap_local_auth.py --verify &amp;&amp; test -s .specs/web-delivery-acceptance/evidence/02-1-auth.md &amp;&amp; git check-ignore -q .specs/web-delivery-acceptance/evidence/T02-1/raw/probe.har &amp;&amp; git check-ignore -q .specs/web-delivery-acceptance/evidence/T02/raw/probe.har &amp;&amp; git diff --check</verify>
+  <done>AC-10～14 的本地替代身份前置：五类用户在隔离库与真实 API 分别登录、/me 可核且权限符合角色；受控 OpenAPI 200、匿名 401，`evidence/02-1-auth.md` 已逐身份落盘脱敏结果及受控原件索引，原件仅在私有 `evidence/T02-1/raw` 且无凭据公开。失败不得进入 T02 分母重采；登记环境仍为 NOT_VERIFIED。</done>
   <depends_on>T01</depends_on><auto>true</auto>
 </task>
 
 <task id="T02" parallel="false" status="pending">
   <name>重取实时 I/B/C 分母并冻结唯一归属</name>
-  <read_files>.specs/web-delivery-acceptance/{REQUIREMENT,DESIGN,UI-DESIGN}.md; .specs/web-delivery-acceptance/evidence/{01-env,02-denominator}.md; backend/main.py; frontend/src/App.tsx; frontend/src/pages/*; scripts/e2e/README.md; scripts/acceptance/{bootstrap_local_auth,collect_t02,check_evidence,test_check_evidence}.py</read_files>
+  <read_files>.specs/web-delivery-acceptance/{REQUIREMENT,DESIGN,UI-DESIGN}.md; .specs/web-delivery-acceptance/evidence/{01-env,02-1-auth,02-denominator}.md; backend/main.py; frontend/src/App.tsx; frontend/src/pages/*; scripts/e2e/README.md; scripts/acceptance/{bootstrap_local_auth,collect_t02,check_evidence,test_check_evidence}.py</read_files>
   <write_files>.specs/web-delivery-acceptance/evidence/02-denominator.md; .specs/web-delivery-acceptance/REQUIREMENT.md; scripts/acceptance/collect_t02.py; scripts/acceptance/test_collect_t02.py; scripts/acceptance/check_evidence.py; scripts/acceptance/test_check_evidence.py</write_files>
-  <action>以 MALI-63 分支 agent/agent/mali-63、cf475fef 的 02-denominator.md 和既有 70 件受限原件清单为恢复起点；先核该提交与当前执行 HEAD 的差异，不覆盖已采的 275 个 I handler/owner 静态映射。只从本任务 checkout 启动同批本地 MySQL/API/前端；使用 T02-1 五个隔离会话对受控 OpenAPI 发请求，明确匿名 401 与已认证 200，不修改全局认证中间件或公开 OpenAPI。真实浏览器逐身份/状态采 B/C 可达分母，按路由/页面至多 5 ID 一批写持久检查点，记录命令、退出码、时间、身份、服务 SHA、输出索引与差异；B/C 功能动作未执行仍记 NOT_RUN。70 件旧原件若有独立受控来源，先逐件核相对路径/字节数/SHA-256，失败即重采，不从 Git blob 或其他 checkout 冒充；新增原件同样制清单。原件只存任务私有 0700 目录、0600 文件，恢复到校验器要求的 evidence/T02/raw 前先核本地 ignore 生效，禁止提交/附件公开；扫描 Network/HAR、截图 OCR、响应和逐请求日志，公开证据仅留脱敏索引。相同提交的干净检出从独立清单恢复或重采后重跑精确 verify，失败保留原因与 stderr 摘要。全部批次完成后统一核附录 A/B/C、34 流程 I/241 独立 I 与 44 C 引用，冻结唯一 owner、资源分区、逐批确切用例文件及 I 前置；若实测分母变动，先修矩阵并重过 Task 门。登记远端始终 NOT_VERIFIED。</action>
+  <action>以 MALI-63 分支 agent/agent/mali-63、cf475fef 的 02-denominator.md 和既有 70 件受限原件清单为恢复起点；先核该提交与当前执行 HEAD 的差异，不覆盖已采的 275 个 I handler/owner 静态映射。只从本任务 checkout 启动同批本地 MySQL/API/前端；使用 T02-1 五个隔离会话对受控 OpenAPI 发请求，明确匿名 401 与已认证 200，不修改全局认证中间件或公开 OpenAPI。真实浏览器逐身份/状态采 B/C 可达分母，按路由/页面至多 5 ID 一批写持久检查点，记录命令、退出码、时间、身份、服务 SHA、输出索引与差异；B/C 功能动作未执行仍记 NOT_RUN。70 件旧原件若有独立受控来源，先逐件核相对路径/字节数/SHA-256，失败即重采，不从 Git blob 或其他 checkout 冒充；新增原件同样制清单。原件只存任务私有 0700 目录、0600 文件；`evidence/T02/raw` 属运行证据路径而非 Git 写集，恢复前先核本地 ignore 生效，禁止提交到 Git 或作为公开附件；扫描 Network/HAR、截图 OCR、响应和逐请求日志，公开证据仅留脱敏索引。相同提交的干净检出从独立清单恢复或重采后重跑精确 verify，失败保留原因与 stderr 摘要。全部批次完成后统一核附录 A/B/C、34 流程 I/241 独立 I 与 44 C 引用，冻结唯一 owner、资源分区、逐批确切用例文件及 I 前置；若实测分母变动，先修矩阵并重过 Task 门。登记远端始终 NOT_VERIFIED。</action>
   <verify>python3 -m unittest discover -s scripts/acceptance -p 'test_collect_t02.py' &amp;&amp; python3 -m unittest discover -s scripts/acceptance -p 'test_check_evidence.py' &amp;&amp; python3 scripts/acceptance/collect_t02.py --verify &amp;&amp; python3 scripts/acceptance/check_evidence.py --task T02 &amp;&amp; git diff --check</verify>
   <done>AC-1/4/8：同批受控 OpenAPI 已认证 200、匿名 401 和五身份浏览器会话实测；I/B/C 全部持久批次命令、退出码、输出、差异及唯一 owner 无漏无重；70 件旧原件或逐件重采替代均有独立来源与哈希核对，干净检出同 SHA 复验和敏感扫描通过。任一缺件、B/C 分母或批次缺失、命令失败均阻塞，不以静态 275/254/44 或历史 PASS 解锁 T03～T05。</done>
   <depends_on>T02-1</depends_on><auto>true</auto>
