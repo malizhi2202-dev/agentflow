@@ -612,9 +612,19 @@ I 行 handler 对账补充：校验器现在从 `backend.main.app` 的 FastAPI �
 | 浏览器 | Playwright 1.65.0 本地真实 UI 五身份登录、导航与控件盘点；强制改密/恢复 | 5/5 登录成功；P-02 改密态进入；全部业务动作未测 | 0（最终） | `raw/probes/browser-summary.txt`; `raw/runtime/browser-inventory.json`; `raw/runtime/forced-password-controls.json` |
 | 敏感扫描与 OCR | `python3 scripts/acceptance/check_evidence.py --task T02`（最终 verify）及 PATH 内受限 tesseract | 真实退出码见本轮 verify；OCR 命令退出 0 | — | raw 原件 |
 
-## 本轮最终 verify
+## 受控原始证据恢复与最新复核（2026-11-06）
 
-按 T02 的精确顺序执行：`python3 -m unittest discover -s scripts/acceptance -p 'test_check_evidence.py'`（7 tests，退出码 0）；`python3 scripts/acceptance/check_evidence.py --task T02`（输出 `T02 evidence check passed: raw evidence scanned; public index contains no detected sensitive data.`，退出码 0）；`git diff --check`（无输出，退出码 0）。两条 Python 命令的进程 PATH 前置了本任务私有 `local-runtime/portable-tools/bin`，以便校验器调用隔离 OCR 工具；命令参数与任务 verify 相同。
+本次执行基线为 `af68b85e516e9cd4b0e6b244e1af6e202f294670`，TASK 与指定来源 `bfca1042184bda3da9c809575b480d0624b81b3e` 一致。T02 路由修复提交 `72f69888` 按实际 handler 模块核对 I 行及 owner；`0987ba7d` 保留同 method+path 重复注册并添加拒绝负例。
+
+受控恢复入口：`/home/malizhi/multica_workspaces/malizhi-ws-cc3bdf9ad6bd/mali-46-bd8ea510211d/worktree/.specs/web-delivery-acceptance/evidence/T02/raw`。该原始树共 169 个文件，目录权限 0700、文件权限 0600；按相对路径与逐文件 SHA256 计算的树摘要为 `697d4b0b32ff3bf8d146a3224682fcb6195433990aa5c3dd3d25170c2ecf2b9b`。从该入口恢复时，将 `raw/` 复制到 `.specs/web-delivery-acceptance/evidence/T02/raw/`，设置目录 0700、文件 0600，再运行下列校验。`git check-ignore -v` 确认目标受 `.gitignore:26` 排除；原件不进入提交或公开附件。当前隔离工作树的恢复副本与入口文件数、树摘要相同。
+
+| verify 命令 | 实际结果 | 退出码 | stderr 摘要 |
+|---|---|---:|---|
+| `PATH=/home/malizhi/multica_workspaces/malizhi-ws-cc3bdf9ad6bd/mali-46-bd8ea510211d/worktree/.specs/web-delivery-acceptance/evidence/T02/local-runtime/portable-tools/bin:/home/malizhi/ai/agentflow-data/venv/bin:$PATH python3 -m unittest discover -s scripts/acceptance -p 'test_check_evidence.py'` | `Ran 11 tests ... OK`，实际模块和重复路由负例均通过 | 0 | 空；`backend/config.py:190` 有 ResourceWarning，写在 stdout |
+| 同一 PATH 前缀 + `python3 scripts/acceptance/check_evidence.py --task T02` | `T02 evidence check passed: raw evidence scanned; public index contains no detected sensitive data.` | 0 | 空 |
+| `git diff --check` | 无输出 | 0 | 空 |
+
+精确串联 verify 在上述环境前缀下三条命令均执行并退出 0。远端环境仍为 `NOT_VERIFIED`；本地通过只表示 T02 的实时分母、owner、批次和证据闭环，不表示 I/B/C 功能动作已通过。
 
 ## 最终边界
 
