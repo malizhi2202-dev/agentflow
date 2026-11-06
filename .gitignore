@@ -21,3 +21,7 @@ lcov.info
 
 # 本地隔离工作树
 .worktrees/
+
+# T01～T11 原始验收证据与本地运行时数据
+.specs/web-delivery-acceptance/evidence/**/raw/
+.specs/web-delivery-acceptance/evidence/**/local-runtime/
