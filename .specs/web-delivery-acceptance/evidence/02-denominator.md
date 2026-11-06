@@ -626,3 +626,17 @@ I 行 handler 对账补充：校验器现在从 `backend.main.app` 的 FastAPI �
 ## 最终边界
 
 本任务只冻结运行分母、owner 与执行资源，不验收产品功能。远端环境、远端数据库身份/角色实权保持 `NOT_VERIFIED`，不得折算成本地结果。AC-1/4/8 的验收仍须后续逐行实跑；任何依赖链、登录、页面动作或持久状态未实际执行的项目继续是 `NOT_RUN`。
+
+## 2026-11-06 当前 checkout 复验补记
+
+按本 issue 本轮要求在当前 checkout `HEAD ba11a640809854a049e26017214b387be20f92be`（分支 `agent/agent/mali-46-edf44d9dbfd0`）重跑；此 checkout 与原记录所述 T02 基线/历史验证 checkout 不同，以下结果仅代表当前 checkout。旧版“最终 verify 通过”记录不覆盖本次复验结果。
+
+| 命令 | 当前结果 | 退出码 | 摘要 |
+|---|---|---:|---|
+| `python3 -m unittest discover -s scripts/acceptance -p 'test_check_evidence.py'` | 13 tests OK | 0 | 有一条 `backend/config.py:190` 的未关闭文件 `ResourceWarning`，未导致失败 |
+| `python3 scripts/acceptance/check_evidence.py --task T02` | BLOCKED | 1 | `T02 evidence check blocked: 339 issue(s); values were not emitted.` 类别包括 `restricted_evidence_must_not_be_tracked_or_staged`、`raw_evidence_is_tracked_publicly`；raw 共 169 个文件均在 git index 跟踪；本机无 `tesseract`，截图 OCR 检查为 `ocr_unavailable` |
+| `git diff --check` | 无输出 | 0 | 仅格式检查通过，不表示证据验收通过 |
+
+复验时已将 `evidence/T02/raw/` 目录权限收紧为 0700、文件收紧为 0600；权限已修正，但无法消除 raw 已被 git 跟踪这一阻塞。当前 checkout 的 `.gitignore` 对 raw 无匹配（`git check-ignore` 退出 1）。修复需要调整 `.gitignore` 并从 index 移除受控 raw；这两项不在 T02 的 `write_files` 中，因此本轮不越界处理。当前环境也未找到原记录中的 `.venv` 或 OCR 工具，不能声称它们在当前 checkout 可用。
+
+只读核对 `raw/batches.json` 的声明分母为 I=275（流程 I=34、独立 I=241）、B=254、C=44；该 manifest 存在不等于当前 checker 验证通过。当前缺项是：raw 不再由 git 跟踪且受忽略规则保护的可复验 checkout、可用 OCR 扫描器，以及在修复边界问题后的完整 checker 成功输出。实时分母和功能动作仍不得因此标为已验收；远端仍为 `NOT_VERIFIED`，AC-1/4/8 的未执行功能分子仍为 `NOT_RUN`。
