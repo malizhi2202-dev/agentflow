@@ -2,7 +2,7 @@
 
 - **Change ID**：`web-delivery-acceptance`
 - **依据**：`CHANGE.md`、`REQUIREMENT.md` 附录 A/B/C/D、`DESIGN.md` §0/§2/§10、`UI-DESIGN.md` §4/§5；T09 已与 `4b9f95d2` 需求门批准版、当前 DESIGN 范围同步版核对。历史 Task 门仅证明旧任务计划可执行；范围同步后的门禁须另行裁决。
-- **范围**：只拆验收、缺陷准入和对账；本阶段不执行功能测试或修复。275 I、254 B、44 C 是 2026-11-04 静态基线，不是运行时分母或通过数。
+- **范围**：只拆验收、缺陷准入和对账；本阶段不执行功能测试或修复。275 I、254 B、44 C 是 2026-11-04 静态基线，不是运行时分母或通过数。2026-11-06 用户裁决允许自建本地环境测试通过后验收；T01 本机 MySQL `agentflow_t01_local` 的隔离 API/身份/权限批次已获 G3 4/4。本地结果与登记远端未验证项分别记账，不能互相冒充。
 
 ## 波次与依赖
 
@@ -24,11 +24,13 @@ W5  T11 最终对账
 
 W2/W3/T10 滚动重叠时全局同时最多 3 个执行者。并行组各用独立合成身份、fixture 前缀、项目/记录集合和浏览器 profile；数据库写测试必须使用隔离库/事务或命名空间，否则冲突组串行。T09 独占复杂项目资源账本。`TEST.md`、`UAT.md` 只由 T11 写；`REQUIREMENT.md` 只由 T02 写。T-FIX 涉共享 `App.tsx`、stores、`ui.css`、`tokens.css`、Panel/Chip 时单一写锁。
 
-W0 只在隔离库、五类合成身份、只读库/日志权限、证据保留和真实探针均核实后释放 T01；W1 只在实时 OpenAPI、浏览器分母、唯一 owner、确切用例文件和资源分区冻结后释放 T02。W2 的 I 批次每批核验检查点后释放 slot；W3 的 B 批次仅在关联 I 行已取证且身份/fixture/profile 不冲突时滚动占位。T10 从 W2 起用首个空闲 slot，结果须在 T11 前收齐；T09 的 C 批次独占复杂项目账本，只有实际失败或必需前置缺失才停依赖行。T11 待 T03～T10 及全部已批准 T-FIX 结果收齐后独占环境执行。批次失败只停依赖批次，无依赖批次继续。
+W0 的本地替代准入以 T01 的本机 MySQL `agentflow_t01_local`、五类合成身份、只读角色和受控证据的实际批次及 G3 4/4 为依据；父级须先合入 T01 提交 `4745ef14`，再释放 W1/T02。登记远端 schema、身份实权和日志授权仍列“未验证”，不机械锁住本地 W1。T02 必须让浏览器、API 与数据库指向同一隔离 MySQL 批次并实测；T01 历史 SQLite 浏览器批次不得充当该证据。W1 只在实时 OpenAPI、浏览器分母、唯一 owner、确切用例文件和资源分区冻结后释放 W2。W2 的 I 批次每批核验检查点后释放 slot；W3 的 B 批次仅在关联 I 行已取证且身份/fixture/profile 不冲突时滚动占位。T10 从 W2 起用首个空闲 slot，结果须在 T11 前收齐；T09 的 C 批次独占复杂项目账本，只有实际失败或必需前置缺失才停依赖行。T11 待 T03～T10 及全部已批准 T-FIX 结果收齐后独占环境执行。批次失败只停依赖批次，无依赖批次继续。
 
 T02～T09 是固定文件 owner 的执行容器；T02 按路由或页面把 I/B-ID 切成每批至多 5 行，T09 按同一真实项目链把 C-ID 切成每批至多 5 行。每批只占一个 slot，完成命令和证据校验后写入持久检查点并释放 slot；下一批从已核验检查点续接。每批目标 2～10 分钟，超时缩到更小批次，失败/阻塞写原因并停止依赖批次，禁止跳行或把整组交给单次上下文。每批记录 batch_id、ID 集合、身份、资源前缀、浏览器 profile、对应 I 前置、命令原文、退出码、运行版本/时间、脱敏输出索引和失败/未运行原因；校验器检查每项存在且命令输出属于该批，不接受手写“通过”。T02 冻结批次时逐批列出确切用例文件名及唯一 owner；当前 T06/T07/T08 各只可写下列固定 `06-run.mjs`/`07-run.mjs`/`08-run.mjs`，若需新增文件，先修订对应 task 的 `write_files` 清单并重过 Task 门，再写文件。W2/W3 仅跑定向用例；会在默认 5173/8000 和同一 MySQL 库写种子的 `scripts/e2e/run_e2e.sh` 只由 T11 独占环境串行执行。
 
 `scripts/acceptance/check_evidence.py` 由 T01 创建，CLI 固定为 `--task TNN`，读取该任务证据和 T02 冻结清单。T01/T02 的健康、权限、OpenAPI 与逐身份浏览器实时探针均核命令、退出码、批次、实际输出/差异和失败/未运行原因；T03～T08 对每个分配 ID 核定向运行命令与退出码、有效及适用拒绝/异常分支、请求/响应、页面反馈、适用的权威库前后态、逐请求日志、读屏/键盘/计算样式证据和状态；无请求例外须明确标记且不得伪造库/日志。T09 逐 C-ID 核运行命令/退出码、同次 B 与完整 I 链、实际可见的项目/任务 ID、现行操作结果和依赖状态；产品运行 ID 仅在现行回执或可查询持久记录确实提供时记录，平台 Agent 运行 ID 另列且不得替代。T09 将已查路径缺少稳定归属记为静态缺口，将 T01 未具备或尚未实跑记为待运行取证，将获批环境同次响应、页面、适用数据库及日志证实的错误记为实际失败；只有真实失败或现行操作的必需前置缺失才传播阻塞，缺 MALI-13 新增 ID 不阻塞批次。T11 逐项核后端、前端与共享全量 E2E 的命令原文、退出码、运行批次、真实输出索引和失败/未运行原因，并核 AC-1～14、五轮 TEST/UAT、I/B/C 集合。任何缺行、缺层、命令失败、输出不匹配、错误关联或失败/阻塞误计通过均非零退出。校验器逐件扫描原始 Network/HAR、截图（含图中文字）、响应和逐请求日志中的凭据、令牌、个人数据；原始件仅限受控路径和最小访问权限，公开工件仅存脱敏索引。缺原始件、无法扫描、疑似命中未处置、脱敏失败或原始件进入公开附件均非零退出并阻塞；诊断仅报文件位置和类别，不打印值。T11 再核原始证据访问范围、授权记录、保留期限与到期清理记录，缺项或逾期未清理同样阻塞。
+
+T02 修改校验器的前置判断：`T01 local substitute: PASS` 加本地 MySQL 批次证据可解锁 T02～T11；登记远端缺证须继续单列 `NOT_VERIFIED`，不得写成 `PASS` 或折算为 AC 通过。校验器对真实失败、缺证、未运行、敏感值命中及错误关联仍非零退出；T02 自身未实测同批浏览器/API/MySQL 时也须非零。此校验器修改属于未来 T02 的明确写集，本 issue 只修订任务文档。
 
 ## 分母与 owner 规则
 
@@ -61,10 +63,10 @@ T02 在 `evidence/02-denominator.md` 列出**每个实际 I-ID 与 B-ID 的唯�
 <task id="T02" parallel="false" status="pending">
   <name>重取实时 I/B/C 分母并冻结唯一归属</name>
   <read_files>.specs/web-delivery-acceptance/{REQUIREMENT,DESIGN,UI-DESIGN}.md; backend/main.py; frontend/src/App.tsx; frontend/src/pages/*; scripts/e2e/README.md; scripts/acceptance/check_evidence.py</read_files>
-  <write_files>.specs/web-delivery-acceptance/evidence/02-denominator.md; .specs/web-delivery-acceptance/REQUIREMENT.md</write_files>
-  <action>运行中服务 OpenAPI 逐方法+路径、真实浏览器逐身份/状态可达控件重取分母；按路由/页面至多 5 ID 一批写持久检查点，记录探针命令、退出码、批次、实测输出、身份与差异，每批核验后释放 slot，超时缩批、失败阻塞续接。全部批次完成后才统一核对附录 A/B/C、34 流程 I/241 独立 I 与 44 C 引用，冻结唯一 owner、资源分区、逐批确切用例文件名及对应 I 前置；新增文件须先更新对应 task 的 write_files 并重过 Task 门后写入；有分母差异同样重过 Task 门。</action>
+  <write_files>.specs/web-delivery-acceptance/evidence/02-denominator.md; .specs/web-delivery-acceptance/REQUIREMENT.md; scripts/acceptance/check_evidence.py</write_files>
+  <action>先合入 T01 的 `4745ef14`，在自建隔离 MySQL `agentflow_t01_local` 与五类合成身份上启动同批 API/浏览器，逐方法+路径、逐身份/状态可达控件重取 I/B/C 分母；T01 旧 SQLite 浏览器材料只作历史，不抵扣本批。按路由/页面至多 5 ID 一批写持久检查点，记录探针命令、退出码、批次、实测输出、身份与差异，每批核验后释放 slot，超时缩批、失败阻塞续接。将校验器 T01/T02 及下游前置改为本地 MySQL 闭环准入、登记远端未验证单列；不得放松实际失败/缺证/未运行非零门。全部批次完成后才统一核对附录 A/B/C、34 流程 I/241 独立 I 与 44 C 引用，冻结唯一 owner、资源分区、逐批确切用例文件名及对应 I 前置；新增文件须先更新对应 task 的 write_files 并重过 Task 门后写入；有分母差异同样重过 Task 门。</action>
   <verify>python3 scripts/acceptance/check_evidence.py --task T02 &amp;&amp; git diff --check</verify>
-  <done>AC-1/4/8：全部持久批次的实时探针命令、退出码、输出与差异可核；最后统一冻结 I/B/C 唯一 owner、无漏无重；未对齐项阻塞后续分子。</done>
+  <done>AC-1/4/8：本地隔离 MySQL 同批 API/浏览器的全部持久批次探针命令、退出码、输出与差异可核；最后统一冻结 I/B/C 唯一 owner、无漏无重。登记远端未验证单列，真实失败、缺证、未运行或未对齐项使校验器非零并阻塞依赖分子。</done>
   <depends_on>T01</depends_on><auto>true</auto>
 </task>
 
@@ -132,7 +134,7 @@ T02 在 `evidence/02-denominator.md` 列出**每个实际 I-ID 与 B-ID 的唯�
   <name>复杂项目 44 个 C 行端到端验收</name>
   <read_files>.specs/web-delivery-acceptance/{REQUIREMENT,DESIGN,UI-DESIGN}.md; .specs/web-delivery-acceptance/evidence/{01-env,02-denominator,03-api,04-api,05-api,06-web,07-web,08-web,09-project}.md; backend/routes/*.py; frontend/src/pages/*; scripts/e2e/cases/09-run.mjs; scripts/acceptance/check_evidence.py</read_files>
   <write_files>.specs/web-delivery-acceptance/evidence/09-project.md; scripts/e2e/cases/09-run.mjs</write_files>
-  <action>在 T01 隔离环境、合成身份、只读库/日志权限和证据保留范围明确且核实后，独占合成资源，按同一真实项目链将 44 C 行切为每批至多 5 行的串行批次；每批运行定向浏览器命令，核退出码、同次 B/全部适用 I、页面反馈、适用库状态和逐请求日志，写持久检查点后释放 slot。逐行分别记录现有操作的单项判定与复杂项目贯通判定；真实失败或必需前置缺失才阻塞依赖批次，未依赖行仍继续取证，禁止跳行，超时缩批。按工具→工作流→Agent→编排→C3.9 真实 Agent↔工作流绑定→C1.2 项目 ID→C4.2 任务 ID→C5.1 执行状态、反馈及同次日志→C5.3 会话/空态、C5.4 所选任务回放/零运行空态、C6.2 指标/空态、C6.3 告警列表/空态、C6.4 审计事件/空态及各自查询范围核对现行契约。C5.1 无产品运行 ID 时记“无运行”，不单凭缺新增 ID 判现有执行失败或阻塞后续批次；C5.4 仅记录实际可见的平台 Agent 运行 ID，不充当产品运行 ID。WD-REQ-01 的真实绑定仍须核验，实际无绑定入口时阻塞 C3.9 及依赖它的完整配置链；WD-REQ-02/03 的新增告警/审计稳定归属记 MALI-13 静态缺口，不单凭该缺口阻塞现有列表/空态操作。逐行区分静态缺口、待运行取证、实际失败；无稳定产品归属只记“产品归属待独立 change”，不得以名称、owner、时间、全局列表或 acceptance_batch_id 冒充本项目贯通通过。</action>
+  <action>在 T02 已核实的本地隔离 MySQL、合成身份、本任务日志和证据保留范围内，独占合成资源，按同一真实项目链将 44 C 行切为每批至多 5 行的串行批次；每批运行定向浏览器命令，核退出码、同次 B/全部适用 I、页面反馈、适用库状态和逐请求日志，写持久检查点后释放 slot。逐行分别记录现有操作的单项判定与复杂项目贯通判定；真实失败或必需前置缺失才阻塞依赖批次，未依赖行仍继续取证，禁止跳行，超时缩批。按工具→工作流→Agent→编排→C3.9 真实 Agent↔工作流绑定→C1.2 项目 ID→C4.2 任务 ID→C5.1 执行状态、反馈及同次日志→C5.3 会话/空态、C5.4 所选任务回放/零运行空态、C6.2 指标/空态、C6.3 告警列表/空态、C6.4 审计事件/空态及各自查询范围核对现行契约。C5.1 无产品运行 ID 时记“无运行”，不单凭缺新增 ID 判现有执行失败或阻塞后续批次；C5.4 仅记录实际可见的平台 Agent 运行 ID，不充当产品运行 ID。WD-REQ-01 的真实绑定仍须核验，实际无绑定入口时阻塞 C3.9 及依赖它的完整配置链；WD-REQ-02/03 的新增告警/审计稳定归属记 MALI-13 静态缺口，不单凭该缺口阻塞现有列表/空态操作。逐行区分静态缺口、待运行取证、实际失败；无稳定产品归属只记“产品归属待独立 change”，不得以名称、owner、时间、全局列表或 acceptance_batch_id 冒充本项目贯通通过。</action>
   <verify>node scripts/e2e/cases/09-run.mjs &amp;&amp; python3 scripts/acceptance/check_evidence.py --task T09</verify>
   <done>AC-6～9：44 C 行逐行有现行操作的四层适用证据、单项与贯通状态及静态缺口/待运行取证/实际失败分级；真实失败或必需前置缺失的依赖行标阻塞，缺 MALI-13 新增归属不冒充失败或通过；WD-REQ-01 真实绑定已核或如实阻塞，全局 B 行仍独立验收。</done>
   <depends_on>T01,T02,T03,T04,T05,T06,T07,T08 中相关前置行</depends_on><auto>true</auto>
@@ -177,3 +179,7 @@ T02 在 `evidence/02-denominator.md` 列出**每个实际 I-ID 与 B-ID 的唯�
 - 研发负责人 ✅：`96014ce7:TASK.md:25-35,51-170` 的写入边界、逐批证据及 T-FIX 准入可执行；`git show --format= --check 96014ce7` 退出 0。
 - 资深测试工程师 ✅：`96014ce7:TASK.md:29-31,35-47,51-159` 的逐行证据、AC/五轮 TEST/UAT 与 verify/done 可核；当前票不代表功能已验收。
 - 结果：3/4 ✅ 按 R13.2 进入 4-dev，工程效能反对意见及修复验收条件如上。逐 task 自动化三票一致：T01～T11 均 👤，故全部 `<auto>true</auto>`。本阶段只裁定任务计划，未执行功能验收。
+
+### 2026-11-06 本地 MySQL 裁决修订待 Task 门复核
+
+本次仅更新任务源，不沿用 2026-11-05 的 Task 门票。T02 现有独占写集增加 `scripts/acceptance/check_evidence.py`，用于在下一波次修正本地准入与下游前置；T01 证据和校验器本轮均未修改。T01 本地 MySQL 批次为 4/4 G3 认可的前置事实，登记远端保持未验证。工程效能、架构、研发负责人、测试四席对本次 T02 写集、精确 verify、done 与 W1 解锁条件重新投票后才派 T02 实施。
