@@ -746,7 +746,7 @@ def t02_expected_operation_by_id() -> dict[str, str]:
     }
 
 
-def t02_runtime_route_modules() -> dict[str, set[str]]:
+def t02_runtime_route_modules() -> dict[str, list[str]]:
     """Read method/path -> endpoint module from the actual FastAPI route table.
 
     FastAPI currently stores included routers as lazy _IncludedRouter entries;
@@ -771,7 +771,9 @@ def t02_runtime_route_modules() -> dict[str, set[str]]:
         else:
             os.environ["DATABASE_URL"] = old_database_url
 
-    routes: dict[str, set[str]] = {}
+    # Keep registrations as a sequence: collapsing by module would hide two
+    # handlers registered for the same method/path in the same module.
+    routes: dict[str, list[str]] = {}
 
     def visit(entries: object, prefix: str = "") -> None:
         for route in entries if isinstance(entries, (list, tuple)) else ():
@@ -789,14 +791,14 @@ def t02_runtime_route_modules() -> dict[str, set[str]]:
                 path = prefix.rstrip("/") + "/" + path.lstrip("/")
             for method in getattr(route, "methods", ()) or ():
                 key = f"{method.upper()} {path}"
-                routes.setdefault(key, set()).add(module)
+                routes.setdefault(key, []).append(module)
 
     visit(getattr(app, "routes", ()))
     return routes
 
 
 def t02_route_module_issues(
-    assignments: object, runtime_routes: dict[str, set[str]],
+    assignments: object, runtime_routes: dict[str, list[str]],
 ) -> list[str]:
     """Require each I owner module to match its live method/path handler."""
     if not isinstance(assignments, list):
@@ -811,7 +813,7 @@ def t02_route_module_issues(
         if operation is None:
             issues.append("t02_runtime_route_operation_missing")
             continue
-        modules = runtime_routes.get(operation, set())
+        modules = runtime_routes.get(operation, [])
         if len(modules) != 1:
             issues.append("t02_runtime_route_handler_ambiguous_or_missing")
             continue
