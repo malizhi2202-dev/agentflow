@@ -209,3 +209,12 @@ MALI-63 在 `agent/agent/mali-63` 的 `cf475fef` 留有 70 件受限原件恢复
 - 🔴 资深测试工程师 ✅：`TASK.md:29-33,53-170` 的逐行证据、批次检查点、缺证非零及 T11 五轮 TEST/UAT 覆盖 `REQUIREMENT.md:19-116` 的 AC-1～14；实际探针与功能结果仍须实测。`git show --format= --check d3a225b8` 退出 0。
 - 结果：4/4 ✅ 按 R13.2 放行到 4-dev；无反对票或待二次确认的严重问题。T02 未通过，W0→W1a→W1b 串行执行，T02 验收通过前 T03～T11 不释放；旧静态 275/254/44、MALI-63 checker 退出 1 和未运行探针均不得记通过。
 - 逐 task 自动化票：T01、T02-1、T02、T03、T04、T05、T06、T07、T08、T09、T10、T11 均为研发负责人 🤖、资深测试工程师 👤、安全审计师 🤖，各 2/3 为 🤖。测试席要求人工核实真实环境、原件或语义，作为执行时必须提供的可核证据；工作区内任务依 multica-protocol R13 均维持 `<auto>true</auto>`，不把计划票当成 verify 通过。越过隔离环境、生产数据、凭据外发或危险配置边界须按实际动作另行裁决。
+
+### MALI-67 W0 边界修订 Task 门（2026-11-07，基线 `7ef3357e`）
+
+- 🟫 工程效能专家 ✅：`TASK.md:10-14,29-31,58-72` 将 W0 同 SHA 健康、只读库、受限日志与 W1a 五身份登录分开；T01 获 `.gitignore` 和校验器写权，`--task T01` 只核 W0 可取得的证据。`git diff-tree --no-commit-id --name-only -r 7ef3357e` 仅 TASK.md，`git show --format= --check 7ef3357e` 退出 0。
+- 🟦 架构师 ✅：`TASK.md:29-31,55-72` 将 W0 限于执行 SHA 的服务健康与库归属、本任务隔离 schema 的只读主体读成功/写拒绝、受限日志读成功/写拒绝；登记 `./logs` 缺口保持 NOT_VERIFIED，五身份登录与认证 OpenAPI 留给 T02-1。
+- 🟩 研发负责人 ✅：`TASK.md:55-72` 的 T01 写集含 `.gitignore`、校验器及 `01-env.md`；T02-1 独占 bootstrap 脚本、测试和 `02-1-auth.md`，沿用 T01 的 ignore，无重叠争写。`git show --stat 7ef3357e` 仅 TASK.md，`git show --format= --check 7ef3357e` 退出 0。
+- 🔴 资深测试工程师 ✅：`TASK.md:31,55-72` 的同 SHA 健康、只读主体读成功/写拒绝及受限日志探针均有可核判据；`--task T01` 退出 0 才放行 W1a，登记入口仍为 NOT_VERIFIED。`git diff 7ef3357e^ 7ef3357e --check` 退出 0。
+- 结果：4/4 ✅，无反对票或待二次确认的严重问题，按 R13.2 放行修订后的任务计划进入 4-dev。逐 task 复投：T01、T02-1 均为研发负责人 🤖／资深测试工程师 👤／安全审计师 🤖，各 2/3 🤖；维持 `<auto>true</auto>`。测试席要求的环境、原件、权限及会话真实性仍须执行时实测，不能以本票抵扣。
+- 自检：T01/T02-1 的 7 字段、DESIGN 写集边界、可执行 verify、AC 对应及 W0→W1a→W1b 无环依赖已核；本轮修订未改变 T03～T11 的并行波次或写集。执行检出须先纳入本版 TASK，重验 W0/T01 的真实命令、输出和退出码；W0 尚未通过，W1a/W1b 与 T03～T11 继续锁定。既有 HTTP 200、`root@localhost`、缺失的 `./logs` 和旧 checker 退出 1 均不计通过。
