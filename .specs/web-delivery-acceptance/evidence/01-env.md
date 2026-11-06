@@ -1,33 +1,17 @@
 # T01 环境入口与阻塞记录
 
-## 裁决
+## 当前探针
 
-✅ 超时自决：沿用已形成的 G3 专家团 4/4 否决结论，选择由环境维护方提供**非秘密、可归属的登记测试 MySQL 验收入口**及五类合成身份的签发/实权核验路径。T01 未通过，W1/T02 锁定；父 issue 保持 `in_progress`。SQLite、本机未知实例或合成回归不计为登记 MySQL 验收。
+- 获授权入口线索：MySQL `192.168.36.129:3307`，用户标识 `root`（不记录密码或读取客户端默认配置）。授权来自 MALI-16 2026-11-06 用户评论；仅作该环境只读验证。
+- `python3` TCP connect probe to `192.168.36.129:3307`：退出码 1，`ConnectionRefusedError`。
+- `mysql --no-defaults --connect-timeout=3 -h 192.168.36.129 -P 3307 -u root --batch --skip-column-names -e 'SELECT VERSION(), @@port'`：退出码 1；stderr `ERROR 2003 (HY000): Can't connect to MySQL server on '192.168.36.129:3307' (111)`。未读取 schema 或业务数据。
+- 已按本轮指示创建 `./logs`；当前未启动应用，因此没有业务日志可收集。
+- TASK 精确校验 `python3 scripts/acceptance/check_evidence.py --task T01`：退出码 1，stdout `T01: BLOCKED (16 issue(s))`。缺少环境归属、身份、权限、关联、留存、实时成功探针、受控原始证据和逐类扫描索引等要求，详见校验器诊断；不能进入 W1/T02。
+- 独立忽略探针：T01 `raw/` 与 T11 `local-runtime/` 的 `git check-ignore -q` 均退出 0；`git ls-files` 未发现已跟踪 raw/local-runtime 文件；`git diff --check` 退出 0。
+- TASK 完整 verify `python3 scripts/acceptance/check_evidence.py --task T01 && git check-ignore -q .specs/web-delivery-acceptance/evidence/T01/raw/probe.har && git check-ignore -q .specs/web-delivery-acceptance/evidence/T11/local-runtime/probe.log && git diff --check`：退出码 1；首个校验器报告 `T01: BLOCKED (16 issue(s))`，后续链式命令因 `&&` 未执行。各独立忽略探针和 `git diff --check` 已另行确认退出 0。
 
-## 失败证据
+## 尚缺证据
 
-- 既有连接探针：`192.168.36.129:3306`，连接返回 111（`ECONNREFUSED`）。该地址当前仍未被证明为获批登记环境入口。
-- 既有任务内新 datadir 初始化：失败，`OS errno 13`（权限拒绝）；不再尝试改系统/数据库配置或扩大权限。
-- 既有架构设计复核：本机其他实例无法证明归属本任务，故不可替代登记测试库。
-- T01 精确 verify 历史退出码：1，未通过。当前 checkout 中 `scripts/acceptance/check_evidence.py` 与本记录创建前的 `evidence/01-env.md` 均缺失；当前不得声称校验器或实时探针通过。
-- 本轮重跑 TASK 精确 verify：`python3 scripts/acceptance/check_evidence.py --task T01 && git diff --check`，退出码 2；stderr 摘要：Python 无法打开 `scripts/acceptance/check_evidence.py`（文件不存在），因此 `&&` 后的 `git diff --check` 未执行。
-- 活动留痕尝试：`multica squad activity … action` 退出 5；stderr 摘要：`Invalid request: task is not a squad leader task`。本次裁决由 issue 评论记录。
+仍需在获批环境中取得隔离服务和 MySQL/schema 的非秘密归属关联、五类合成身份与权限探针、只读 DB/日志主体和范围、原始证据受控路径与留存/清理记录，以及 Network/HAR、截图 OCR、响应和逐请求日志的可扫描样本与脱敏索引。没有执行成功项不计为通过。
 
-## 环境维护方需提供的最小入口
-
-1. 可达 MySQL `host:port` 或 socket 的非秘密连接标识及连通方式；不得提供或写入凭据。
-2. 获批 `agentflow` schema 的非生产归属证明及本任务可用的隔离边界。
-3. 五类合成身份（TASK 定义角色）的非秘密签发/创建路径，以及可核验每类身份实际角色权限的路径；不得读取既有凭据。
-4. 只读数据库主体、可读 schema/表及只读范围；只读日志主体、日志位置/范围和允许访问方式。
-5. 独立授权记录的受控位置或记录标识，须能对应授权范围、主体、期限和环境归属；不得把秘密放入仓库或评论。
-6. 原始证据受控存放位置、最小访问主体、保留期限、清理责任人与核验方式。
-
-## 恢复条件
-
-入口具备后，在获批边界内采集同批真实健康/权限探针和原始证据索引，逐项记录命令、退出码、批次与失败/未运行原因，再执行 TASK 中精确命令：
-
-```sh
-python3 scripts/acceptance/check_evidence.py --task T01 && git diff --check
-```
-
-目前不可重复报通过。任何凭据读取、系统/数据库配置变更或共享数据访问均等待人工审批或由环境维护方处理。
+用户已说明其他依赖可本地自建替代并以本地测试作为验收依据；本轮 MySQL 目标拒绝连接，且尚无等价隔离 MySQL 实例或身份/服务路径可证明，因此 T01 仍阻塞。不得读取凭据、其他 schema/数据或修改数据库/系统配置。
