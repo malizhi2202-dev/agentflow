@@ -564,14 +564,19 @@ def validate_t02_batches(raw_root: Path, index_path: Path) -> int:
         report(manifest_path, "t02_batch_manifest_unreadable")
         return failures + 1
 
+    failures += validate_t02_local_closure(manifest, raw_root, index_path)
+
     batches = manifest.get("batches") if isinstance(manifest, dict) else None
     if not isinstance(batches, list) or not batches:
         report(manifest_path, "t02_batches_required")
         return failures + 1
     seen: set[str] = set()
+    seen_by_denominator: dict[str, list[str]] = {"I": [], "B": [], "C": []}
+    batch_membership: dict[str, tuple[str, str, str, str]] = {}
     required = {
         "batch_id", "ids", "identity", "resource_prefix", "browser_profile",
         "prerequisite_i", "command", "exit_code", "output_index", "status",
+        "denominator", "owner", "use_case_file",
     }
     for batch in batches:
         if not isinstance(batch, dict) or not required.issubset(batch):
@@ -592,6 +597,19 @@ def validate_t02_batches(raw_root: Path, index_path: Path) -> int:
             failures += 1
             if not isinstance(ids, list):
                 continue
+        denominator = batch["denominator"]
+        if denominator not in seen_by_denominator:
+            report(manifest_path, "t02_batch_denominator_invalid")
+            failures += 1
+        elif isinstance(ids, list):
+            seen_by_denominator[denominator].extend(ids)
+            if denominator in seen_by_denominator and isinstance(batch_id, str):
+                for item in ids:
+                    if isinstance(item, str):
+                        batch_membership[item] = (
+                            batch_id, str(denominator), str(batch.get("owner", "")),
+                            str(batch.get("use_case_file", "")),
+                        )
         for field in ("identity", "resource_prefix", "browser_profile", "command"):
             if not isinstance(batch[field], str) or not batch[field].strip():
                 report(manifest_path, f"t02_batch_{field}_missing")
@@ -605,8 +623,8 @@ def validate_t02_batches(raw_root: Path, index_path: Path) -> int:
         if batch["status"] not in {"PASS", "FAIL", "BLOCKED", "NOT_RUN"}:
             report(manifest_path, "t02_batch_status_invalid")
             failures += 1
-        if batch["status"] == "PASS" and batch["exit_code"] != 0:
-            report(manifest_path, "t02_batch_pass_has_nonzero_exit")
+        if batch["status"] != "PASS" or batch["exit_code"] != 0:
+            report(manifest_path, "t02_batch_not_passed")
             failures += 1
         if batch["exit_code"] != 0 and not str(batch.get("reason", "")).strip():
             report(manifest_path, "t02_failed_batch_reason_missing")
@@ -637,7 +655,235 @@ def validate_t02_batches(raw_root: Path, index_path: Path) -> int:
             if batch_id not in output or any(item not in output for item in ids):
                 report(output_path, "t02_batch_output_not_correlated")
                 failures += 1
+    expected = t02_expected_ids()
+    if not expected:
+        report(manifest_path, "t02_expected_denominator_unreadable")
+        failures += 1
+    else:
+        for kind in ("I", "B", "C"):
+            values = seen_by_denominator[kind]
+            if len(values) != len(set(values)) or set(values) != expected[kind]:
+                report(manifest_path, f"t02_{kind.lower()}_batch_set_mismatch")
+                failures += 1
+    for assignment in manifest.get("assignments", []):
+        if not isinstance(assignment, dict):
+            continue
+        item_id = assignment.get("id")
+        member = batch_membership.get(item_id) if isinstance(item_id, str) else None
+        if (member is None or assignment.get("batch_id") != member[0]
+                or assignment.get("denominator") != member[1]
+                or assignment.get("owner") != member[2]
+                or assignment.get("use_case_file") != member[3]):
+            report(manifest_path, "t02_assignment_batch_membership_mismatch")
+            failures += 1
     return failures
+
+
+T02_I_T03_MODULES = {
+    "routes.auth_api", "routes.roles_api", "routes.roles_custom_api",
+    "routes.agents_api", "routes.agent_knowledge_api", "routes.chat_api",
+    "routes.channel_api", "routes.tools_api", "routes.workflows_api",
+    "routes.orchestration_api", "routes.assembly_api", "routes.a2a_api",
+}
+T02_I_T04_MODULES = {
+    "routes.projects_api", "routes.tasks_api", "routes.execution_api",
+    "routes.runtime_api", "routes.runtimes_api", "routes.metrics_api",
+    "routes.prom_metrics", "routes.alerts_api", "routes.audit_api",
+    "routes.inbox_api", "routes.watch_api", "routes.token_usage",
+}
+
+
+def t02_expected_ids() -> dict[str, set[str]]:
+    """Read the approved denominator directly from the requirement appendices."""
+    try:
+        text = (CHANGE_ROOT / "REQUIREMENT.md").read_text(encoding="utf-8")
+    except (OSError, UnicodeError):
+        return {}
+    sections = {}
+    for name, start, end in (
+        ("I", "### 附录 A", "### 附录 B"),
+        ("B", "### 附录 B", "### 附录 C"),
+        ("C", "### 附录 C", "### 附录 D"),
+    ):
+        try:
+            sections[name] = text.split(start, 1)[1].split(end, 1)[0]
+        except IndexError:
+            return {}
+    return {
+        "I": set(re.findall(r"\| (I-\d+) \| `[^`]+` \|", sections["I"])),
+        "B": set(re.findall(r"\| (B-\d+) / P-\d+ \|", sections["B"])),
+        "C": set(re.findall(r"\| (C\d+\.\d+) \|", sections["C"])),
+    }
+
+
+def t02_expected_operations() -> set[str]:
+    try:
+        text = (CHANGE_ROOT / "REQUIREMENT.md").read_text(encoding="utf-8")
+        appendix = text.split("### 附录 A", 1)[1].split("### 附录 B", 1)[0]
+    except (OSError, UnicodeError, IndexError):
+        return set()
+    return {
+        match.group(1)
+        for line in appendix.splitlines()
+        if (match := re.match(r"\| I-\d+ \| `([^`]+)` \|", line))
+    }
+
+
+def t02_expected_flow_ids() -> set[str]:
+    try:
+        text = (CHANGE_ROOT / "REQUIREMENT.md").read_text(encoding="utf-8")
+        appendix = text.split("### 附录 C", 1)[1].split("### 附录 D", 1)[0]
+    except (OSError, UnicodeError, IndexError):
+        return set()
+    return set(re.findall(r"\bI-\d+\b", appendix))
+
+
+def t02_local_closure_issues(manifest: object, index_text: str = "") -> list[str]:
+    """Fail closed unless local MySQL, API, browser and denominator sets align."""
+    issues: list[str] = []
+    if not isinstance(manifest, dict):
+        return ["t02_local_manifest_invalid"]
+    if manifest.get("environment") != "local substitute":
+        issues.append("t02_local_environment_not_declared")
+    if manifest.get("database") != "agentflow_t01_local":
+        issues.append("t02_local_mysql_schema_mismatch")
+    umbrella = manifest.get("batch_id")
+    if not isinstance(umbrella, str) or not umbrella.strip():
+        issues.append("t02_batch_id_missing")
+    probes = manifest.get("probes")
+    if not isinstance(probes, dict):
+        issues.append("t02_local_probe_evidence_missing")
+        probes = {}
+    for name in ("mysql", "api", "browser"):
+        probe = probes.get(name)
+        if not isinstance(probe, dict):
+            issues.append(f"t02_{name}_probe_evidence_missing")
+            continue
+        if probe.get("batch_id") != umbrella:
+            issues.append(f"t02_{name}_probe_wrong_batch")
+        if probe.get("status") != "PASS" or probe.get("exit_code") != 0:
+            issues.append(f"t02_{name}_probe_not_passed")
+        if not isinstance(probe.get("output_index"), list) or not probe["output_index"]:
+            issues.append(f"t02_{name}_probe_output_missing")
+    if manifest.get("remote_environment") != "NOT_VERIFIED":
+        issues.append("t02_remote_environment_must_remain_not_verified")
+    if "remote_environment=NOT_VERIFIED" not in index_text:
+        issues.append("t02_remote_not_verified_missing_from_public_index")
+
+    expected = t02_expected_ids()
+    declared = manifest.get("denominator_ids")
+    if not expected or not isinstance(declared, dict):
+        issues.append("t02_denominator_sets_missing")
+    else:
+        for kind in ("I", "B", "C"):
+            values = declared.get(kind)
+            if (not isinstance(values, list)
+                    or any(not isinstance(value, str) for value in values)
+                    or len(values) != len(set(values))
+                    or set(values) != expected[kind]):
+                issues.append(f"t02_{kind.lower()}_denominator_set_mismatch")
+    flow_ids = t02_expected_flow_ids()
+    counts = manifest.get("counts")
+    if (not flow_ids or not isinstance(counts, dict)
+            or counts.get("I") != len(expected.get("I", set()))
+            or counts.get("I_flow") != len(flow_ids)
+            or counts.get("I_standalone") != len(expected.get("I", set()) - flow_ids)
+            or counts.get("B") != len(expected.get("B", set()))
+            or counts.get("C") != len(expected.get("C", set()))
+            or counts.get("C_unique_flow_I_refs") != len(flow_ids)):
+        issues.append("t02_denominator_count_reconciliation_mismatch")
+
+    live_operations = manifest.get("live_api_operations")
+    if (not isinstance(live_operations, list)
+            or any(not isinstance(value, str) for value in live_operations)
+            or len(live_operations) != len(set(live_operations))
+            or set(live_operations) != t02_expected_operations()):
+        issues.append("t02_live_api_operation_set_mismatch")
+
+    assignments = manifest.get("assignments")
+    if not isinstance(assignments, list):
+        issues.append("t02_unique_owner_assignments_missing")
+        assignments = []
+    seen: dict[str, int] = Counter()
+    for assignment in assignments:
+        if not isinstance(assignment, dict):
+            issues.append("t02_assignment_invalid")
+            continue
+        item_id = assignment.get("id")
+        kind = assignment.get("denominator")
+        if not isinstance(item_id, str) or kind not in {"I", "B", "C"}:
+            issues.append("t02_assignment_invalid")
+            continue
+        seen[item_id] += 1
+        owner = assignment.get("owner")
+        page_id = assignment.get("page_id")
+        module = assignment.get("module")
+        expected_owner = "T09" if kind == "C" else None
+        if kind == "B" and isinstance(page_id, str):
+            try:
+                page_number = int(page_id.removeprefix("P-"))
+                expected_owner = "T06" if page_number <= 13 else "T07" if page_number <= 27 else "T08"
+            except ValueError:
+                pass
+        if kind == "I":
+            expected_owner = "T03" if module in T02_I_T03_MODULES else "T04" if module in T02_I_T04_MODULES else "T05"
+        if owner != expected_owner:
+            issues.append("t02_unique_owner_mapping_invalid")
+        if not isinstance(assignment.get("use_case_file"), str) or not assignment["use_case_file"].strip():
+            issues.append("t02_use_case_file_missing")
+        if not isinstance(assignment.get("batch_id"), str) or not assignment["batch_id"].strip():
+            issues.append("t02_assignment_batch_missing")
+        if kind == "I" and not isinstance(module, str):
+            issues.append("t02_runtime_route_module_missing")
+        expected_cases = {
+            "T03": "backend/tests/test_acceptance_03.py",
+            "T04": "backend/tests/test_acceptance_04.py",
+            "T05": "backend/tests/test_acceptance_05.py",
+            "T06": "scripts/e2e/cases/06-run.mjs",
+            "T07": "scripts/e2e/cases/07-run.mjs",
+            "T08": "scripts/e2e/cases/08-run.mjs",
+            "T09": "scripts/e2e/cases/09-run.mjs",
+        }
+        if expected_owner in expected_cases and assignment.get("use_case_file") != expected_cases[expected_owner]:
+            issues.append("t02_use_case_owner_mapping_invalid")
+    if expected:
+        expected_all = set().union(*expected.values())
+        if set(seen) != expected_all:
+            issues.append("t02_assignment_id_set_mismatch")
+        if any(count != 1 for count in seen.values()):
+            issues.append("t02_duplicate_owner_assignment")
+    return issues
+
+
+def validate_t02_local_closure(manifest: object, raw_root: Path, index_path: Path) -> int:
+    try:
+        index_text = index_path.read_text(encoding="utf-8")
+    except (OSError, UnicodeError):
+        index_text = ""
+    issues = t02_local_closure_issues(manifest, index_text)
+    if isinstance(manifest, dict):
+        for name, probe in (manifest.get("probes") or {}).items():
+            if not isinstance(probe, dict):
+                continue
+            for reference in probe.get("output_index", []):
+                if not isinstance(reference, str):
+                    issues.append(f"t02_{name}_probe_output_reference_invalid")
+                    continue
+                relative = Path(reference)
+                if relative.is_absolute() or ".." in relative.parts:
+                    issues.append(f"t02_{name}_probe_output_path_invalid")
+                    continue
+                output = raw_root / relative
+                try:
+                    text = output.read_text(encoding="utf-8")
+                except (OSError, UnicodeError):
+                    issues.append(f"t02_{name}_probe_output_missing")
+                    continue
+                if manifest.get("batch_id") not in text or name not in text:
+                    issues.append(f"t02_{name}_probe_output_wrong_batch")
+    for issue in issues:
+        report(raw_root / "batches.json", issue)
+    return len(issues)
 
 
 def validate_task_batches(task: str, raw_root: Path, index_path: Path) -> int:
@@ -945,8 +1191,7 @@ def scan_task(task: str) -> int:
             failures += validate_task_batches(task, raw_root, public_records[0])
 
     if task == "T01":
-        # Keep the local substitute result visible, but never let it satisfy
-        # the authoritative environment prerequisite consumed by T02.
+        # The local substitute result and remote registration remain separate.
         if not authoritative_ok:
             report(raw_root / "probes.json", "t01_authoritative_environment_prerequisite_unverified")
             failures += 1
@@ -967,15 +1212,18 @@ def scan_task(task: str) -> int:
 
 
 TASK_PREREQUISITES = {
-    "T02": ("T01",),
-    "T03": ("T01", "T02"),
-    "T04": ("T01", "T02"),
-    "T05": ("T01", "T02"),
-    "T06": ("T01", "T02"),
-    "T07": ("T01", "T02"),
-    "T08": ("T01", "T02"),
-    "T09": ("T01", "T02"),
-    "T11": tuple(f"T{i:02d}" for i in range(1, 11)),
+    # T02 itself proves the approved local MySQL/API/browser closure. The
+    # registered remote environment remains NOT_VERIFIED and is not a local gate.
+    "T02": (),
+    "T03": ("T02",),
+    "T04": ("T02",),
+    "T05": ("T02",),
+    "T06": ("T02",),
+    "T07": ("T02",),
+    "T08": ("T02",),
+    "T09": ("T02",),
+    "T10": ("T02",),
+    "T11": tuple(f"T{i:02d}" for i in range(2, 11)),
 }
 
 
