@@ -1,5 +1,7 @@
 # T02 实时分母、闭环与唯一 owner 冻结
 
+> **恢复复核状态（MALI-63，2026-11-06）：BLOCKED。** 下方此前提交的本地证据记录来自 MALI-46 的任务工作树，本 checkout 没有 `evidence/T02/raw`，不得将其历史 PASS 当作当前复验结果。以本文末尾「MALI-63 恢复复核」为当前状态；T02 未通过，T03～T05 不得放行。
+
 ## 范围和判定口径
 
 T02 在隔离 MySQL `agentflow_t01_local` 同批启动本地 API 与浏览器，冻结当前 I/B/C 分母和后续 task 的唯一 owner。这里 `PASS` 仅指数据库/API/浏览器同批探针可用、分母对齐和 owner/批次清单完整；不表示任何 I 接口、B 页面动作或 C 复杂项目验收通过。功能动作均留给 T03～T09 执行。登记远端：`remote_environment=NOT_VERIFIED`。
@@ -612,10 +614,58 @@ I 行 handler 对账补充：校验器现在从 `backend.main.app` 的 FastAPI �
 | 浏览器 | Playwright 1.65.0 本地真实 UI 五身份登录、导航与控件盘点；强制改密/恢复 | 5/5 登录成功；P-02 改密态进入；全部业务动作未测 | 0（最终） | `raw/probes/browser-summary.txt`; `raw/runtime/browser-inventory.json`; `raw/runtime/forced-password-controls.json` |
 | 敏感扫描与 OCR | `python3 scripts/acceptance/check_evidence.py --task T02`（最终 verify）及 PATH 内受限 tesseract | 真实退出码见本轮 verify；OCR 命令退出 0 | — | raw 原件 |
 
-## 本轮最终 verify
+## MALI-46 先前工作树 verify（历史记录，不代表当前 checkout）
 
 按 T02 的精确顺序执行：`python3 -m unittest discover -s scripts/acceptance -p 'test_check_evidence.py'`（7 tests，退出码 0）；`python3 scripts/acceptance/check_evidence.py --task T02`（输出 `T02 evidence check passed: raw evidence scanned; public index contains no detected sensitive data.`，退出码 0）；`git diff --check`（无输出，退出码 0）。两条 Python 命令的进程 PATH 前置了本任务私有 `local-runtime/portable-tools/bin`，以便校验器调用隔离 OCR 工具；命令参数与任务 verify 相同。
 
 ## 最终边界
 
 本任务只冻结运行分母、owner 与执行资源，不验收产品功能。远端环境、远端数据库身份/角色实权保持 `NOT_VERIFIED`，不得折算成本地结果。AC-1/4/8 的验收仍须后续逐行实跑；任何依赖链、登录、页面动作或持久状态未实际执行的项目继续是 `NOT_RUN`。
+
+## MALI-63 恢复复核（当前 checkout，2026-11-06 23:57 +0800）
+
+### 基线与旧产物核对
+
+- 当前分支 `agent/agent/mali-63`，HEAD `275c5ffa09593f58fb72084b5f5d06ad9baa215b`。当前 HEAD 包含 `8d452237` 和 handler 修复 `b8853641`；`b8853641` 是祖先，路由归属代码保留。当前 HEAD 不包含 `ba11a640` 或 `a8056ce8`；它们仍在分支 `agent/agent/mali-46-edf44d9dbfd0` 上。没有 reset、cherry-pick 或覆盖这些分支/提交。
+- `ba11a640` 含此前工作树提交的 T02 raw，`a8056ce8` 是随后补记的阻塞说明。该 raw 未由受控、独立且带完整性来源的存储交付到本 checkout；不从已提交 raw blob 复用或宣称可恢复。`git status --short --branch` 在本轮开始时仅见运行时元数据 `?? .multica/`、`?? AGENTS.md`，无 T02 raw。
+- `.specs/LESSONS.md` 检索命中 L-014（第 355–366 行）：MySQL 语义不可由 SQLite 替代。本次与其差异是 T02 不做 schema 迁移；仍按 MySQL 作为唯一目标方言，不以 SQLite 结果抵扣。没有再次尝试 SQLite。
+- 当前代码静态路由映射复核命令：`python3 -c 'from scripts.acceptance import check_evidence as c; ids=c.t02_expected_ids(); routes=c.t02_runtime_route_modules(); ops=c.t02_expected_operation_by_id(); owners={"T03":0,"T04":0,"T05":0}; missing=[]
+for item,op in ops.items():
+ modules=routes.get(op,set())
+ if len(modules)!=1: missing.append(item); continue
+ module=next(iter(modules)); owner="T03" if module in c.T02_I_T03_MODULES else "T04" if module in c.T02_I_T04_MODULES else "T05"; owners[owner]+=1
+print({"counts":{k:len(v) for k,v in ids.items()},"flow":len(c.t02_expected_flow_ids()),"owners":owners,"runtime_routes_matched":sum(len(routes.get(op,set()))==1 for op in ops.values()),"route_gaps":len(missing)})'` → exit 0，输出 `I/B/C=275/254/44`、流程 I=34、handler 映射 `T03/T04/T05=103/61/111`、275/275 路由各唯一命中、缺口 0。**这是当前代码的静态映射检查，不是本任务所需的实时 OpenAPI/浏览器探针，不能冻结分母或解锁下游。**
+
+### 本轮探针和环境缺口
+
+以下实际服务探针于 2026-11-06 23:57 +0800 执行。当前 8000/5173 服务属于其他 checkout，不能作为 MALI-63 的本地替代环境证据：
+
+| 命令 | 真实结果 | 退出码 | 判定 |
+|---|---|---:|---|
+| `curl -sS -o /dev/null -w 'health_http=%{http_code}\n' http://127.0.0.1:8000/api/health` | `health_http=200` | 0 | 其他 checkout；不计本任务探针 |
+| `curl -sS -o /dev/null -w 'openapi_http=%{http_code}\n' http://127.0.0.1:8000/openapi.json` | `openapi_http=401` | 0 | 未取得实时 OpenAPI，不计通过 |
+| `curl -sS -o /dev/null -w 'frontend_http=%{http_code}\n' http://127.0.0.1:5173/` | `frontend_http=200` | 0 | 其他 checkout；不计本任务探针 |
+| `mysql --no-defaults --protocol=tcp -h 127.0.0.1 -P 3307 -u malizhi -e 'SELECT VERSION()'` | MySQL `1045` account access denied；没有读写数据库 | 1 | 无本任务隔离 schema/身份证据 |
+| `node -e 'for (const name of ["playwright", "@playwright/test", "puppeteer"]) { try { console.log(name + "=" + require.resolve(name)) } catch { console.log(name + "=missing") } }'` | 三个浏览器自动化模块均为 `missing` | 0 | 无浏览器采集依赖 |
+| `command -v chromium chromium-browser google-chrome tesseract` | 无输出 | 0 | 无可执行浏览器或 OCR 引擎 |
+| `python3 -m venv .worktrees/mali63-t02/.venv && .worktrees/mali63-t02/.venv/bin/python -m pip install --disable-pip-version-check -r backend/requirements.txt playwright` | pip 输出 DNS retry：`Temporary failure in name resolution`；安装仍在重试时对该次安装进程发送 SIGTERM，最终 pip 退出码未观测 | 未观测 | 不将缺失包伪报为已安装 |
+
+私有目录 `.worktrees/mali63-t02/` 和空目录 `.worktrees/mali63-t02/raw/` 已设为 `0700`；`.worktrees/` 命中仓库忽略规则。该位置是本任务本地受控暂存位置，但当前没有任何 raw 文件或可校验的 raw 哈希。校验器要求的 `.specs/web-delivery-acceptance/evidence/T02/raw/` 目前不存在，且此路径未被 `.gitignore` 忽略；本轮未把任何敏感原件放入该路径、未修改 `.gitignore`，也未复制其他 worktree/分支中的材料。
+
+### 复验与结论
+
+- `python3 -m unittest discover -s scripts/acceptance -p 'test_check_evidence.py'` → `Ran 11 tests ... OK`，退出码 0。stderr 摘要：无；stdout 有 `backend/config.py:190` 的未关闭文件 `ResourceWarning`。路由模块错配、owner 错配、重复路由等负例由测试覆盖。
+- `python3 scripts/acceptance/check_evidence.py --task T02` → 退出码 1，stdout 仅报 5 个类别：T02 raw 目录、Network/HAR、截图、响应、请求日志缺失；未输出值。stderr 摘要：无。该失败是 fail-closed 的预期结果，不是 T02 通过。
+- `git diff --check` → 无输出，退出码 0。
+- TASK 指定的精确复合命令 `python3 -m unittest discover -s scripts/acceptance -p 'test_check_evidence.py' && python3 scripts/acceptance/check_evidence.py --task T02 && git diff --check` 已原样重跑，退出码 1；单测通过，第二项报告上述 5 类缺件，第三项因 `&&` 短路未执行。随后单独执行 `git diff --check`，退出码 0。复合命令 stdout 为 11 tests OK 与 5 条 BLOCKED；stderr 摘要为 `backend/config.py:190` `ResourceWarning`，没有密钥值。
+- 本地代替采集中的 MySQL 探针因账号授权失败；实时 OpenAPI 来自其他 checkout 且返回 401；浏览器及 OCR 工具缺失且 pip 无法解析包源。因此未生成新的 Network/HAR、截图、响应或请求日志；五类身份未重采；I/B/C 的实时批次与唯一 owner 尚未冻结。登记远端为 `NOT_VERIFIED`，本轮未执行的 B/C 动作保持 `NOT_RUN`。
+- 当前分母/owner 仅是代码静态候选映射。T02 判定 **BLOCKED**，未满足 done，T03～T05 禁止放行；未声称 T02 或父 issue 通过。
+
+### 受控 raw 恢复/重采步骤（尚未完成）
+
+1. 在任务 checkout 下使用 `.worktrees/mali63-t02/raw/` 保存本任务新采的原始件；先确认目录与文件权限分别为 `0700`/`0600`，确认路径仍命中 `.worktrees/` 忽略规则。不要把原件复制进 Git 跟踪或公开附件。
+2. 每批不超过 5 个 ID，记录原始命令、批次、时间、身份、退出码和脱敏输出索引。采集后为目录内每个文件生成相对路径、字节数、SHA-256 清单；恢复前后重新计算并逐项比对，差异即停止，不使用未校验副本。
+3. 为精确运行既有校验器，将经哈希比对的原件恢复到 `evidence/T02/raw/`；仅在确认该 checkout 的本地排除规则覆盖此路径且 `git check-ignore` 返回 0 后执行校验。干净 checkout 若没有原件，则按同一批次方案重新采集；不得依赖其它任务 worktree 或 Git blob。
+4. 对 Network/HAR、截图（含 OCR）、响应和逐请求日志完成敏感项扫描，只在公开索引写文件位置/类别与 SHA-256，不写口令、token、个人数据或原始响应内容。重跑精确 verify；任一原件缺失、哈希不一致、不可扫描或扫描失败均保持阻塞。
+
+下一步需在可访问的本地 MySQL 隔离实例上完成五类合成身份和服务关联，并为当前 checkout 提供可用浏览器/OCR 运行时（或能够安装这些依赖的包源）；之后从该 checkout 启动本地服务、逐批重采，并在同一 SHA 的干净 checkout 按上述恢复/重采步骤复验。不得以其他 checkout 的服务或旧 raw 抵扣。
