@@ -123,11 +123,12 @@ function baseRoutes(over: Record<string, { status?: number; body: any }> = {}) {
 }
 
 /** 打开页面并选中第一行（右侧分节全部依赖选中态） */
-async function openAndSelect() {
+async function openAndSelect(tab: string = '配置') {
   render(<Automations />);
   await waitFor(() => expect(screen.getByText('发布冒烟')).toBeInTheDocument());
   fireEvent.click(screen.getByLabelText('选中 发布冒烟'));
   await waitFor(() => expect(screen.getByText(/② 三段构成/)).toBeInTheDocument());
+  if (tab !== '配置') fireEvent.click(screen.getByRole('tab', { name: tab }));
 }
 
 beforeEach(() => {
@@ -218,7 +219,7 @@ describe('自动化中心 ③ schedule 触发器', () => {
         body: { ok: true, trigger: SCHED_TRIGGER, secret: null, automation: DETAIL() },
       },
     }));
-    await openAndSelect();
+    await openAndSelect('触发器');
 
     const save = screen.getByText('保存 schedule');
     expect(save).toBeDisabled();                       // 不预览不给保存
@@ -243,7 +244,7 @@ describe('自动化中心 ③ schedule 触发器', () => {
         status: 422, body: { detail: 'cron 只能是 5 段（分 时 日 月 周）：本仓不支持秒位，最小粒度 1 分钟' },
       },
     }));
-    await openAndSelect();
+    await openAndSelect('触发器');
     const table = screen.getByRole('table', { name: 'schedule 触发器列表' });
     expect(within(table).getByText('0 2 * * *')).toBeInTheDocument();
     expect(within(table).getByText('Asia/Shanghai')).toBeInTheDocument();
@@ -257,7 +258,7 @@ describe('自动化中心 ③ schedule 触发器', () => {
 describe('自动化中心 ④ webhook 触发器', () => {
   it('遮蔽 token / 载荷字节 / 六步推断 / 响应语义 都在页面上', async () => {
     mockApi(baseRoutes());
-    await openAndSelect();
+    await openAndSelect('触发器');
     const table = screen.getByRole('table', { name: 'webhook 触发器列表' });
     expect(within(table).getByText('af_wh_9f4c…e21')).toBeInTheDocument();
     expect(within(table).getByText('65536 字节（64 KiB）')).toBeInTheDocument();
@@ -283,7 +284,7 @@ describe('自动化中心 ④ webhook 触发器', () => {
         },
       },
     }));
-    await openAndSelect();
+    await openAndSelect('触发器');
     fireEvent.click(screen.getByLabelText('Rotate webhook af_wh_9f4c…e21'));
     await waitFor(() => expect(calls.some((c) => c.url === '/api/automations/1/triggers/21/rotate')).toBe(true));
     await waitFor(() => expect(screen.getByText(/webhook URL（写-only · 只此一次）/, { exact: false }))
@@ -296,7 +297,7 @@ describe('自动化中心 ⑤ 执行模式', () => {
     const calls = mockApi(baseRoutes({
       'PUT /api/automations/1': { body: { ok: true, automation: DETAIL({ exec_mode: 'create_issue' }) } },
     }));
-    await openAndSelect();
+    await openAndSelect('执行方式');
     expect(screen.getByText(/需要人看或跟人干/)).toBeInTheDocument();
     expect(screen.getByText(/只要结果、不留协作记录/)).toBeInTheDocument();
     expect(screen.getByText(/订阅者字段灰显/)).toBeInTheDocument();
@@ -311,7 +312,7 @@ describe('自动化中心 ⑤ 执行模式', () => {
 describe('自动化中心 ⑥ 两级账本 + Replay', () => {
   it('运行史与投递记录两个表 + 选中运行的只读回放', async () => {
     mockApi(baseRoutes());
-    await openAndSelect();
+    await openAndSelect('运行与投递');
 
     const runs = screen.getByRole('table', { name: '自动化运行史' });
     expect(within(runs).getByText('schedule#22')).toBeInTheDocument();
@@ -333,7 +334,7 @@ describe('自动化中心 ⑥ 两级账本 + Replay', () => {
       'GET /api/automations/1/runs': { body: { runs: [], note: '' } },
       'GET /api/automations/1/deliveries': { body: { deliveries: [], note: '' } },
     }));
-    await openAndSelect();
+    await openAndSelect('运行与投递');
     expect(screen.getByText(/这条规则还没有运行记录/)).toBeInTheDocument();
     expect(screen.getByText(/没有投递记录/)).toBeInTheDocument();
     expect(screen.getByText(/在运行史里点「回放」/)).toBeInTheDocument();
@@ -343,7 +344,7 @@ describe('自动化中心 ⑥ 两级账本 + Replay', () => {
     mockApi(baseRoutes({
       'GET /api/automations/1': { body: { automation: AUTO({ triggers: [], trigger_summary: '无触发器（只能 Run now）', trigger_count: 0 }) } },
     }));
-    await openAndSelect();
+    await openAndSelect('触发器');
     expect(screen.getByText(/还没有 schedule 触发器/)).toBeInTheDocument();
     expect(screen.getByText(/还没有 webhook 触发器/)).toBeInTheDocument();
   });
@@ -354,7 +355,7 @@ describe('自动化中心 ⑦ 失败治理', () => {
     const calls = mockApi(baseRoutes({
       'POST /api/automations/1/archive': { body: { ok: true, automation: DETAIL({ status: 'archived', enabled: false }) } },
     }));
-    await openAndSelect();
+    await openAndSelect('治理与权限');
     expect(screen.getByText(/没有「恢复触发」/)).toBeInTheDocument();
     expect(screen.getAllByText(/止损非自愈/).length).toBeGreaterThan(0);
     expect(screen.getByText(/历史保留/)).toBeInTheDocument();
@@ -370,7 +371,7 @@ describe('自动化中心 ⑦ 失败治理', () => {
       'POST /api/automations/1/pause': { body: { ok: true, automation: DETAIL({ enabled: false, status: 'paused' }) } },
       'POST /api/automations/1/breaker': { body: { ok: true, automation: DETAIL({ breaker_open: true }) } },
     }));
-    await openAndSelect();
+    await openAndSelect('治理与权限');
     fireEvent.click(screen.getAllByText('暂停')[0]);
     await waitFor(() => expect(calls.some((c) => c.url === '/api/automations/1/pause')).toBe(true));
     fireEvent.click(screen.getByText('打开熔断'));
@@ -382,7 +383,7 @@ describe('自动化中心 ⑦ 失败治理', () => {
 describe('自动化中心 ⑧ 权限两本账', () => {
   it('能管（allowed）与能真跑（breaker_open）分开显示', async () => {
     mockApi(baseRoutes());
-    await openAndSelect();
+    await openAndSelect('治理与权限');
     expect(screen.getByText('这本账：谁能管这条（编辑 / 启停 / 归档 / Rotate）')).toBeInTheDocument();
     expect(screen.getByText('那本账：这条能不能真跑（enabled + breaker）')).toBeInTheDocument();
     expect(screen.getByText('allowed')).toBeInTheDocument();
@@ -395,7 +396,7 @@ describe('自动化中心 ⑧ 权限两本账', () => {
 describe('自动化中心 ⑨ 基线对照', () => {
   it('multica 口径 ⟂ agentflow 自扩展 分行写', async () => {
     mockApi(baseRoutes());
-    await openAndSelect();
+    await openAndSelect('治理与权限');
     expect(screen.getByText(/⑨ multica 文档基线 ⟂ agentflow 自扩展/)).toBeInTheDocument();
     const table = screen.getByRole('table', { name: '基线对照表' });
     expect(within(table).getByText(/只有 schedule 与 webhook 两类/)).toBeInTheDocument();
@@ -409,5 +410,20 @@ describe('自动化中心 页名纪律', () => {
     mockApi(baseRoutes());
     await openAndSelect();
     expect(document.querySelectorAll('h1, h2').length).toBe(0);
+  });
+
+  it('分区键盘导航可用，切换后配置草稿保留', async () => {
+    mockApi(baseRoutes());
+    await openAndSelect();
+    const config = screen.getByRole('tab', { name: '配置' });
+    const goal = screen.getByLabelText('Runbook 目标（做成什么 · 可判成败）');
+    fireEvent.change(goal, { target: { value: '跨分区仍保留的草稿' } });
+
+    fireEvent.keyDown(config, { key: 'ArrowRight' });
+    expect(screen.getByRole('tab', { name: '触发器' })).toHaveAttribute('aria-selected', 'true');
+    fireEvent.keyDown(screen.getByRole('tab', { name: '触发器' }), { key: 'Home' });
+    expect(screen.getByRole('tab', { name: '清单' })).toHaveAttribute('aria-selected', 'true');
+    fireEvent.click(screen.getByRole('tab', { name: '配置' }));
+    expect(screen.getByLabelText('Runbook 目标（做成什么 · 可判成败）')).toHaveValue('跨分区仍保留的草稿');
   });
 });
