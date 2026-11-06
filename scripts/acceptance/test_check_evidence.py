@@ -1,0 +1,152 @@
+"""Fail-closed regression cases for the T02 local evidence closure."""
+
+from __future__ import annotations
+
+import contextlib
+import io
+import json
+import re
+import tempfile
+import unittest
+from pathlib import Path
+
+import check_evidence as checker
+
+
+def fixture() -> tuple[dict, str, dict[str, str]]:
+    expected = checker.t02_expected_ids()
+    requirements = (checker.CHANGE_ROOT / "REQUIREMENT.md").read_text(encoding="utf-8")
+    b_section = requirements.split("### 附录 B", 1)[1].split("### 附录 C", 1)[0]
+    page_by_id = {}
+    for line in b_section.splitlines():
+        match = re.match(r"\| (B-\d+) / (P-\d+) \|", line)
+        if match:
+            page_by_id[match.group(1)] = match.group(2)
+
+    umbrella = "T02-test-local-batch"
+    batches = []
+    assignments = []
+    outputs: dict[str, str] = {}
+    for kind in ("I", "B", "C"):
+        groups = [sorted(expected[kind])]
+        if kind == "B":
+            owner_groups: dict[str, list[str]] = {"T06": [], "T07": [], "T08": []}
+            for item_id in sorted(expected[kind]):
+                page_number = int(page_by_id[item_id][2:])
+                owner_groups["T06" if page_number <= 13 else "T07" if page_number <= 27 else "T08"].append(item_id)
+            groups = list(owner_groups.values())
+        batch_number = 0
+        for ids in groups:
+          for offset in range(0, len(ids), 5):
+            chunk = ids[offset:offset + 5]
+            batch_id = f"T02-test-{kind}-{batch_number:03d}"
+            batch_number += 1
+            output = f"probes/{batch_id}.txt"
+            outputs[output] = f"batch_id={batch_id}\nids={','.join(chunk)}\n"
+            owner = ("T03" if kind == "I" else "T09" if kind == "C" else
+                     "T06" if int(page_by_id[chunk[0]][2:]) <= 13 else
+                     "T07" if int(page_by_id[chunk[0]][2:]) <= 27 else "T08")
+            use_case = {
+                "T03": "backend/tests/test_acceptance_03.py",
+                "T04": "backend/tests/test_acceptance_04.py",
+                "T05": "backend/tests/test_acceptance_05.py",
+                "T06": "scripts/e2e/cases/06-run.mjs",
+                "T07": "scripts/e2e/cases/07-run.mjs",
+                "T08": "scripts/e2e/cases/08-run.mjs",
+                "T09": "scripts/e2e/cases/09-run.mjs",
+            }[owner]
+            for item_id in chunk:
+                assignment = {
+                    "id": item_id, "denominator": kind,
+                    "owner": owner, "use_case_file": use_case,
+                    "batch_id": batch_id,
+                }
+                if kind == "I":
+                    assignment["module"] = "routes.agents_api"
+                elif kind == "B":
+                    assignment["page_id"] = page_by_id[item_id]
+                assignments.append(assignment)
+            batches.append({
+                "batch_id": batch_id, "denominator": kind, "owner": owner,
+                "use_case_file": use_case,
+                "ids": chunk, "identity": "synthetic", "resource_prefix": batch_id,
+                "browser_profile": batch_id, "prerequisite_i": [],
+                "command": "isolated T02 checker fixture", "exit_code": 0,
+                "status": "PASS", "output_index": [output],
+            })
+
+    operations = sorted(checker.t02_expected_operations())
+    flow_ids = checker.t02_expected_flow_ids()
+    manifest = {
+        "batch_id": umbrella, "environment": "local substitute",
+        "database": "agentflow_t01_local", "remote_environment": "NOT_VERIFIED",
+        "counts": {"I": len(expected["I"]), "I_flow": len(flow_ids),
+                   "I_standalone": len(expected["I"] - flow_ids),
+                   "B": len(expected["B"]), "C": len(expected["C"]),
+                   "C_unique_flow_I_refs": len(flow_ids)},
+        "denominator_ids": {key: sorted(value) for key, value in expected.items()},
+        "live_api_operations": operations, "assignments": assignments,
+        "probes": {
+            name: {"batch_id": umbrella, "status": "PASS", "exit_code": 0,
+                   "output_index": [f"probes/{name}-summary.txt"]}
+            for name in ("mysql", "api", "browser")
+        },
+        "batches": batches,
+    }
+    for name in ("mysql", "api", "browser"):
+        outputs[f"probes/{name}-summary.txt"] = f"batch_id={umbrella}\n{name}\n"
+    return manifest, "remote_environment=NOT_VERIFIED\nraw/batches.json\n", outputs
+
+
+class T02LocalClosureTests(unittest.TestCase):
+    def validate(self, manifest: dict, index_text: str, outputs: dict[str, str]) -> int:
+        with tempfile.TemporaryDirectory() as directory:
+            raw = Path(directory) / "raw"
+            raw.mkdir()
+            for relative, content in outputs.items():
+                path = raw / relative
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(content, encoding="utf-8")
+            (raw / "batches.json").write_text(json.dumps(manifest), encoding="utf-8")
+            index = Path(directory) / "02-denominator.md"
+            index.write_text(index_text, encoding="utf-8")
+            with contextlib.redirect_stdout(io.StringIO()):
+                return checker.validate_t02_batches(raw, index)
+
+    def test_complete_local_closure_passes(self) -> None:
+        manifest, index, outputs = fixture()
+        self.assertEqual(self.validate(manifest, index, outputs), 0)
+
+    def test_probe_fail_is_nonzero(self) -> None:
+        manifest, index, outputs = fixture()
+        manifest["probes"]["mysql"].update(status="FAIL", exit_code=1)
+        self.assertGreater(self.validate(manifest, index, outputs), 0)
+
+    def test_missing_probe_output_is_nonzero(self) -> None:
+        manifest, index, outputs = fixture()
+        outputs.pop(manifest["probes"]["api"]["output_index"][0])
+        self.assertGreater(self.validate(manifest, index, outputs), 0)
+
+    def test_not_run_batch_is_nonzero(self) -> None:
+        manifest, index, outputs = fixture()
+        manifest["batches"][0].update(status="NOT_RUN", exit_code=None, reason="not executed")
+        self.assertGreater(self.validate(manifest, index, outputs), 0)
+
+    def test_wrong_batch_association_is_nonzero(self) -> None:
+        manifest, index, outputs = fixture()
+        manifest["assignments"][0]["batch_id"] = "T02-wrong-batch"
+        self.assertGreater(self.validate(manifest, index, outputs), 0)
+
+    def test_remote_not_verified_cannot_be_marked_pass(self) -> None:
+        manifest, index, outputs = fixture()
+        manifest["remote_environment"] = "PASS"
+        self.assertGreater(self.validate(manifest, index, outputs), 0)
+
+    def test_flow_and_standalone_counts_must_reconcile(self) -> None:
+        manifest, index, outputs = fixture()
+        manifest["counts"]["I_standalone"] -= 1
+        self.assertGreater(self.validate(manifest, index, outputs), 0)
+
+
+if __name__ == "__main__":
+    unittest.main()
