@@ -24,7 +24,7 @@
 | 身份与观测 | `backend/main.py` 的认证、指标中间件；`backend/routes/auth_api.py`、`audit_api.py` | 沿用会话/PAT 与现有权限、日志边界；不预设所有请求已有统一 trace ID。 |
 | 页面与状态 | `frontend/src/App.tsx`、`frontend/src/pages/`、`frontend/src/stores/`、`frontend/src/components/control/GoldenSetsCard.tsx` | 从真实可达入口重取操作分母；浏览器请求与 B 行逐项对齐。 |
 | 既有验收 | `backend/tests/`、`frontend/src/__tests__/`、`scripts/e2e/` | 复用现有测试与浏览器脚本，补充逐行用例和证据索引。 |
-| 证据门禁 | `scripts/acceptance/check_evidence.py` | T02 在既有 CLI 中把 T01/T02 与下游前置改为本地 MySQL 闭环准入、登记远端未验证单列；实际失败、缺证、未运行与泄密仍非零。 |
+| 证据门禁 | `scripts/acceptance/check_evidence.py`、`scripts/acceptance/test_check_evidence.py` | T02 在既有 CLI 中把 T01/T02 与下游前置改为本地 MySQL 闭环准入、登记远端未验证单列；以隔离负例输入机判失败、缺证、未运行、错批关联非零及远端 `NOT_VERIFIED` 不误判通过；泄密仍非零。 |
 
 仅当逐行缺陷指向相关代码时才允许 TASK 声明该具体 `write_files`；本设计不授权全仓重构。禁动：微调工厂和 `GET/POST /api/decision-models/finetune/batches`、视觉改版、生产数据、历史 v27/v28 工作、全局格式化与无证据的公共契约/数据库迁移。
 
