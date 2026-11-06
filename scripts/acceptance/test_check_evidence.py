@@ -8,7 +8,9 @@ import json
 import re
 import tempfile
 import unittest
+from types import SimpleNamespace
 from pathlib import Path
+from unittest.mock import patch
 
 import check_evidence as checker
 
@@ -40,7 +42,7 @@ def fixture() -> tuple[dict, str, dict[str, str]]:
         elif kind == "I":
             owner_groups = {"T03": [], "T04": [], "T05": []}
             for item_id in sorted(expected[kind]):
-                modules = runtime_routes.get(operation_by_id[item_id], set())
+                modules = runtime_routes.get(operation_by_id[item_id], [])
                 module = next(iter(modules)) if len(modules) == 1 else "missing.handler"
                 owner = ("T03" if module in checker.T02_I_T03_MODULES
                          else "T04" if module in checker.T02_I_T04_MODULES else "T05")
@@ -76,7 +78,7 @@ def fixture() -> tuple[dict, str, dict[str, str]]:
                 }
                 if kind == "I":
                     operation = operation_by_id[item_id]
-                    modules = runtime_routes.get(operation, set())
+                    modules = runtime_routes.get(operation, [])
                     assignment["module"] = next(iter(modules)) if len(modules) == 1 else "missing.handler"
                     assignment["owner"] = (
                         "T03" if assignment["module"] in checker.T02_I_T03_MODULES
@@ -183,8 +185,42 @@ class T02LocalClosureTests(unittest.TestCase):
         operation_by_id = checker.t02_expected_operation_by_id()
         assignment = {"id": "I-001", "denominator": "I", "module": "routes.agents_api", "owner": "T03"}
         self.assertEqual(
-            checker.t02_route_module_issues([assignment], {operation_by_id["I-001"]: {"routes.projects_api"}}),
+            checker.t02_route_module_issues([assignment], {operation_by_id["I-001"]: ["routes.projects_api"]}),
             ["t02_runtime_route_module_mismatch", "t02_runtime_route_owner_mismatch"],
+        )
+
+    def test_duplicate_same_module_runtime_registration_is_rejected(self) -> None:
+        operation = checker.t02_expected_operation_by_id()["I-001"]
+        assignment = {
+            "id": "I-001", "denominator": "I",
+            "module": "routes.agent_knowledge_api", "owner": "T03",
+        }
+        self.assertEqual(
+            checker.t02_route_module_issues(
+                [assignment],
+                {operation: ["routes.agent_knowledge_api", "routes.agent_knowledge_api"]},
+            ),
+            ["t02_runtime_route_handler_ambiguous_or_missing"],
+        )
+
+    def test_runtime_route_collector_preserves_duplicate_registrations(self) -> None:
+        operation = checker.t02_expected_operation_by_id()["I-001"]
+        method, path = operation.split(" ", 1)
+
+        def handler() -> None:
+            pass
+
+        handler.__module__ = "routes.agent_knowledge_api"
+        route = lambda: SimpleNamespace(  # noqa: E731 - compact route fixture
+            path=path, path_format=path, endpoint=handler, methods={method},
+        )
+        app = SimpleNamespace(routes=[route(), route()])
+        with patch.object(checker.importlib, "import_module", return_value=SimpleNamespace(app=app)):
+            runtime_routes = checker.t02_runtime_route_modules()
+
+        self.assertEqual(
+            runtime_routes[operation],
+            ["routes.agent_knowledge_api", "routes.agent_knowledge_api"],
         )
 
 
