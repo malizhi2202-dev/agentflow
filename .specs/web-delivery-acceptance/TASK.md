@@ -52,7 +52,9 @@ T02 在 `evidence/02-denominator.md` 列出**每个实际 I-ID 与 B-ID 的唯�
 
 ## 任务清单
 
-<task id="T01" parallel="false" status="pending">
+执行状态（2026-11-07）：W0/T01 在执行检出重采原件后，`python3 scripts/acceptance/check_evidence.py --task T01` 退出 0；记录见提交 `0f2c1f91` 与 `evidence/01-env.md`。W1a/T02-1 的五类合成身份真实登录与 `/api/auth/me`、认证 OpenAPI 200/匿名 401 探针退出 0，单测 3/3 通过；记录见提交 `657b3d1c`、`a18995d6` 与 `evidence/02-1-auth.md`。据此释放 W1b/T02；T02 本身仍为 `pending`，须按其 verify/done 完成实时 I/B/C 分母、受限原件与同 SHA 干净检出复验，未通过前 T03～T11 继续锁定。登记远端与 `./logs` 仍为 `NOT_VERIFIED`，健康响应的 `consistent=false` 保持原样；本地替代结果不计登记环境通过。
+
+<task id="T01" parallel="false" status="done">
   <name>核实隔离验收环境与五类合成身份候选来源</name>
   <read_files>.specs/web-delivery-acceptance/{CHANGE,REQUIREMENT,DESIGN}.md; scripts/e2e/README.md; backend/database.py; backend/main.py; scripts/acceptance/check_evidence.py; .gitignore</read_files>
   <write_files>.specs/web-delivery-acceptance/evidence/01-env.md; scripts/acceptance/check_evidence.py; .gitignore</write_files>
@@ -62,7 +64,7 @@ T02 在 `evidence/02-denominator.md` 列出**每个实际 I-ID 与 B-ID 的唯�
   <depends_on></depends_on><auto>true</auto>
 </task>
 
-<task id="T02-1" parallel="false" status="pending">
+<task id="T02-1" parallel="false" status="done">
   <name>在隔离 MySQL 建立五类合成身份和受控认证探针</name>
   <read_files>.specs/web-delivery-acceptance/{REQUIREMENT,DESIGN}.md; .specs/web-delivery-acceptance/evidence/01-env.md; backend/{main,auth,database,passwords}.py; backend/routes/auth_api.py; backend/services/{user_store,session_service}.py; backend/tests/_auth_harness.py; scripts/acceptance/check_evidence.py; .gitignore</read_files>
   <write_files>scripts/acceptance/bootstrap_local_auth.py; scripts/acceptance/test_bootstrap_local_auth.py; .specs/web-delivery-acceptance/evidence/02-1-auth.md</write_files>
