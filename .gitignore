@@ -21,3 +21,11 @@ lcov.info
 
 # 本地隔离工作树
 .worktrees/
+backend/.venv/
+
+# Web delivery acceptance restricted runtime evidence (MALI-67 T01)
+.specs/web-delivery-acceptance/evidence/T01/raw/
+.specs/web-delivery-acceptance/evidence/T01/local-runtime/
+.specs/web-delivery-acceptance/evidence/T02-1/raw/
+.specs/web-delivery-acceptance/evidence/T02/raw/
+.specs/web-delivery-acceptance/evidence/T02/local-runtime/

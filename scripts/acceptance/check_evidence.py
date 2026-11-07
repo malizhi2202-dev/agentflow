@@ -1197,7 +1197,139 @@ def validate_task_batches(task: str, raw_root: Path, index_path: Path) -> int:
     return failures
 
 
+def scan_t01_w0() -> int:
+    """Validate only W0 artifacts; later login, browser, and batch evidence is out of scope."""
+    raw_root = EVIDENCE_ROOT / "T01" / "raw"
+    local_root = EVIDENCE_ROOT / "T01" / "local-runtime"
+    index_path = EVIDENCE_ROOT / "01-env.md"
+    failures = 0
+    try:
+        index = index_path.read_text(encoding="utf-8")
+    except (OSError, UnicodeError):
+        report(index_path, "unreadable_t01_index")
+        return 1
+
+    for path in (raw_root, local_root):
+        if path.is_symlink() or not path.is_dir():
+            report(path, "t01_restricted_directory_missing_or_unsafe")
+            failures += 1
+        elif not check_permissions(path, True):
+            failures += 1
+
+    expected_ignores = (
+        EVIDENCE_ROOT / "T01" / "raw" / "nested" / "probe.txt",
+        EVIDENCE_ROOT / "T01" / "local-runtime" / "nested" / "probe.txt",
+        EVIDENCE_ROOT / "T02-1" / "raw" / "nested" / "probe.txt",
+        EVIDENCE_ROOT / "T02" / "raw" / "nested" / "probe.txt",
+        EVIDENCE_ROOT / "T02" / "local-runtime" / "nested" / "probe.txt",
+    )
+    for sample in expected_ignores:
+        result = subprocess.run(
+            ["git", "check-ignore", "--quiet", "--", sample.as_posix()],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False,
+        )
+        if result.returncode != 0:
+            report(sample, "t01_restricted_evidence_not_ignored")
+            failures += 1
+
+    all_files: list[Path] = []
+    for root in (raw_root, local_root):
+        if not root.is_dir() or root.is_symlink():
+            continue
+        for path in root.rglob("*"):
+            if path.is_symlink():
+                report(path, "t01_restricted_evidence_symlink")
+                failures += 1
+            elif path.is_dir():
+                if not check_permissions(path, True):
+                    failures += 1
+            elif path.is_file():
+                all_files.append(path)
+                if tracked(path):
+                    report(path, "t01_restricted_evidence_is_tracked")
+                    failures += 1
+                if not check_permissions(path, False):
+                    failures += 1
+                    continue
+                if path.suffix.lower() not in {".txt", ".json", ".jsonl", ".log", ".md"}:
+                    report(path, "t01_unsupported_or_unscannable_evidence_format")
+                    failures += 1
+                    continue
+                if not scan_text(path):
+                    failures += 1
+
+    for path in all_files:
+        relative = path.relative_to(EVIDENCE_ROOT / "T01").as_posix()
+        if f"{relative}" not in index:
+            report(index_path, "t01_raw_evidence_not_indexed")
+            failures += 1
+
+    required_markers = (
+        "T01-local-w0-20261107", "W0 MySQL read probe: PASS",
+        "ERROR 1142 (42000)", "mysql-read.txt", "mysql-write-denied.txt",
+        "mysql-instance.txt", "same-SHA service startup: BLOCKED",
+        "service-startup.txt", "no module named uvicorn",
+        "local-runtime/audit.log", "permission-check.txt",
+        "W0 overall: BLOCKED", "W1a locked", "NOT_VERIFIED",
+        "2026-11-21",
+    )
+    for marker in required_markers:
+        if marker not in index:
+            report(index_path, "t01_w0_evidence_marker_missing")
+            failures += 1
+
+    read_output = raw_root / "mysql-read.txt"
+    denied_output = raw_root / "mysql-write-denied.txt"
+    startup_output = raw_root / "service-startup.txt"
+    try:
+        read_text = read_output.read_text(encoding="utf-8")
+        denied_text = denied_output.read_text(encoding="utf-8")
+        startup_text = startup_output.read_text(encoding="utf-8").lower()
+    except (OSError, UnicodeError):
+        report(raw_root, "t01_required_probe_output_missing")
+        return failures + 1
+    if ("wda_t01_ro_20261107@127.0.0.1" not in read_text
+            or "wda_t01_20261107_1016f42e" not in read_text
+            or "synthetic" not in read_text):
+        report(read_output, "t01_mysql_read_probe_not_correlated")
+        failures += 1
+    if "ERROR 1142 (42000)" not in denied_text:
+        report(denied_output, "t01_mysql_write_denial_not_proven")
+        failures += 1
+    if "no module named uvicorn" not in startup_text:
+        report(startup_output, "t01_service_startup_failure_not_correlated")
+        failures += 1
+
+    local_log = local_root / "audit.log"
+    try:
+        log_text = local_log.read_text(encoding="utf-8")
+        permission_text = (local_root / "permission-check.txt").read_text(encoding="utf-8")
+    except (OSError, UnicodeError):
+        report(local_root, "t01_local_log_probe_missing")
+        return failures + 1
+    if ("T01-local-w0-20261107" not in log_text
+            or "readable=true writable=false exit=0" not in permission_text):
+        report(local_root, "t01_local_log_readonly_probe_not_correlated")
+        failures += 1
+
+    print("T01 W0 local MySQL read/write-denial evidence: PASS" if failures == 0
+          else "T01 W0 local evidence: BLOCKED")
+    if "W0 overall: PASS" in index and "same-SHA service startup: PASS" not in index:
+        report(index_path, "t01_w0_incomplete_evidence_claimed_pass")
+        failures += 1
+    if failures:
+        print(f"T01 W0 evidence check blocked: {failures} issue(s); values were not emitted.")
+        return 1
+    if "W0 overall: PASS" not in index:
+        print("T01 W0 execution remains blocked by the recorded service startup result.")
+        return 1
+    print("T01 W0 evidence check passed: only W0 evidence was evaluated.")
+    return 0
+
+
 def scan_task(task: str) -> int:
+    if task == "T01":
+        return scan_t01_w0()
     raw_root = EVIDENCE_ROOT / task / "raw"
     public_records = PUBLIC_RECORDS[task]
     failures = reject_protected_paths_in_index()
