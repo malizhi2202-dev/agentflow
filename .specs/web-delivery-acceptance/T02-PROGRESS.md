@@ -1,0 +1,53 @@
+# PROGRESS: T02 — 重取实时 I/B/C 分母并冻结唯一归属
+
+- **Change ID**: web-delivery-acceptance
+- **Task ID**: T02
+- **记录时间**: 2026-11-07
+- **角色**: Dev
+
+## 已完成
+
+已确认批准任务源 `c3321d67` 与执行报告提交 `9eba4c2e` 均为当前 HEAD 祖先；本轮将其合入执行分支并保留 T02-1 原报告。依照 T02-1 脚本生成了五类合成身份探针证据，输出显示五个身份登录及 `/me` PASS、认证 OpenAPI 200、匿名 OpenAPI 401；该输出不替代 T01 独立门禁，也不代表 T02 全量完成。公开静态矩阵解析为 I=275、B=254、C=44（共 573 行），但没有实时采集批次支持，不能认作实时分母。
+
+新增 `scripts/acceptance/collect_t02.py` 的矩阵/批次解析、owner/persona 分组和证据校验入口，以及 `scripts/acceptance/test_collect_t02.py` 的基础单元测试。T02-1 私有原件与本任务 T02 批次原件尚未全部采集；目前 `evidence/T02/raw/batches.json` 不存在，且 T01 W0 原件缺失。
+
+## LESSONS / 边界
+
+- L-014：已查阅；本地 MySQL 隔离环境只允许本任务合成数据，不能将既有角色或非本任务库当作证据。
+- L-002：已查阅；同一应用真实数据库隔离与 T01/W0 证据不可由静态文档或别的 checkout 代替。
+- 仅修改本 TASK 写集内的 collector 与测试；未修改 REQUIREMENT/DESIGN、产品运行时代码或数据库 schema。远端与 `./logs` 仍为 `NOT_VERIFIED`；业务动作不执行，保持 `NOT_RUN`。
+
+## 精确验证
+
+```text
+$ python3 -m unittest discover -s scripts/acceptance -p 'test_collect_t02.py'
+Ran 4 tests in 0.003s
+OK (exit 0)
+
+$ python3 -m unittest discover -s scripts/acceptance -p 'test_check_evidence.py'
+Ran 11 tests in 6.020s
+OK (exit 0; existing backend/config.py ResourceWarning)
+
+$ python3 scripts/acceptance/collect_t02.py --verify
+T02 evidence missing: .specs/web-delivery-acceptance/evidence/T02/raw/batches.json
+(exit 1)
+
+$ python3 scripts/acceptance/check_evidence.py --task T02
+BLOCKED .specs/web-delivery-acceptance/evidence/T02/raw: raw_evidence_directory_missing
+BLOCKED .specs/web-delivery-acceptance/evidence/T02/raw: network_and_har_evidence_required
+BLOCKED .specs/web-delivery-acceptance/evidence/T02/raw: screenshots_evidence_missing
+BLOCKED .specs/web-delivery-acceptance/evidence/T02/raw: responses_evidence_missing
+BLOCKED .specs/web-delivery-acceptance/evidence/T02/raw: request_logs_evidence_missing
+T02 evidence check blocked: 5 issue(s); values were not emitted. (exit 1)
+
+$ git diff --check
+(exit 0)
+```
+
+The required `&&` chain stops at collector verification, so the checker and diff-check outputs above were run separately. A clean-checkout same-SHA replay has not been run.
+
+## 越界与当前判定
+
+- TASK write_files：6 项；代码改动：2 项（`scripts/acceptance/collect_t02.py`, `scripts/acceptance/test_collect_t02.py`）；越界：0。
+- T02 remains **pending**. Acceptance is not met: no persistent T02 batches, live browser denominator, complete I/B/C owner freeze, old 70-item hash chain or same-SHA clean-checkout replay. T03–T11 remain locked.
+- 下一步：按 T02 每批最多 5 ID，在本任务 checkout 启动隔离 API/前端，逐身份重采实时批次与 Network/HAR、截图、响应、请求日志；补齐清单、哈希及敏感扫描，再运行精确验证和同 SHA 干净检出复验。
