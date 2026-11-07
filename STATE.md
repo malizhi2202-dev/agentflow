@@ -7,9 +7,9 @@
 
 - **活跃 Change**：`web-delivery-acceptance`（`CHANGE.md` 修订版 G1 复审 4/4 通过；`REQUIREMENT.md` 第八版需求门 4/4 通过；v27/v28 为独立历史工作，既有未提交改动需保护）。此前活跃 change `v27-ui-polish` 的实现、验证与浏览器走查状态见 `.specs/v27-ui-polish/TEST.md`。
   - 前序**已全部提交**：`v25-r25-clearance`（五笔 `bb54ea48/92e62cc7/66913ab1/9531ed8b/45a2526f` + 用户 `34991e73`）· `v24-doc-refresh` · `ui-parity`（`51fd105d`）· `v22-*` 三件 · `v23-multica-import`——**origin/main 已追至 `66aed2d5`（用户自推）**；本会话新笔（`68c54285` + docs）未推，push 与否仍留用户定
-- **当前阶段**：3-task 定向修订 T02-1 当前批次 schema 绑定，`626efc0e` Task 门 4/4 通过；交接 4-dev 顺序实测。
-- **当前 Task**：执行分支 `1e8ab671` 上 T01 精确 verify 退出 0；T02-1 精确 verify 与同 SHA 干净检出均退出 0；T02 已启动复测但缺少本轮 batches.json、Network/HAR、截图、响应及请求日志，精确 verify 阻塞，保持 pending；T03～T11 锁定。
-- **中断任务**：MALI-79 按 `d405f818` 建立隔离执行分支，W0/T01 与 W1a/T02-1（含同 SHA 干净检出）均已精确通过。T02 两项精确验证因缺少本轮私有实时批次/HAR/截图/响应/请求日志退出 1；需补齐实采证据后复验。T03～T11 不得释放。
+- **当前阶段**：4-dev；MALI-79 从保留成果恢复后续跑 W0→W1a→T02。
+- **当前 Task**：当前交付分支 HEAD `babf0d2347343b360305f215de0d6b40001be88d` 保留分支起点并合入 `388efdaf`。T01 原件已恢复，但其服务 SHA 为 `1e8ab671`，且恢复的 local-runtime 混入校验器不接受的运行时发行文件；当前 HEAD 的 W0 精确 verify 未通过（一次退出 4，一次以 Ctrl-C 退出 130）。W1a 与 T02 未在当前 HEAD 启动；T02 当前批次 0、保持 pending；T03～T11 锁定。
+- **中断任务**：先整理/重采当前 HEAD 的 T01 私有原件（只保留有独立授权清单且可扫描的证据文件），让 W0 精确 verify 退出 0；再按 TASK 精确顺序跑 W1a/T02-1，之后采集 T02 的 I/B/C 实时批次、逐请求原件、哈希清单和脱敏扫描，完成 T02 精确 verify 与同 SHA 干净检出复验。详见 `.specs/web-delivery-acceptance/T02-PROGRESS.md` 本轮续跑记录。T03～T11 不得释放。
 - **已留档议题**：`web-acceptance-report-automation`（v2 仅为验收证据自动汇总与报表效率增强，不承接 v1 原始诉求）。
 - **ai_context_doc**：`CLAUDE.md`（2026-10-24 用户选定；`.specs/CONTEXT.md` 已作废不用）
 - **last_intel_scan**：（未跑；按用户选择跳过）
