@@ -52,19 +52,21 @@ T02 在 `evidence/02-denominator.md` 列出**每个实际 I-ID 与 B-ID 的唯�
 
 ## 任务清单
 
-执行状态（2026-11-07）：W0/T01 在执行检出重采原件后，`python3 scripts/acceptance/check_evidence.py --task T01` 退出 0；记录见提交 `0f2c1f91` 与 `evidence/01-env.md`。W1a/T02-1 的五类合成身份真实登录与 `/api/auth/me`、认证 OpenAPI 200/匿名 401 探针退出 0，单测 3/3 通过；记录见提交 `657b3d1c`、`a18995d6` 与 `evidence/02-1-auth.md`。据此释放 W1b/T02；T02 本身仍为 `pending`，须按其 verify/done 完成实时 I/B/C 分母、受限原件与同 SHA 干净检出复验，未通过前 T03～T11 继续锁定。登记远端与 `./logs` 仍为 `NOT_VERIFIED`，健康响应的 `consistent=false` 保持原样；本地替代结果不计登记环境通过。
+执行状态（2026-11-07，W1a 交接复核）：执行分支曾报告 W0/T01 重采原件及 W1a/T02-1 五身份登录、`/api/auth/me`、认证 OpenAPI 200/匿名 401 探针通过（提交 `0f2c1f91`、`657b3d1c`、`a18995d6`）；这些是历史执行记录。最新执行检出重跑 `python3 scripts/acceptance/check_evidence.py --task T01` 退出 3，因被 ignore 的 `evidence/T01/raw` 与 `evidence/T01/local-runtime` 缺失，四项 W0 原件无法复核。当前 W0 待恢复或重采，T02-1 不计通过，W1b/T02 及 T03～T11 锁定。先在同一执行检出运行 T01 精确 verify 并取得退出 0，再完整重跑 T02-1 精确 verify；先前 T02-1 探针不能抵扣本次顺序复验。登记远端与 `./logs` 仍为 `NOT_VERIFIED`，健康响应的 `consistent=false` 保持原样；本地替代结果不计登记环境通过。
 
-<task id="T01" parallel="false" status="done">
+本次仅扩 T01 的受限运行写集并修正执行状态；旧 Task 门票属于旧版计划，不抵扣本次扩围的复核。受限原件不入 Git 写集，路径与权限在 T01 action/done 中约束。
+
+<task id="T01" parallel="false" status="pending">
   <name>核实隔离验收环境与五类合成身份候选来源</name>
-  <read_files>.specs/web-delivery-acceptance/{CHANGE,REQUIREMENT,DESIGN}.md; scripts/e2e/README.md; backend/database.py; backend/main.py; scripts/acceptance/check_evidence.py; .gitignore</read_files>
-  <write_files>.specs/web-delivery-acceptance/evidence/01-env.md; scripts/acceptance/check_evidence.py; .gitignore</write_files>
-  <action>锁定执行提交，从该 SHA 启动隔离服务并核健康响应内容、进程 cwd/SHA 与库连接归属；记录依赖/浏览器版本、隔离 MySQL、五类合成身份候选来源与本任务创建权限。只在本任务自建隔离 schema 创建专用只读探针主体，实测 SELECT 成功和写入被拒；不改共享账号/角色。用本任务自建的受限 `evidence/T01/local-runtime` 实测日志可读、不可写与保留期限，登记 `./logs` 缺失单列；原始证据只存 `evidence/T01/raw`（0700 目录、0600 文件），公开 `01-env.md` 仅留脱敏索引。逐项记命令、退出码、批次、输出索引与失败/未运行原因。在 `.gitignore` 为 T01/T02-1/T02 的 raw 与 local-runtime 运行目录加入精确规则并核 `git check-ignore`；调整本任务写集内校验器，使 `--task T01` 只校验 W0 证据、权限和已授权受限路径，不以 T02-1 的身份登录或后续任务 ignore/原件作为本阶段条件；登记环境未核必须标 NOT_VERIFIED，本地替代须有真实 MySQL 与日志证据才可 PASS。逐件扫描本任务产生的原始 Network/HAR、截图（含图中文字）、响应及逐请求日志中的凭据/个人数据；缺件、无法扫描、疑似命中未处置、脱敏失败或原始件公开均非零并阻塞，诊断仅报位置与类别、不打印值。</action>
+  <read_files>.specs/web-delivery-acceptance/{CHANGE,REQUIREMENT,DESIGN}.md; .specs/web-delivery-acceptance/evidence/T01/{raw,local-runtime}/**/*; scripts/e2e/README.md; backend/database.py; backend/main.py; scripts/acceptance/check_evidence.py; .gitignore</read_files>
+  <write_files>.specs/web-delivery-acceptance/evidence/01-env.md; .specs/web-delivery-acceptance/evidence/T01/raw/**/*; .specs/web-delivery-acceptance/evidence/T01/local-runtime/**/*; scripts/acceptance/check_evidence.py; .gitignore</write_files>
+  <action>锁定执行提交；若受控来源可用，先核来源授权、原件清单、相对路径、字节数和 SHA-256，再恢复被 ignore 的 `evidence/T01/raw` 与 `evidence/T01/local-runtime` 到当前执行检出；来源缺失或哈希不符则在本任务自建隔离环境重采，禁止用公开索引或 Git blob 冒充原件。恢复或重采后从该 SHA 启动隔离服务并核健康响应内容、进程 cwd/SHA 与库连接归属；记录依赖/浏览器版本、隔离 MySQL、五类合成身份候选来源与本任务创建权限。只在本任务自建隔离 schema 创建专用只读探针主体，实测 SELECT 成功和写入被拒；不改共享账号/角色。用本任务自建的受限 `evidence/T01/local-runtime` 实测日志可读、不可写与保留期限，登记 `./logs` 缺失单列；原始证据只存 `evidence/T01/raw`（0700 目录、0600 文件），公开 `01-env.md` 仅留脱敏索引。逐项记命令、退出码、批次、输出索引与失败/未运行原因。在 `.gitignore` 为 T01/T02-1/T02 的 raw 与 local-runtime 运行目录加入精确规则并核 `git check-ignore`；调整本任务写集内校验器，使 `--task T01` 只校验 W0 证据、权限和已授权受限路径，不以 T02-1 的身份登录或后续任务 ignore/原件作为本阶段条件；登记环境未核必须标 NOT_VERIFIED，本地替代须有真实 MySQL 与日志证据才可 PASS。逐件扫描本任务产生的原始 Network/HAR、截图（含图中文字）、响应及逐请求日志中的凭据/个人数据；缺件、无法扫描、疑似命中未处置、脱敏失败或原始件公开均非零并阻塞，诊断仅报位置与类别、不打印值。受限路径是任务运行写集，只用于本 checkout 复验，不提交 Git 或作为公开附件。</action>
   <verify>python3 scripts/acceptance/check_evidence.py --task T01 &amp;&amp; git diff --check</verify>
   <done>AC-10～14 的本地隔离边界、五身份候选来源与创建权限、专用只读 MySQL 主体读成功/写拒绝、受限日志读成功/写拒绝、期限及同 SHA 环境健康均有实际命令、批次、退出码和脱敏结果；本任务原件逐件扫描、ignore 核验及脱敏索引通过，`--task T01` 退出 0。登记入口未核仍为 NOT_VERIFIED。五身份真实创建/登录、/me 和认证 OpenAPI 留给 T02-1；T01 失败不得放行 W1a。</done>
   <depends_on></depends_on><auto>true</auto>
 </task>
 
-<task id="T02-1" parallel="false" status="done">
+<task id="T02-1" parallel="false" status="pending">
   <name>在隔离 MySQL 建立五类合成身份和受控认证探针</name>
   <read_files>.specs/web-delivery-acceptance/{REQUIREMENT,DESIGN}.md; .specs/web-delivery-acceptance/evidence/01-env.md; backend/{main,auth,database,passwords}.py; backend/routes/auth_api.py; backend/services/{user_store,session_service}.py; backend/tests/_auth_harness.py; scripts/acceptance/check_evidence.py; .gitignore</read_files>
   <write_files>scripts/acceptance/bootstrap_local_auth.py; scripts/acceptance/test_bootstrap_local_auth.py; .specs/web-delivery-acceptance/evidence/02-1-auth.md</write_files>
