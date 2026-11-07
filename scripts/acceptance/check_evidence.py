@@ -1225,6 +1225,37 @@ def validate_task_batches(task: str, raw_root: Path, index_path: Path) -> int:
     return failures
 
 
+def scan_t01_manifest(path: Path) -> bool:
+    """Scan a manifest's approval basis as provenance, after binding it to the approved ruling."""
+    try:
+        document = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError):
+        report(path, "unscannable_t01_manifest")
+        return False
+    if not isinstance(document, dict):
+        report(path, "unscannable_t01_manifest")
+        return False
+    source = document.get("source")
+    authorization = document.get("authorization_basis")
+    if (not isinstance(source, str)
+            or hashlib.sha256(source.encode("utf-8")).hexdigest() != LOCAL_T01_AUTHORIZATION_SOURCE_SHA256
+            or document.get("authorization_source_id") != "01a1b6be-099c-7354-8836-4bc57d2fb157"
+            or document.get("authorization_source_sha256") != LOCAL_T01_AUTHORIZATION_SOURCE_SHA256
+            or not isinstance(authorization, str)
+            or "isolated MySQL" not in authorization
+            or "127.0.0.1:3307" not in authorization):
+        report(path, "t01_manifest_authorization_basis_invalid")
+        return False
+    # The approval's field name describes provenance, not an Authorization
+    # header or bearer credential. Keep scanning its value and every other
+    # manifest field while renaming only this verified field for the scanner.
+    document["approval_provenance"] = document.pop("authorization_basis")
+    categories = sensitive_categories(json.dumps(document, ensure_ascii=False))
+    for category in sorted(categories):
+        report(path, f"possible_{category}")
+    return not categories
+
+
 def scan_t01_w0() -> int:
     """Validate only W0 artifacts; later login, browser, and batch evidence is out of scope."""
     raw_root = EVIDENCE_ROOT / "T01" / "raw"
@@ -1287,7 +1318,11 @@ def scan_t01_w0() -> int:
                     report(path, "t01_unsupported_or_unscannable_evidence_format")
                     failures += 1
                     continue
-                if not scan_text(path):
+                if path == local_root / "originals.manifest.json":
+                    scan_ok = scan_t01_manifest(path)
+                else:
+                    scan_ok = scan_text(path)
+                if not scan_ok:
                     failures += 1
 
     # A separately stored, private manifest is the integrity authority for

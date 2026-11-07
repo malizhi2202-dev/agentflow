@@ -188,3 +188,16 @@ BLOCKED .specs/web-delivery-acceptance/evidence/T01/raw: t01_required_probe_outp
 
 - 当前 TASK T01 写集包含 `evidence/01-env.md`、`evidence/T01/raw/**/*`、`evidence/T01/local-runtime/**/*`、`scripts/acceptance/check_evidence.py`、必要时 `.gitignore`；经父级另行批准，T01-SUMMARY 用于记录恢复执行结果。
 - 本轮 tracked 改动仅 `T01-SUMMARY.md` 与 `evidence/01-env.md`；私有 venv、T01 运行目录被 ignore。未改 TASK、REQUIREMENT、DESIGN、T02 分母或产品代码；越界 0。
+
+## 2026-11-08 用户指定 127.0.0.1:3307 后重采 W0/T01 与 W1a/T02-1
+
+- **R1.8 经验复核**：已查阅 L-002、L-014。L-002 差异：本轮先新建本任务自有 schema，并以独立清单绑定当前 SHA；不复用历史已迁移库。L-014 差异：实际使用 MySQL 8.0.46，不以 SQLite 替代。
+- **执行边界**：环境表已登记 `127.0.0.1:3307`，授权仅限自建隔离 schema、合成数据和本地日志。按用户明确命令连接后，`SELECT @@hostname, @@port, VERSION(), CURRENT_USER(), @@read_only, @@super_read_only` 返回 `ubntu / 3307 / 8.0.46-0ubuntu0.22.04.4 / root@localhost / 0 / 0`。只查询数据库名并创建唯一 schema `wda_t01_m79_20261108_259fefa`；没有查询或改写已存在的业务 schema。其绑定查询返回当前 schema、3307 和 `root@localhost`。
+- **身份和真实探针**：仅对新 schema 创建 `wda_t01_app_m79`（该 schema 的服务账户）、`wda_t01_ro_m79`（仅 SELECT）及 synthetic marker。只读查询返回 `DATABASE()=wda_t01_m79_20261108_259fefa`、`@@port=3307`、`CURRENT_USER()=wda_t01_ro_m79@127.0.0.1`、`marker=synthetic`、退出 0；写探针返回 MySQL 1142、`write=denied`。证据：`evidence/T01/raw/mysql-read.txt`、`mysql-write-denied.txt`。
+- **服务隔离修正**：第一次启动发现 runtime watcher 默认读取工作树 runtime JSONL。该次服务已停止；仅删除本轮自己创建 schema 并重建，没有把该次导入结果用作证据。有效复采时 `PROJECT_ROOT` 指向本任务私有空目录；启动日志确认 watcher 只监控该私有路径。当前 checkout 后端同 SHA `259fefaabe1e6c8b2e39b1cc8bfebd57a8d49efb` 在 `127.0.0.1:18079` 启动，`/api/health` HTTP 200，原样记录 `consistent=true`。服务启动期间 MySQL `PROCESSLIST` 有三条当前 schema、`wda_t01_app_m79` 连接；PID/cwd/SHA/会话索引见 `evidence/T01/raw/service-attribution.txt`。服务已停止。
+- **本地日志探针**：在任务私有日志临时设置 0400 后读取成功、追加写入被拒（退出 0）；保留日志和索引恢复为 0600，目录 0700，期限记至 2026-11-21 或 T11 完成。原件 8 项由 `local-runtime/originals.manifest.json` 逐件记录路径、字节数、SHA-256；manifest 来源 ID `01a1b6be-099c-7354-8836-4bc57d2fb157` 与 SHA-256 `dab06a2b67a9b72139a21e901d796d513bc8f6e578c5bfee0b56169ef72e90d0` 核对通过。T01/T02-1/T02 路径均被 ignore。
+- **W0 verify**：`.specs/web-delivery-acceptance/.venv-t01/bin/python scripts/acceptance/check_evidence.py --task T01 && git diff --check`，退出 **0**；输出 `T01 W0 local MySQL and service evidence: PASS` / `T01 W0 evidence check passed: only W0 evidence was evaluated.`
+- **扫描器回归修复**：受控 manifest 必须有 `authorization_basis` 才能供 W1a 核对，但通用扫描器把这个 provenance 字段名误报成 Authorization 凭据。T01 检查器现仅在来源 ID、完整来源 SHA、入口和范围均匹配时将该键作为 provenance 扫描，其它字段仍扫描；测试覆盖有效、未绑定和仍含 credential 三种情况。L-002/L-014 对本轮仍适用。
+- **W1a/T02-1 verify**：`.venv-t01/bin/python -m unittest discover -s scripts/acceptance -p 'test_bootstrap_local_auth.py'`：12 项通过；`.venv-t01/bin/python scripts/acceptance/bootstrap_local_auth.py --verify`：退出 **0**。五个合成身份真实登录与 `/api/auth/me` 均 HTTP 200；认证 OpenAPI 200、匿名 401。随后 `test -s evidence/02-1-auth.md && git check-ignore -q evidence/T02-1/raw/probe.har && git check-ignore -q evidence/T02/raw/probe.har && git diff --check` 退出 **0**。受限原件三件均为 0600；凭据只在私有 `identity-credentials.json`，未读取或外发。
+- **检查结果**：`test_check_evidence.py` 16 项通过，`test_bootstrap_local_auth.py` 12 项通过；`git diff --check` 退出 0。测试有一个既存 `backend/config.py:190` 未关闭文件 ResourceWarning，不影响退出码。
+- **状态/剩余**：W0/T01 与 W1a/T02-1 当前执行 SHA 实测通过；独立清单复验由 W1a 脚本完整比对后成功。T02 仍未开始实时分母采集；本轮没有以静态 275/254/44 抵扣。之后仍需完成门禁复投、I/B/C live 分批采集、唯一 owner 与资源分区、原件敏感扫描及同 SHA 干净检出复验。

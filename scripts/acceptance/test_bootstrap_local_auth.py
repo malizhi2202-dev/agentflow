@@ -52,7 +52,7 @@ class BootstrapLocalAuthTests(unittest.TestCase):
         manifest = {
             "batch_id": batch, "schema": schema, "port": 3307, "sha": sha,
             "authorization_basis": "127.0.0.1:3307 isolated schema",
-            "authorization_source_sha256": "ef75b1a2383cc7974c67dd6004a9d5300b84d7dc41b8d678ddbf7f3bd8ad21c6",
+            "authorization_source_sha256": "dab06a2b67a9b72139a21e901d796d513bc8f6e578c5bfee0b56169ef72e90d0",
             "originals": entries or [{
                 "path": "raw/probe.txt", "bytes": len(data),
                 "sha256": hashlib.sha256(data).hexdigest(),
@@ -67,6 +67,12 @@ class BootstrapLocalAuthTests(unittest.TestCase):
     def test_resolves_only_current_manifest_bound_batch(self) -> None:
         result = self.resolve()
         self.assertEqual(result, {"batch_id": BATCH, "schema": SCHEMA, "port": "3307", "sha": SHA})
+
+    def test_private_runtime_assets_are_not_counted_as_original_evidence(self) -> None:
+        assets = self.local / "mysql-dist"
+        assets.mkdir()
+        (assets / "setup.py").write_text("synthetic helper, not an original", encoding="utf-8")
+        self.assertEqual(self.resolve()["batch_id"], BATCH)
 
     def test_rejects_old_batch_before_current_batch(self) -> None:
         self.write_index([("T01-local-w0-old", "wda_old", SHA), (BATCH, SCHEMA, SHA)])

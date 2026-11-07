@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import asyncio
+from datetime import datetime
 import hashlib
 import json
 import os
@@ -31,6 +32,8 @@ IDENTITIES = (
     ("participant", "user", False),
     ("operator", "user", False),
 )
+T01_RUNTIME_ASSET_DIRS = {"mysql-data", "mysql-dist", "mysql-log", "keyring"}
+AUTH_BATCH_ID = f"T02-1-local-auth-{datetime.now().strftime('%Y%m%d-%H%M%S')}"
 
 
 def isolated_schema() -> str:
@@ -60,7 +63,7 @@ def current_t01_batch(index_path: Path | None = None, manifest_path: Path | None
             or "127.0.0.1:3307" not in manifest.get("authorization_basis", "")
             or "isolated schema" not in manifest.get("authorization_basis", "")
             or manifest.get("authorization_source_sha256") !=
-            "ef75b1a2383cc7974c67dd6004a9d5300b84d7dc41b8d678ddbf7f3bd8ad21c6"
+            "dab06a2b67a9b72139a21e901d796d513bc8f6e578c5bfee0b56169ef72e90d0"
             or "W0 overall: PASS" not in text):
         raise RuntimeError("T01 private manifest does not bind this batch, schema, port, and SHA")
     entries = manifest.get("originals")
@@ -80,7 +83,10 @@ def current_t01_batch(index_path: Path | None = None, manifest_path: Path | None
     actual = {
         path.relative_to(base).as_posix(): path
         for root in (base / "raw", base / "local-runtime")
-        for path in root.rglob("*") if path.is_file() and path != manifest_path
+        for path in root.rglob("*")
+        if path.is_file() and path != manifest_path
+        and not (root == base / "local-runtime"
+                 and path.relative_to(root).parts[0] in T01_RUNTIME_ASSET_DIRS)
     }
     if set(actual) != set(listed):
         raise RuntimeError("T01 private original set differs from its manifest")
@@ -192,7 +198,7 @@ def _worker(schema: str, users: list[dict], passwords: dict[str, str], service_u
         json.loads(openapi_body)
         sha = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
         RAW.mkdir(parents=True, exist_ok=True, mode=0o700)
-        (RAW / "auth-results.json").write_text(json.dumps({"batch": "T02-1-local-auth-20261107", "t01_batch": batch_id, "schema": schema, "port": 3307, "results": results,
+        (RAW / "auth-results.json").write_text(json.dumps({"batch": AUTH_BATCH_ID, "t01_batch": batch_id, "schema": schema, "port": 3307, "results": results,
             "openapi_authenticated": auth_status, "openapi_anonymous": anonymous_status, "service_sha": sha}, indent=2), encoding="utf-8")
         (RAW / "auth-results.json").chmod(0o600)
         (RAW / "identity-credentials.json").write_text(json.dumps(passwords, indent=2), encoding="utf-8")
@@ -200,7 +206,7 @@ def _worker(schema: str, users: list[dict], passwords: dict[str, str], service_u
         lines = [
             "# T02-1 本地合成身份与认证 OpenAPI",
             "",
-            "- 批次：`T02-1-local-auth-20261107`；环境：T01 已核本机隔离 MySQL schema。",
+            f"- 批次：`{AUTH_BATCH_ID}`；环境：T01 已核本机隔离 MySQL schema。",
             f"- T01 批次：`{batch_id}`；schema：`{schema}`；MySQL 端口：3307。",
             f"- 服务：同 checkout SHA `{sha}`；地址仅监听 `127.0.0.1:18107`；`DEPLOY_MODE=localhost`。",
             "- 原件：`raw/auth-results.json` 与 `raw/project/audit.jsonl`（目录 0700、文件 0600）；五身份口令仅在 `raw/identity-credentials.json`（0600）供后续本地批次受限使用，cookie/token 不持久化。",
