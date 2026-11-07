@@ -838,6 +838,25 @@ def t02_expected_flow_ids() -> set[str]:
     return set(re.findall(r"\bI-\d+\b", appendix))
 
 
+def current_t01_local_binding() -> dict[str, object]:
+    """Read the one W0 batch and ensure its manifest belongs to this checkout."""
+    index_path = EVIDENCE_ROOT / "01-env.md"
+    manifest_path = EVIDENCE_ROOT / "T01" / "local-runtime" / "originals.manifest.json"
+    text = index_path.read_text(encoding="utf-8")
+    batches = re.findall(r"- 批次：`([A-Za-z0-9_-]+)`；执行 SHA：`([0-9a-f]{40})`。", text)
+    schemas = re.findall(r"隔离 schema `([A-Za-z0-9_]+)`", text)
+    if len(batches) != 1 or len(schemas) != 1 or "W0 overall: PASS" not in text:
+        raise ValueError("T01 current W0 index is missing or ambiguous")
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    batch_id, sha = batches[0]
+    current_sha = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+    if (manifest.get("batch_id") != batch_id or manifest.get("schema") != schemas[0]
+            or manifest.get("port") != 3307 or manifest.get("sha") != sha
+            or sha != current_sha):
+        raise ValueError("T01 current W0 manifest does not bind this checkout")
+    return {"batch_id": batch_id, "schema": schemas[0], "port": 3307, "sha": sha}
+
+
 def t02_local_closure_issues(manifest: object, index_text: str = "") -> list[str]:
     """Fail closed unless local MySQL, API, browser and denominator sets align."""
     issues: list[str] = []
@@ -845,7 +864,14 @@ def t02_local_closure_issues(manifest: object, index_text: str = "") -> list[str
         return ["t02_local_manifest_invalid"]
     if manifest.get("environment") != "local substitute":
         issues.append("t02_local_environment_not_declared")
-    if manifest.get("database") != "agentflow_t01_local":
+    try:
+        t01_binding = current_t01_local_binding()
+    except (OSError, UnicodeError, json.JSONDecodeError, ValueError, subprocess.SubprocessError):
+        t01_binding = None
+    if (t01_binding is None or manifest.get("database") != t01_binding.get("schema")
+            or manifest.get("database_port") != t01_binding.get("port")
+            or manifest.get("t01_batch_id") != t01_binding.get("batch_id")
+            or manifest.get("service_sha") != t01_binding.get("sha")):
         issues.append("t02_local_mysql_schema_mismatch")
     umbrella = manifest.get("batch_id")
     if not isinstance(umbrella, str) or not umbrella.strip():
