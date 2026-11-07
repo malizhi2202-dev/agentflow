@@ -1,7 +1,7 @@
 # T01 · W0 隔离环境与权限实测
 
 - **批次**：`T01-local-w0-20261107`
-- **任务源**：`1016f42e` 的 `.specs/web-delivery-acceptance/TASK.md`；执行 checkout HEAD：`360ff67a29b21dfae515f2faf45e2c16ee19fa64`。
+- **任务源**：`1016f42e` 的 `.specs/web-delivery-acceptance/TASK.md`；执行 checkout HEAD：`b75cb40f38e80f764f94e122508959b962e9047a`。
 - **W0 当前结果**：本地隔离 MySQL 读成功/写拒绝、同一 checkout 服务启动与 HTTP 响应、服务进程与 MySQL schema 会话归属、受限日志权限探针均已实测。登记远端 `192.168.36.129` 与 `./logs` 入口仍为 **NOT_VERIFIED**。五类身份只核候选来源与授权，本任务没有创建或登录身份。W1a locked: yes；checker 实际退出码为放行依据。
 - **依赖版本**：Python 3.12；FastAPI 0.139.0；SQLAlchemy 2.0.51；Uvicorn 0.49.0；PyMySQL 1.2.0；Playwright 未安装（T01 不运行浏览器）。
 - **五类合成身份来源与权限**：`test-environments` 登记授权允许在本机隔离测试范围创建 guest/admin/owner/participant/operator；来源为仓库内登记表。T01 仅确认来源，不创建身份；创建/登录留给 T02-1。
@@ -12,14 +12,14 @@
 
 ```text
 命令：Python PyMySQL 连接 127.0.0.1:3307，SELECT CURRENT_USER(), DATABASE(), @@port 和自有 probe_marker；再对 marker 执行 INSERT。
-读取退出码：0；身份：wda_t01_ro_20261107r1@127.0.0.1；库：wda_t01_20261107_w0r1；端口：3307；结果：synthetic。
+读取退出码：0；身份：wda_t01_ro_20261107r2@127.0.0.1；库：wda_t01_20261107_w0r1；端口：3307；结果：synthetic。
 写入退出码：1（预期拒绝）；MySQL 错误码：1142，INSERT 权限拒绝。
 账号清理命令退出码：0；未改共享账号/角色。原始脱敏输出：`raw/mysql-read.txt`、`raw/mysql-write-denied.txt`。
 ```
 
 ## 同 SHA 服务健康与数据库归属
 
-从执行 checkout 的 `backend/` 目录以该 checkout 自己的 Uvicorn 启动服务，监听 `127.0.0.1:18107`，连接上文自有 MySQL schema。启动后请求 `GET /api/health`：HTTP 200、退出码 0，实际响应体为：
+从执行 checkout 的 `backend/` 目录命令：`python3 -m uvicorn main:app --host 127.0.0.1 --port 18107 --log-level warning`（cwd=`backend`），以该 checkout 自己的 Uvicorn 启动服务，监听 `127.0.0.1:18107`，连接上文自有 MySQL schema。启动后请求 `GET /api/health`：HTTP 200、退出码 0，实际响应体为：
 
 ```json
 {"consistent":false,"issues":[{"change_id":"v22-ui-align","detail":"4 done tasks but 0 SUMMARY files (total: 4)","type":"missing_summary"},{"change_id":"v22-ui-align","detail":"有 CHANGE.md 但缺少 REQUIREMENT.md","type":"missing_requirement"},{"change_id":"v22-agent-runtime-model","detail":"4 done tasks but 0 SUMMARY files (total: 4)","type":"missing_summary"},{"change_id":"v22-agent-runtime-model","detail":"有 CHANGE.md 但缺少 REQUIREMENT.md","type":"missing_requirement"},{"change_id":"v23-multica-import","detail":"5 done tasks but 0 SUMMARY files (total: 5)","type":"missing_summary"},{"change_id":"v23-multica-import","detail":"有 CHANGE.md 但缺少 REQUIREMENT.md","type":"missing_requirement"},{"change_id":"v22-nav-groups","detail":"4 done tasks but 0 SUMMARY files (total: 7)","type":"missing_summary"},{"change_id":"v22-nav-groups","detail":"有 CHANGE.md 但缺少 REQUIREMENT.md","type":"missing_requirement"},{"change_id":"ui-parity","detail":"有 CHANGE.md 但缺少 REQUIREMENT.md","type":"missing_requirement"},{"change_id":"v20-release","detail":"有 CHANGE.md 但缺少 REQUIREMENT.md","type":"missing_requirement"},{"change_id":"v20-squad-authz","detail":"前端项目缺少 UI-DESIGN.md","type":"missing_ui_design"},{"change_id":"v21-completion","detail":"有 CHANGE.md 但缺少 REQUIREMENT.md","type":"missing_requirement"},{"change_id":"v20-e2e-mysql","detail":"有 CHANGE.md 但缺少 REQUIREMENT.md","type":"missing_requirement"},{"change_id":"v20-wave0","detail":"有 CHANGE.md 但缺少 REQUIREMENT.md","type":"missing_requirement"},{"change_id":"v24-doc-refresh","detail":"有 CHANGE.md 但缺少 REQUIREMENT.md","type":"missing_requirement"},{"change_id":"v25-r25-clearance","detail":"有 CHANGE.md 但缺少 REQUIREMENT.md","type":"missing_requirement"},{"change_id":"v26-agent-ui","detail":"有 CHANGE.md 但缺少 REQUIREMENT.md","type":"missing_requirement"},{"change_id":"identity-hardening","detail":"前端项目缺少 UI-DESIGN.md","type":"missing_ui_design"},{"change_id":"v20-ui-collab","detail":"有 CHANGE.md 但缺少 REQUIREMENT.md","type":"missing_requirement"},{"change_id":"v20-ui-polish","detail":"有 CHANGE.md 但缺少 REQUIREMENT.md","type":"missing_requirement"},{"change_id":"v20-wave1","detail":"有 CHANGE.md 但缺少 REQUIREMENT.md","type":"missing_requirement"},{"change_id":"v20-wave2","detail":"有 CHANGE.md 但缺少 REQUIREMENT.md","type":"missing_requirement"},{"change_id":"v20-wave3","detail":"有 CHANGE.md 但缺少 REQUIREMENT.md","type":"missing_requirement"},{"change_id":"v20-wave4","detail":"有 CHANGE.md 但缺少 REQUIREMENT.md","type":"missing_requirement"},{"change_id":"v20-wave5","detail":"有 CHANGE.md 但缺少 REQUIREMENT.md","type":"missing_requirement"},{"change_id":"v20-wave6","detail":"有 CHANGE.md 但缺少 REQUIREMENT.md","type":"missing_requirement"},{"change_id":"v20-wave7","detail":"有 CHANGE.md 但缺少 REQUIREMENT.md","type":"missing_requirement"}]}
@@ -27,7 +27,7 @@
 
 该响应的 `consistent=false` 反映仓库 specs 扫描发现的既有文档一致性告警；HTTP 服务与端点实际返回正常，但此字段原样保留，不标称一致性为 true。独立 `GET /api/ping` 未作为本批验收门替代 `/api/health`。
 
-原始脱敏证据：`raw/service-health.txt`、`raw/service-health.json`、`raw/service-startup.log`、`raw/service-attribution.txt`。执行进程 PID 为 `413605`；cwd 为 checkout 的 `backend`；SHA 为 `360ff67a29b21dfae515f2faf45e2c16ee19fa64`。执行期间 MySQL PROCESSLIST 报告服务专属账号在目标 schema 上有 3 个活动/池连接，`ss -tnp` 与该服务 PID 对应 3 行；账号清理完成。未读取或记录进程环境中的数据库口令。
+原始脱敏证据：`raw/service-health.txt`、`raw/service-health.json`、`raw/service-startup.log`、`raw/service-attribution.txt`。执行进程 PID 为 `434982`；cwd 为 checkout 的 `backend`；SHA 为 `b75cb40f38e80f764f94e122508959b962e9047a`。执行期间 MySQL PROCESSLIST 报告服务专属账号在目标 schema 上有 3 个活动/池连接，`ss -tnp` 与该服务 PID 对应 3 行；账号清理完成。未读取或记录进程环境中的数据库口令。
 
 ## 受限日志、保留与登记环境缺口
 
