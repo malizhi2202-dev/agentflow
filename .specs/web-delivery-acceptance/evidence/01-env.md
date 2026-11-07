@@ -2,7 +2,7 @@
 
 - **批次**：`T01-local-w0-20261107`
 - **任务源**：`1016f42e` 的 `.specs/web-delivery-acceptance/TASK.md`；执行 checkout HEAD：`b75cb40f38e80f764f94e122508959b962e9047a`。
-- **W0 当前结果**：本地隔离 MySQL 读成功/写拒绝、同一 checkout 服务启动与 HTTP 响应、服务进程与 MySQL schema 会话归属、受限日志权限探针均已实测。登记远端 `192.168.36.129` 与 `./logs` 入口仍为 **NOT_VERIFIED**。五类身份只核候选来源与授权，本任务没有创建或登录身份。W1a locked: yes；checker 实际退出码为放行依据。
+- **W0 当前结果**：本地隔离 MySQL 读成功/写拒绝、同一 checkout 服务启动与 HTTP 响应、服务进程与 MySQL schema 会话归属、受限日志权限探针均已实测。登记远端 `192.168.36.129` 与 `./logs` 入口仍为 **NOT_VERIFIED**。五类身份只核候选来源与授权，本任务没有创建或登录身份。W1a locked until the T01 checker exits 0; this run exited 0. 本次未派发 W1a。
 - **依赖版本**：Python 3.12；FastAPI 0.139.0；SQLAlchemy 2.0.51；Uvicorn 0.49.0；PyMySQL 1.2.0；Playwright 未安装（T01 不运行浏览器）。
 - **五类合成身份来源与权限**：`test-environments` 登记授权允许在本机隔离测试范围创建 guest/admin/owner/participant/operator；来源为仓库内登记表。T01 仅确认来源，不创建身份；创建/登录留给 T02-1。
 
