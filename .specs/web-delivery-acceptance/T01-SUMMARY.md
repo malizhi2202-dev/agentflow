@@ -87,6 +87,22 @@ BLOCKED .specs/web-delivery-acceptance/evidence/T02/raw: request_logs_evidence_m
 T02_evidence_check_exit=1
 ```
 
+## 本轮复核（当前交付 SHA）
+
+- 当前 `HEAD`：`2e043e07d00de50e00b7af844628dde64a96aa3a`。本检出不存在 `evidence/T01/raw`、`evidence/T01/local-runtime`、独立 manifest 或既有 venv 原件；已按用户要求新建 Python 3.14 venv，但未能恢复历史原件。
+- `127.0.0.1:3307` 有 MySQL 监听；无凭据 `mysqladmin --protocol=tcp -h127.0.0.1 -P3307 ping` 返回 `Access denied ... (using password: NO)`。未读取凭据或操作该实例，无法据此创建本任务隔离 schema、服务证据或逐件清单。
+- 实际命令：`.specs/web-delivery-acceptance/.venv-t01/bin/python scripts/acceptance/check_evidence.py --task T01`；退出码 **5**。输出：
+
+```text
+BLOCKED .specs/web-delivery-acceptance/evidence/T01/raw: t01_restricted_directory_missing_or_unsafe
+BLOCKED .specs/web-delivery-acceptance/evidence/T01/local-runtime: t01_restricted_directory_missing_or_unsafe
+BLOCKED .specs/web-delivery-acceptance/evidence/T01/local-runtime/originals.manifest.json: t01_independent_original_manifest_missing_or_invalid
+BLOCKED .specs/web-delivery-acceptance/evidence/01-env.md: t01_w0_evidence_marker_missing
+BLOCKED .specs/web-delivery-acceptance/evidence/T01/raw: t01_required_probe_output_missing
+```
+
+- W0 未通过，按顺序门禁未运行 T02-1 精确 verify；W0/W1a/T02 均保持 pending。索引中各项显式标记 PENDING，未伪造 checker 要求的 PASS 证据。
+
 ## 6 维自查
 
 - **R1 认知负担**：本次只改两份验收文档，段落分别记录顺序命令/输出、公开门状态与缺失证据，不增加代码路径或抽象；当前工作树缺原件这一限制已前置说明。
@@ -115,4 +131,4 @@ T01 write_files：01-env.md、T01/raw、T01/local-runtime、check_evidence.py、
 
 - 原执行轮记录 T01 本地替代 W0 校验通过；登记远端、`./logs` 仍为 NOT_VERIFIED。当前复核工作树无 T01 私有原件/manifest，当前 SHA 的独立重验尚未完成。
 - 原执行轮记录 T02-1 命令通过；同 SHA 干净检出复验缺证，W1a 保持 pending。
-- T02 尚未采集 live I/B/C 批次，`collect_t02.py --verify` 与 T02 evidence checker 均失败；T02 保持 pending，T03～T11 锁定。下一步从实时分母采集开始，按每批最多 5 ID 留持久证据与检查点。
+- T02 尚未采集 live I/B/C 批次；历史 `collect_t02.py --verify` 与 T02 evidence checker 失败，T02 保持 pending，T03～T11 锁定。下一步先在当前交付 SHA 补齐/重采 W0 原件和独立 manifest，核逐件权限、字节数、SHA-256 与脱敏；W0 checker 退出 0 后再顺序重跑 T02-1 精确 verify。仅 W0 与 W1a 同 SHA verify 均退出 0 后，才开始 T02 实时分母采集，每批最多 5 ID 并持久记录证据与检查点。
