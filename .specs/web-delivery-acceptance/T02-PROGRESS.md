@@ -74,3 +74,11 @@ The required `&&` chain stops at collector verification, so the checker and diff
 - 在保留工作树确认 T01 与 T02-1 私有目录存在后，将这些原件恢复到本分支被 ignore 的私有路径；没有读取或输出身份口令。T01 私有清单标记批次 `T01-local-w0-20261107`、schema `wda_t01_m79_20261107_1e8a`、服务 SHA `1e8ab671ef148ee2cc24c580143f2691df03e4a8`，与当前 HEAD `babf0d23` 不同；因此它们不能单独证明本轮 HEAD 的同 SHA W0。T02 raw（含 batches.json）在两处均不存在；实时 T02 批次仍为 0。
 - W0 首次精确命令 `python3 scripts/acceptance/check_evidence.py --task T01 && git diff --check` 退出 4；报告私有 raw/local-runtime 缺失、manifest 缺失和必需探针原件缺失。恢复原件后复跑时，校验器因恢复的 `local-runtime/python` 中有大量非证据发行文件报告权限及 `t01_unsupported_or_unscannable_evidence_format`。按 0700/0600 收紧权限后仍有非证据文件格式阻塞；为避免继续产生大量诊断，运行进程以 Ctrl-C 终止（退出 130）。`&&` 链未到 `git diff --check`。`git check-ignore` 对 T01、T02-1、T02 raw 样例路径退出 0。
 - 顺序屏障因此未通过：W1a/T02-1 精确 verify 未运行；T02 单测、批次采集、T02 精确 verify、敏感扫描及同 SHA 干净检出复验均未运行。已完成的批次：W0/T01 当前 HEAD 0（只恢复了旧 SHA 原件）；W1a/T02-1 当前 HEAD 0；T02 实时采集 0。剩余：用当前分支 HEAD 在隔离服务上重采/校准 W0 私有证据目录，依序完整通过 W0 与 W1a，再逐批采集 T02 原件并做同 SHA 干净检出复验。T02 仍 pending，T03～T11 锁定。
+
+## 2026-11-07 当前 checkout 续跑
+
+- 当前检出 `agent/agent/mali-79`，HEAD `79d1b5cda7ed41baff200faded04eaefb5301c46`；`95beed4c`、`c3321d67`、`9eba4c2e` 均为祖先（`git merge-base --is-ancestor` 各退出 0）。TASK T02 在 `TASK.md:79-87`，六文件写集和精确 verify 与 issue 授权一致。L-002/L-014 已查阅，本轮仍适用：旧 SHA 原件、静态索引和非本任务服务不能替代同 SHA 隔离实测。
+- W0 当前精确前置复核 `python3 scripts/acceptance/check_evidence.py --task T01` 退出 4：缺少 `evidence/T01/raw`、`local-runtime`、独立清单及必需探针原件。历史 `01-env.md` 绑定 SHA `1e8ab671...`，不是本轮 HEAD；当前 checkout 的两个受限目录均不存在。端口只读探测见 5173/8000 有现存服务，未复用。
+- 可执行检查：`test_collect_t02.py` 4 项通过；`test_check_evidence.py` 退出 1（13 项中 12 项因 `T01/local-runtime/originals.manifest.json` 缺失报错，1 项通过）；`collect_t02.py --verify` 退出 1（缺 `T02/raw/batches.json`）；`check_evidence.py --task T02` 退出 1（raw、Network/HAR、截图、响应、逐请求日志 5 项缺失）；`git diff --check` 退出 0。完整精确链未通过，不能开始 T02 采集。
+- 实时 I/B/C 批次仍 0；T02 原件/哈希链、唯一 owner 冻结和同 SHA 干净检出复验未完成。未改 REQUIREMENT/DESIGN/产品代码或其它 tracked 文件；当前只追加本进度工件。保持 T02 pending、T03～T11 锁定。
+- 下一步：从当前 HEAD 的隔离服务与本机隔离 MySQL 重新执行 T01，逐件生成并验证新私有清单和探针原件；W0 通过后再按 TASK 精确重跑 W1a/T02-1 同 SHA verify，随后才逐批采集 T02。登记远端和 `./logs` 继续 NOT_VERIFIED。
