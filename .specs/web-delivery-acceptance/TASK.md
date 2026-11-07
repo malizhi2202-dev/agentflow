@@ -52,9 +52,9 @@ T02 在 `evidence/02-denominator.md` 列出**每个实际 I-ID 与 B-ID 的唯�
 
 ## 任务清单
 
-执行状态（2026-11-07，W1a 交接复核）：执行分支曾报告 W0/T01 重采原件及 W1a/T02-1 五身份登录、`/api/auth/me`、认证 OpenAPI 200/匿名 401 探针通过（提交 `0f2c1f91`、`657b3d1c`、`a18995d6`）；这些是历史执行记录。最新执行检出重跑 `python3 scripts/acceptance/check_evidence.py --task T01` 退出 3，因被 ignore 的 `evidence/T01/raw` 与 `evidence/T01/local-runtime` 缺失，四项 W0 原件无法复核。当前 W0 待恢复或重采，T02-1 不计通过，W1b/T02 及 T03～T11 锁定。先在同一执行检出运行 T01 精确 verify 并取得退出 0，再完整重跑 T02-1 精确 verify；先前 T02-1 探针不能抵扣本次顺序复验。登记远端与 `./logs` 仍为 `NOT_VERIFIED`，健康响应的 `consistent=false` 保持原样；本地替代结果不计登记环境通过。
+执行状态（2026-11-07，MALI-79 当前批次）：从 `80d2c72bd3e095e94cb3b0a5f4aa7fc9840e7b62` 的干净检出在本机 `127.0.0.1:3307` 新建隔离 schema `wda_t01_m79_20261107`，重采 T01 私有原件后，`python3 scripts/acceptance/check_evidence.py --task T01 && git diff --check` 退出 0；这是 W0 本地替代实测，不是 W1a 通过。T02-1 单测 4 项退出 0，但完整 verify 未运行：脚本从 `01-env.md` 取到旧批次 `wda_t01_20261107_r2`，随后会创建主体并调用 `replace_all`，故在写入前停止。T02-1 保持 pending，T02 及 T03～T11 锁定。登记远端与 `./logs` 仍为 `NOT_VERIFIED`，健康响应的 `consistent=false` 保持原样；新计划通过 Task 门后须从新 SHA 按 W0→W1a→W1b 复验。
 
-本次仅扩 T01 的受限运行写集并修正执行状态；旧 Task 门票属于旧版计划，不抵扣本次扩围的复核。受限原件不入 Git 写集，路径与权限在 T01 action/done 中约束。
+历史修订曾扩 T01 的受限运行写集；受限原件不入 Git 写集，路径与权限在 T01 action/done 中约束。本轮仅定向修订 T02-1，旧 Task 门票不抵扣新门禁。
 
 <task id="T01" parallel="false" status="pending">
   <name>核实隔离验收环境与五类合成身份候选来源</name>
@@ -68,11 +68,11 @@ T02 在 `evidence/02-denominator.md` 列出**每个实际 I-ID 与 B-ID 的唯�
 
 <task id="T02-1" parallel="false" status="pending">
   <name>在隔离 MySQL 建立五类合成身份和受控认证探针</name>
-  <read_files>.specs/web-delivery-acceptance/{REQUIREMENT,DESIGN}.md; .specs/web-delivery-acceptance/evidence/01-env.md; .specs/web-delivery-acceptance/evidence/T02-1/raw/**/*; backend/{main,auth,database,passwords}.py; backend/routes/auth_api.py; backend/services/{user_store,session_service}.py; backend/tests/_auth_harness.py; scripts/acceptance/check_evidence.py; .gitignore</read_files>
+  <read_files>.specs/web-delivery-acceptance/{REQUIREMENT,DESIGN}.md; .specs/web-delivery-acceptance/evidence/01-env.md; .specs/web-delivery-acceptance/evidence/T01/{raw,local-runtime}/**/*; .specs/web-delivery-acceptance/evidence/T02-1/raw/**/*; scripts/acceptance/{bootstrap_local_auth,test_bootstrap_local_auth}.py; backend/{main,auth,database,passwords}.py; backend/routes/auth_api.py; backend/services/{user_store,session_service}.py; backend/tests/_auth_harness.py; scripts/acceptance/check_evidence.py; .gitignore</read_files>
   <write_files>scripts/acceptance/bootstrap_local_auth.py; scripts/acceptance/test_bootstrap_local_auth.py; .specs/web-delivery-acceptance/evidence/02-1-auth.md; .specs/web-delivery-acceptance/evidence/T02-1/raw/**/*</write_files>
-  <action>只对 T01 已证实由本任务控制的本机隔离 MySQL schema 生成 admin/guest/owner/participant/operator 合成用户；复用既有密码哈希、用户存储、POST /api/auth/login 与 GET /api/auth/me，分别签发会话并核角色/权限和 must_change_password 状态。admin 初始口令仅经任务私有受限环境注入或生成，不入命令行、日志、Git 或公开证据；必要的改密按现有接口完成。用真实会话访问同一任务 checkout 启动的 /openapi.json，应为 200 且可解析，匿名应为 401；不关闭鉴权、不放宽来源闸门、不改产品全局认证或公共 API。在独占的 `evidence/02-1-auth.md` 逐身份记录脱敏命令、服务 SHA、身份类别、登录与 /me 的 HTTP 状态、角色/权限与 must_change_password 判定、OpenAPI 200/匿名 401、退出码、运行批次和受控原件索引，供 T02 交接；原件仅存任务私有 `evidence/T02-1/raw`（0700 目录、0600 文件），沿用 T01 预置的精确 ignore 规则并以 `git check-ignore` 核实，不纳入 Git 或公开附件；MySQL 账号无本业务隔离 schema 权限时用本任务自建等价实例，仍不可用则如实阻塞。任何产品鉴权缺陷需另立 T-FIX 并过门，不在本任务暗改。</action>
+  <action>在任何 CREATE USER、GRANT、init_db 或 replace_all 之前，先以本次 W0 精确 verify 退出 0、T01 当前批次的独立私有原件清单与脱敏索引交叉确定唯一 schema、端口、批次及执行 SHA；公开索引有多次重采记录时不得取首个匹配项，旧批次 schema、硬编码 schema、清单缺失/歧义或与当前检出不一致均须无写入地失败。T01 当前批次标识须以可复验方式交接到 T02-1，且实际连接的 DATABASE()、服务 datasource 与授权范围均只指向该 schema；禁止读取或写入既存旧批次 schema。单测覆盖当前批次匹配、旧批次在前、缺失/歧义/不匹配时零副作用拒绝，并在真实执行前只读核 schema 归属。只对 T01 已证实由本任务控制的本机隔离 MySQL schema 生成 admin/guest/owner/participant/operator 合成用户；复用既有密码哈希、用户存储、POST /api/auth/login 与 GET /api/auth/me，分别签发会话并核角色/权限和 must_change_password 状态。admin 初始口令仅经任务私有受限环境注入或生成，不入命令行、日志、Git 或公开证据；必要的改密按现有接口完成。用真实会话访问同一任务 checkout 启动的 /openapi.json，应为 200 且可解析，匿名应为 401；不关闭鉴权、不放宽来源闸门、不改产品全局认证或公共 API。在独占的 `evidence/02-1-auth.md` 逐身份记录脱敏命令、服务 SHA、身份类别、登录与 /me 的 HTTP 状态、角色/权限与 must_change_password 判定、OpenAPI 200/匿名 401、退出码、运行批次和受控原件索引，供 T02 交接；原件仅存任务私有 `evidence/T02-1/raw`（0700 目录、0600 文件），沿用 T01 预置的精确 ignore 规则并以 `git check-ignore` 核实，不纳入 Git 或公开附件；MySQL 账号无本业务隔离 schema 权限时用本任务自建等价实例，仍不可用则如实阻塞。任何产品鉴权缺陷需另立 T-FIX 并过门，不在本任务暗改。</action>
   <verify>python3 -m unittest discover -s scripts/acceptance -p 'test_bootstrap_local_auth.py' &amp;&amp; python3 scripts/acceptance/bootstrap_local_auth.py --verify &amp;&amp; test -s .specs/web-delivery-acceptance/evidence/02-1-auth.md &amp;&amp; git check-ignore -q .specs/web-delivery-acceptance/evidence/T02-1/raw/probe.har &amp;&amp; git check-ignore -q .specs/web-delivery-acceptance/evidence/T02/raw/probe.har &amp;&amp; git diff --check</verify>
-  <done>AC-10～14 的本地替代身份前置：五类用户在隔离库与真实 API 分别登录、/me 可核且权限符合角色；受控 OpenAPI 200、匿名 401，`evidence/02-1-auth.md` 已逐身份落盘脱敏结果及受控原件索引，原件仅在私有 `evidence/T02-1/raw` 且无凭据公开。失败不得进入 T02 分母重采；登记环境仍为 NOT_VERIFIED。</done>
+  <done>AC-10～14 的本地替代身份前置：T02-1 在任何写入前证明所选 schema/端口/批次/SHA 与 T01 当前私有清单及实际连接一致，旧批次或歧义输入被单测证明零副作用拒绝；五类用户在隔离库与真实 API 分别登录、/me 可核且权限符合角色；受控 OpenAPI 200、匿名 401，`evidence/02-1-auth.md` 已逐身份落盘脱敏结果及受控原件索引，原件仅在私有 `evidence/T02-1/raw` 且无凭据公开。完整精确 verify 和同 SHA 干净检出均退出 0 才可进入 T02；登记环境仍为 NOT_VERIFIED。</done>
   <depends_on>T01</depends_on><auto>true</auto>
 </task>
 
@@ -235,3 +235,10 @@ MALI-63 在 `agent/agent/mali-63` 的 `cf475fef` 留有 70 件受限原件恢复
 - 🟩 研发负责人 ✅：`TASK.md:79-87` 恢复 T02-1 依赖、六文件写集和本 issue 精确 verify；同一 TASK diff、三项祖先检查及 `git show --format= --check e2b6eebc` 均退出 0；修订提交仅改 TASK.md/STATE.md。
 - 🔴 资深测试工程师 ✅：`TASK.md:59-87` 的依赖、verify/done 对应 `REQUIREMENT.md:21-24,40-45,68-73,82-115`；同一 TASK diff 退出 0。T02 运行时及同 SHA 干净检出仍须实测。
 - 结果：4/4 ✅，无反对票或待二次确认的严重问题；仅放行修复后的任务计划。T02 保持 pending，T03～T11 锁定；开发执行须先从可检出的修复提交依序复验 W0→W1a，再采集 T02。
+
+
+### MALI-79 当前批次 schema 绑定修订（2026-11-07，待 Task 门）
+
+- T01 在 `80d2c72` 的干净检出重采并精确 verify 退出 0；T02-1 单测 4 项退出 0，但脚本当前从旧索引选中 `wda_t01_20261107_r2`，完整 verify 未执行。新批次为 `wda_t01_m79_20261107`，旧 schema 非本轮所有，禁止认证写入。
+- 本轮只修 T02-1 的 read_files、action、done 与状态；原有脚本/测试/证据 write_files 及精确 verify 命令不变。W0→W1a→W1b 依赖不变；新门禁通过前 T02-1 pending、T02 pending、T03～T11 锁定。
+- Task 门：待四角色证据票；本修订不能借用 `e2b6eebc` 旧票，运行时 verify 未执行。

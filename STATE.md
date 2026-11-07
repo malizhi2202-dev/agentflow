@@ -7,9 +7,9 @@
 
 - **活跃 Change**：`web-delivery-acceptance`（`CHANGE.md` 修订版 G1 复审 4/4 通过；`REQUIREMENT.md` 第八版需求门 4/4 通过；v27/v28 为独立历史工作，既有未提交改动需保护）。此前活跃 change `v27-ui-polish` 的实现、验证与浏览器走查状态见 `.specs/v27-ui-polish/TEST.md`。
   - 前序**已全部提交**：`v25-r25-clearance`（五笔 `bb54ea48/92e62cc7/66913ab1/9531ed8b/45a2526f` + 用户 `34991e73`）· `v24-doc-refresh` · `ui-parity`（`51fd105d`）· `v22-*` 三件 · `v23-multica-import`——**origin/main 已追至 `66aed2d5`（用户自推）**；本会话新笔（`68c54285` + docs）未推，push 与否仍留用户定
-- **当前阶段**：3-task 修复门 4/4 通过；已恢复批准版 `c3321d67` 的 W0→W1a→W1b 任务计划，交接 4-dev 执行复验。
-- **当前 Task**：T01/T02-1 顺序复验待执行；T02 pending，T03～T11 锁定。
-- **中断任务**：MALI-79 旧执行检出缺 `95beed4c`、`c3321d67`、`9eba4c2e` 祖先且 TASK 写集回退；修复提交 `e2b6eebc` 已获 Task 门 4/4，开发执行须从含该提交的新 HEAD 按 W0→W1a→T02 续跑。当前未采集 T02，也未取得本次 verify 通过结果。
+- **当前阶段**：3-task 定向修订 T02-1 当前批次 schema 绑定，Task 门待复核；先前 4/4 仅适用于旧版计划。
+- **当前 Task**：T01 在 `80d2c72` 干净检出重采后精确 verify 退出 0；T02-1 单测 4 项通过，但完整 verify 未运行、仍 pending；T02 pending，T03～T11 锁定。
+- **中断任务**：MALI-79 的 T02-1 脚本从 `01-env.md` 选中旧 `wda_t01_20261107_r2`，与本轮 T01 自建 `wda_t01_m79_20261107` 不符；在 CREATE USER/replace_all 前已停止。TASK 修订要求绑定本轮私有清单、批次和实际连接，先重过 Task 门，再由开发执行从新 SHA 顺序复验 W0→W1a→T02。
 - **已留档议题**：`web-acceptance-report-automation`（v2 仅为验收证据自动汇总与报表效率增强，不承接 v1 原始诉求）。
 - **ai_context_doc**：`CLAUDE.md`（2026-10-24 用户选定；`.specs/CONTEXT.md` 已作废不用）
 - **last_intel_scan**：（未跑；按用户选择跳过）
