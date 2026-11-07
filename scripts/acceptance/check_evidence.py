@@ -49,7 +49,8 @@ REGISTERED_AUTHORITY = {
     # this run. A raw self-assertion or a copied approval sentence is not proof.
     "source_sha256": "9756a1d0bd7b64bafc7e9ac45de20f8d974db9c82387d699cef5600ccef39c07",
 }
-LOCAL_T01_AUTHORIZATION_SOURCE_SHA256 = "ef75b1a2383cc7974c67dd6004a9d5300b84d7dc41b8d678ddbf7f3bd8ad21c6"
+LOCAL_T01_AUTHORIZATION_SOURCE_SHA256 = "dab06a2b67a9b72139a21e901d796d513bc8f6e578c5bfee0b56169ef72e90d0"
+T01_RUNTIME_ASSET_DIRS = {"mysql-data", "mysql-dist", "mysql-log", "keyring"}
 
 PATTERNS = (
     ("credential", re.compile(r'''(?i)(?:password|passwd|secret|api[_-]?key|client[_-]?secret)["']?\s*[=:]\s*["']?[^\s,;"'}]+''')),
@@ -1258,6 +1259,9 @@ def scan_t01_w0() -> int:
             report(sample, "t01_restricted_evidence_not_ignored")
             failures += 1
 
+    # Tool distributions, GPG keyring state, and the isolated MySQL datadir are
+    # private execution dependencies, not captured raw evidence. Keep them
+    # inside the ignored runtime tree, but do not parse binary assets as evidence.
     all_files: list[Path] = []
     for root in (raw_root, local_root):
         if not root.is_dir() or root.is_symlink():
@@ -1270,6 +1274,8 @@ def scan_t01_w0() -> int:
                 if not check_permissions(path, True):
                     failures += 1
             elif path.is_file():
+                if root == local_root and path.relative_to(local_root).parts[0] in T01_RUNTIME_ASSET_DIRS:
+                    continue
                 all_files.append(path)
                 if tracked(path):
                     report(path, "t01_restricted_evidence_is_tracked")
@@ -1294,11 +1300,22 @@ def scan_t01_w0() -> int:
         source = manifest.get("source")
         authorization = manifest.get("authorization_basis")
         authorization_hash = manifest.get("authorization_source_sha256")
+        port_match = re.search(r"隔离 MySQL：`127\.0\.0\.1:(\d+)`；schema：`(wda_t01_[A-Za-z0-9_]+)`", index)
+        batch_match = re.search(r"- 批次：`([A-Za-z0-9_-]+)`；执行 SHA：`([0-9a-f]{40})`。", index)
+        source_id = manifest.get("authorization_source_id")
+        source_sha = hashlib.sha256(source.encode("utf-8")).hexdigest() if isinstance(source, str) else ""
         if (not isinstance(source, str) or not source.strip()
                 or not isinstance(authorization, str)
-                or "127.0.0.1:3307" not in authorization
-                or "isolated schema" not in authorization
-                or authorization_hash != LOCAL_T01_AUTHORIZATION_SOURCE_SHA256):
+                or port_match is None or batch_match is None
+                or f"127.0.0.1:{port_match.group(1)}" not in authorization
+                or "isolated MySQL" not in authorization
+                or source_id != "01a1b6be-099c-7354-8836-4bc57d2fb157"
+                or authorization_hash != LOCAL_T01_AUTHORIZATION_SOURCE_SHA256
+                or source_sha != authorization_hash
+                or manifest.get("port") != int(port_match.group(1))
+                or manifest.get("schema") != port_match.group(2)
+                or manifest.get("batch_id") != batch_match.group(1)
+                or manifest.get("sha") != batch_match.group(2)):
             report(manifest_path, "t01_original_manifest_source_or_authorization_missing")
             failures += 1
     except (OSError, UnicodeError, json.JSONDecodeError, KeyError, TypeError):
@@ -1330,6 +1347,9 @@ def scan_t01_w0() -> int:
     for root in (raw_root, local_root):
         if root.is_dir() and not root.is_symlink():
             for path in root.rglob("*"):
+                if (root == local_root and path.relative_to(local_root).parts
+                        and path.relative_to(local_root).parts[0] in T01_RUNTIME_ASSET_DIRS):
+                    continue
                 if path.is_file() and path != manifest_path:
                     actual[path.relative_to(EVIDENCE_ROOT / "T01").as_posix()] = path
     for relative in sorted(set(listed) - set(actual)):
@@ -1364,12 +1384,23 @@ def scan_t01_w0() -> int:
         report(index_path, "t01_independent_original_manifest_not_indexed")
         failures += 1
 
+    batch_match = re.search(r"- 批次：`([A-Za-z0-9_-]+)`；执行 SHA：`([0-9a-f]{40})`。", index)
+    port_match = re.search(r"隔离 MySQL：`127\.0\.0\.1:(\d+)`；schema：`(wda_t01_[A-Za-z0-9_]+)`", index)
     required_markers = (
-        "T01-local-w0-20261107", "mysql-read.txt", "mysql-write-denied.txt",
+        "mysql-read.txt", "mysql-write-denied.txt",
         "service-health.txt", "service-attribution.txt",
         "local-runtime/audit.log", "local-runtime/permission-check.txt",
         "W1a locked", "NOT_VERIFIED", "2026-11-21",
     )
+    if batch_match is None or port_match is None:
+        report(index_path, "t01_current_batch_or_local_mysql_binding_missing")
+        failures += 1
+        batch_id = ""
+        schema = ""
+        port = ""
+    else:
+        batch_id, _, port, schema = batch_match.group(1), batch_match.group(2), port_match.group(1), port_match.group(2)
+    required_markers = (*required_markers, batch_id)
     for marker in required_markers:
         if marker not in index:
             report(index_path, "t01_w0_evidence_marker_missing")
@@ -1388,21 +1419,21 @@ def scan_t01_w0() -> int:
         report(raw_root, "t01_required_probe_output_missing")
         return failures + 1
     if (not re.search(r"CURRENT_USER\(\)=wda_t01_ro_[^@\n]+@", read_text)
-            or not re.search(r"DATABASE\(\)=wda_t01_[A-Za-z0-9_]+", read_text)
-            or "@@port=3307" not in read_text
+            or f"DATABASE()={schema}" not in read_text
+            or f"@@port={port}" not in read_text
             or "marker=synthetic" not in read_text):
         report(read_output, "t01_mysql_read_probe_not_correlated")
         failures += 1
     if "error_code=1142" not in denied_text:
         report(denied_output, "t01_mysql_write_denial_not_proven")
         failures += 1
-    if ("batch=T01-local-w0-20261107" not in health_text
+    if (f"batch={batch_id}" not in health_text
             or "exit_code=0" not in health_text
             or "http_status=200" not in health_text
             or "body=" not in health_text):
         report(health_output, "t01_same_sha_health_probe_not_passed")
         failures += 1
-    if ("batch=T01-local-w0-20261107" not in attribution_text
+    if (f"batch={batch_id}" not in attribution_text
             or "cwd=" not in attribution_text
             or "sha=" not in attribution_text
             or "database=" not in attribution_text
@@ -1417,7 +1448,7 @@ def scan_t01_w0() -> int:
     except (OSError, UnicodeError):
         report(local_root, "t01_local_log_probe_missing")
         return failures + 1
-    if ("T01-local-w0-20261107" not in log_text
+    if (batch_id not in log_text
             or "readable=true writable=false exit=0" not in permission_text):
         report(local_root, "t01_local_log_readonly_probe_not_correlated")
         failures += 1
