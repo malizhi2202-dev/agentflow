@@ -49,3 +49,15 @@
 - 同一 checkout `282b2fda` 使用 pyenv Python 3.14.0 启动本机服务，`GET /api/health` HTTP 200、命令退出 0；服务进程保有该隔离 schema 的 SQLAlchemy 会话。响应体原样位于 `raw/service-health.txt` 与 `raw/service-health.json`，既有 `consistent=false` 未更改。
 - 本地受限日志读成功、写拒绝；`./logs` 与远端 `192.168.36.129` 仍为 `NOT_VERIFIED`。五类身份仅在随后 T02-1 创建及登录。受限文件为目录 0700、文件 0600，清理期限 2026-11-21 或 T11 结束（较早者）。
 - 复验：`python3 scripts/acceptance/check_evidence.py --task T01` → `T01 W0 evidence check passed: only W0 evidence was evaluated.`（exit 0）；`git diff --check`（exit 0）；五个受限 ignore 探针均命中（exit 0）。
+
+
+## MALI-67 W0 当前检出重采及原件独立清单（2026-11-07）
+
+- 受控原件来源不可从本执行检出恢复，按已登记的本机替代范围重新采集；所有操作仅用 `127.0.0.1:3307` 的本任务隔离 schema `wda_t01_20261107_r2` 与本任务私有目录。登记远端和 `./logs` 仍为 `NOT_VERIFIED`。
+- MySQL 8.0.46：专用只读主体 SELECT 返回本 schema 的 `synthetic` marker，写探针被 1142 拒绝；临时只读和服务主体均已清理，不改共享账号/角色。真实服务从当前 checkout 的 `backend` cwd 启动，`GET /api/health` 为 HTTP 200；响应中的 `consistent=false` 保留原样。服务 SQLAlchemy 会话实测指向本 schema/3307。
+- 本地私有日志以 0400 实测可读且写入拒绝；原件目录 0700、原件文件 0600，计划保留至 2026-11-21 或 T11 完成（较早者）。
+- 独立受控清单：`local-runtime/originals.manifest.json`。校验器对 `raw/` 和 `local-runtime/` 原件逐件核相对路径、字节数、SHA-256，并校验登记授权源哈希；清单/授权缺失、缺件、多件或任一差异均非零。
+- 本轮原件索引：`raw/mysql-read.txt`、`raw/mysql-write-denied.txt`、`raw/service-health.txt`、`raw/service-health.json`、`raw/service-attribution.txt`、`raw/service-startup.log`、`local-runtime/audit.log`、`local-runtime/permission-check.txt`；原始件未入 Git、未作为公开附件。
+- 当前执行 checkout 与服务 SHA：`c71dc92f7d17b38886683dfa030206ce611db1e7`。W0 精确 verify：`python3 scripts/acceptance/check_evidence.py --task T01 && git diff --check`；实际输出 `T01 W0 local MySQL and service evidence: PASS`、`T01 W0 evidence check passed: only W0 evidence was evaluated.`，命令退出 0。
+
+- 失败路径实测：缺清单、缺原件、多原件、路径不符、字节数不符、SHA-256 不符、授权缺失及清单重复项均由 `--task T01` 非零拒绝（每项 checker 退出码非零）；恢复后精确 verify 退出 0。

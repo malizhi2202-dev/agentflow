@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import importlib.util
 from pathlib import Path
+import tempfile
 import unittest
 
 
@@ -23,6 +24,18 @@ class BootstrapLocalAuthTests(unittest.TestCase):
 
     def test_non_admin_cannot_claim_admin_permissions(self) -> None:
         self.assertFalse(bootstrap.validate_role("guest", "admin", ["user:manage"], False))
+
+    def test_private_raw_files_and_directories_are_restricted(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            raw_root = Path(temporary) / "raw"
+            nested = raw_root / "project"
+            nested.mkdir(parents=True)
+            evidence = nested / "audit.jsonl"
+            evidence.write_text("synthetic\n", encoding="utf-8")
+            bootstrap.secure_raw_permissions(raw_root)
+            self.assertEqual(raw_root.stat().st_mode & 0o777, 0o700)
+            self.assertEqual(nested.stat().st_mode & 0o777, 0o700)
+            self.assertEqual(evidence.stat().st_mode & 0o777, 0o600)
 
 
 if __name__ == "__main__":

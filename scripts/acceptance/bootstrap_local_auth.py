@@ -46,6 +46,17 @@ def validate_role(identity: str, role: str, permissions: list[str], expected_adm
     return role == "user" and not permissions and not expected_admin
 
 
+def secure_raw_permissions(raw_root: Path) -> None:
+    """Keep all task-private evidence at the declared directory/file modes."""
+    if not raw_root.exists():
+        return
+    for path in sorted(raw_root.rglob("*"), key=lambda item: len(item.parts), reverse=True):
+        if path.is_symlink():
+            raise RuntimeError("task-private evidence must not contain symlinks")
+        path.chmod(0o700 if path.is_dir() else 0o600)
+    raw_root.chmod(0o700)
+
+
 def _request(url: str, *, data: bytes | None = None, cookie: str | None = None) -> tuple[int, bytes, str | None]:
     headers = {"Content-Type": "application/json"} if data is not None else {}
     if cookie:
@@ -178,9 +189,12 @@ def run() -> int:
         print("exit_code=0")
         return 0
     finally:
-        with root.cursor() as cursor:
-            cursor.execute("DROP USER IF EXISTS 'wda_t02_auth'@'127.0.0.1'")
-        root.close()
+        try:
+            with root.cursor() as cursor:
+                cursor.execute("DROP USER IF EXISTS 'wda_t02_auth'@'127.0.0.1'")
+        finally:
+            root.close()
+            secure_raw_permissions(RAW)
 
 
 if __name__ == "__main__":

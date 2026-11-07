@@ -49,6 +49,7 @@ REGISTERED_AUTHORITY = {
     # this run. A raw self-assertion or a copied approval sentence is not proof.
     "source_sha256": "9756a1d0bd7b64bafc7e9ac45de20f8d974db9c82387d699cef5600ccef39c07",
 }
+LOCAL_T01_AUTHORIZATION_SOURCE_SHA256 = "ef75b1a2383cc7974c67dd6004a9d5300b84d7dc41b8d678ddbf7f3bd8ad21c6"
 
 PATTERNS = (
     ("credential", re.compile(r'''(?i)(?:password|passwd|secret|api[_-]?key|client[_-]?secret)["']?\s*[=:]\s*["']?[^\s,;"'}]+''')),
@@ -1258,11 +1259,85 @@ def scan_t01_w0() -> int:
                 if not scan_text(path):
                     failures += 1
 
+    # A separately stored, private manifest is the integrity authority for
+    # restored/recollected W0 originals.  It is deliberately outside raw/ and
+    # excludes itself from the enumerated original set.
+    manifest_path = local_root / "originals.manifest.json"
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        entries = manifest["originals"]
+        source = manifest.get("source")
+        authorization = manifest.get("authorization_basis")
+        authorization_hash = manifest.get("authorization_source_sha256")
+        if (not isinstance(source, str) or not source.strip()
+                or not isinstance(authorization, str)
+                or "127.0.0.1:3307" not in authorization
+                or "isolated schema" not in authorization
+                or authorization_hash != LOCAL_T01_AUTHORIZATION_SOURCE_SHA256):
+            report(manifest_path, "t01_original_manifest_source_or_authorization_missing")
+            failures += 1
+    except (OSError, UnicodeError, json.JSONDecodeError, KeyError, TypeError):
+        report(manifest_path, "t01_independent_original_manifest_missing_or_invalid")
+        failures += 1
+        entries = []
+    if not isinstance(entries, list):
+        report(manifest_path, "t01_independent_original_manifest_entries_invalid")
+        failures += 1
+        entries = []
+    listed: dict[str, tuple[int, str]] = {}
+    for entry in entries:
+        if not isinstance(entry, dict):
+            report(manifest_path, "t01_independent_original_manifest_entry_invalid")
+            failures += 1
+            continue
+        relative = entry.get("path")
+        size = entry.get("bytes")
+        digest = entry.get("sha256")
+        if (not isinstance(relative, str) or Path(relative).is_absolute()
+                or ".." in Path(relative).parts or relative in listed
+                or not isinstance(size, int) or isinstance(size, bool) or size < 0
+                or not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest)):
+            report(manifest_path, "t01_independent_original_manifest_entry_invalid")
+            failures += 1
+            continue
+        listed[relative] = (size, digest)
+    actual: dict[str, Path] = {}
+    for root in (raw_root, local_root):
+        if root.is_dir() and not root.is_symlink():
+            for path in root.rglob("*"):
+                if path.is_file() and path != manifest_path:
+                    actual[path.relative_to(EVIDENCE_ROOT / "T01").as_posix()] = path
+    for relative in sorted(set(listed) - set(actual)):
+        report(manifest_path, "t01_original_manifest_item_missing")
+        failures += 1
+    for relative in sorted(set(actual) - set(listed)):
+        report(actual[relative], "t01_original_not_in_independent_manifest")
+        failures += 1
+    for relative in sorted(set(actual) & set(listed)):
+        path = actual[relative]
+        expected_size, expected_digest = listed[relative]
+        try:
+            content = path.read_bytes()
+        except OSError:
+            report(path, "t01_original_unreadable_for_integrity_check")
+            failures += 1
+            continue
+        if len(content) != expected_size:
+            report(path, "t01_original_byte_count_mismatch")
+            failures += 1
+        if hashlib.sha256(content).hexdigest() != expected_digest:
+            report(path, "t01_original_sha256_mismatch")
+            failures += 1
+
     for path in all_files:
         relative = path.relative_to(EVIDENCE_ROOT / "T01").as_posix()
         if f"{relative}" not in index:
             report(index_path, "t01_raw_evidence_not_indexed")
             failures += 1
+
+    if manifest_path.is_file() and "local-runtime/originals.manifest.json" not in index:
+        report(index_path, "t01_independent_original_manifest_not_indexed")
+        failures += 1
 
     required_markers = (
         "T01-local-w0-20261107", "mysql-read.txt", "mysql-write-denied.txt",
