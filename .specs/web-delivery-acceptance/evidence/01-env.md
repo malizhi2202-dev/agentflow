@@ -8,11 +8,11 @@
 
 ## 隔离 MySQL 与只读权限
 
-只使用新建 schema `wda_t01_20261107_w0r1`（`127.0.0.1:3307`），不访问其他 schema。为服务和只读探针分别临时建立仅对此 schema 有权限的本机账号；探针后删除两个临时账号及内存口令，保留自有 schema 和合成 marker 供后续检查。服务启动期间按 MySQL PROCESSLIST 观察到 3 条服务账号到该 schema 的会话。
+只使用新建 schema `wda_t01_20261107_r2`（`127.0.0.1:3307`），不访问其他 schema。为服务和只读探针分别临时建立仅对此 schema 有权限的本机账号；探针后删除两个临时账号及内存口令，保留自有 schema 和合成 marker 供后续检查。服务启动期间按 MySQL PROCESSLIST 观察到 3 条服务账号到该 schema 的会话。
 
 ```text
 命令：Python PyMySQL 连接 127.0.0.1:3307，SELECT CURRENT_USER(), DATABASE(), @@port 和自有 probe_marker；再对 marker 执行 INSERT。
-读取退出码：0；身份：wda_t01_ro_20261107r2@127.0.0.1；库：wda_t01_20261107_w0r1；端口：3307；结果：synthetic。
+读取退出码：0；身份：wda_t01_ro_20261107r2@127.0.0.1；库：wda_t01_20261107_r2；端口：3307；结果：synthetic。
 写入退出码：1（预期拒绝）；MySQL 错误码：1142，INSERT 权限拒绝。
 账号清理命令退出码：0；未改共享账号/角色。原始脱敏输出：`raw/mysql-read.txt`、`raw/mysql-write-denied.txt`。
 ```
@@ -40,3 +40,12 @@
 受限原始文件索引：`raw/mysql-read.txt`、`raw/mysql-write-denied.txt`、`raw/service-health.txt`、`raw/service-health.json`、`raw/service-startup.log`、`raw/service-attribution.txt`、`local-runtime/audit.log`、`local-runtime/permission-check.txt`。敏感内容不进入此公开索引；临时凭据未写入文件。
 
 **实测项目判定**：W0 MySQL read probe: PASS；W0 MySQL write denial: PASS；same-SHA service startup: PASS（HTTP 200，实际 body 已索引）；W0 local log read-only probe: PASS。W0 overall: PASS（仅本机替代范围）；登记环境与 `./logs` 仍为 NOT_VERIFIED。**
+
+
+## W0 重新采集（接棒缺失原件后的恢复）
+
+- 批次：`T01-local-w0-20261107`；受限原件在上一执行工作树消失后重新采集，本节更新为当前唯一可复跑批次。
+- 本机隔离 schema：`wda_t01_20261107_r2`（`127.0.0.1:3307`）。本任务建立的只读账号执行 SELECT 退出 0，INSERT 被 MySQL 1142 拒绝；本任务临时服务账号仅获该 schema 权限，验证后删除；自有 schema 留给后续验收任务。
+- 同一 checkout `282b2fda` 使用 pyenv Python 3.14.0 启动本机服务，`GET /api/health` HTTP 200、命令退出 0；服务进程保有该隔离 schema 的 SQLAlchemy 会话。响应体原样位于 `raw/service-health.txt` 与 `raw/service-health.json`，既有 `consistent=false` 未更改。
+- 本地受限日志读成功、写拒绝；`./logs` 与远端 `192.168.36.129` 仍为 `NOT_VERIFIED`。五类身份仅在随后 T02-1 创建及登录。受限文件为目录 0700、文件 0600，清理期限 2026-11-21 或 T11 结束（较早者）。
+- 复验：`python3 scripts/acceptance/check_evidence.py --task T01` → `T01 W0 evidence check passed: only W0 evidence was evaluated.`（exit 0）；`git diff --check`（exit 0）；五个受限 ignore 探针均命中（exit 0）。
