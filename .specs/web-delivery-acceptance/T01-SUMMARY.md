@@ -121,6 +121,15 @@ T01 write_files：01-env.md、T01/raw、T01/local-runtime、check_evidence.py、
 未修改校验器、.gitignore、TASK、需求/设计或产品代码。T02 分母与状态未改；越界：0。
 ```
 
+## 最新续跑（2026-11-07 23:30 +08:00；当前 SHA `6ea7bb23334165287efd178f956291bab0630547`）
+
+- 已查阅 L-002：本次不依赖预存迁移库，拟从本任务新建独立 MySQL 实例；已查阅 L-014：MySQL 是必需方言，不用 SQLite 替代。当前分支 `agent/agent/mali-79`；未读取或复用监听于 127.0.0.1:3306/3307 的服务或凭据。
+- Python：`python3.14 --version` → `Python 3.14.0`；任务私有安装命令 `.specs/web-delivery-acceptance/.venv-t01/bin/python -m pip install -r backend/requirements.txt` 退出 0，含 PyMySQL 1.2.3、SQLAlchemy 2.1.8、FastAPI 0.162.1、Uvicorn 0.54.0。venv 位于被 ignore 的任务路径。
+- MySQL 能力探测：`/usr/sbin/mysqld --version` → `8.0.46-0ubuntu0.22.04.4`；`/usr/bin/mysql --version` 可用；`command -v docker/podman/nerdctl`、`mysql_install_db` 均无结果。监听探测仅发现既存 3306/3307，不尝试连接。
+- 新实例初始化尝试：`/usr/sbin/mysqld --no-defaults --initialize-insecure --basedir=/usr --datadir="$PWD/.specs/web-delivery-acceptance/evidence/T01/local-runtime/mysql-data" --user=malizhi`。数据目录不存在时仍失败，退出 1；关键 stderr：`Can't create directory '.../evidence/T01/local-runtime/mysql-data/' (OS errno 13 - Permission denied)`，随后 MySQL 报 `designated data directory ... is unusable`。这是本任务私有路径内的失败，不推断具体系统策略原因；未改共享 MySQL 配置或尝试提权。
+- 当前 W0 checker 命令 `.specs/web-delivery-acceptance/.venv-t01/bin/python scripts/acceptance/check_evidence.py --task T01` 退出 3，脱敏输出为：`t01_independent_original_manifest_missing_or_invalid`、`t01_w0_evidence_marker_missing`、`t01_required_probe_output_missing`。由于私有 MySQL 未能初始化，未生成或伪造 W0 探针、原件、manifest；W0/W1a/T02 均 pending，T03～T11 仍锁定。
+- `git diff --check` 退出 0。继续条件：需协调裁决本机 mysqld 在工作区私有 datadir 返回 errno 13 的可行隔离启动方式；现有探测结果不等同于只因 3307 凭据失败而停车。
+
 本次复投修订的 `git diff --name-only` 输出为 `.specs/web-delivery-acceptance/T01-SUMMARY.md` 与 `.specs/web-delivery-acceptance/evidence/01-env.md`；均在 T01 已批准文档写集内。`git diff --check` 退出码 0。私有原件未复制自其他 SHA 的 worktree；已发现的 sibling 原件 manifest 绑定 SHA `1e8ab671`，不满足本次 T01 的 `e3bdb7a6` / 当前 `b800929e` 同 SHA 复验要求。
 
 ## 阶梯判定 / 数据库迁移 / 破坏性变更
