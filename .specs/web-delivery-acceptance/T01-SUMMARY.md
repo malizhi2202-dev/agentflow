@@ -28,7 +28,9 @@
 - 隔离 schema：`wda_t01_m79_e3bd`；只写本任务自有 schema 与 synthetic marker。SELECT 退出码 0；专用只读用户 INSERT 被 MySQL 1142 拒绝。当前 checkout 的 API 独立启动于 `127.0.0.1:18079`，`/api/health` HTTP 200，活动服务 DB 会话 3，cwd/SHA/schema 已记入受限证据，运行进程已停止。
 - 保留期限：2026-11-21 或 T11 完成（较早者）。健康体中的 `consistent=false` 如实保留，不视为通过。
 
-## verify 输出
+## verify 输出与最终顺序复验记录
+
+以下是前一执行轮记录的原始命令输出摘要。该轮 W0 与 T02-1 使用 SHA `e3bdb7a677ca78c6785b2cb68053112a9a860898`，不代表当前 `b800929e2cda32bef314ce60bd56d7146877e9f6` 已完成同 SHA 干净检出复验。此前报告中的“最终顺序复验退出 0”只描述原执行轮结果；在本复核工作树，T01 私有目录与 `.venv-t01` 均不存在，不能重新核验原件或复现这些结果，故 W0/W1a 的公开门状态保持 pending，直到原件交接并在声明 SHA 上复验。
 
 ```text
 $ .specs/web-delivery-acceptance/.venv-t01/bin/python scripts/acceptance/check_evidence.py --task T01
@@ -48,8 +50,16 @@ $ .specs/web-delivery-acceptance/.venv-t01/bin/python scripts/acceptance/bootstr
 T02-1 auth probe: five synthetic identities login and /me PASS; authenticated OpenAPI 200; anonymous OpenAPI 401
 exit_code=0
 T02-1_auth_verify_exit=0
-final_T02-1_verify_exit=0（W0 最终 manifest 更新后顺序重跑完整 verify）
-final_W0_recheck_exit=0
+顺序复验命令（原执行轮，W0 最终 manifest 更新后）：
+1. `.specs/web-delivery-acceptance/.venv-t01/bin/python -m unittest discover -s scripts/acceptance -p 'test_bootstrap_local_auth.py'`
+2. `.specs/web-delivery-acceptance/.venv-t01/bin/python scripts/acceptance/bootstrap_local_auth.py --verify`
+3. `test -s .specs/web-delivery-acceptance/evidence/02-1-auth.md`
+4. `git check-ignore -q .specs/web-delivery-acceptance/evidence/T02-1/raw/probe.har`
+5. `git check-ignore -q .specs/web-delivery-acceptance/evidence/T02/raw/probe.har`
+6. `git diff --check`
+7. `.specs/web-delivery-acceptance/.venv-t01/bin/python scripts/acceptance/check_evidence.py --task T01`
+
+原执行轮上述各步依次退出码均记录为 0；步骤 1 输出 `Ran 11 tests / OK`，步骤 2 输出“五身份 login 与 /me PASS；authenticated OpenAPI 200；anonymous OpenAPI 401”，步骤 7 输出 `T01 W0 local MySQL and service evidence: PASS` 与 `T01 W0 evidence check passed: only W0 evidence was evaluated.`。原执行轮记录最终 T02-1/W0 顺序结果为 0。当前复核工作树无法重跑该链：T01 私有原件、独立 manifest 和 venv 均未随工作树提供，因此该历史结果不作为当前 SHA 的复验。
 
 $ test -s .specs/web-delivery-acceptance/evidence/02-1-auth.md; git check-ignore -q .specs/web-delivery-acceptance/evidence/T02-1/raw/probe.har; git check-ignore -q .specs/web-delivery-acceptance/evidence/T02/raw/probe.har; git diff --check
 T02-1_evidence_present_exit=0; T02-1_ignore_exit=0; T02_ignore_exit=0; T02-1_diff_check_exit=0
@@ -79,10 +89,13 @@ T02_evidence_check_exit=1
 
 ## 6 维自查
 
-- 纯证据采集与文档更新，无产品代码改动；没有新增依赖到项目清单。任务私有 venv 仅在被 ignore 的 change 路径中。
-- 已查阅 L-002：本轮用全新隔离 MySQL schema 和真实当前 checkout 服务探针，不依赖碰巧存在的已迁移库；与其反例不同。
-- 已查阅 L-014：本轮只验证 MySQL 的 `SELECT`/拒写权限和服务连接归属，不以 SQLite 结果替代真 MySQL；未运行 schema migration。
-- 调试经验：不复用历史 SHA 的公开索引或 Git blob 充当原件；本轮独立清单绑定当前 SHA 与实际原件。
+- **R1 认知负担**：本次只改两份验收文档，段落分别记录顺序命令/输出、公开门状态与缺失证据，不增加代码路径或抽象；当前工作树缺原件这一限制已前置说明。
+- **R2 变更传播**：核对当前 diff 的改动仅为 T01 摘要与 W0 索引；没有改 T02 分母、任务源、产品模块或其它任务产物，符合本轮文档纠正范围。
+- **R3 知识重复**：没有复制实现逻辑；把原有分散的最终退出码改为有序 verify 清单及各步骤的已记录结果，说明其历史执行 SHA，避免重复声称当前复验。
+- **R4 偶然复杂度**：本次没有新增代码、依赖或验证工具；保留现有结构，仅补完整复验步骤和状态解释。
+- **R5 依赖方向**：不涉及导入、模块依赖或运行时边界；Python 3.14 venv 为既有执行记录，当前工作树没有该环境，未声称重建或复跑。
+- **R6 领域准确性**：区分“原执行轮 T02-1 命令通过”与“W1a 同 SHA 干净检出门仍 pending”；公开索引保留未验证状态，不把历史 SHA 结果表述为当前通过。
+- **经验复核**：已查阅 L-002，本摘要记录隔离 schema 与服务探针的历史结果；已查阅 L-014，MySQL 结果没有用 SQLite 替代。当前复核缺少同 SHA 私有原件，故不重试历史成功结论，也不将其升级为当前证据。
 
 ## 越界检查（R6.5）
 
@@ -92,12 +105,14 @@ T01 write_files：01-env.md、T01/raw、T01/local-runtime、check_evidence.py、
 未修改校验器、.gitignore、TASK、需求/设计或产品代码。T02 分母与状态未改；越界：0。
 ```
 
+本次复投修订的 `git diff --name-only` 输出为 `.specs/web-delivery-acceptance/T01-SUMMARY.md` 与 `.specs/web-delivery-acceptance/evidence/01-env.md`；均在 T01 已批准文档写集内。`git diff --check` 退出码 0。私有原件未复制自其他 SHA 的 worktree；已发现的 sibling 原件 manifest 绑定 SHA `1e8ab671`，不满足本次 T01 的 `e3bdb7a6` / 当前 `b800929e` 同 SHA 复验要求。
+
 ## 阶梯判定 / 数据库迁移 / 破坏性变更
 
 不涉及生产代码、依赖清单、schema migration、破坏性变更；本地测试 schema 是隔离的任务自有数据。
 
 ## 遗留与状态
 
-- T01 本地替代 W0 校验通过；登记远端、`./logs` 仍为 NOT_VERIFIED。
-- T02-1 当前 SHA 的顺序复验通过。
+- 原执行轮记录 T01 本地替代 W0 校验通过；登记远端、`./logs` 仍为 NOT_VERIFIED。当前复核工作树无 T01 私有原件/manifest，当前 SHA 的独立重验尚未完成。
+- 原执行轮记录 T02-1 命令通过；同 SHA 干净检出复验缺证，W1a 保持 pending。
 - T02 尚未采集 live I/B/C 批次，`collect_t02.py --verify` 与 T02 evidence checker 均失败；T02 保持 pending，T03～T11 锁定。下一步从实时分母采集开始，按每批最多 5 ID 留持久证据与检查点。

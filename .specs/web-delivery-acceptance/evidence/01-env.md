@@ -7,4 +7,4 @@
 - 本任务受限日志读探针及权限结果见 `local-runtime/audit.log`、`local-runtime/permission-check.txt`；保留至 2026-11-21 或 T11 完成（较早者）。
 - Python：3.14.0；安装命令 `.specs/web-delivery-acceptance/.venv-t01/bin/python -m pip install -r backend/requirements.txt`，退出码 0。依赖版本及 venv 私有路径记录在 `T01-SUMMARY.md`。
 - 隔离原件（私有目录权限 0700，文件权限 0600）：`raw/mysql-read.txt`、`raw/mysql-write-denied.txt`、`raw/service-health.txt`、`raw/service-health.json`、`raw/service-startup.log`、`raw/service-attribution.txt`、`local-runtime/audit.log`、`local-runtime/permission-check.txt`。独立私有 manifest：`local-runtime/originals.manifest.json`，逐件记录相对路径、字节数和 SHA-256。
-- W0 MySQL read probe: PASS；W0 MySQL write denial: PASS；same-SHA service startup: PASS；W0 local log read-only probe: PASS。W0 overall: PASS（仅本机隔离替代范围）。登记环境仍 NOT_VERIFIED；`consistent=false` 未作为通过依据。W1a locked until T01 checker exit 0; W1a remains pending.
+- 原执行轮记录：W0 MySQL read probe、write denial、same-SHA service startup、local log read-only probe 均 PASS；范围仅为本机隔离替代环境。登记环境仍 NOT_VERIFIED；`consistent=false` 未作为通过依据。当前复核工作树没有 T01 私有原件及 manifest，且缺少同 SHA 干净检出复验记录，因此 **W0 当前 SHA 复核未完成，W1a/T02-1 保持 pending**。原执行轮 T02-1 命令通过记录不等同于同 SHA 干净检出验收通过。
