@@ -8,8 +8,8 @@
 - **活跃 Change**：`web-delivery-acceptance`（`CHANGE.md` 修订版 G1 复审 4/4 通过；`REQUIREMENT.md` 第八版需求门 4/4 通过；v27/v28 为独立历史工作，既有未提交改动需保护）。此前活跃 change `v27-ui-polish` 的实现、验证与浏览器走查状态见 `.specs/v27-ui-polish/TEST.md`。
   - 前序**已全部提交**：`v25-r25-clearance`（五笔 `bb54ea48/92e62cc7/66913ab1/9531ed8b/45a2526f` + 用户 `34991e73`）· `v24-doc-refresh` · `ui-parity`（`51fd105d`）· `v22-*` 三件 · `v23-multica-import`——**origin/main 已追至 `66aed2d5`（用户自推）**；本会话新笔（`68c54285` + docs）未推，push 与否仍留用户定
 - **当前阶段**：4-dev；MALI-79 从保留成果恢复后续跑 W0→W1a→T02。
-- **当前 Task**：当前执行 checkout `agent/agent/mali-79`，HEAD `23cba6d6e2a9f07725b49da9e88b0590506eda4c`；批准任务源 `c3321d67` 与 `9eba4c2e` 可核为祖先。当前 T01 私有证据目录及独立清单缺失，W0 前置检查退出 4；T02 checker 测试 13 项中 12 项因同一缺失清单报错。T02 实时批次 0，仍 pending；T03～T11 锁定。续跑实况见 `.specs/web-delivery-acceptance/T02-PROGRESS.md`。
-- **中断任务**：在当前 HEAD 隔离环境重建/重采 T01 私有原件与清单，先使 W0 verify 通过；之后按序复验 W1a/T02-1，再开始 T02 实时 I/B/C 采集、原件哈希与脱敏扫描，并完成精确 verify 和同 SHA 干净检出复验。不要将旧 SHA 原件、静态 275/254/44 或历史通过结果抵扣本轮；T03～T11 不得释放。
+  - **当前 Task**：MALI-79 checkout `agent/agent/mali-79`，最终 HEAD `55c498cb91df88f1e2a72eb9157a84614f075e82`；协调指定 SHA `2b2d5596fe6e5fd5abef968930065fbe0c84b32a` 为其祖先。T01 私有路径已创建并被 ignore；`mysqld --initialize-insecure` 在自有 datadir 失败（OS errno 13），没有实例/合成库/原件。Python 3.14 私有 venv 及 requirements 安装退出 0；W0 checker 退出 3，`git diff --check` 退出 0。W0/W1a/T02 仍 pending；T03～T11 锁定。续跑实况见 `.specs/web-delivery-acceptance/T01-SUMMARY.md`。
+  - **中断任务**：待协调提供 mysqld 可访问的本任务私有 datadir 执行方式，或环境维护方解决当前拒绝；之后在最终 SHA 重采 T01 原件与独立清单，逐件核权限/长度/SHA-256/敏感扫描，W0 退出 0 后按序复验 W1a/T02-1，再继续 T02。不要将旧 SHA 原件、静态 275/254/44 或历史通过结果抵扣本轮；T03～T11 不得释放。
 - **已留档议题**：`web-acceptance-report-automation`（v2 仅为验收证据自动汇总与报表效率增强，不承接 v1 原始诉求）。
 - **ai_context_doc**：`CLAUDE.md`（2026-10-24 用户选定；`.specs/CONTEXT.md` 已作废不用）
 - **last_intel_scan**：（未跑；按用户选择跳过）

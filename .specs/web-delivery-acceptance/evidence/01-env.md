@@ -28,3 +28,14 @@ BLOCKED .specs/web-delivery-acceptance/evidence/T01/raw: t01_required_probe_outp
 ```
 
 - `git diff --check`：退出 **0**，无输出。W0 失败，按依赖顺序未运行 T02-1 verify；未开始 T02 实时分母采集。两门均待后续重采与验证，不允许用历史结果抵扣。
+
+## 2026-11-07 本轮本机隔离 MySQL 恢复尝试
+
+- 执行分支：`agent/agent/mali-79`；指定 SHA `2b2d5596fe6e5fd5abef968930065fbe0c84b32a` 是当前 HEAD `55c498cb91df88f1e2a72eb9157a84614f075e82` 的祖先（祖先检查退出 0）。依 TASK 的最终 SHA 绑定要求，本轮不把旧 SHA 原件或结果当作当前 HEAD 证据。
+- 忽略规则：`git check-ignore -v` 确认 T01 `raw/` 与 `local-runtime/` 均被 `.gitignore` 精确忽略。自有 T01 私有目录创建后权限为 0700；未写入任何 MySQL 原件或 manifest。
+- 只读环境核验：`id` 显示当前用户 `malizhi`；`/usr/sbin/mysqld --version` 为 `8.0.46-0ubuntu0.22.04.4`。`ss -ltn '( sport = :3308 )'` 未显示 listener，退出 0；本轮没有连接 3306/3307。当前 shell confinement 查询为 `unconfined`，`aa-status --enabled` 退出 0；未修改任何系统/共享配置。
+- 初始化尝试 1：`/usr/sbin/mysqld --no-defaults --initialize-insecure --basedir=/usr --datadir="$PWD/.specs/web-delivery-acceptance/evidence/T01/local-runtime/mysql-data" --user=malizhi`，退出 1。为避免公开绝对路径，stderr 摘要为 MySQL 报 `OS errno 17 - File exists`，并判定 datadir unusable；该空目录由本轮预先创建。
+- 初始化尝试 2：移除本轮创建的空 datadir 后，以同命令重试，退出 1。stderr 摘要为 `OS errno 13 - Permission denied`，随后 `designated data directory ... is unusable`。
+- 初始化尝试 3：在确认空 datadir 不存在后去掉 `--user=malizhi`，其余参数相同，退出 1；仍为 `OS errno 13 - Permission denied`，随后 datadir unusable。当前 shell 对同一私有父目录的写探针成功，MySQL 进程/存储访问的具体拒绝层尚未确认；未尝试提权或绕过系统限制。
+- 3308 已在启动前重新核为可用，但初始化失败，因此没有启动实例、schema、合成账号或数据。未生成服务、MySQL 权限、日志探针、manifest；不得将任何 W0 项记为 PASS。
+- 当前 W0/W1a/T02 状态仍 PENDING。下一步需由协调方提供符合隔离规则且 mysqld 可访问的任务私有 datadir 执行路径，或由环境维护方解除该执行环境对私有 datadir 的拒绝；收到可用路径后再从最终 SHA 重采并验证。登记远端和 `./logs` 仍 **NOT_VERIFIED**。

@@ -160,3 +160,21 @@ BLOCKED .specs/web-delivery-acceptance/evidence/T01/raw: t01_required_probe_outp
 - `git diff --check` 单独运行退出 **0**，无输出。W0 未通过，所以依赖屏障阻止了 T02-1 精确 verify；本轮未运行它，也未采 T02。W0/W1a/T02 保持 pending，T03～T11 继续锁定。没有可核路径/权限/字节数/SHA-256/敏感扫描的原件；四席不复投。
 - MySQL 前置失败的 stderr 摘要：本机 3307 无凭据探测被拒绝（当前用户、未提供密码）；已存在 listener 不足以证明本任务隔离 schema 或授权。下一步为该 SHA 在自有隔离服务中取得可核验 MySQL 环境，按 TASK 重采后再运行 checker；不要复用或修改现存实例。
 - 本轮 tracked diff 限于 `T01-SUMMARY.md` 与 `evidence/01-env.md`，二者为父级明确授权的文档更新；未修改 T02 分母/任务源/产品代码。
+
+## 本轮恢复执行（2026-11-07；最终检出 SHA `55c498cb91df88f1e2a72eb9157a84614f075e82`）
+
+- **写前核对**：当前分支 `agent/agent/mali-79`；协调指定 SHA `2b2d5596fe6e5fd5abef968930065fbe0c84b32a` 是当前 HEAD 的祖先（`git merge-base --is-ancestor ... HEAD` 退出 0）。保留当前分支 HEAD，不重置到旧提交。TASK T01 写集核为 `01-env.md`、`T01/raw/**/*`、`T01/local-runtime/**/*`、`check_evidence.py`、必要时 `.gitignore`；本轮仅补两份获准工件。`git check-ignore -v` 对 T01 `raw/` 和 `local-runtime/` 均命中 `.gitignore`。本任务 `T01`、`raw`、`local-runtime` 目录权限 0700。
+- **经验复核（R1.8）**：已查阅 L-002、L-014。差异是本轮尝试直接从当前最终 SHA 建立新的隔离 MySQL 实例，不读取 3306/3307、不复用其它 SHA 数据；MySQL 初始化在工作区私有 datadir 返回权限拒绝，故没有重试共享实例或用 SQLite 替代。
+- **运行时与端口探测**：`id` → `uid=1000(malizhi)`；`/usr/sbin/mysqld --version` → `8.0.46-0ubuntu0.22.04.4`；`ss -ltn '( sport = :3308 )'` → 未见 listener，退出 0。未连接 3306/3307。当前 shell `/proc/self/attr/current` 为 `unconfined`、`aa-status --enabled` 退出 0；本轮对私有父目录 `touch` 写探针成功并删除自有空探针。拒绝层尚未确认；未修改系统/共享配置、未提权、未尝试绕过限制。
+- **MySQL 初始化尝试 1**：`/usr/sbin/mysqld --no-defaults --initialize-insecure --basedir=/usr --datadir="$PWD/.specs/web-delivery-acceptance/evidence/T01/local-runtime/mysql-data" --user=malizhi`，退出 1。datadir 由本轮预先建成空目录；stderr 为 `Can't create directory ... (OS errno 17 - File exists)`，随后 `designated data directory ... is unusable`。
+- **尝试 2**：移除本轮自建的空 datadir 后运行同一命令，退出 1。stderr 摘要：`OS errno 13 - Permission denied`，随后 `designated data directory ... is unusable`。
+- **尝试 3**：确认 datadir 不存在后移除 `--user=malizhi` 再运行，退出 1；仍为 `OS errno 13 - Permission denied`，随后 datadir unusable。无实例启动、无数据库连接；未创建 schema、账号、数据或合成探针。
+- **Python 3.14 环境**：断点中的 venv 未出现在当前工作树。按授权使用 `umask 077 && python3.14 -m venv .specs/web-delivery-acceptance/.venv-t01`，退出 0；`chmod 700` 后安装 `.specs/web-delivery-acceptance/.venv-t01/bin/python -m pip install -r backend/requirements.txt` 退出 0。Python 3.14.0；FastAPI 0.162.1、SQLAlchemy 2.1.8、PyMySQL 1.2.3、Uvicorn 0.54.0 等依赖已在私有 venv 安装，路径被 ignore。
+- **W0 精确 verify**：`.specs/web-delivery-acceptance/.venv-t01/bin/python scripts/acceptance/check_evidence.py --task T01` 退出 **3**；脱敏输出为 `originals.manifest.json: t01_independent_original_manifest_missing_or_invalid`、`01-env.md: t01_w0_evidence_marker_missing`、`T01/raw: t01_required_probe_output_missing`。缺失原因是无法初始化本地实例，未伪造 manifest 或探针。
+- `git diff --check` 退出 **0**，无输出。W0 未通过，因此按顺序**未运行** W1a/T02-1 精确 verify，也未采 T02；W0/W1a/T02 保持 pending，T03～T11 继续锁定，四席不复投。`01-env.md` 记录本轮真实尝试和失败状态；未宣称实例归属、连接或探针通过。
+- **下一步**：协调方需提供仍符合 `evidence/T01/local-runtime` 私有隔离要求且 mysqld 可写的执行方式，或由环境维护方处理当前执行环境拒绝；随后在最终 SHA 重采原件、独立 manifest 和 W0 探针，再按门禁顺序执行。
+
+### 越界检查（R6.5）
+
+- 当前 TASK T01 写集包含 `evidence/01-env.md`、`evidence/T01/raw/**/*`、`evidence/T01/local-runtime/**/*`、`scripts/acceptance/check_evidence.py`、必要时 `.gitignore`；经父级另行批准，T01-SUMMARY 用于记录恢复执行结果。
+- 本轮 tracked 改动仅 `T01-SUMMARY.md` 与 `evidence/01-env.md`；私有 venv、T01 运行目录被 ignore。未改 TASK、REQUIREMENT、DESIGN、T02 分母或产品代码；越界 0。
