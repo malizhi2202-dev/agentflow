@@ -109,7 +109,7 @@ BLOCKED .specs/web-delivery-acceptance/evidence/T01/raw: t01_required_probe_outp
 - **R2 变更传播**：核对当前 diff 的改动仅为 T01 摘要与 W0 索引；没有改 T02 分母、任务源、产品模块或其它任务产物，符合本轮文档纠正范围。
 - **R3 知识重复**：没有复制实现逻辑；把原有分散的最终退出码改为有序 verify 清单及各步骤的已记录结果，说明其历史执行 SHA，避免重复声称当前复验。
 - **R4 偶然复杂度**：本次没有新增代码、依赖或验证工具；保留现有结构，仅补完整复验步骤和状态解释。
-- **R5 依赖方向**：不涉及导入、模块依赖或运行时边界；Python 3.14 venv 为既有执行记录，当前工作树没有该环境，未声称重建或复跑。
+- **R5 依赖方向**：不涉及导入、模块依赖或运行时边界；本轮在当前 SHA 重建任务私有 Python 3.14 venv 并安装 backend requirements，详见下方本轮复核记录。
 - **R6 领域准确性**：区分“原执行轮 T02-1 命令通过”与“W1a 同 SHA 干净检出门仍 pending”；公开索引保留未验证状态，不把历史 SHA 结果表述为当前通过。
 - **经验复核**：已查阅 L-002，本摘要记录隔离 schema 与服务探针的历史结果；已查阅 L-014，MySQL 结果没有用 SQLite 替代。当前复核缺少同 SHA 私有原件，故不重试历史成功结论，也不将其升级为当前证据。
 
@@ -131,4 +131,23 @@ T01 write_files：01-env.md、T01/raw、T01/local-runtime、check_evidence.py、
 
 - 原执行轮记录 T01 本地替代 W0 校验通过；登记远端、`./logs` 仍为 NOT_VERIFIED。当前复核工作树无 T01 私有原件/manifest，当前 SHA 的独立重验尚未完成。
 - 原执行轮记录 T02-1 命令通过；同 SHA 干净检出复验缺证，W1a 保持 pending。
-- T02 尚未采集 live I/B/C 批次；历史 `collect_t02.py --verify` 与 T02 evidence checker 失败，T02 保持 pending，T03～T11 锁定。下一步先在当前交付 SHA 补齐/重采 W0 原件和独立 manifest，核逐件权限、字节数、SHA-256 与脱敏；W0 checker 退出 0 后再顺序重跑 T02-1 精确 verify。仅 W0 与 W1a 同 SHA verify 均退出 0 后，才开始 T02 实时分母采集，每批最多 5 ID 并持久记录证据与检查点。
+- T02 尚未采集 live I/B/C 批次；历史 `collect_t02.py --verify` 与 T02 evidence checker 失败，T02 保持 pending，T03～T11 锁定。**下一步先在当前执行 SHA `2b2d5596fe6e5fd5abef968930065fbe0c84b32a` 解决新建隔离 MySQL 的本机连接/授权前置并重采 T01 原件和独立 manifest**；逐件核权限、路径、字节数、SHA-256 与敏感信息扫描，W0 checker 退出 0 后再按 TASK 顺序跑 T02-1 精确 verify。仅 W0 与 W1a 同 SHA verify 均退出 0，且原件可在受控复核检出核验后，才请原四席复投；未复投通过前不得开始 T02 实时分母采集。
+
+## 2026-11-07 当前执行 SHA W0/W1a 前置补齐
+
+- 执行分支 `agent/agent/mali-79`，选择 SHA `2b2d5596fe6e5fd5abef968930065fbe0c84b32a`；`95beed4c`、`c3321d67`、`9eba4c2e` 均为祖先（各 `git merge-base --is-ancestor` 退出 0）。文档更新前 `git diff --quiet` 退出 0，tracked checkout 干净；根 `STATE.md` 仍指向旧 HEAD，T01 专用 PROGRESS 不存在，接续上下文见 `.specs/web-delivery-acceptance/T02-PROGRESS.md`。
+- L-002、L-014 已查阅，本次差异是只在本轮 SHA 绑定的新鲜隔离服务/schema 重采；不复用旧 SHA 原件/manifest、历史输出或主服务。当前本机 3307 已有 `mysqld` 监听；无凭据只读探测 `mysqladmin --protocol=tcp -h127.0.0.1 -P3307 ping` 返回 `Access denied ... (using password: NO)`，未读取凭据、未改写该实例，也未伪造隔离 MySQL 证据。
+- `.specs/web-delivery-acceptance/.venv-t01` 由 `python3.14 -m venv .specs/web-delivery-acceptance/.venv-t01` 创建，退出 0；目录设为私有并被 `.gitignore` 忽略。安装命令 `.specs/web-delivery-acceptance/.venv-t01/bin/python -m pip install -r backend/requirements.txt` 最终退出 0（首次联网解析被 DNS 超时取消；批准联网重试后成功）。解释器 `Python 3.14.0`；FastAPI 0.162.1、SQLAlchemy 2.1.8、PyMySQL 1.2.3、Uvicorn 0.54.0、httpx 0.28.1。
+- 精确 W0 checker：`.specs/web-delivery-acceptance/.venv-t01/bin/python scripts/acceptance/check_evidence.py --task T01`，退出 **5**。完整输出：
+
+```text
+BLOCKED .specs/web-delivery-acceptance/evidence/T01/raw: t01_restricted_directory_missing_or_unsafe
+BLOCKED .specs/web-delivery-acceptance/evidence/T01/local-runtime: t01_restricted_directory_missing_or_unsafe
+BLOCKED .specs/web-delivery-acceptance/evidence/T01/local-runtime/originals.manifest.json: t01_independent_original_manifest_missing_or_invalid
+BLOCKED .specs/web-delivery-acceptance/evidence/01-env.md: t01_w0_evidence_marker_missing
+BLOCKED .specs/web-delivery-acceptance/evidence/T01/raw: t01_required_probe_output_missing
+```
+
+- `git diff --check` 单独运行退出 **0**，无输出。W0 未通过，所以依赖屏障阻止了 T02-1 精确 verify；本轮未运行它，也未采 T02。W0/W1a/T02 保持 pending，T03～T11 继续锁定。没有可核路径/权限/字节数/SHA-256/敏感扫描的原件；四席不复投。
+- MySQL 前置失败的 stderr 摘要：本机 3307 无凭据探测被拒绝（当前用户、未提供密码）；已存在 listener 不足以证明本任务隔离 schema 或授权。下一步为该 SHA 在自有隔离服务中取得可核验 MySQL 环境，按 TASK 重采后再运行 checker；不要复用或修改现存实例。
+- 本轮 tracked diff 限于 `T01-SUMMARY.md` 与 `evidence/01-env.md`，二者为父级明确授权的文档更新；未修改 T02 分母/任务源/产品代码。
