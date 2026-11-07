@@ -112,6 +112,15 @@ describe('侧栏分组', () => {
     expect(screen.getByRole('button', { name: '用户管理' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '团队与小队' })).toBeInTheDocument();
   });
+
+  it.each(['/home', '/detail', '/specs', '/runtime', '/workflow', '/roles', '/docs', '/templates'])(
+    '旧入口 %s 不再挂载遗留页面，回落到项目页', async (path) => {
+      window.history.replaceState({}, '', path);
+      await renderApp('admin');
+      expect(screen.getByRole('heading', { name: '项目' })).toBeInTheDocument();
+      expect(screen.queryByRole('heading', { name: /工作台|变更详情|规格|运行时数据|工作流画布|文档/ })).toBeNull();
+    },
+  );
 });
 
 describe('文档资料 · 原型入口仅管理员可见', () => {

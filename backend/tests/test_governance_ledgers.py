@@ -194,6 +194,21 @@ class TestApiTrigger(_Base):
         self.assertEqual(code2, 200)
         self.assertEqual(body2["semantics"], "duplicate")
 
+    def test_invoke_malformed_json_is_rejected_without_queuing_run(self):
+        """坏载荷不能被当作空对象接受；API 与 webhook 入口保持同一 JSON 合同。"""
+        auto = self._auto(name="api-invalid-json")
+        _trigger, token = svc.add_trigger(self.db, auto, {"kind": "api"})
+
+        code, body = svc.invoke_api_trigger(self.db, token, {}, b'{"k":')
+
+        self.assertEqual(code, 400)
+        self.assertEqual(body["semantics"], "rejected")
+        from models.automation import AutomationRun
+        self.assertEqual(self.db.query(AutomationRun).filter_by(automation_id=auto.id).count(), 0)
+        delivery = self.db.query(AutomationDelivery).filter_by(id=body["delivery_id"]).one()
+        self.assertEqual(delivery.status, "rejected")
+        self.assertEqual(delivery.response_code, 400)
+
     def test_invoke_wrong_kind_rejected(self):
         auto = self._auto(name="api3")
         trigger, token = svc.add_trigger(self.db, auto, {"kind": "webhook"})
