@@ -7,9 +7,9 @@
 
 - **活跃 Change**：`web-delivery-acceptance`（`CHANGE.md` 修订版 G1 复审 4/4 通过；`REQUIREMENT.md` 第八版需求门 4/4 通过；v27/v28 为独立历史工作，既有未提交改动需保护）。此前活跃 change `v27-ui-polish` 的实现、验证与浏览器走查状态见 `.specs/v27-ui-polish/TEST.md`。
   - 前序**已全部提交**：`v25-r25-clearance`（五笔 `bb54ea48/92e62cc7/66913ab1/9531ed8b/45a2526f` + 用户 `34991e73`）· `v24-doc-refresh` · `ui-parity`（`51fd105d`）· `v22-*` 三件 · `v23-multica-import`——**origin/main 已追至 `66aed2d5`（用户自推）**；本会话新笔（`68c54285` + docs）未推，push 与否仍留用户定
-- **当前阶段**：4-dev 待执行；范围同步版 TASK 门 3/4 通过，工程效能反对票和 T10/T11 修复验收条件已记录；逐 task 自动化三票均为 👤。
-- **当前 Task**：从 T01 隔离环境与验收校验器开始；按 TASK 波次执行，T01～T11 均遵守人工介入策略及安全红线。
-- **中断任务**：功能验收未执行；T01 隔离环境待核实，实时 I/B 分母和 owner 待 T02 冻结；T10 须修正并实测 CI 失败退出码传播。
+- **当前阶段**：4-dev；MALI-79 执行 W1b/T02，入口前置基线待纠正。
+- **当前 Task**：T02 实时 I/B/C 分母与唯一 owner；当前检出未包含任务要求的 MALI-77 合并提交与最新版 TASK。
+- **中断任务**：T02 未开始运行时采集；详见 `.specs/web-delivery-acceptance/T02-PROGRESS.md`。恢复需在包含 `95beed4c` 且 TASK 与 `c3321d67` 对齐的执行检出上，确认实际 T02 write_files 与任务描述授权列表一致后，依序重跑上游 verify。
 - **已留档议题**：`web-acceptance-report-automation`（v2 仅为验收证据自动汇总与报表效率增强，不承接 v1 原始诉求）。
 - **ai_context_doc**：`CLAUDE.md`（2026-10-24 用户选定；`.specs/CONTEXT.md` 已作废不用）
 - **last_intel_scan**：（未跑；按用户选择跳过）
