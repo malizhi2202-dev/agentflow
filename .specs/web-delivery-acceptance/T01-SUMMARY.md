@@ -174,6 +174,16 @@ BLOCKED .specs/web-delivery-acceptance/evidence/T01/raw: t01_required_probe_outp
 - `git diff --check` 退出 **0**，无输出。W0 未通过，因此按顺序**未运行** W1a/T02-1 精确 verify，也未采 T02；W0/W1a/T02 保持 pending，T03～T11 继续锁定，四席不复投。`01-env.md` 记录本轮真实尝试和失败状态；未宣称实例归属、连接或探针通过。
 - **下一步**：协调方需提供仍符合 `evidence/T01/local-runtime` 私有隔离要求且 mysqld 可写的执行方式，或由环境维护方处理当前执行环境拒绝；随后在最终 SHA 重采原件、独立 manifest 和 W0 探针，再按门禁顺序执行。
 
+## 2026-11-07 AppArmor 裁决后的恢复核验
+
+- 当前工作树分支为 `agent/agent/mali-79`，HEAD=`04160fdf1490b6cef53e716ff23f804f44d5d946`；裁决指定 SHA `6ea7bb23334165287efd178f956291bab0630547` 存在且是当前 HEAD 祖先（`git merge-base --is-ancestor ... HEAD` 退出 0），但当前 HEAD 并非该 SHA。为避免改动分支位置，本轮没有 checkout/reset；下列审计属于当前工作树只读核验。
+- **R1.8 经验复核**：已查阅 L-002、L-014。差异是本轮不再对 `/usr/sbin/mysqld` 重试或改权限，而只核审计并检查可复用的独立 MySQL 8.0 用户态包；未触碰共享实例或系统安全配置。
+- `namei -l .specs/web-delivery-acceptance/evidence/T01/local-runtime/mysql-data` 显示当前工作树在 `evidence/T01` 处即为 `No such file or directory`；因此本轮没有重用旧工作树目录或原件。
+- 只读审计：`/var/log/syslog` 行 740608、740681 分别为 `/usr/sbin/mysqld` 对目标 `mysql-data/` 与 `mysql-data/instance/` 的 `operation="open"` 拒绝；行 741588 为同 profile 对目标 `mysql-data/` 的 `operation="mkdir"` 拒绝，`denied_mask="c"`。`/etc/apparmor.d/usr.sbin.mysqld:60-61` 仅允许 `/var/lib/mysql/` 及其内容；`/etc/apparmor.d/local/usr.sbin.mysqld` 为空。没有执行任何系统策略修改。
+- 本机复用包探测：在当前任务私有树、`/home/malizhi`（maxdepth 6）、`/opt` 与 `/usr/local` 查询独立 `mysqld` 和 MySQL 8.0 tarball，均无结果。官方 MySQL 下载页面仅公布 8.0.46 包 MD5 与 GPG 签名，没有该包的官方 SHA-256 值；因此按协调裁决的校验条件不下载未能用官方 SHA-256 核验的发行包。独立发行包不可取得，本轮没有实例、初始化命令或实例启动结果；不尝试改权限、复制系统二进制、连接 3306/3307，亦不接触其它端口。
+- **W0 状态**：无实例，不能重采当前 SHA 原件/独立 manifest/探针；W0 继续 PENDING。W0/W1a/T02 均 pending，T03～T11 仍锁定。下一步请协调方提供带可核验官方 SHA-256 的官方包来源/摘要，或调整包校验裁决；获包并校验后才在 ignore 私有路径安装、重采并顺序验证。
+- 首次写入前 `git status --short --branch` 为分支 `agent/agent/mali-79`，只有既存 untracked `.multica/`、`AGENTS.md`；`git check-ignore -v` 确认 T01 `raw/`、`local-runtime/` 精确命中现行忽略规则。当前本轮 tracked 修改限于本摘要和 `evidence/01-env.md`。
+
 ### 越界检查（R6.5）
 
 - 当前 TASK T01 写集包含 `evidence/01-env.md`、`evidence/T01/raw/**/*`、`evidence/T01/local-runtime/**/*`、`scripts/acceptance/check_evidence.py`、必要时 `.gitignore`；经父级另行批准，T01-SUMMARY 用于记录恢复执行结果。

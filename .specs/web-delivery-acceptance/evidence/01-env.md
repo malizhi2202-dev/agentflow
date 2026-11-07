@@ -29,6 +29,14 @@ BLOCKED .specs/web-delivery-acceptance/evidence/T01/raw: t01_required_probe_outp
 
 - `git diff --check`：退出 **0**，无输出。W0 失败，按依赖顺序未运行 T02-1 verify；未开始 T02 实时分母采集。两门均待后续重采与验证，不允许用历史结果抵扣。
 
+## 2026-11-07 AppArmor 裁决后的只读核验
+
+- 当前工作树 HEAD `04160fdf1490b6cef53e716ff23f804f44d5d946`，指定 SHA `6ea7bb23334165287efd178f956291bab0630547` 是其祖先；当前 HEAD 与指定 SHA 不同。本轮未移动分支位置。
+- `namei -l .specs/web-delivery-acceptance/evidence/T01/local-runtime/mysql-data`：在 `evidence/T01` 返回 `No such file or directory`。没有本轮私有 datadir 或受限原件。
+- 主机审计 `/var/log/syslog:740608`、`:740681`：profile `/usr/sbin/mysqld` 对任务路径 `mysql-data/`、`mysql-data/instance/` 的 `open` 被拒；`:741588`：对任务路径 `mysql-data/` 的 `mkdir` 被拒（`denied_mask="c"`）。`/etc/apparmor.d/usr.sbin.mysqld:60-61` 只显式允许 `/var/lib/mysql/` 数据目录；`/etc/apparmor.d/local/usr.sbin.mysqld` 为空。没有修改权限或系统策略。
+- 本机独立 MySQL 二进制/tarball只读搜索（任务私有树、`/home/malizhi` maxdepth 6、`/opt`、`/usr/local`）无命中。官方 MySQL Community Server 下载页只列 8.0.46 包的 MD5 与 GPG 签名，没有官方 SHA-256；按裁决要求未下载无法按官方 SHA-256 核验的包。未复制/改名 `/usr/sbin/mysqld`，未接触 3306/3307 或其它实例。
+- **本轮结果：**独立官方发行包无法按当前校验条件取得；没有实例/数据/探针/manifest。W0 继续 PENDING，未运行后续 W1a/T02。下一步：协调方提供该官方包可核验的 SHA-256 来源/值或更新包校验裁决；之后才安装到被 ignore 的 T01 私有运行目录并重采。
+
 ## 2026-11-07 本轮本机隔离 MySQL 恢复尝试
 
 - 执行分支：`agent/agent/mali-79`；指定 SHA `2b2d5596fe6e5fd5abef968930065fbe0c84b32a` 是当前 HEAD `55c498cb91df88f1e2a72eb9157a84614f075e82` 的祖先（祖先检查退出 0）。依 TASK 的最终 SHA 绑定要求，本轮不把旧 SHA 原件或结果当作当前 HEAD 证据。
