@@ -237,8 +237,12 @@ MALI-63 在 `agent/agent/mali-63` 的 `cf475fef` 留有 70 件受限原件恢复
 - 结果：4/4 ✅，无反对票或待二次确认的严重问题；仅放行修复后的任务计划。T02 保持 pending，T03～T11 锁定；开发执行须先从可检出的修复提交依序复验 W0→W1a，再采集 T02。
 
 
-### MALI-79 当前批次 schema 绑定修订（2026-11-07，待 Task 门）
+### MALI-79 当前批次 schema 绑定修订 Task 门（2026-11-07，基线 `626efc0e`）
 
 - T01 在 `80d2c72` 的干净检出重采并精确 verify 退出 0；T02-1 单测 4 项退出 0，但脚本当前从旧索引选中 `wda_t01_20261107_r2`，完整 verify 未执行。新批次为 `wda_t01_m79_20261107`，旧 schema 非本轮所有，禁止认证写入。
-- 本轮只修 T02-1 的 read_files、action、done 与状态；原有脚本/测试/证据 write_files 及精确 verify 命令不变。W0→W1a→W1b 依赖不变；新门禁通过前 T02-1 pending、T02 pending、T03～T11 锁定。
-- Task 门：待四角色证据票；本修订不能借用 `e2b6eebc` 旧票，运行时 verify 未执行。
+- 本轮只修 T02-1 的 read_files、action、done 与状态；原有脚本/测试/证据 write_files 及精确 verify 命令不变。W0→W1a→W1b 依赖不变；门禁通过后仍须运行时实测，T02-1 pending、T02 pending、T03～T11 锁定。
+- 🟫 工程效能专家 ✅：`626efc0e:TASK.md:69-76,79-86` 将清单、端口、schema、SHA 与实际连接核对前置于写入；旧批次/歧义由原脚本及单测写集拒绝，W0→W1a→W1b 串行屏障和精确 verify 不变，新增一次前置核对及负例测试。
+- 🟦 架构师 ✅：`626efc0e:TASK.md:69-76` 以本轮 W0 verify、T01 私有清单和脱敏索引锁定来源，并核 `DATABASE()`、服务 datasource 与授权范围；`git show --format= --check 626efc0e` 退出 0，符合 `DESIGN.md:22-24,48,65,75`。
+- 🟩 研发负责人 ✅：`626efc0e:TASK.md:71-76` 维持 T02-1 原写集，旧批次/歧义须零写入拒绝；现有 `bootstrap_local_auth.py:169-180` 硬编码旧 schema，必须在执行阶段修复。`git diff-tree --no-commit-id --name-only -r 626efc0e` 仅列 TASK.md、STATE.md；`git show --format= --check 626efc0e` 退出 0。
+- 🔴 资深测试工程师 ✅：`626efc0e:TASK.md:69-76` 要求覆盖旧批次在前、清单缺失/歧义及连接不匹配时零副作用拒绝；`TASK.md:74-75` 的精确 verify 和同 SHA 干净检出是可判定放行条件。
+- 结果：4/4 ✅，无反对票或待二次确认的严重问题；本轮任务计划进入 4-dev。新 SHA 的 W0/W1a/W1b 运行时 verify 均未执行，T02-1/T02 保持 pending，T03～T11 继续锁定；开发执行须从 `626efc0e` 顺序实测 W0→W1a→W1b。
