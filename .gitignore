@@ -27,5 +27,6 @@ lcov.info
 .specs/web-delivery-acceptance/evidence/T01/local-runtime/
 .specs/web-delivery-acceptance/.venv-t01/
 .specs/web-delivery-acceptance/evidence/T02-1/raw/
+.specs/web-delivery-acceptance/evidence/T02/raw/
 .specs/web-delivery-acceptance/evidence/T02/raw/probe.har
 .specs/web-delivery-acceptance/evidence/T02/raw/browser/

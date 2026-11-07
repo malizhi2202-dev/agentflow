@@ -90,3 +90,13 @@ The required `&&` chain stops at collector verification, so the checker and diff
 - 非验收性测试探测：`test_collect_t02.py` 4/4 通过；`test_check_evidence.py` 退出 1，13 项中 12 项因缺 `T01/local-runtime/originals.manifest.json` 抛 `FileNotFoundError`，1 项通过。该结果表明当前工作树未恢复 T01 前置夹具，不是 T02 功能通过证据。未运行 T02 verify（前置屏障未满足）。
 - 当前分支 `agent/agent/mali-79`，HEAD `23cba6d6...`。工作树无 tracked diff；T02 实时批次仍 0，70 件原件逐项来源/哈希、实时 I/B/C 与唯一 owner、T02 脱敏扫描和同 SHA 干净检出复验都未完成。T02 继续 pending，T03～T11 锁定。
 - 下一步由开发执行先在当前 HEAD 重建/重采隔离 T01 原件并通过 W0，再顺序复验 W1a，之后按每批不超过 5 个 ID 开始 T02 实时采集；不得用旧 SHA 原件或静态 275/254/44 替代。登记远端及 `./logs` 维持 NOT_VERIFIED。
+
+## 2026-11-08 安全审计否决后的 W0/W1a 同 SHA 复验
+
+- 当前执行分支 `agent/agent/mali-79`，HEAD `2f070cd2265ddeaea5c67e543e5d5d4163c8cc5f`。已按既有协调授权使用 `127.0.0.1:3307`，只创建任务自有隔离 schema `wda_t01_m79_20261108_2f070cd`；其他 schema 未查询或改写。
+- W0 私有原件已在当前 SHA 重采。目录权限 0700、证据文件 0600，manifest 7/7 路径/长度/SHA-256 一致；独立只读主体 SELECT 成功、写入 1142 拒绝；同 SHA 服务健康 HTTP 200。Python 3.14 私有 venv 与 requirements 安装完毕。
+- 当前 checkout 精确 W0 checker 与 `git diff --check` 退出 0。T02-1 当前 checkout 精确命令链退出 0：单测 12/12，五身份真实登录与 `/me` 200，认证 OpenAPI 200、匿名 401。
+- 已在 detached clean checkout `2f070cd2…` 恢复 T01 索引和私有原件，独立 manifest 逐件核对 7/7；W0 精确 checker、diff check、W1a 12 项单测和完整 T02-1 auth verify/ignore/diff 链顺序退出 0。clean checkout 生成的 T02-1 输出已恢复到受限目录；其 3 件原件另有独立逐件 manifest。
+- 脱敏核查：T02-1 口令仅在被忽略的 0600 `identity-credentials.json`；未进入公开索引。通用扫描器对 `auth-results.json` 的布尔 `must_change_password` 字段有关键词误报；结构核验确认没有口令值，审计 JSONL 无敏感类别命中。公开工件已如实记载该误报。
+- **门禁状态**：T01/W0 与 W1a/T02-1 前置现已实测通过，但最新安全与研发负责人票在旧 SHA 上均为 ❌，架构师/测试专家尚未复投。未启动 T02 实时 I/B/C 采集；T02 保持 pending，T03～T11 锁定，等待四席基于新证据复投。
+- T02 live batches 仍为 0；I/B/C 实时分母、逐行唯一 owner、70 件旧原件逐件核验或重采及 T02 clean-checkout 复验均未完成。登记远端与 `./logs` 保持 `NOT_VERIFIED`。

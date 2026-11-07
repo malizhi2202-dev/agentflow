@@ -201,3 +201,14 @@ BLOCKED .specs/web-delivery-acceptance/evidence/T01/raw: t01_required_probe_outp
 - **W1a/T02-1 verify**：`.venv-t01/bin/python -m unittest discover -s scripts/acceptance -p 'test_bootstrap_local_auth.py'`：12 项通过；`.venv-t01/bin/python scripts/acceptance/bootstrap_local_auth.py --verify`：退出 **0**。五个合成身份真实登录与 `/api/auth/me` 均 HTTP 200；认证 OpenAPI 200、匿名 401。随后 `test -s evidence/02-1-auth.md && git check-ignore -q evidence/T02-1/raw/probe.har && git check-ignore -q evidence/T02/raw/probe.har && git diff --check` 退出 **0**。受限原件三件均为 0600；凭据只在私有 `identity-credentials.json`，未读取或外发。
 - **检查结果**：`test_check_evidence.py` 16 项通过，`test_bootstrap_local_auth.py` 12 项通过；`git diff --check` 退出 0。测试有一个既存 `backend/config.py:190` 未关闭文件 ResourceWarning，不影响退出码。
 - **状态/剩余**：W0/T01 与 W1a/T02-1 当前执行 SHA 实测通过；独立清单复验由 W1a 脚本完整比对后成功。T02 仍未开始实时分母采集；本轮没有以静态 275/254/44 抵扣。之后仍需完成门禁复投、I/B/C live 分批采集、唯一 owner 与资源分区、原件敏感扫描及同 SHA 干净检出复验。
+
+## 2026-11-08 安全复投前置：最终执行 SHA 的 W0/W1a 复验
+
+- **执行 SHA**：`2f070cd2265ddeaea5c67e543e5d5d4163c8cc5f`。历史绑定 `259fefaa` 的原件没有挪用；当前受控检出重新采集并绑定到本 SHA。
+- **R1.8**：已查阅 L-002（`.specs/LESSONS.md:44-58`），本次在任务自有 schema 启动真实应用生命周期，不依赖预先迁移的共享库；已查阅 L-014（`.specs/LESSONS.md:355-364`），本次使用 MySQL 8.0.46，不以 SQLite 代替。
+- **隔离探针**：只在新 schema `wda_t01_m79_20261108_2f070cd` 建立合成 marker 与专用主体。专用只读账户 SELECT 成功，INSERT 被 MySQL 1142 拒绝；同 SHA 服务 `127.0.0.1:18079` 健康 HTTP 200、`consistent=true`，PID/cwd/SHA/数据库会话关联已记录。初次启动卡在首次迁移；单独运行 `init_db()` 完成 5 个迁移后重启服务成功，最终服务已停止。
+- **权限与清单**：Python 3.14 私有 venv 位于忽略路径 `.specs/web-delivery-acceptance/.venv-t01`，`backend/requirements.txt` 安装成功。T01 raw/local-runtime 目录为 0700，证据文件为 0600；独立清单记录 7 件原件的路径、字节数和 SHA-256，并绑定批准来源、schema、批次和执行 SHA。原始值只在被忽略私有目录；未复制 Git blob 或旧 SHA 原件。
+- **当前检出 W0**：`.specs/web-delivery-acceptance/.venv-t01/bin/python scripts/acceptance/check_evidence.py --task T01` 输出 `T01 W0 local MySQL and service evidence: PASS`、`T01 W0 evidence check passed: only W0 evidence was evaluated.`；退出 0。紧随 `git diff --check` 退出 0。
+- **同 SHA 干净检出**：detached checkout 起始 `git status --porcelain` 为空，HEAD 与上列 SHA 完全一致。恢复公开 W0 索引、5 件 raw 与 2 件 local-runtime 原件；独立清单逐件核对 7/7。W0 checker 和 `git diff --check` 均退出 0。随后同一干净检出运行 T02-1 单测 12/12、真实五身份 login 与 `/me`、认证 OpenAPI 200/匿名 401，以及证据/ignore/diff 检查，完整命令链退出 0。执行后移除本轮创建的临时 worktree。
+- **W1a 原件扫描**：当前 T02-1 私有目录 0700、3 件文件 0600，独立 manifest 逐件绑定路径/字节数/SHA-256，并引用 T01 manifest 哈希。凭据只存在 0600 私有原件；未出现在公开索引。敏感扫描对审计日志无命中；通用扫描器在 `auth-results.json` 将布尔状态字段 `must_change_password` 误判为 credential，结构复核确认无密码字段或口令值；该误报已在脱敏索引说明。
+- **越界检查**：本次实际 tracked diff 为 `.gitignore`、`evidence/01-env.md`、`evidence/02-1-auth.md`，分别属于 T01/T02-1 声明写集；无 T02 分母、产品代码、REQUIREMENT 或 DESIGN 改动。T02 实时采集仍为 0；等待复投前不释放。
