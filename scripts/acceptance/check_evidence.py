@@ -1265,13 +1265,10 @@ def scan_t01_w0() -> int:
             failures += 1
 
     required_markers = (
-        "T01-local-w0-20261107", "W0 MySQL read probe: PASS",
-        "ERROR 1142 (42000)", "mysql-read.txt", "mysql-write-denied.txt",
-        "mysql-instance.txt", "same-SHA service startup: BLOCKED",
-        "service-startup.txt", "no module named uvicorn",
-        "local-runtime/audit.log", "permission-check.txt",
-        "W0 overall: BLOCKED", "W1a locked", "NOT_VERIFIED",
-        "2026-11-21",
+        "T01-local-w0-20261107", "mysql-read.txt", "mysql-write-denied.txt",
+        "service-health.txt", "service-attribution.txt",
+        "local-runtime/audit.log", "local-runtime/permission-check.txt",
+        "W1a locked", "NOT_VERIFIED", "2026-11-21",
     )
     for marker in required_markers:
         if marker not in index:
@@ -1280,24 +1277,37 @@ def scan_t01_w0() -> int:
 
     read_output = raw_root / "mysql-read.txt"
     denied_output = raw_root / "mysql-write-denied.txt"
-    startup_output = raw_root / "service-startup.txt"
+    health_output = raw_root / "service-health.txt"
+    attribution_output = raw_root / "service-attribution.txt"
     try:
         read_text = read_output.read_text(encoding="utf-8")
         denied_text = denied_output.read_text(encoding="utf-8")
-        startup_text = startup_output.read_text(encoding="utf-8").lower()
+        health_text = health_output.read_text(encoding="utf-8")
+        attribution_text = attribution_output.read_text(encoding="utf-8")
     except (OSError, UnicodeError):
         report(raw_root, "t01_required_probe_output_missing")
         return failures + 1
-    if ("wda_t01_ro_20261107@127.0.0.1" not in read_text
-            or "wda_t01_20261107_1016f42e" not in read_text
-            or "synthetic" not in read_text):
+    if (not re.search(r"CURRENT_USER\(\)=wda_t01_ro_[^@\n]+@", read_text)
+            or not re.search(r"DATABASE\(\)=wda_t01_[A-Za-z0-9_]+", read_text)
+            or "@@port=3307" not in read_text
+            or "marker=synthetic" not in read_text):
         report(read_output, "t01_mysql_read_probe_not_correlated")
         failures += 1
-    if "ERROR 1142 (42000)" not in denied_text:
+    if "error_code=1142" not in denied_text:
         report(denied_output, "t01_mysql_write_denial_not_proven")
         failures += 1
-    if "no module named uvicorn" not in startup_text:
-        report(startup_output, "t01_service_startup_failure_not_correlated")
+    if ("batch=T01-local-w0-20261107" not in health_text
+            or "exit_code=0" not in health_text
+            or "http_status=200" not in health_text
+            or "body=" not in health_text):
+        report(health_output, "t01_same_sha_health_probe_not_passed")
+        failures += 1
+    if ("batch=T01-local-w0-20261107" not in attribution_text
+            or "cwd=" not in attribution_text
+            or "sha=" not in attribution_text
+            or "database=" not in attribution_text
+            or "service_db_session=" not in attribution_text):
+        report(attribution_output, "t01_service_database_association_missing")
         failures += 1
 
     local_log = local_root / "audit.log"
@@ -1312,16 +1322,17 @@ def scan_t01_w0() -> int:
         report(local_root, "t01_local_log_readonly_probe_not_correlated")
         failures += 1
 
-    print("T01 W0 local MySQL read/write-denial evidence: PASS" if failures == 0
+    print("T01 W0 local MySQL and service evidence: PASS" if failures == 0
           else "T01 W0 local evidence: BLOCKED")
-    if "W0 overall: PASS" in index and "same-SHA service startup: PASS" not in index:
-        report(index_path, "t01_w0_incomplete_evidence_claimed_pass")
+    if ("W0 overall: PASS" not in index
+            or "same-SHA service startup: PASS" not in index
+            or "W0 MySQL read probe: PASS" not in index
+            or "W0 MySQL write denial: PASS" not in index
+            or "W0 local log read-only probe: PASS" not in index):
+        report(index_path, "t01_w0_prerequisites_not_all_passed")
         failures += 1
     if failures:
         print(f"T01 W0 evidence check blocked: {failures} issue(s); values were not emitted.")
-        return 1
-    if "W0 overall: PASS" not in index:
-        print("T01 W0 execution remains blocked by the recorded service startup result.")
         return 1
     print("T01 W0 evidence check passed: only W0 evidence was evaluated.")
     return 0

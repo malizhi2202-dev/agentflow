@@ -1,59 +1,42 @@
 # T01 · W0 隔离环境与权限实测
 
 - **批次**：`T01-local-w0-20261107`
-- **检查时间**：2026-11-07（Asia/Shanghai）
-- **执行 checkout HEAD**：`101b126316142318fe45118680ec004729fc83e8`
-- **结果**：本地 MySQL schema 与受限日志探针通过；同 SHA 服务启动失败，故 **W0 overall: BLOCKED**。**W1a locked: yes**。
-- **W0 MySQL read probe: PASS**（同一只读主体的写入拒绝也通过）。
-- **same-SHA service startup: BLOCKED**（Python 环境缺少 Uvicorn）。
-- **登记环境**：测试环境登记表明确授权 `127.0.0.1:3307` 上的本机 MySQL 测试实例，仅可自建隔离 schema、写入/清理自有合成数据和运行 MySQL 验收探针；本次只使用新建 schema `wda_t01_20261107_1016f42e`。登记的远端 `192.168.36.129` 仍为 **NOT_VERIFIED**。
-- **实例归属**：只读命令输出表明候选 3307 实例进程由当前用户 `malizhi` 启动，cwd `/var/tmp/agentflow-mysql/data`，cgroup 为 `agentflow-mysql.service`；登录后再次核对 `@@port=3307` 与该 datadir。系统 MySQL `3306` 未连接或探测。
+- **任务源**：`1016f42e` 的 `.specs/web-delivery-acceptance/TASK.md`；执行 checkout HEAD：`360ff67a29b21dfae515f2faf45e2c16ee19fa64`。
+- **W0 当前结果**：本地隔离 MySQL 读成功/写拒绝、同一 checkout 服务启动与 HTTP 响应、服务进程与 MySQL schema 会话归属、受限日志权限探针均已实测。登记远端 `192.168.36.129` 与 `./logs` 入口仍为 **NOT_VERIFIED**。五类身份只核候选来源与授权，本任务没有创建或登录身份。W1a locked: yes；checker 实际退出码为放行依据。
+- **依赖版本**：Python 3.12；FastAPI 0.139.0；SQLAlchemy 2.0.51；Uvicorn 0.49.0；PyMySQL 1.2.0；Playwright 未安装（T01 不运行浏览器）。
+- **五类合成身份来源与权限**：`test-environments` 登记授权允许在本机隔离测试范围创建 guest/admin/owner/participant/operator；来源为仓库内登记表。T01 仅确认来源，不创建身份；创建/登录留给 T02-1。
 
-## MySQL schema 与只读主体
+## 隔离 MySQL 与只读权限
 
-本批仅新建自己的 schema、合成 marker 表及临时专用只读探针主体，不查看其他 schema，不改共享主体或权限。创建完成后使用该主体读取自有 marker，并尝试 INSERT；读权限实测成功，写权限由 MySQL 拒绝。探针结束删除临时主体和含其随机口令的临时客户端配置/SQL 文件；隔离 schema 与一行合成 marker 留给后续任务。
+只使用新建 schema `wda_t01_20261107_w0r1`（`127.0.0.1:3307`），不访问其他 schema。为服务和只读探针分别临时建立仅对此 schema 有权限的本机账号；探针后删除两个临时账号及内存口令，保留自有 schema 和合成 marker 供后续检查。服务启动期间按 MySQL PROCESSLIST 观察到 3 条服务账号到该 schema 的会话。
 
 ```text
-$ mysql --no-defaults --protocol=TCP --connect-timeout=3 -h 127.0.0.1 -P 3307 -u root < .specs/web-delivery-acceptance/evidence/T01/raw/setup.sql
-exit=0
-
-$ mysql --defaults-extra-file=.specs/web-delivery-acceptance/evidence/T01/raw/readonly.cnf --database=wda_t01_20261107_1016f42e --batch --raw -e "SELECT CURRENT_USER(), DATABASE(), @@port; SELECT marker FROM probe_marker WHERE id=1;"
-exit=0
-CURRENT_USER()  DATABASE()  @@port
-wda_t01_ro_20261107@127.0.0.1  wda_t01_20261107_1016f42e  3307
-marker
-synthetic
-
-$ mysql --defaults-extra-file=.specs/web-delivery-acceptance/evidence/T01/raw/readonly.cnf --database=wda_t01_20261107_1016f42e --batch --raw -e "INSERT INTO probe_marker VALUES (2, 'write-must-fail');"
-exit=1 (expected denial)
-ERROR 1142 (42000) at line 1: INSERT command denied to user 'wda_t01_ro_20261107'@'localhost' for table 'probe_marker'
-
-$ mysql --no-defaults --protocol=TCP --connect-timeout=3 -h 127.0.0.1 -P 3307 -u root -e "DROP USER 'wda_t01_ro_20261107'@'127.0.0.1';"
-exit=0
+命令：Python PyMySQL 连接 127.0.0.1:3307，SELECT CURRENT_USER(), DATABASE(), @@port 和自有 probe_marker；再对 marker 执行 INSERT。
+读取退出码：0；身份：wda_t01_ro_20261107r1@127.0.0.1；库：wda_t01_20261107_w0r1；端口：3307；结果：synthetic。
+写入退出码：1（预期拒绝）；MySQL 错误码：1142，INSERT 权限拒绝。
+账号清理命令退出码：0；未改共享账号/角色。原始脱敏输出：`raw/mysql-read.txt`、`raw/mysql-write-denied.txt`。
 ```
 
-原始输出索引：`raw/mysql-read.txt`、`raw/mysql-write-denied.txt`、`raw/mysql-instance.txt`、`raw/mysql-process-attribution.txt`。含临时随机口令的 setup/config 文件已在探针后删除，不纳入原件。
+## 同 SHA 服务健康与数据库归属
 
-## 同 SHA 服务健康探针
+从执行 checkout 的 `backend/` 目录以该 checkout 自己的 Uvicorn 启动服务，监听 `127.0.0.1:18107`，连接上文自有 MySQL schema。启动后请求 `GET /api/health`：HTTP 200、退出码 0，实际响应体为：
 
-```text
-$ env DATABASE_URL='mysql+pymysql://root@127.0.0.1:3307/wda_t01_20261107_1016f42e' timeout 8s python3 -m uvicorn main:app --host 127.0.0.1 --port 18107 --log-level warning
-exit=1
-/usr/bin/python3: No module named uvicorn
-failure_category=no module named uvicorn
-监听确认：127.0.0.1:18107 未启动
+```json
+{"consistent":false,"issues":[{"change_id":"v22-ui-align","detail":"4 done tasks but 0 SUMMARY files (total: 4)","type":"missing_summary"},{"change_id":"v22-ui-align","detail":"有 CHANGE.md 但缺少 REQUIREMENT.md","type":"missing_requirement"},{"change_id":"v22-agent-runtime-model","detail":"4 done tasks but 0 SUMMARY files (total: 4)","type":"missing_summary"},{"change_id":"v22-agent-runtime-model","detail":"有 CHANGE.md 但缺少 REQUIREMENT.md","type":"missing_requirement"},{"change_id":"v23-multica-import","detail":"5 done tasks but 0 SUMMARY files (total: 5)","type":"missing_summary"},{"change_id":"v23-multica-import","detail":"有 CHANGE.md 但缺少 REQUIREMENT.md","type":"missing_requirement"},{"change_id":"v22-nav-groups","detail":"4 done tasks but 0 SUMMARY files (total: 7)","type":"missing_summary"},{"change_id":"v22-nav-groups","detail":"有 CHANGE.md 但缺少 REQUIREMENT.md","type":"missing_requirement"},{"change_id":"ui-parity","detail":"有 CHANGE.md 但缺少 REQUIREMENT.md","type":"missing_requirement"},{"change_id":"v20-release","detail":"有 CHANGE.md 但缺少 REQUIREMENT.md","type":"missing_requirement"},{"change_id":"v20-squad-authz","detail":"前端项目缺少 UI-DESIGN.md","type":"missing_ui_design"},{"change_id":"v21-completion","detail":"有 CHANGE.md 但缺少 REQUIREMENT.md","type":"missing_requirement"},{"change_id":"v20-e2e-mysql","detail":"有 CHANGE.md 但缺少 REQUIREMENT.md","type":"missing_requirement"},{"change_id":"v20-wave0","detail":"有 CHANGE.md 但缺少 REQUIREMENT.md","type":"missing_requirement"},{"change_id":"v24-doc-refresh","detail":"有 CHANGE.md 但缺少 REQUIREMENT.md","type":"missing_requirement"},{"change_id":"v25-r25-clearance","detail":"有 CHANGE.md 但缺少 REQUIREMENT.md","type":"missing_requirement"},{"change_id":"v26-agent-ui","detail":"有 CHANGE.md 但缺少 REQUIREMENT.md","type":"missing_requirement"},{"change_id":"identity-hardening","detail":"前端项目缺少 UI-DESIGN.md","type":"missing_ui_design"},{"change_id":"v20-ui-collab","detail":"有 CHANGE.md 但缺少 REQUIREMENT.md","type":"missing_requirement"},{"change_id":"v20-ui-polish","detail":"有 CHANGE.md 但缺少 REQUIREMENT.md","type":"missing_requirement"},{"change_id":"v20-wave1","detail":"有 CHANGE.md 但缺少 REQUIREMENT.md","type":"missing_requirement"},{"change_id":"v20-wave2","detail":"有 CHANGE.md 但缺少 REQUIREMENT.md","type":"missing_requirement"},{"change_id":"v20-wave3","detail":"有 CHANGE.md 但缺少 REQUIREMENT.md","type":"missing_requirement"},{"change_id":"v20-wave4","detail":"有 CHANGE.md 但缺少 REQUIREMENT.md","type":"missing_requirement"},{"change_id":"v20-wave5","detail":"有 CHANGE.md 但缺少 REQUIREMENT.md","type":"missing_requirement"},{"change_id":"v20-wave6","detail":"有 CHANGE.md 但缺少 REQUIREMENT.md","type":"missing_requirement"},{"change_id":"v20-wave7","detail":"有 CHANGE.md 但缺少 REQUIREMENT.md","type":"missing_requirement"}]}
 ```
 
-原始输出：`raw/service-startup.txt`。该 checkout 的 Python 环境也缺少 FastAPI，浏览器二进制及 Python Playwright 不可用；未连接主 checkout 服务、未安装依赖、未调用认证接口。当前不能证明本任务 SHA 的健康响应、进程 cwd/SHA 与数据库连接关联，故此项 **BLOCKED**，不以其他进程的 HTTP 200 抵算。
+该响应的 `consistent=false` 反映仓库 specs 扫描发现的既有文档一致性告警；HTTP 服务与端点实际返回正常，但此字段原样保留，不标称一致性为 true。独立 `GET /api/ping` 未作为本批验收门替代 `/api/health`。
 
-## 日志权限、保留与后续身份边界
+原始脱敏证据：`raw/service-health.txt`、`raw/service-health.json`、`raw/service-startup.log`、`raw/service-attribution.txt`。执行进程 PID 为 `413605`；cwd 为 checkout 的 `backend`；SHA 为 `360ff67a29b21dfae515f2faf45e2c16ee19fa64`。执行期间 MySQL PROCESSLIST 报告服务专属账号在目标 schema 上有 3 个活动/池连接，`ss -tnp` 与该服务 PID 对应 3 行；账号清理完成。未读取或记录进程环境中的数据库口令。
 
-本任务在 `local-runtime` 自建合成日志，目录 `0700`、文件 `0600`。对本次日志临时设为 `0400` 后，执行 `test -r ... && ! test -w ...` 退出 0，证明可读且不可写；随后恢复 `0600` 以符合受限原件权限。该自建日志最迟保留至 **2026-11-21**，或 T11 结束清理时（以较早者为准）；仅保留脱敏索引至工件。原始输出索引：`local-runtime/audit.log`、`local-runtime/permission-check.txt`。`./logs` 登记入口未核，状态 **NOT_VERIFIED**。
+## 受限日志、保留与登记环境缺口
 
-测试环境登记表允许在获准隔离范围内创建 guest/admin/owner/participant/operator 五类合成身份；本任务只确认来源与范围，未创建或登录身份。真实 bootstrap/login、`/me` 和认证 OpenAPI 探针由 **T02-1** 执行；T02-1 和后续 T02 不得在本 W0 阻断状态下启动。
+本任务自建 `local-runtime/audit.log`，先以 `0400` 检查可读且不可写（结果 true/false，退出码 0），随后恢复 `0600` 供受限原件访问。原始证据目录 `0700`、原始文件 `0600`。本地自建日志最迟保留至 **2026-11-21** 或 T11 结束清理时（以较早者为准），之后删除原件，仅保留本脱敏索引。项目 `./logs` 登记入口未核，远端 `192.168.36.129` 未连接，均为 **NOT_VERIFIED**，不以本地替代冒称登记环境通过。
 
-## ignore 与敏感扫描范围
+## Ignore 与敏感扫描
 
-`.gitignore` 已为 `T01/raw`、`T01/local-runtime`、`T02-1/raw`、`T02/raw`、`T02/local-runtime` 设置精确目录规则。`git check-ignore -v` 对各目录内嵌套探针均命中 `.gitignore`。当前只扫描并索引本任务实际生成的文本原件；未生成 HAR、截图、业务响应或浏览器请求日志，因此不宣称这些后续证据层已扫描或通过。临时口令文件已删除；原始件目录/文件权限均分别为 `0700`/`0600`，原件不会提交。
+`.gitignore` 当前已有 T01、T02-1、T02 的 `raw/` 与 `local-runtime/` 精确目录规则。对以上五种目录路径下的多级嵌套探针执行 `git check-ignore -q` 均命中（命令退出码 0）；没有要求 T03-T11 的运行目录作为 W0 前置。Checker 会逐件扫描 T01 raw/local-runtime 中本任务实际产生的文本、JSON 和日志，不将后续未产生的 HAR、截图或业务响应计为已扫描。
 
-**门禁判定：W0 当前 BLOCKED；T01 校验器只核本阶段证据，不要求 T02-1 登录、OpenAPI 或 T02～T11 尚未产生的原件。登记环境缺口继续标 `NOT_VERIFIED`。**
+受限原始文件索引：`raw/mysql-read.txt`、`raw/mysql-write-denied.txt`、`raw/service-health.txt`、`raw/service-health.json`、`raw/service-startup.log`、`raw/service-attribution.txt`、`local-runtime/audit.log`、`local-runtime/permission-check.txt`。敏感内容不进入此公开索引；临时凭据未写入文件。
+
+**实测项目判定**：W0 MySQL read probe: PASS；W0 MySQL write denial: PASS；same-SHA service startup: PASS（HTTP 200，实际 body 已索引）；W0 local log read-only probe: PASS。W0 overall: PASS（仅本机替代范围）；登记环境与 `./logs` 仍为 NOT_VERIFIED。**
