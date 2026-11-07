@@ -101,9 +101,12 @@ def fixture() -> tuple[dict, str, dict[str, str]]:
 
     operations = sorted(checker.t02_expected_operations())
     flow_ids = checker.t02_expected_flow_ids()
+    t01_binding = checker.current_t01_local_binding()
     manifest = {
         "batch_id": umbrella, "environment": "local substitute",
-        "database": "agentflow_t01_local", "remote_environment": "NOT_VERIFIED",
+        "database": t01_binding["schema"], "database_port": t01_binding["port"],
+        "t01_batch_id": t01_binding["batch_id"], "service_sha": t01_binding["sha"],
+        "remote_environment": "NOT_VERIFIED",
         "counts": {"I": len(expected["I"]), "I_flow": len(flow_ids),
                    "I_standalone": len(expected["I"] - flow_ids),
                    "B": len(expected["B"]), "C": len(expected["C"]),
@@ -144,6 +147,17 @@ class T02LocalClosureTests(unittest.TestCase):
     def test_probe_fail_is_nonzero(self) -> None:
         manifest, index, outputs = fixture()
         manifest["probes"]["mysql"].update(status="FAIL", exit_code=1)
+        self.assertGreater(self.validate(manifest, index, outputs), 0)
+
+    def test_current_t01_schema_binding_passes(self) -> None:
+        manifest, index, outputs = fixture()
+        self.assertEqual(manifest["database"], checker.current_t01_local_binding()["schema"])
+        self.assertEqual(self.validate(manifest, index, outputs), 0)
+
+    def test_old_schema_or_batch_binding_is_nonzero(self) -> None:
+        manifest, index, outputs = fixture()
+        manifest["database"] = "agentflow_t01_local"
+        manifest["t01_batch_id"] = "T01-old-batch"
         self.assertGreater(self.validate(manifest, index, outputs), 0)
 
     def test_missing_probe_output_is_nonzero(self) -> None:

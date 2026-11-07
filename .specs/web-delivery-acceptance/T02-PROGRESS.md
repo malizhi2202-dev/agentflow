@@ -1,47 +1,69 @@
-# PROGRESS: T02 - 实时 I/B/C 分母与唯一 owner
+# PROGRESS: T02 — 重取实时 I/B/C 分母并冻结唯一归属
 
-- **Change ID**: `web-delivery-acceptance`
-- **Task ID**: `T02`
-- **暂停时间**: 2026-11-07 15:10 +08:00
-- **触发清窗的信号**: 执行基线 / TASK 写集不一致，无法证明真实同 SHA 验收
+- **Change ID**: web-delivery-acceptance
+- **Task ID**: T02
+- **记录时间**: 2026-11-07
+- **角色**: Dev
 
----
+## 已完成
 
-## 已完成的子步骤
+已确认批准任务源 `c3321d67` 与执行报告提交 `9eba4c2e` 均为当前 HEAD 祖先；本轮将其合入执行分支并保留 T02-1 原报告。依照 T02-1 脚本生成了五类合成身份探针证据，输出显示五个身份登录及 `/me` PASS、认证 OpenAPI 200、匿名 OpenAPI 401；该输出不替代 T01 独立门禁，也不代表 T02 全量完成。公开静态矩阵解析为 I=275、B=254、C=44（共 573 行），但没有实时采集批次支持，不能认作实时分母。
 
-- [x] 读取 MALI-79 issue 与评论历史（无评论线程），确认任务限定、依赖和目标提交。
-- [x] 检查当前分支、HEAD、要求提交的对象和本地 refs；确认 `95beed4c`、`c3321d67`、`9eba4c2e` 均存在于本地对象库，但均不是当前 HEAD `6b58b97ece5c5e48f2e2dd4292ab4e8d7de71a51` 的祖先。
-- [x] 对比当前 TASK 与 MALI-79 描述：当前 `TASK.md` 的 T02 `write_files` 只有 `evidence/02-denominator.md` 与 `REQUIREMENT.md`；issue 授权列表另含 `collect_t02.py` 及相应测试/校验器文件，需先确定正确 TASK 版本及其门禁范围。
-- [x] 按 R1.8 搜索 `.specs/LESSONS.md`：已查阅 L-002、L-014；T02 描述要求本地隔离 MySQL 和实时同 SHA 探针，与 L-002/L-014 一致，因此不会用历史公开索引或 SQLite 代替本批实测。
-- [ ] 在正确执行基线上依序重跑 W0/T01 与 W1a/T02-1 的精确 verify，再启动本批采集。
+新增 `scripts/acceptance/collect_t02.py` 的矩阵/批次解析、owner/persona 分组和证据校验入口，以及 `scripts/acceptance/test_collect_t02.py` 的基础单元测试。T02-1 私有原件与本任务 T02 批次原件尚未全部采集；目前 `evidence/T02/raw/batches.json` 不存在，且 T01 W0 原件缺失。
 
-## 当前正在做（中断时状态）
+## LESSONS / 边界
 
-尚未进行任何运行时探针或修改任务文件。当前 branch `agent/agent/mali-79` HEAD 为 `6b58b97`，不满足 issue 明确要求的含 MALI-77 合并产物的执行基线。虽然本地有 `agent/agent/mali-77`（`95beed4c`）和两个上游任务提交对象，但不能仅凭存在的 ref/历史摘要声称它们已在当前 SHA 验证。恢复时应由负责人提供/设定正确的执行检出，并确认该检出的 TASK 与获批写集一致，然后按原指令执行。
+- L-014：已查阅；本地 MySQL 隔离环境只允许本任务合成数据，不能将既有角色或非本任务库当作证据。
+- L-002：已查阅；同一应用真实数据库隔离与 T01/W0 证据不可由静态文档或别的 checkout 代替。
+- 仅修改本 TASK 写集内的 collector 与测试；未修改 REQUIREMENT/DESIGN、产品运行时代码或数据库 schema。远端与 `./logs` 仍为 `NOT_VERIFIED`；业务动作不执行，保持 `NOT_RUN`。
 
-## 已排除的方案（反重复关键）
+## 精确验证
 
-| # | 方案 | 排除理由 | 失败次数 |
-|---|---|---|---|
-| X-1 | 在当前 `6b58b97` 直接使用现有 `02-denominator.md` 或历史静态分母作为实时采集结果 | Issue 要求含 `95beed4c` 的执行分支，并明确禁止以历史公开索引/其它 SHA 服务抵扣本次实测；该文件内容含历史批次，不能证明当前 SHA 的运行时状态 | 1 |
-| X-2 | 在当前检出新增 issue 描述列出的采集器与测试文件后直接宣称符合正式 TASK | 当前正式 TASK T02 未声明这些脚本为 write_files；任务要求只修改 TASK write_files，扩写必须经任务源修订和门禁 | 1 |
+```text
+$ python3 -m unittest discover -s scripts/acceptance -p 'test_collect_t02.py'
+Ran 4 tests in 0.003s
+OK (exit 0)
 
-## 待确认的假设
+$ python3 -m unittest discover -s scripts/acceptance -p 'test_check_evidence.py'
+Ran 11 tests in 6.020s
+OK (exit 0; existing backend/config.py ResourceWarning)
 
-- 恢复检出应至少包含 `95beed4c`，并包含任务所指最新版 `TASK.md`（本地对象 `c3321d67`）；需核实 TASK 在该 SHA 的最终写集是否已经包含 issue 描述中的全部脚本/测试路径，或需先由任务源修订。
-- 需要验证的上游命令应从正确基线上的 T01/T02-1 工件读取，不从 MALI-79 描述补造命令。
+$ python3 scripts/acceptance/collect_t02.py --verify
+T02 evidence missing: .specs/web-delivery-acceptance/evidence/T02/raw/batches.json
+(exit 1)
 
-## 临时记下的线索 / 文件位置
+$ python3 scripts/acceptance/check_evidence.py --task T02
+BLOCKED .specs/web-delivery-acceptance/evidence/T02/raw: raw_evidence_directory_missing
+BLOCKED .specs/web-delivery-acceptance/evidence/T02/raw: network_and_har_evidence_required
+BLOCKED .specs/web-delivery-acceptance/evidence/T02/raw: screenshots_evidence_missing
+BLOCKED .specs/web-delivery-acceptance/evidence/T02/raw: responses_evidence_missing
+BLOCKED .specs/web-delivery-acceptance/evidence/T02/raw: request_logs_evidence_missing
+T02 evidence check blocked: 5 issue(s); values were not emitted. (exit 1)
 
-- 当前分支：`agent/agent/mali-79`；HEAD：`6b58b97ece5c5e48f2e2dd4292ab4e8d7de71a51`。
-- 本地 refs：`agent/agent/mali-77` → `95beed4cc30b964008616fccfa8dc681832712e3`；`agent/agent/mali-67` → `c3321d6726ad5df7a81f1de4593787d10ed4966e`；`agent/agent/mali-67-1734f2556c35` → `9eba4c2ed9a022b325420a436f972052eaac5ee6`。
-- 当前 T02 任务块：`.specs/web-delivery-acceptance/TASK.md:61-69`；当前运行证据索引：`.specs/web-delivery-acceptance/evidence/02-denominator.md`（历史批次，非本轮实测）。
+$ git diff --check
+(exit 0)
+```
 
----
+The required `&&` chain stops at collector verification, so the checker and diff-check outputs above were run separately. A clean-checkout same-SHA replay has not been run.
 
-## 恢复指引（给下一会话的 AI）
+## 越界与当前判定
 
-1. 核对本文件「已排除的方案」，不得在错误 SHA 上复用历史运行结果。
-2. 取得含 `95beed4c` 且 TASK 来源/写集一致的执行检出；确认当前 HEAD、祖先关系、`TASK.md` 版本和 dirty/untracked 状态。
-3. 逐一核对正式 T02 `write_files` 与 issue 授权清单；若缺路径，先更新任务源并重过 Task 门。
-4. 从该检出读取并依序运行 W0/T01、W1a/T02-1 的精确 verify，全部退出 0 后才启动 T02 实时采集。
+- TASK write_files：6 项；代码改动：2 项（`scripts/acceptance/collect_t02.py`, `scripts/acceptance/test_collect_t02.py`）；越界：0。
+- T02 remains **pending**. Acceptance is not met: no persistent T02 batches, live browser denominator, complete I/B/C owner freeze, old 70-item hash chain or same-SHA clean-checkout replay. T03–T11 remain locked.
+- 下一步：按 T02 每批最多 5 ID，在本任务 checkout 启动隔离 API/前端，逐身份重采实时批次与 Network/HAR、截图、响应、请求日志；补齐清单、哈希及敏感扫描，再运行精确验证和同 SHA 干净检出复验。
+
+## 2026-11-07 接续复核
+
+- 当前执行 HEAD：`cc5be59f5941e91ec374ec43af628e30aee8d6fa`；已批准任务源 `c3321d6726ad5df7a81f1de4593787d10ed4966e` 与报告提交 `9eba4c2ed9a022b325420a436f972052eaac5ee6` 均可从当前历史核到。此前报告不能替代本轮原件复验。
+- 本轮复跑：`test_collect_t02.py` 4/4 通过；`test_check_evidence.py` 11/11 通过（既有 `backend/config.py:190` ResourceWarning）；`collect_t02.py --verify` 退出 1，stderr：缺少 `.specs/web-delivery-acceptance/evidence/T02/raw/batches.json`；`check_evidence.py --task T02` 退出 1，报告 raw、Network/HAR、截图、响应、逐请求日志 5 项缺失；`git diff --check` 退出 0。
+- `git check-ignore -v` 确认受限 T02 raw 路径被 `.gitignore:30` 忽略；当前检出没有 `evidence/T02/raw/`，因此既有 70 件原件哈希链、实时 API/浏览器批次、同 SHA 干净检出复验和 owner 冻结均未完成。静态矩阵 I=275/B=254/C=44 仍不可当作实时分母。
+- T02 保持 pending，T03–T11 保持锁定。下一步需在本任务 checkout 逐批（每批 ≤5 ID）启动隔离服务并重采，完成原件清单/扫描、干净检出复验及精确 verify；不以历史 PASS 或本轮单元测试抵扣。
+
+## 2026-11-07 d405 计划执行分支复测
+
+- 从 `d405f818812dfc6f2581ce8106a6a1e61bb92774` 建立隔离执行分支；当前 SHA `1e8ab671ef148ee2cc24c580143f2691df03e4a8`，`d405`、批准任务源 `626efc0e` 及先前基线提交均为祖先。未改动原始分支。
+- W0/T01 在本 SHA 上重采为 `T01-local-w0-20261107` / schema `wda_t01_m79_20261107_1e8a`，独立原件清单核验通过；`python3 scripts/acceptance/check_evidence.py --task T01 && git diff --check` 退出 0。
+- W1a/T02-1 当前 SHA 精确 verify 退出 0：11 单测通过，五身份登录与 `/me`、认证 OpenAPI 200、匿名 401 通过。相同 SHA 干净 detached checkout 复验同一命令也退出 0。私有身份原件已留在忽略路径。
+- 启动 T02 前置已确认 raw 与 local-runtime 私有目录为 0700；浏览器安装位于 T02 local-runtime，Chromium 启动 smoke probe 通过。未开始 T03 或其它后续任务。
+- T02 精确 collector/checker 实测：`python3 scripts/acceptance/collect_t02.py --verify` 退出 1，stderr：缺少 `evidence/T02/raw/batches.json`；`python3 scripts/acceptance/check_evidence.py --task T02` 退出 1，列出 network/HAR、截图、响应、逐请求日志及批次清单共 5 项缺失。故当前尚未完成实时 I/B/C 浏览器批次、受控 API 批次、旧 70 件原件哈希核验或同 SHA T02 干净检出复验；不将既有静态 I=275/B=254/C=44 当成本轮实时结果。
+- T02 保持 pending，T03～T11 锁定。下一步须在当前 SHA 启动隔离 API/前端并按每批最多 5 个 ID 实采；具备完整私有原件和批次清单后再跑 TASK 精确 verify 与同 SHA 干净检出。

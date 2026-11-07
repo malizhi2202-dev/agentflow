@@ -49,6 +49,7 @@ REGISTERED_AUTHORITY = {
     # this run. A raw self-assertion or a copied approval sentence is not proof.
     "source_sha256": "9756a1d0bd7b64bafc7e9ac45de20f8d974db9c82387d699cef5600ccef39c07",
 }
+LOCAL_T01_AUTHORIZATION_SOURCE_SHA256 = "ef75b1a2383cc7974c67dd6004a9d5300b84d7dc41b8d678ddbf7f3bd8ad21c6"
 
 PATTERNS = (
     ("credential", re.compile(r'''(?i)(?:password|passwd|secret|api[_-]?key|client[_-]?secret)["']?\s*[=:]\s*["']?[^\s,;"'}]+''')),
@@ -837,6 +838,25 @@ def t02_expected_flow_ids() -> set[str]:
     return set(re.findall(r"\bI-\d+\b", appendix))
 
 
+def current_t01_local_binding() -> dict[str, object]:
+    """Read the one W0 batch and ensure its manifest belongs to this checkout."""
+    index_path = EVIDENCE_ROOT / "01-env.md"
+    manifest_path = EVIDENCE_ROOT / "T01" / "local-runtime" / "originals.manifest.json"
+    text = index_path.read_text(encoding="utf-8")
+    batches = re.findall(r"- 批次：`([A-Za-z0-9_-]+)`；执行 SHA：`([0-9a-f]{40})`。", text)
+    schemas = re.findall(r"隔离 schema `([A-Za-z0-9_]+)`", text)
+    if len(batches) != 1 or len(schemas) != 1 or "W0 overall: PASS" not in text:
+        raise ValueError("T01 current W0 index is missing or ambiguous")
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    batch_id, sha = batches[0]
+    current_sha = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+    if (manifest.get("batch_id") != batch_id or manifest.get("schema") != schemas[0]
+            or manifest.get("port") != 3307 or manifest.get("sha") != sha
+            or sha != current_sha):
+        raise ValueError("T01 current W0 manifest does not bind this checkout")
+    return {"batch_id": batch_id, "schema": schemas[0], "port": 3307, "sha": sha}
+
+
 def t02_local_closure_issues(manifest: object, index_text: str = "") -> list[str]:
     """Fail closed unless local MySQL, API, browser and denominator sets align."""
     issues: list[str] = []
@@ -844,7 +864,14 @@ def t02_local_closure_issues(manifest: object, index_text: str = "") -> list[str
         return ["t02_local_manifest_invalid"]
     if manifest.get("environment") != "local substitute":
         issues.append("t02_local_environment_not_declared")
-    if manifest.get("database") != "agentflow_t01_local":
+    try:
+        t01_binding = current_t01_local_binding()
+    except (OSError, UnicodeError, json.JSONDecodeError, ValueError, subprocess.SubprocessError):
+        t01_binding = None
+    if (t01_binding is None or manifest.get("database") != t01_binding.get("schema")
+            or manifest.get("database_port") != t01_binding.get("port")
+            or manifest.get("t01_batch_id") != t01_binding.get("batch_id")
+            or manifest.get("service_sha") != t01_binding.get("sha")):
         issues.append("t02_local_mysql_schema_mismatch")
     umbrella = manifest.get("batch_id")
     if not isinstance(umbrella, str) or not umbrella.strip():
@@ -1197,7 +1224,223 @@ def validate_task_batches(task: str, raw_root: Path, index_path: Path) -> int:
     return failures
 
 
+def scan_t01_w0() -> int:
+    """Validate only W0 artifacts; later login, browser, and batch evidence is out of scope."""
+    raw_root = EVIDENCE_ROOT / "T01" / "raw"
+    local_root = EVIDENCE_ROOT / "T01" / "local-runtime"
+    index_path = EVIDENCE_ROOT / "01-env.md"
+    failures = 0
+    try:
+        index = index_path.read_text(encoding="utf-8")
+    except (OSError, UnicodeError):
+        report(index_path, "unreadable_t01_index")
+        return 1
+
+    for path in (raw_root, local_root):
+        if path.is_symlink() or not path.is_dir():
+            report(path, "t01_restricted_directory_missing_or_unsafe")
+            failures += 1
+        elif not check_permissions(path, True):
+            failures += 1
+
+    expected_ignores = (
+        EVIDENCE_ROOT / "T01" / "raw" / "nested" / "probe.txt",
+        EVIDENCE_ROOT / "T01" / "local-runtime" / "nested" / "probe.txt",
+        EVIDENCE_ROOT / "T02-1" / "raw" / "nested" / "probe.txt",
+        EVIDENCE_ROOT / "T02" / "raw" / "browser" / "nested" / "probe.txt",
+    )
+    for sample in expected_ignores:
+        result = subprocess.run(
+            ["git", "check-ignore", "--quiet", "--", sample.as_posix()],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False,
+        )
+        if result.returncode != 0:
+            report(sample, "t01_restricted_evidence_not_ignored")
+            failures += 1
+
+    all_files: list[Path] = []
+    for root in (raw_root, local_root):
+        if not root.is_dir() or root.is_symlink():
+            continue
+        for path in root.rglob("*"):
+            if path.is_symlink():
+                report(path, "t01_restricted_evidence_symlink")
+                failures += 1
+            elif path.is_dir():
+                if not check_permissions(path, True):
+                    failures += 1
+            elif path.is_file():
+                all_files.append(path)
+                if tracked(path):
+                    report(path, "t01_restricted_evidence_is_tracked")
+                    failures += 1
+                if not check_permissions(path, False):
+                    failures += 1
+                    continue
+                if path.suffix.lower() not in {".txt", ".json", ".jsonl", ".log", ".md"}:
+                    report(path, "t01_unsupported_or_unscannable_evidence_format")
+                    failures += 1
+                    continue
+                if not scan_text(path):
+                    failures += 1
+
+    # A separately stored, private manifest is the integrity authority for
+    # restored/recollected W0 originals.  It is deliberately outside raw/ and
+    # excludes itself from the enumerated original set.
+    manifest_path = local_root / "originals.manifest.json"
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        entries = manifest["originals"]
+        source = manifest.get("source")
+        authorization = manifest.get("authorization_basis")
+        authorization_hash = manifest.get("authorization_source_sha256")
+        if (not isinstance(source, str) or not source.strip()
+                or not isinstance(authorization, str)
+                or "127.0.0.1:3307" not in authorization
+                or "isolated schema" not in authorization
+                or authorization_hash != LOCAL_T01_AUTHORIZATION_SOURCE_SHA256):
+            report(manifest_path, "t01_original_manifest_source_or_authorization_missing")
+            failures += 1
+    except (OSError, UnicodeError, json.JSONDecodeError, KeyError, TypeError):
+        report(manifest_path, "t01_independent_original_manifest_missing_or_invalid")
+        failures += 1
+        entries = []
+    if not isinstance(entries, list):
+        report(manifest_path, "t01_independent_original_manifest_entries_invalid")
+        failures += 1
+        entries = []
+    listed: dict[str, tuple[int, str]] = {}
+    for entry in entries:
+        if not isinstance(entry, dict):
+            report(manifest_path, "t01_independent_original_manifest_entry_invalid")
+            failures += 1
+            continue
+        relative = entry.get("path")
+        size = entry.get("bytes")
+        digest = entry.get("sha256")
+        if (not isinstance(relative, str) or Path(relative).is_absolute()
+                or ".." in Path(relative).parts or relative in listed
+                or not isinstance(size, int) or isinstance(size, bool) or size < 0
+                or not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest)):
+            report(manifest_path, "t01_independent_original_manifest_entry_invalid")
+            failures += 1
+            continue
+        listed[relative] = (size, digest)
+    actual: dict[str, Path] = {}
+    for root in (raw_root, local_root):
+        if root.is_dir() and not root.is_symlink():
+            for path in root.rglob("*"):
+                if path.is_file() and path != manifest_path:
+                    actual[path.relative_to(EVIDENCE_ROOT / "T01").as_posix()] = path
+    for relative in sorted(set(listed) - set(actual)):
+        report(manifest_path, "t01_original_manifest_item_missing")
+        failures += 1
+    for relative in sorted(set(actual) - set(listed)):
+        report(actual[relative], "t01_original_not_in_independent_manifest")
+        failures += 1
+    for relative in sorted(set(actual) & set(listed)):
+        path = actual[relative]
+        expected_size, expected_digest = listed[relative]
+        try:
+            content = path.read_bytes()
+        except OSError:
+            report(path, "t01_original_unreadable_for_integrity_check")
+            failures += 1
+            continue
+        if len(content) != expected_size:
+            report(path, "t01_original_byte_count_mismatch")
+            failures += 1
+        if hashlib.sha256(content).hexdigest() != expected_digest:
+            report(path, "t01_original_sha256_mismatch")
+            failures += 1
+
+    for path in all_files:
+        relative = path.relative_to(EVIDENCE_ROOT / "T01").as_posix()
+        if f"{relative}" not in index:
+            report(index_path, "t01_raw_evidence_not_indexed")
+            failures += 1
+
+    if manifest_path.is_file() and "local-runtime/originals.manifest.json" not in index:
+        report(index_path, "t01_independent_original_manifest_not_indexed")
+        failures += 1
+
+    required_markers = (
+        "T01-local-w0-20261107", "mysql-read.txt", "mysql-write-denied.txt",
+        "service-health.txt", "service-attribution.txt",
+        "local-runtime/audit.log", "local-runtime/permission-check.txt",
+        "W1a locked", "NOT_VERIFIED", "2026-11-21",
+    )
+    for marker in required_markers:
+        if marker not in index:
+            report(index_path, "t01_w0_evidence_marker_missing")
+            failures += 1
+
+    read_output = raw_root / "mysql-read.txt"
+    denied_output = raw_root / "mysql-write-denied.txt"
+    health_output = raw_root / "service-health.txt"
+    attribution_output = raw_root / "service-attribution.txt"
+    try:
+        read_text = read_output.read_text(encoding="utf-8")
+        denied_text = denied_output.read_text(encoding="utf-8")
+        health_text = health_output.read_text(encoding="utf-8")
+        attribution_text = attribution_output.read_text(encoding="utf-8")
+    except (OSError, UnicodeError):
+        report(raw_root, "t01_required_probe_output_missing")
+        return failures + 1
+    if (not re.search(r"CURRENT_USER\(\)=wda_t01_ro_[^@\n]+@", read_text)
+            or not re.search(r"DATABASE\(\)=wda_t01_[A-Za-z0-9_]+", read_text)
+            or "@@port=3307" not in read_text
+            or "marker=synthetic" not in read_text):
+        report(read_output, "t01_mysql_read_probe_not_correlated")
+        failures += 1
+    if "error_code=1142" not in denied_text:
+        report(denied_output, "t01_mysql_write_denial_not_proven")
+        failures += 1
+    if ("batch=T01-local-w0-20261107" not in health_text
+            or "exit_code=0" not in health_text
+            or "http_status=200" not in health_text
+            or "body=" not in health_text):
+        report(health_output, "t01_same_sha_health_probe_not_passed")
+        failures += 1
+    if ("batch=T01-local-w0-20261107" not in attribution_text
+            or "cwd=" not in attribution_text
+            or "sha=" not in attribution_text
+            or "database=" not in attribution_text
+            or "service_db_session=" not in attribution_text):
+        report(attribution_output, "t01_service_database_association_missing")
+        failures += 1
+
+    local_log = local_root / "audit.log"
+    try:
+        log_text = local_log.read_text(encoding="utf-8")
+        permission_text = (local_root / "permission-check.txt").read_text(encoding="utf-8")
+    except (OSError, UnicodeError):
+        report(local_root, "t01_local_log_probe_missing")
+        return failures + 1
+    if ("T01-local-w0-20261107" not in log_text
+            or "readable=true writable=false exit=0" not in permission_text):
+        report(local_root, "t01_local_log_readonly_probe_not_correlated")
+        failures += 1
+
+    print("T01 W0 local MySQL and service evidence: PASS" if failures == 0
+          else "T01 W0 local evidence: BLOCKED")
+    if ("W0 overall: PASS" not in index
+            or "same-SHA service startup: PASS" not in index
+            or "W0 MySQL read probe: PASS" not in index
+            or "W0 MySQL write denial: PASS" not in index
+            or "W0 local log read-only probe: PASS" not in index):
+        report(index_path, "t01_w0_prerequisites_not_all_passed")
+        failures += 1
+    if failures:
+        print(f"T01 W0 evidence check blocked: {failures} issue(s); values were not emitted.")
+        return 1
+    print("T01 W0 evidence check passed: only W0 evidence was evaluated.")
+    return 0
+
+
 def scan_task(task: str) -> int:
+    if task == "T01":
+        return scan_t01_w0()
     raw_root = EVIDENCE_ROOT / task / "raw"
     public_records = PUBLIC_RECORDS[task]
     failures = reject_protected_paths_in_index()
