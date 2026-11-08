@@ -625,3 +625,13 @@ I 行 handler 对账补充：校验器现在从 `backend.main.app` 的 FastAPI �
 - 执行 SHA：`b9ee07f6562ef56f099b0f823073862df548df1a`；T01 批次 `T01-local-w0-20261108-b9ee07f6`；T02-1 批次 `T02-1-local-auth-20261108-120152`。
 - 本地 Chromium 158.0.8127.18 / Playwright 1.65.0 打开同 SHA Vite 页面 `http://127.0.0.1:18173/`：HTTP 200，标题 `AgentFlow`，326 个请求事件，最终探针 0 个失败请求；API 与外部域名请求在该基础设施探针中被策略拦截。截图、脱敏 HAR、响应摘要、逐请求元数据见 `raw/screenshots/T02-browser-probe-b9ee07f6.png`、`raw/network/T02-browser-probe-b9ee07f6.har`、`raw/network/T02-browser-probe-b9ee07f6.json`、`raw/responses/T02-browser-probe-b9ee07f6.txt`、`raw/request_logs/T02-browser-probe-b9ee07f6.jsonl`。独立清单 `raw/originals.manifest.json` 逐件记录路径、字节数和 SHA-256。
 - **范围：仅证明当前 SHA 的前端可启动并可由本地 Chromium 打开。** 本探针未登录五身份、未取同批 OpenAPI、未测 B/C 导航可达分母、未执行任何业务动作；I/B/C 实时批次数仍为 0。静态 275/254/44 不作为本轮实时分母；T02 未完成，T03～T11 继续锁定。远端环境与 `./logs` 维持 `NOT_VERIFIED`。
+
+
+## 2026-11-08 MALI-88 当前 SHA 部分运行探针
+
+- 执行 checkout：`agent/agent/mali-88` / `d69ae4cfe9cb5d58f1afa3431356f3b2cac7d466`；与本 SHA 绑定的 T01/W1a 精确前置均已退出 0。
+- 本地隔离服务：API `127.0.0.1:18308`、前端 `127.0.0.1:18309`；前端运行配置仅位于被忽略的 T02 `local-runtime`，代理到本批 API。T01 独立 MySQL schema 为 `wda_t01_m88_d69ae4cf_20261108`。
+- 同批 API 真实探针：匿名 OpenAPI 401、`t02_guest` 登录 200、认证 OpenAPI 200；实时读取 222 paths / 275 method+path operations。I 行与 handler module 的逐行批次分配尚未冻结。
+- 浏览器真实五身份会话导航快照：guest 25、admin 强制改密页（3 个密码控件、0 导航）、owner 25、participant 25、operator 25。B/C 行与具体页面/唯一 owner 的批次交叉映射未完成；未执行任何业务动作。
+- 原件及脱敏扫描输入索引：`raw/partial-probe-manifest.json`（8 件逐件路径/字节数/SHA-256）；浏览器事件生成的脱敏网络视图为 `raw/network.har`、`raw/network.json`，截图 OCR 为 `raw/screenshot-ocr.txt`。所有 raw 原件位于忽略目录且权限 0600，目录 0700。
+- 本记录只覆盖同批环境/可达性探针；实时 I/B/C 逐行分母批次仍为 **0**，未冻结 owner，T02 继续 pending，T03～T11 锁定。B/C 功能动作 `NOT_RUN`；远端及 `./logs` `NOT_VERIFIED`。
