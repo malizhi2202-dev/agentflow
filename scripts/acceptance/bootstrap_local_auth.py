@@ -114,6 +114,96 @@ def secure_raw_permissions(raw_root: Path) -> None:
     raw_root.chmod(0o700)
 
 
+def _t02_originals(raw_root: Path) -> dict[str, Path]:
+    if raw_root.is_symlink() or not raw_root.is_dir():
+        raise RuntimeError("T02-1 private original directory is missing or unsafe")
+    files: dict[str, Path] = {}
+    for path in raw_root.rglob("*"):
+        if path.is_symlink():
+            raise RuntimeError("T02-1 private original path is unsafe")
+        if path.is_file() and path != raw_root / "originals.manifest.json":
+            files[path.relative_to(raw_root).as_posix()] = path
+    if not {"auth-results.json", "identity-credentials.json"} <= files.keys():
+        raise RuntimeError("T02-1 private original set is incomplete")
+    return files
+
+
+def write_t02_originals_manifest(raw_root: Path, t01_batch: str, service_sha: str,
+                                 identity_batch: str) -> Path:
+    """Seal the completed private W1a originals for T02 handoff."""
+    secure_raw_permissions(raw_root)
+    files = _t02_originals(raw_root)
+    manifest = {
+        "t01_batch_id": t01_batch,
+        "execution_sha": service_sha,
+        "service_sha": service_sha,
+        "checkout_root": str(ROOT.resolve()),
+        "identity_batch": identity_batch,
+        "authorization_source_id": T01_AUTHORIZATION_SOURCE_ID,
+        "authorization_source_sha256": T01_AUTHORIZATION_SOURCE_SHA256,
+        "originals": [
+            {"path": relative, "bytes": path.stat().st_size,
+             "sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
+            for relative, path in sorted(files.items())
+        ],
+    }
+    manifest_path = raw_root / "originals.manifest.json"
+    if manifest_path.is_symlink():
+        raise RuntimeError("T02-1 private manifest path is unsafe")
+    with os.fdopen(os.open(manifest_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW,
+                           0o600), "w", encoding="utf-8") as stream:
+        json.dump(manifest, stream, ensure_ascii=False, indent=2)
+    manifest_path.chmod(0o600)
+    return manifest_path
+
+
+def verify_t02_originals_manifest(raw_root: Path, t01_batch: str, service_sha: str,
+                                  identity_batch: str) -> dict:
+    """Reject stale, foreign, incomplete or changed W1a originals."""
+    manifest_path = raw_root / "originals.manifest.json"
+    if manifest_path.is_symlink() or not manifest_path.is_file():
+        raise RuntimeError("T02-1 private manifest is missing or unsafe")
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    if not isinstance(manifest, dict):
+        raise RuntimeError("T02-1 private manifest is invalid")
+    if (manifest.get("t01_batch_id") != t01_batch
+            or manifest.get("identity_batch") != identity_batch
+            or manifest.get("authorization_source_id") != T01_AUTHORIZATION_SOURCE_ID
+            or manifest.get("authorization_source_sha256") != T01_AUTHORIZATION_SOURCE_SHA256):
+        raise RuntimeError("T02-1 private manifest batch or source mismatch")
+    if (manifest.get("execution_sha") != service_sha
+            or manifest.get("service_sha") != service_sha
+            or manifest.get("checkout_root") != str(ROOT.resolve())):
+        raise RuntimeError("T02-1 private manifest SHA or checkout mismatch")
+    entries = manifest.get("originals")
+    if not isinstance(entries, list) or not entries:
+        raise RuntimeError("T02-1 private original set is empty")
+    listed: dict[str, tuple[int, str]] = {}
+    for entry in entries:
+        if not isinstance(entry, dict):
+            raise RuntimeError("T02-1 private original path entry is invalid")
+        relative, size, digest = entry.get("path"), entry.get("bytes"), entry.get("sha256")
+        if (not isinstance(relative, str) or not relative or "\\" in relative
+                or Path(relative).is_absolute() or any(part in {"", ".", ".."} for part in relative.split("/"))
+                or relative == "originals.manifest.json" or relative in listed
+                or type(size) is not int or size < 0
+                or not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest)):
+            raise RuntimeError("T02-1 private original path entry is invalid")
+        listed[relative] = (size, digest)
+    actual = _t02_originals(raw_root)
+    if set(actual) != set(listed):
+        raise RuntimeError("T02-1 private original set differs from manifest")
+    for relative, path in actual.items():
+        data = path.read_bytes()
+        if len(data) != listed[relative][0] or hashlib.sha256(data).hexdigest() != listed[relative][1]:
+            raise RuntimeError("T02-1 private original bytes or hash mismatch")
+    results = json.loads(actual["auth-results.json"].read_text(encoding="utf-8"))
+    if (not isinstance(results, dict) or results.get("batch") != identity_batch
+            or results.get("t01_batch") != t01_batch or results.get("service_sha") != service_sha):
+        raise RuntimeError("T02-1 auth results batch or SHA mismatch")
+    return manifest
+
+
 def _request(url: str, *, data: bytes | None = None, cookie: str | None = None) -> tuple[int, bytes, str | None]:
     headers = {"Content-Type": "application/json"} if data is not None else {}
     if cookie:
@@ -203,13 +293,14 @@ def _worker(schema: str, users: list[dict], passwords: dict[str, str], service_u
         (RAW / "auth-results.json").chmod(0o600)
         (RAW / "identity-credentials.json").write_text(json.dumps(passwords, indent=2), encoding="utf-8")
         (RAW / "identity-credentials.json").chmod(0o600)
+        write_t02_originals_manifest(RAW, batch_id, sha, AUTH_BATCH_ID)
         lines = [
             "# T02-1 本地合成身份与认证 OpenAPI",
             "",
             f"- 批次：`{AUTH_BATCH_ID}`；环境：T01 已核本机隔离 MySQL schema。",
             f"- T01 批次：`{batch_id}`；schema：`{schema}`；MySQL 端口：3307。",
             f"- 服务：同 checkout SHA `{sha}`；地址仅监听 `127.0.0.1:18107`；`DEPLOY_MODE=localhost`。",
-            "- 原件：`raw/auth-results.json` 与 `raw/project/audit.jsonl`（目录 0700、文件 0600）；五身份口令仅在 `raw/identity-credentials.json`（0600）供后续本地批次受限使用，cookie/token 不持久化。",
+            "- 原件：独立私有 `raw/originals.manifest.json` 逐件索引；五身份口令仅在 `raw/identity-credentials.json`（0600）供后续本地批次受限使用，cookie/token 不持久化。",
             "- 五类身份通过真实 HTTP 登录与 `/api/auth/me`：",
             "",
             "| 类别 | 登录 | `/me` | 有效角色 | 权限 | 必须改密 |",
