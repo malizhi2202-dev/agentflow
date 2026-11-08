@@ -1,5 +1,26 @@
 # SUMMARY: T02 - 重取实时 I/B/C 分母并冻结唯一归属
 
+## MALI-90 最新续跑结论（2026-11-09 · HEAD `cd34650d992279c6444e8fa7b7d2f616cd2fa88d`）
+
+本轮提交 T01 只读日志 mode 校验修复 `cd34650d` 后，在该 HEAD 重采并通过 W0：MySQL 只读探针成功/写入 1142 拒绝、同 SHA API HTTP 200（`consistent=false` 原样保留）、日志 0400 写拒绝，6 件原件独立 manifest；精确 T01 checker 退出 0。随后 W1a/T02-1 精确链退出 0（22/22 单测、五身份登录及 `/me`、认证 OpenAPI 200、匿名 401）。
+
+T02 当前 SHA 受控 OpenAPI 为 222 paths / 275 method/path，与批准 I 集合缺失 0、新增 0；运行时 route table 核对 275 个 I 的 owner/module 无差异。Chromium 根页探针 HTTP 200、164 响应、0 失败，但没有逐身份逐页 B/C 实采，因此不计为业务批次。T02 精确链的两组单测 5/5、18/18 通过；`collect_t02.py --verify` 退出 1（缺 `raw/batches.json`），`check_evidence.py --task T02` 退出 1（唯一缺口 `t02_batch_manifest_missing`），`git diff --check` 退出 0。
+
+T02 实时 I/B/C 持久批次、五身份 B/C 分母、逐行批次映射、70 件原件来源/重采链和 clean-checkout 复验尚缺；因此 T02 pending，T03～T11 锁定。指定修复提交 `5e44fc2b` 仍不是当前 HEAD 祖先，未伪报。详细证据与续跑步骤见 `T02-PROGRESS.md` 本节。
+
+## 本轮自检与实际边界
+
+- R1.8：已查阅 L-002/L-014，仍适用；W0/W1a 使用本轮隔离 schema 与同 SHA 证据，未用旧 SHA/共享 schema/静态矩阵代替实测。指定修复提交非当前 HEAD 祖先，已如实记录。
+- 实时 I：OpenAPI 275/275，FastAPI route owner/module 对账无差异。B/C：只有基础页和 owner 导航诊断探针；owner 页内容显示无权限，故不计业务批次。`raw/batches.json` 缺失，checker 报 `t02_batch_manifest_missing`，不满足批次和逐行映射判据。
+- 敏感与边界：当前 T02 原件在忽略 raw 目录，文件 0600、目录 0700；已有敏感扫描通过。原件链只有部分探针，尚未覆盖要求的 70 件完整来源/重采映射，clean-checkout 同 SHA 复验未运行。
+- 自检结论：仅改父 TASK 已授权的进度/摘要/证据索引与 STATE；无 REQUIREMENT/DESIGN 修改，无超写集 tracked 改动。`git diff --check` 退出 0。T02 未完成，不发验收门，issue 保持 in_progress。
+
+## MALI-90 当前续跑结论（2026-11-09 · HEAD `c25d16a40d76bf69d586bcacb958049dfdf68d87`）
+
+本轮重建 Python 3.14.6 私有环境并安装依赖，在本机隔离 MySQL 新建 schema，启动并停止了当前 checkout 的本地 API。W0 生成 6 件私有原件及 SHA-256 manifest；只读数据库主体 SELECT 成功、写入返回 1142，API 健康 HTTP 200，但 `consistent=false` 按原样保留。T01 精确 checker 退出 1：本地日志写权限探针未证明只读，故 W0 未通过，不运行 W1a/T02-1 或 T02 实时批次。T02 实时 I/B/C 批次仍为 0，owner/用例/资源分区、T02 原件哈希链、敏感扫描及同 SHA clean-checkout 复验均未完成，T02 pending，T03～T11 锁定。
+
+指定修复提交 `5e44fc2b60a8d76e5e28460177fe63d154857801` 不是当前 HEAD 祖先；没有伪报祖先关系。完整阻断证据与下一步见 `T02-PROGRESS.md` 的本节。L-002/L-014 已查阅且仍适用；未使用旧 SHA、其他 checkout 或静态分母抵扣本轮验收。
+
 > **最新恢复判定（2026-11-09，实际 checkout `e3934ac17854f0573021e86b5d34c57b1d797ad0`）**：本轮未通过 T02。具体命令和退出码见文末「MALI-90 当前 checkout 复核」；T02 实时批次仍为 0。下方历史执行记录绑定此前 HEAD，不作为本轮通过证据。
 
 ## MALI-90 当前续跑结论（2026-11-09 · HEAD `92f3084e51e8eb793fa0956f085f747317d4ec1a`）

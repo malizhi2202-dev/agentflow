@@ -1,15 +1,15 @@
 # STATE — 跨会话状态
 
 > 本文件记录当前进行中的工作与上次断点。**每次会话结束前更新**。
-> 最近更新：2026-11-09（MALI-90 恢复：实际 HEAD e3934ac1；工作树缺少绑定该 SHA 的 W0/W1a 私有原件，T02 实时批次仍为 0）
+> 最近更新：2026-11-09（MALI-90 续跑：HEAD cd34650d 的 W0/W1a 已通过；I 分母已实测，owner 导航页显示无权限，T02 B/C 批次和完整批次清单仍缺）
 
 ## 会话状态（GO.md 第一步四字段 · 2026-10-24 起必填）
 
 - **活跃 Change**：`web-delivery-acceptance`（`CHANGE.md` 修订版 G1 复审 4/4 通过；`REQUIREMENT.md` 第八版需求门 4/4 通过；v27/v28 为独立历史工作，既有未提交改动需保护）。此前活跃 change `v27-ui-polish` 的实现、验证与浏览器走查状态见 `.specs/v27-ui-polish/TEST.md`。
   - 前序**已全部提交**：`v25-r25-clearance`（五笔 `bb54ea48/92e62cc7/66913ab1/9531ed8b/45a2526f` + 用户 `34991e73`）· `v24-doc-refresh` · `ui-parity`（`51fd105d`）· `v22-*` 三件 · `v23-multica-import`——**origin/main 已追至 `66aed2d5`（用户自推）**；本会话新笔（`68c54285` + docs）未推，push 与否仍留用户定
-- **当前阶段**：4-dev；MALI-90 / T02 在实际 HEAD `e3934ac17854f0573021e86b5d34c57b1d797ad0` 上未通过前置复核，T02 实时 I/B/C 批次为 0。
-  - **当前 Task**：`agent/agent/mali-90`，代码内容标识 `f0fed97209141d6255167c9c3213548444f981c6cd64c22cc20eb8b921acde0d`。批准 TASK 基线 `c3321d67` 与 `95beed4c` 为祖先；指定修复 `5e44fc2b` 非祖先（其四个授权脚本/测试补丁当前为空）。私有 T01/W1a/T02 原件和独立 manifest 缺失；历史索引绑定 `92f3084e` 不抵扣。T03～T11 锁定。
-  - **中断任务**：按 TASK 重新采同 SHA W0/T01 原件与独立清单并使精确 checker 退出 0；再重采/复验 W1a/T02-1，随后启动同 SHA API/浏览器采实时 I/B/C 分母，逐行冻结唯一 owner、用例、资源分区，生成每批 ≤5 ID 的持久证据、脱敏扫描并做同 SHA clean-checkout 复验。当前 T02 测试 5/5、16/16；collector verify 与 T02 checker 均退出 1，diff check 退出 0。远端、`./logs`、保留期限仍 `NOT_VERIFIED`。
+  - **当前阶段**：4-dev；MALI-90 / T02 在 HEAD `cd34650d992279c6444e8fa7b7d2f616cd2fa88d` 上 W0/W1a 前置通过；OpenAPI I 分母实测 275/275，owner 浏览器导航显示无页面权限；B/C 持久批次仍未形成。
+  - **当前 Task**：`agent/agent/mali-90`，代码内容标识 `dc56f309b8d54163d21692a38383f0a9f24221877f1b45f4b5ce340365797657`。TASK 基线 `c3321d67` 与 `9eba4c2e` 为祖先；指定修复 `5e44fc2b` 非祖先。`cd34650d` 修复 T01 owner-read-only 日志校验，`test_check_evidence.py` 18/18、W0 checker 退出 0；W1a 22/22 与五身份/OpenAPI 精确 verify 退出 0。T02 的实时 API 操作集合与批准附录一致，当前 `raw/batches.json` 缺失，T02 checker 退出 1。T03～T11 锁定。
+  - **中断任务**：按每批 ≤5 ID 逐身份实采 B/C 页面可达分母，形成完整 `raw/batches.json`/逐行唯一 owner/用例/资源分区/前置和实际输出索引；补齐 70 件受控来源或重采的原件哈希链与敏感扫描，再进行同 SHA clean-checkout 复验及精确 T02 verify。远端、`./logs`、保留期限仍 `NOT_VERIFIED`。
 - **已留档议题**：`web-acceptance-report-automation`（v2 仅为验收证据自动汇总与报表效率增强，不承接 v1 原始诉求）。
 - **ai_context_doc**：`CLAUDE.md`（2026-10-24 用户选定；`.specs/CONTEXT.md` 已作废不用）
 - **last_intel_scan**：（未跑；按用户选择跳过）

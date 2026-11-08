@@ -1,5 +1,7 @@
 # T02 实时分母、闭环与唯一 owner 冻结
 
+> **当前续跑判定（2026-11-09，HEAD `cd34650d992279c6444e8fa7b7d2f616cd2fa88d`）**：仅本轮下述实时 I/OpenAPI 与 route-owner 对账为当前证据。更早批次段落绑定旧 SHA，不能抵扣本轮。当前 owner 导航实际显示“暂无此功能权限”，只有根页探针，尚无 T02 B/C 业务批次；私有 `raw/batches.json` 缺失，完整 T02 verify 阻断。旧段落中五身份导航、完整批次和原件来源等内容不可视为本轮通过。
+
 ## 范围和判定口径
 
 T02 在隔离 MySQL `agentflow_t01_local` 同批启动本地 API 与浏览器，冻结当前 I/B/C 分母和后续 task 的唯一 owner。这里 `PASS` 仅指数据库/API/浏览器同批探针可用、分母对齐和 owner/批次清单完整；不表示任何 I 接口、B 页面动作或 C 复杂项目验收通过。功能动作均留给 T03～T09 执行。登记远端：`remote_environment=NOT_VERIFIED`。
@@ -625,3 +627,12 @@ I 行 handler 对账补充：校验器现在从 `backend.main.app` 的 FastAPI �
 - 执行 SHA：`b9ee07f6562ef56f099b0f823073862df548df1a`；T01 批次 `T01-local-w0-20261108-b9ee07f6`；T02-1 批次 `T02-1-local-auth-20261108-120152`。
 - 本地 Chromium 158.0.8127.18 / Playwright 1.65.0 打开同 SHA Vite 页面 `http://127.0.0.1:18173/`：HTTP 200，标题 `AgentFlow`，326 个请求事件，最终探针 0 个失败请求；API 与外部域名请求在该基础设施探针中被策略拦截。截图、脱敏 HAR、响应摘要、逐请求元数据见 `raw/screenshots/T02-browser-probe-b9ee07f6.png`、`raw/network/T02-browser-probe-b9ee07f6.har`、`raw/network/T02-browser-probe-b9ee07f6.json`、`raw/responses/T02-browser-probe-b9ee07f6.txt`、`raw/request_logs/T02-browser-probe-b9ee07f6.jsonl`。独立清单 `raw/originals.manifest.json` 逐件记录路径、字节数和 SHA-256。
 - **范围：仅证明当前 SHA 的前端可启动并可由本地 Chromium 打开。** 本探针未登录五身份、未取同批 OpenAPI、未测 B/C 导航可达分母、未执行任何业务动作；I/B/C 实时批次数仍为 0。静态 275/254/44 不作为本轮实时分母；T02 未完成，T03～T11 继续锁定。远端环境与 `./logs` 维持 `NOT_VERIFIED`。
+
+## 2026-11-09 MALI-90 当前 SHA 实时 I 探针与 B/C 基础页
+
+- 执行 HEAD：`cd34650d992279c6444e8fa7b7d2f616cd2fa88d`；T01 当前批次 `T01-w0-dc56f309b8d5-20261109-05`；T02-1 在此 SHA 精确 verify 退出 0。
+- 当前 checkout 隔离 API：匿名 `/openapi.json` HTTP 401；受限 admin 首次登录 HTTP 200 但初始强制改密时 OpenAPI HTTP 403；改用已登录合成 owner 得登录 HTTP 200、认证 OpenAPI HTTP 200。受控响应解析得到 222 paths、275 method/path；与批准附录 A 275 项逐项比较，缺失 0、新增 0。受限索引：`raw/network/live-openapi-methods.json`。
+- 路由归属交叉检查：解析批准矩阵 573 行，运行时 FastAPI route table 286 method/path，275 个 I-ID 的 handler module/唯一 T03/T04/T05 owner 均一致，脚本输出 `matrix_issues=[] route_issues=[]`。这只证明 I 映射与实际 handler 一致，不证明 I 功能用例已执行。
+- Chromium 158.0.8127.18 / Playwright 1.65.0 打开当前 SHA Vite 页面 `http://127.0.0.1:18173/`：HTTP 200、标题 `AgentFlow`、164 个响应、0 个失败请求。HAR、截图 OCR 输入、响应和请求日志为 `raw/network/T02-cd34650d-BROWSER-P01-20261109-01.har`、`raw/browser/T02-cd34650d-BROWSER-P01-20261109-01.png`、`raw/responses/T02-cd34650d-BROWSER-P01-20261109-01.txt`、`raw/request_logs/T02-cd34650d-BROWSER-P01-20261109-01.jsonl`。
+- 上述浏览器记录仍是基础页探针：没有五身份逐页 B/C 导航分母、逐行批次或功能动作。T02 I/B/C 持久批次尚未形成；`raw/batches.json` 缺失，唯一 owner/资源分区/逐批确切用例与前置尚未冻结。当前原件清单 `raw/originals.manifest.json` 只覆盖本节已采原件，不代表 TASK 要求的 70 件完整来源链或 T02 完成。`collect_t02.py --verify` 与 `check_evidence.py --task T02` 仍因缺批次清单阻塞，T02 pending，T03～T11 锁定。
+- 本轮 T02 原始材料目录 0700、文件 0600，使用本地 portable Tesseract 4.1.1 扫描截图 OCR；HAR、响应、请求日志、截图 OCR 均通过当前 checker 敏感信息扫描。远端环境、`./logs` 与保留期限仍 `NOT_VERIFIED`。

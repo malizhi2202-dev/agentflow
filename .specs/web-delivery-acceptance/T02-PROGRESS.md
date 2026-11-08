@@ -1,5 +1,34 @@
 # PROGRESS: T02 — 重取实时 I/B/C 分母并冻结唯一归属
 
+## 2026-11-09 MALI-90 当前续跑（HEAD `cd34650d`）
+
+- 当前分支 `agent/agent/mali-90`，HEAD `cd34650d992279c6444e8fa7b7d2f616cd2fa88d`。批准 TASK 基线 `c3321d67`、`9eba4c2e` 为祖先；指定修复 `5e44fc2b60a8d76e5e28460177fe63d154857801` 仍非祖先，未声称满足祖先条件。提交 `cd34650d` 修复 T01 只读 `audit.log` 的 checker mode 规则（允许该一文件 0400，其余原件仍 0600），并新增两条测试；`test_check_evidence.py` 18/18 通过。
+- 在 `cd34650d` 新隔离 schema `wda_t01_m90_cd34650d` 重采 W0：Python 3.14.6 venv/requirements 安装成功；MySQL 专用只读主体 SELECT 成功、INSERT 1142 拒绝；同 SHA API 启动迁移 38 项且 `/api/health` HTTP 200，`consistent=false` 原样记录；受限日志 0400 可读、写入被拒。6 件原件独立 manifest、目录 0700/文件 0600（audit log 0400）。精确 `.venv-t01/bin/python scripts/acceptance/check_evidence.py --task T01` 退出 0。
+- W1a/T02-1 精确链退出 0：22/22 单测；五身份登录与 `/me` 均 200，owner 身份认证 OpenAPI 200、匿名 401；manifest 绑定当前 SHA/T01 批次。身份凭据只在忽略的 `T02-1/raw`，公开索引不含凭据。
+- 同 SHA 隔离 API 实测：匿名 OpenAPI 401；admin 首次登录 200，但因 `must_change_password=true` 访问 OpenAPI 返回 403；owner 登录 200、认证 OpenAPI 200。受控 OpenAPI 222 paths、275 method/path，与附录 A 比较缺失 0/新增 0。运行时 route table 286 method/path；批准矩阵解析 573 行，I-ID handler module 与唯一 T03/T04/T05 owner 复核 `route_issues=[]`。
+- 本地 Chromium 158.0.8127.18 / Playwright 1.65.0 对当前 SHA Vite 根页探针：HTTP 200、`AgentFlow`、164 响应、0 失败。只证明基础页可启动；没有逐身份逐页 B/C 导航分母，不是 T02 业务批次。T02 原件 5 类文件已具备且 OCR 使用 `.venv-t01/bin/tesseract` portable Tesseract 4.1.1；checker 扫描当前材料后只剩批次清单缺失。
+- 精确 T02 verify：`test_collect_t02.py` 5/5 退出 0；`test_check_evidence.py` 18/18 退出 0（既有 `backend/config.py:190` ResourceWarning）；`collect_t02.py --verify` 退出 1，stderr `T02 evidence missing: .../T02/raw/batches.json`；独立 `check_evidence.py --task T02` 退出 1，唯一问题 `t02_batch_manifest_missing`；`git diff --check` 退出 0。未伪造缺失批次或把基础浏览器探针充作业务批次。
+- T02 实时 I/B/C 持久批次仍 0；逐行唯一 owner、资源分区、确切用例与前置、五身份 B/C 导航、70 件受控来源/重采链、同 SHA clean-checkout T02 复验未完成。`T02` 保持 pending，T03～T11 锁定。登记远端、`./logs`、保留期限仍 NOT_VERIFIED。API 与 Vite 进程均已停止。
+- 下一步：按每批 ≤5 ID，为五身份逐页实采 B/C 可达分母，补齐实时批次及实际输出映射/敏感扫描；核定原件来源或重采链，更新 `raw/batches.json` 与独立清单，再做同 SHA clean-checkout 复验及完整精确 verify。
+
+## 2026-11-09 浏览器授权复核补记（HEAD `cd34650d`）
+
+- 复核当前 checkout 的本地 API/Vite 探针均 HTTP 200；T02-1 五身份凭据文件仍为私有 0600，未输出凭据。owner 实际导航截图中列出了页面菜单，但页面主体显示“暂无此功能权限 / 请联系管理员分配相应权限”。因此该导航只能说明菜单可见，不能证明页面内容可达或 B/C 行为通过。
+- 原件目录现有根页 HAR/响应/请求日志/截图与 owner 导航截图/请求日志；私有原件均为 0600。owner 导航只作为阻断诊断材料，尚未加入完整 70 项哈希链。敏感扫描已覆盖现有 T02 原件，但批次清单依旧缺失。
+- 实际登录响应不含可直接用于脚本请求的 token 字段（会话由浏览器处理）；未将 cookie/token 写入新证据，也未把强制改密前的 admin 403 误作通过。五身份页面级批次仍未执行，`raw/batches.json` 不存在，T02 checker 继续非零。
+- 下一步需先建立安全可复用的本地浏览器会话采集，再按批准 persona/页面逐项确认可达状态；受权限阻断的条目如实记 BLOCKED 并留可脱敏输出索引，不得标 PASS。完成全部实时批次与哈希链之前不释放 T03～T11。
+
+## 2026-11-09 MALI-90 当前 checkout `c25d16a4` 续跑
+
+- 实际分支 `agent/agent/mali-90`，HEAD `c25d16a40d76bf69d586bcacb958049dfdf68d87`；TASK 基线 `c3321d67` 与 `9eba4c2e` 可解析且为祖先，指定修复提交 `5e44fc2b60a8d76e5e28460177fe63d154857801` 不是祖先（退出 1）。未伪称满足提交祖先条件，未擅自 merge。
+- R1.8：查阅 `.specs/LESSONS.md` 中 L-002、L-014，均仍适用；只用本任务新 schema `wda_t01_m90_c25d16a4`、当前 SHA 自启动 API 与本轮原件；不复用其他 checkout 原件/服务、旧 SHA 或静态分母。R6.4 grep：`rg -n 'collect_t02|check_evidence|batches.json' scripts/acceptance` 命中并沿用既有 collector/checker 与测试。
+- Python 3.14.6 私有 venv 与 `backend/requirements.txt` 安装成功。初始 T01 checker 因缺 T01 raw/local-runtime、独立 manifest 和探针原件退出 4。按 TASK 在 127.0.0.1:3307 新建隔离 schema，仅执行该 schema 的 W0 synthetic 探针；API 从当前 checkout 以 PID 1847627、端口 18190 启动并在探针后停止，启动迁移账本 38 项。健康返回 HTTP 200，`consistent=false` 原样保存；没有把它记为健康一致。
+- 当前私有 T01 原件 6/6 已列入独立 SHA-256 manifest，raw/local-runtime 均被 ignore，目录 0700、文件 0600。专用数据库身份 SELECT synthetic marker 成功，INSERT 被 MySQL 1142 拒绝。服务健康、PID/cwd/HEAD/schema 启动归属均留档。
+- T01 尚未通过：`.venv-t01/bin/python scripts/acceptance/check_evidence.py --task T01` 退出 1。stderr 摘要为 `t01_w0_evidence_marker_missing`、`t01_local_log_readonly_probe_not_correlated` 与 W0 prereqs not passed。当前日志边界未证明只读，未伪报 PASS。W0 仍 blocked，故未运行 W1a/T02-1 verify 或 T02 实时批次。
+- 实时 I/B/C batches=0；owner、确切用例、资源分区、T02 HAR/Network/截图/响应/请求日志与 clean-checkout 复验均未完成。T02 pending，T03～T11 锁定。远端、`./logs`、保留期限保持 NOT_VERIFIED。
+- 服务启动日志显示 watcher 写入本 checkout `.specs/identity-hardening/runtime.jsonl` 与 `.specs/small-model-decisions/runtime.jsonl`；二者不在本任务 write_files。停止服务后 `git status` 未显示额外 tracked diff；本轮未编辑这些文件。
+- 下一步：在 TASK 授权边界内补齐受限日志真实只读验证并更新本 SHA W0 原件/清单/索引；精确 T01 verify 退出 0 后重采 W1a，再进入 T02。不得以当前部分证据释放 T02。
+
 ## 2026-11-08 批准任务源交接后的复核
 
 - 当前执行分支 `agent/agent/mali-79`，实际 HEAD `347bbcb7223d13c77a0c9ddfb039974ba8b0a784`；`4e15a22ff10a0cca606d41541070133ed54b96fc` 是祖先（`git merge-base --is-ancestor` 退出 0）。`TASK.md:82-85` 已包含获准的两份索引写集、同 SHA 的 W0→W1a→T02 顺序及失败阻断；Task 门四票均通过。
