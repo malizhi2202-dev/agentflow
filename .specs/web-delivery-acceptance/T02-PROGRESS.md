@@ -119,6 +119,14 @@ The required `&&` chain stops at collector verification, so the checker and diff
 - T02 checker 对该有限探针退出 1：HAR 命中 `possible_cookie`、`possible_credential`、`possible_email` 类别，截图因 OCR 不可用报 `ocr_unavailable`，且尚无完整 `raw/batches.json`（`t02_batch_manifest_missing`）。这些命中未作为敏感信息已排除或扫描通过。`collect_t02.py --verify` 仍因缺批次清单而不通过；实时 I/B/C 批次仍为 0，静态 275/254/44 不作为实时分母。
 - T02 仍 pending；T03～T11 继续锁定。下一步需先处置/重采可扫描的浏览器原件并补齐同批 OpenAPI、五身份 B/C 导航分母、owner 与批次文件，再完成受限原件哈希链、T02 精确 verify 和同 SHA clean-checkout 复验。当前证据只释放了浏览器基础设施探针，不足以宣告 T02 通过。
 
+## 2026-11-08 `29860aa` 授权修订交接复核
+
+- 已将批准任务源 `29860aa09838cdb329ad4e1b334a2da80da6d009` 合入本次执行分支，锁定 HEAD `7351bb0c63f67dc56c7f124fcba26d64ea7a898a`；`git merge-base --is-ancestor 29860aa HEAD` 退出 0。实际分支为 `agent/agent/mali-79-700f84c81308`，避免将旧 `9c2ff355` 误报为含本轮任务源。`git diff --check` 退出 0。
+- R1.8：查阅 L-002 与 L-014，仍适用；W0 必须使用当前 SHA 的真实 MySQL 隔离证据，不能拿 SQLite、历史 SHA 或公开索引替代私有原件。
+- 当前检出无 T01 受限原件和独立清单；按 Python 3.14 实跑 `python3.14 scripts/acceptance/check_evidence.py --task T01`，退出 12。stderr 为空；stdout 列出 `T01/raw`、`T01/local-runtime`、独立 manifest、`01-env.md` 当前批次/状态标记及必需 probe 输出缺失。`git diff --check` 单独退出 0。因 W0 未通过，未运行 `bootstrap_local_auth.py`、其单测或 T02 实时采集；本轮没有执行任何数据库写入，T02 批次仍为 0。
+- 新批准授权评论 ID `01a1b6d4-af3f-7162-af89-de9077307076` 与摘要 `07bb8be767d53195e117c2d443b685152a7f4db489a777edeea11a333c867b40` 尚未写入本检出的 `01-env.md` / T01 独立清单，也未在此 SHA 逐件核验 W0 原件。执行前置仍缺完整的 T01 raw/local-runtime、manifest、服务健康/归属、只读读写拒绝与日志权限探针，以及含批准 ID/摘要的脱敏索引；不能以同一任务历史评论中的其他 SHA PASS 抵扣。
+- 待续：先按 TASK T01 授权写集在此 SHA 重采/绑定 W0 原件和独立清单，在公开索引及可交接清单中记录本轮批准来源 ID/摘要；跑 `python3.14 scripts/acceptance/check_evidence.py --task T01 && git diff --check` 直至退出 0。随后方可在 T02-1 写集内修复 bootstrap 与回归用例，顺序执行其精确 verify；两项退出 0 后才允许启动 T02。当前没有可运行 W1a/T02-1 的有效前置数据。
+
 ## 2026-11-08 复投通过后的续跑检查
 
 - 研发负责人、安全审计师、资深测试工程师均基于 `2f070cd2` W0/W1a 证据同意释放 T02 实时采集；3 票达到工作区放行线。T02 仍 pending，T03～T11 仍锁定。
