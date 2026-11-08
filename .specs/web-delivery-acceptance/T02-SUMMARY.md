@@ -1,5 +1,46 @@
 # SUMMARY: T02 - 重取实时 I/B/C 分母并冻结唯一归属
 
+## 2026-11-09 当前 checkout 复验（未通过，T02 pending）
+
+- 当前分支 `agent/agent/mali-79-ec6135e6b9f9`，HEAD `7f3c7edeffeabeba3e38955da4e7c42fe4e905ac`；`95beed4c`、批准任务源 `c3321d67`、基线 `9eba4c2e` 均为祖先，三次 `git merge-base --is-ancestor` 均退出 0。
+- 按已授权要求以 Python 3.14.6 建立 ignored `.specs/web-delivery-acceptance/.venv-t01` 并安装 `backend/requirements.txt`，安装退出 0。版本核验退出 0。
+- R1.8：已查阅 L-002，本次只用当前 checkout 的自包含 unittest 与正式 verify，不依赖环境里碰巧存在的迁移库；当前 T02 checker 单测仍错误依赖 T01 工作树原件，实测在原件缺失时 12/16 报 `T01 current W0 index is missing or ambiguous`，需在后续获准修复时改为显式 fixture。已查阅 L-014，本次不以 SQLite、共享 MySQL 或旧 SHA 证据替代隔离 MySQL 实测；未做 schema 变更。
+- 当前检出没有 ignored `evidence/T01/{raw,local-runtime}`、`evidence/T02-1/raw` 或 `evidence/T02/raw`，也没有 T01 独立 manifest。未找到可在当前 checkout 逐件复核的受控 handoff；不从旧摘要、公开索引或其它 checkout 恢复为“已验证”原件。历史公开 T02 索引明确说明浏览器探针未登录身份、未测 B/C 可达分母，真实 I/B/C 持久批次仍为 0。
+
+### 本轮真实 verify
+
+```text
+$ test "$(.specs/web-delivery-acceptance/.venv-t01/bin/python --version)" = "Python 3.14.6"
+exit 0
+
+$ .specs/web-delivery-acceptance/.venv-t01/bin/python scripts/acceptance/check_evidence.py --task T01
+exit 12
+stderr 摘要：空；stdout 列出 T01 私有目录、独立 manifest、当前批次/MySQL 绑定、W0 evidence marker 与必需探针原件缺失。
+
+$ .specs/web-delivery-acceptance/.venv-t01/bin/python -m unittest discover -s scripts/acceptance -p 'test_bootstrap_local_auth.py'
+12 tests, OK; exit 0
+
+$ .specs/web-delivery-acceptance/.venv-t01/bin/python scripts/acceptance/bootstrap_local_auth.py --verify
+exit 1; stderr: RuntimeError: T01 batch index is missing, ambiguous, or from a different checkout.
+
+$ .specs/web-delivery-acceptance/.venv-t01/bin/python -m unittest discover -s scripts/acceptance -p 'test_collect_t02.py'
+4 tests, OK; exit 0
+
+$ .specs/web-delivery-acceptance/.venv-t01/bin/python -m unittest discover -s scripts/acceptance -p 'test_check_evidence.py'
+16 tests, FAILED (12 errors); common stderr: ValueError: T01 current W0 index is missing or ambiguous.
+
+$ .specs/web-delivery-acceptance/.venv-t01/bin/python scripts/acceptance/collect_t02.py --verify
+exit 1; stderr: T02 evidence missing: .specs/web-delivery-acceptance/evidence/T02/raw/batches.json
+
+$ .specs/web-delivery-acceptance/.venv-t01/bin/python scripts/acceptance/check_evidence.py --task T02
+exit 1; output: missing T02 raw directory, Network/HAR, screenshots, responses and request logs.
+
+$ git diff --check
+exit 0
+```
+
+The T02 collector/checker verify chain remains nonzero. No live I/B/C batch, same-SHA API/browser probe or authorized T01-to-T02-1 handoff was created in this run. No tracked implementation files or task status were changed; T02 remains pending and T03–T11 remain locked. Next action: owner fixes the missing protected handoff / fixed-worktree collection contract; then one executor must establish a current-SHA W0→W1a chain and persist the first real batch (≤5 IDs) before splitting later work. Do not repeat the empty W0 cycle or count navigation probes as B/C.
+
 - **Change ID**: web-delivery-acceptance
 - **Task ID**: T02
 - **完成时间**: 2026-11-07 20:58 Asia/Shanghai
