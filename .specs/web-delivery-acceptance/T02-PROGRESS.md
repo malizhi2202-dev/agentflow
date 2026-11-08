@@ -153,3 +153,11 @@ The required `&&` chain stops at collector verification, so the checker and diff
 - 执行中误读了不在 TASK read_files 中的 `backend/config.py`（R7.3 读取边界）；发现后立即停止继续读取/使用该文件内容。服务未启动，MySQL 已停止。另一次发行包服务启动尝试的 stderr 摘要为 socket 路径过长和 MySQL X 端口占用；后续改用短 socket/禁用 X plugin 后才完成只读连通探针，随后已停止实例。不得复用失败尝试输出为 W0 原件。
 - 已排除：共享 3307 实例不满足官方发行包隔离要求；系统安装 `mysqld` 不作为本轮自建实例；长 workspace socket 路径不可用；MySQL X 默认端口已被占用；本地 MySQL 包自带 client 因缺 `libncurses.so.5` 无法运行，使用系统 mysql client 通过 TCP 连到本轮私有实例，版本/端口/主体均验证成功。
 - 下一步：先按 R7.3 由负责人决定是将 `backend/config.py` 增入 W0 read_files，还是由具备合法读集的执行者继续；随后重新确认服务启动路径，仅生成当前 SHA 的原始探针、独立清单并完成敏感扫描，W0 精确 verify 退出 0 后再跑 W1a。此处无复用旧 SHA 原件或历史 PASS。
+
+## 2026-11-08 MALI-79 当前运行器续跑复核
+
+- 当前工作分支 `agent/agent/mali-79-952f2fd24346`，HEAD `9c2ff355b976b6855d50d6de644cad27f7d70339`。父级评论 `01a1ba50-1ecd-71d3-8146-36268772f2b5` 裁决接受该 SHA 上既有 W0/W1a 运行回报为 T02 启动前置，并要求直接继续 T02；但当前工作目录内 `evidence/T01/{raw,local-runtime}`、`evidence/T02-1/raw`、`evidence/T02/raw` 均不存在，公开 W0/W1a 索引仍绑定旧 SHA（`01-env.md` 为 `ce98bab6…`，`02-1-auth.md` 为 `b9ee07f6…`）。故该裁决可说明历史前置结论，当前本地缺少可供同 SHA 干净检出复验的原件与清单。
+- R1.8：已查阅 L-002、L-014，仍适用；本轮未复用共享服务（5173/8000 进程 cwd 分别为 `/home/malizhi/ai/agentflow/frontend`、`/home/malizhi/ai/agentflow-data/backend`），也未将其当作本 SHA 同批 API/前端。MySQL 3307 在本机监听，但未将端口可达性当作隔离 schema 或批次证据。
+- 精确 verify：`python3 -m unittest discover -s scripts/acceptance -p 'test_collect_t02.py'` 退出 0（4/4）；`python3 -m unittest discover -s scripts/acceptance -p 'test_check_evidence.py'` 退出 1（16 项中 12 项错误，均在 fixture 初始化时报 `ValueError: T01 current W0 index is missing or ambiguous`，4 项通过）；`python3 scripts/acceptance/collect_t02.py --verify` 退出 1（缺 `evidence/T02/raw/batches.json`）；`python3 scripts/acceptance/check_evidence.py --task T02` 退出 1（缺 raw、Network/HAR、截图、响应、逐请求日志）；`git diff --check` 退出 0。pytest 警告 `backend/project_state.json` 的未关闭文件，不属于本任务写集，本轮未触碰。
+- 本轮没有创建 T02 批次、请求身份接口、复用其他 checkout 的服务或修改 tracked evidence/代码。实时 I/B/C 分母、唯一 owner、原件 70 件哈希链、敏感扫描和同 SHA clean-checkout T02 verify 均未完成；T02 仍 pending，T03～T11 继续锁定，登记远端与 `./logs` 仍 NOT_VERIFIED。
+- 恢复入口：在此 SHA 按批准的 W0→W1a→T02 顺序重采可复核私有原件与独立清单，更新 T01/T02-1 脱敏索引使其绑定 `9c2ff355…`，分别通过精确 verify 后再启动同批 API/前端和 T02 每批最多 5 ID 的实时采集。不得以本机 3307 可达、历史索引、静态 275/254/44 或未持久化报告填充批次。
