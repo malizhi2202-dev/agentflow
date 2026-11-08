@@ -178,3 +178,13 @@ The required `&&` chain stops at collector verification, so the checker and diff
 - 前置失败：当前 SHA 的 `check_evidence.py --task T01` 退出 5，缺 T01 raw/local-runtime、独立原件 manifest、批次/schema 与当前 SHA 绑定及必需 probe 原件。MySQL 3307 的只读版本探针仅确认可达，没有创建 schema、账号或数据，也未启动 API。
 - `bootstrap_local_auth.py --verify` 因 W0 未过而未运行。`collect_t02.py --verify` 退出 1（W1a handoff 不匹配/缺当前批次）；T02 checker 退出 1（缺 raw、Network/HAR、截图、响应、逐请求日志）。当前 live I/B/C 批次 0，W1a/T02 NOT_RUN，T02 pending，T03～T11 锁定；登记远端、`./logs`、保留期限 NOT_VERIFIED。
 - 已排除方案：复用绑定 `b74e4848` 的索引/原件、复用其他 checkout 服务、用现有 MySQL 可达或旧 PASS 抵扣 W0；这些都不能证明当前 HEAD 的 W0。下一步仍从当前 SHA 重采 W0，成功后才重采 W1a 与 T02。
+
+
+## 2026-11-08 当前运行器续跑 · HEAD `5b8bfb763e58f3ad0efe2cbf4f5c884116bbbef8`
+
+- 实际分支 `agent/agent/mali-88`；HEAD `5b8bfb76` 的父提交为 `23f62921` 与 `44650937`。`95beed4c`、批准 TASK 基线 `4e15a22f`、MALI-86 修复 `5e44fc2b` 均为祖先；HEAD merge 的唯一变更是此前 checkpoint `T02-PROGRESS.md`。本轮 tracked write set 未越界。
+- 已查阅 `.specs/LESSONS.md` 的 L-002/L-014，仍适用：不复用共享/已迁移 schema、其他 checkout 的原件、旧 SHA 或静态分母。私有 Python 3.14.6 venv 创建并安装 `backend/requirements.txt` 成功；T01/T02-1/T02 ignore 规则命中。
+- 探测确认共享实例 `127.0.0.1:3307`（MySQL 8.0.46）、主 checkout API `:8000`、其他 checkout 的私有 MySQL `:13307` 均不可作为本轮 W0 证据来源。按登记范围仅在 3307 建立本任务隔离 schema `wda_t01_m88_5b8bfb76`、synthetic marker 和 schema-scoped 应用/只读身份；未访问其他 schema。只读身份 SELECT 结果写入私有 `T01/raw/mysql-read.txt`；写入被 MySQL 1142 拒绝，见 `mysql-write-denied.txt`。身份凭据仅存 mode-0600 私有运行文件。
+- W0 同 SHA API health/DB session 归属探针未完成：尝试在端口 18088 启动当前 checkout 服务，启动日志显示 lifespan 完成，但本轮未取得 HTTP 响应及可核验服务 DB session 归属；`T01/raw/service-health.txt`、`service-attribution.txt` 缺失。不得记 PASS。
+- 新采集文件还没有独立 originals manifest 和脱敏公开索引；精确 `.venv-t01/bin/python scripts/acceptance/check_evidence.py --task T01` 退出 10，stderr 摘要为空；stdout 报 manifest、索引、当前批次绑定及 health/attribution 原件缺失。W1a bootstrap、T02 collector/checker 与业务批次均未运行；实时 I/B/C 批次仍为 0，T02 pending，T03～T11 锁定。中断恢复点：完成本 SHA 的 health/DB session 归属探针，核本任务受限日志读/写拒绝与权限，核对授权来源原文，生成独立哈希清单及脱敏索引，直至 W0 精确 verify exit 0；再按序重采 W1a。
+- verify 摘要：`python3.14 -m venv .specs/web-delivery-acceptance/.venv-t01 && .../bin/python -m pip install -r backend/requirements.txt` exit 0；MySQL SELECT / 写拒绝探针 exit 0（错误码 1142）；`.../bin/python scripts/acceptance/check_evidence.py --task T01` exit 10。此处不释放 T02，不发验收门。
