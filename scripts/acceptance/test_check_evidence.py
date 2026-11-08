@@ -141,6 +141,31 @@ class T02LocalClosureTests(unittest.TestCase):
             with contextlib.redirect_stdout(io.StringIO()):
                 return checker.validate_t02_batches(raw, index)
 
+    def test_current_t01_binding_accepts_manifest_selected_private_port(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            evidence = Path(directory) / "evidence"
+            (evidence / "T01/local-runtime").mkdir(parents=True)
+            sha = "a" * 40
+            (evidence / "01-env.md").write_text(
+                "- 批次：`T01-local-w0-test`；执行 SHA：`" + sha + "`。\n"
+                "- 隔离 MySQL：`127.0.0.1:13307`；schema：`wda_t01_test`。\n"
+                "- 本机 `127.0.0.1:13307` 隔离 schema `wda_t01_test`\n"
+                "W0 overall: PASS\n",
+                encoding="utf-8",
+            )
+            (evidence / "T01/local-runtime/originals.manifest.json").write_text(
+                json.dumps({
+                    "batch_id": "T01-local-w0-test", "schema": "wda_t01_test",
+                    "port": 13307, "sha": sha,
+                    "authorization_basis": "127.0.0.1:13307 isolated schema",
+                }),
+                encoding="utf-8",
+            )
+            with patch.object(checker, "EVIDENCE_ROOT", evidence), \
+                    patch.object(checker.subprocess, "check_output", return_value=sha):
+                binding = checker.current_t01_local_binding()
+            self.assertEqual(binding["port"], 13307)
+
     def test_complete_local_closure_passes(self) -> None:
         manifest, index, outputs = fixture()
         self.assertEqual(self.validate(manifest, index, outputs), 0)

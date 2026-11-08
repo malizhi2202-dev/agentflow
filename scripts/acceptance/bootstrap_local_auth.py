@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import asyncio
+import configparser
 from datetime import datetime
 import hashlib
 import json
@@ -58,9 +59,11 @@ def current_t01_batch(index_path: Path | None = None, manifest_path: Path | None
     batch_id, batch_sha = matches[0]
     schema = schema_matches[0]
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    port = manifest.get("port")
     if (manifest.get("batch_id") != batch_id or manifest.get("schema") != schema
-            or manifest.get("port") != 3307 or manifest.get("sha") != current_sha
-            or "127.0.0.1:3307" not in manifest.get("authorization_basis", "")
+            or not isinstance(port, int) or isinstance(port, bool) or not 1 <= port <= 65535
+            or manifest.get("sha") != current_sha
+            or f"127.0.0.1:{port}" not in manifest.get("authorization_basis", "")
             or "isolated schema" not in manifest.get("authorization_basis", "")
             or manifest.get("authorization_source_sha256") !=
             "dab06a2b67a9b72139a21e901d796d513bc8f6e578c5bfee0b56169ef72e90d0"
@@ -94,7 +97,25 @@ def current_t01_batch(index_path: Path | None = None, manifest_path: Path | None
         data = path.read_bytes()
         if len(data) != listed[relative][0] or hashlib.sha256(data).hexdigest() != listed[relative][1]:
             raise RuntimeError("T01 private original hash does not match its manifest")
-    return {"batch_id": batch_id, "schema": schema, "port": str(manifest["port"]), "sha": batch_sha}
+    return {"batch_id": batch_id, "schema": schema, "port": str(port), "sha": batch_sha}
+
+
+def t01_database_credentials(batch: dict[str, str]) -> tuple[str, str]:
+    """Read only this task's private, schema-scoped application credentials."""
+    path = CHANGE / "evidence/T01/local-runtime/mysql-data/app.cnf"
+    if path.is_symlink() or not path.is_file() or path.stat().st_mode & 0o777 != 0o600:
+        raise RuntimeError("T01 private schema-scoped database credentials are missing or unsafe")
+    config = configparser.ConfigParser(interpolation=None)
+    if not config.read(path, encoding="utf-8") or "client" not in config:
+        raise RuntimeError("T01 private schema-scoped database credentials are unreadable")
+    client = config["client"]
+    user = client.get("user", "")
+    password = client.get("password", "")
+    if (not user or not password or client.get("host") != "127.0.0.1"
+            or client.getint("port", fallback=-1) != int(batch["port"])
+            or client.get("database") != batch["schema"] or client.get("protocol") != "tcp"):
+        raise RuntimeError("T01 private database credentials do not match the authorized schema")
+    return user, password
 
 
 def validate_role(identity: str, role: str, permissions: list[str], expected_admin: bool) -> bool:
@@ -138,9 +159,16 @@ def _wait_port(port: int, server_thread: threading.Thread) -> None:
     raise RuntimeError("local uvicorn server did not become ready")
 
 
-def _worker(schema: str, users: list[dict], passwords: dict[str, str], service_user: str,
+def _unused_local_port() -> int:
+    """Pick an unoccupied loopback port instead of borrowing another checkout's server."""
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+        probe.bind(("127.0.0.1", 0))
+        return int(probe.getsockname()[1])
+
+
+def _worker(schema: str, port: int, users: list[dict], passwords: dict[str, str], service_user: str,
             service_password: str, batch_id: str) -> None:
-    os.environ["DATABASE_URL"] = f"mysql+pymysql://{service_user}:{service_password}@127.0.0.1:3307/{schema}"
+    os.environ["DATABASE_URL"] = f"mysql+pymysql://{service_user}:{service_password}@127.0.0.1:{port}/{schema}"
     os.environ["DEPLOY_MODE"] = "localhost"
     os.environ["PROJECT_ROOT"] = str(RAW / "project")
     (RAW / "project").mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -154,7 +182,7 @@ def _worker(schema: str, users: list[dict], passwords: dict[str, str], service_u
     with engine.connect() as connection:
         actual_schema, actual_port = connection.execute(text("SELECT DATABASE(), @@port")).one()
         marker = connection.execute(text("SELECT value FROM probe_marker LIMIT 1")).scalar_one()
-    if actual_schema != schema or actual_port != 3307 or marker != "synthetic":
+    if actual_schema != schema or actual_port != port or marker != "synthetic":
         raise RuntimeError("service datasource connection escaped the current T01 batch")
     init_db()
     replace_all(users)
@@ -162,13 +190,14 @@ def _worker(schema: str, users: list[dict], passwords: dict[str, str], service_u
     import uvicorn
     from main import app
 
-    config = uvicorn.Config(app, host="127.0.0.1", port=18107, log_level="error", access_log=False)
+    api_port = _unused_local_port()
+    config = uvicorn.Config(app, host="127.0.0.1", port=api_port, log_level="error", access_log=False)
     server = uvicorn.Server(config)
     thread = threading.Thread(target=lambda: asyncio.run(server.serve()), daemon=True)
     thread.start()
     try:
-        _wait_port(18107, thread)
-        base = "http://127.0.0.1:18107"
+        _wait_port(api_port, thread)
+        base = f"http://127.0.0.1:{api_port}"
         results = []
         for identity, role, expected_admin in IDENTITIES:
             status, _, set_cookie = _request(
@@ -198,7 +227,7 @@ def _worker(schema: str, users: list[dict], passwords: dict[str, str], service_u
         json.loads(openapi_body)
         sha = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
         RAW.mkdir(parents=True, exist_ok=True, mode=0o700)
-        (RAW / "auth-results.json").write_text(json.dumps({"batch": AUTH_BATCH_ID, "t01_batch": batch_id, "schema": schema, "port": 3307, "results": results,
+        (RAW / "auth-results.json").write_text(json.dumps({"batch": AUTH_BATCH_ID, "t01_batch": batch_id, "schema": schema, "port": port, "api_port": api_port, "results": results,
             "openapi_authenticated": auth_status, "openapi_anonymous": anonymous_status, "service_sha": sha}, indent=2), encoding="utf-8")
         (RAW / "auth-results.json").chmod(0o600)
         (RAW / "identity-credentials.json").write_text(json.dumps(passwords, indent=2), encoding="utf-8")
@@ -207,8 +236,8 @@ def _worker(schema: str, users: list[dict], passwords: dict[str, str], service_u
             "# T02-1 本地合成身份与认证 OpenAPI",
             "",
             f"- 批次：`{AUTH_BATCH_ID}`；环境：T01 已核本机隔离 MySQL schema。",
-            f"- T01 批次：`{batch_id}`；schema：`{schema}`；MySQL 端口：3307。",
-            f"- 服务：同 checkout SHA `{sha}`；地址仅监听 `127.0.0.1:18107`；`DEPLOY_MODE=localhost`。",
+            f"- T01 批次：`{batch_id}`；schema：`{schema}`；MySQL 端口：{port}。",
+            f"- 服务：同 checkout SHA `{sha}`；地址仅监听 `127.0.0.1:{api_port}`；`DEPLOY_MODE=localhost`。",
             "- 原件：`raw/auth-results.json` 与 `raw/project/audit.jsonl`（目录 0700、文件 0600）；五身份口令仅在 `raw/identity-credentials.json`（0600）供后续本地批次受限使用，cookie/token 不持久化。",
             "- 五类身份通过真实 HTTP 登录与 `/api/auth/me`：",
             "",
@@ -220,7 +249,7 @@ def _worker(schema: str, users: list[dict], passwords: dict[str, str], service_u
         lines.extend(["", f"- `/openapi.json`：认证 HTTP {auth_status}（JSON 可解析）；匿名 HTTP {anonymous_status}。",
                       "- 权限、会话和响应体核验通过；登记远端与 `./logs` 仍为 `NOT_VERIFIED`。", ""])
         EVIDENCE.write_text("\n".join(lines), encoding="utf-8")
-        EVIDENCE.chmod(0o600)
+        EVIDENCE.chmod(0o644)
         print("T02-1 auth probe: five synthetic identities login and /me PASS; authenticated OpenAPI 200; anonymous OpenAPI 401")
     finally:
         server.should_exit = True
@@ -236,8 +265,9 @@ def run() -> int:
 
     import pymysql
     # Read-only preflight precedes CREATE USER, GRANT, init_db, and replace_all.
-    preflight = pymysql.connect(host="127.0.0.1", port=int(batch["port"]), user="root",
-                                database=schema, autocommit=True)
+    service_user, service_password = t01_database_credentials(batch)
+    preflight = pymysql.connect(host="127.0.0.1", port=int(batch["port"]), user=service_user,
+                                password=service_password, database=schema, autocommit=True)
     try:
         with preflight.cursor() as cursor:
             cursor.execute("SELECT DATABASE(), @@port")
@@ -248,32 +278,21 @@ def run() -> int:
         preflight.close()
     if actual_schema != schema or actual_port != int(batch["port"]) or marker != ("synthetic",):
         raise RuntimeError("read-only MySQL connection does not match the current T01 batch")
-    service_user = f"wda_t02_auth_{secrets.token_hex(6)}"
-    service_password = secrets.token_urlsafe(32)
-    root = pymysql.connect(host="127.0.0.1", port=3307, user="root", database="mysql", autocommit=True)
+    generated = {identity: secrets.token_urlsafe(24) for identity, _, _ in IDENTITIES}
+    from passwords import hash_password
+    rows = [{"id": f"t02_{identity}", "name": f"Synthetic {identity}", "role": role,
+             "password_hash": hash_password(generated[identity]), "must_change_password": identity == "admin",
+             "project_ids": [], "custom_permissions": [], "active": True,
+             "created_at": "2026-11-07T00:00:00"}
+            for identity, role, _ in IDENTITIES]
     try:
-        with root.cursor() as cursor:
-            cursor.execute(f"CREATE USER '{service_user}'@'127.0.0.1' IDENTIFIED BY %s", (service_password,))
-            cursor.execute(f"GRANT ALL PRIVILEGES ON `{schema}`.* TO '{service_user}'@'127.0.0.1'")
-        generated = {identity: secrets.token_urlsafe(24) for identity, _, _ in IDENTITIES}
-        from passwords import hash_password
-        rows = [{"id": f"t02_{identity}", "name": f"Synthetic {identity}", "role": role,
-                 "password_hash": hash_password(generated[identity]), "must_change_password": identity == "admin",
-                 "project_ids": [], "custom_permissions": [], "active": True,
-                 "created_at": "2026-11-07T00:00:00"}
-                for identity, role, _ in IDENTITIES]
         if batch["sha"] != subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip():
             raise RuntimeError("service datasource SHA does not match the current T01 batch")
-        _worker(schema, rows, generated, service_user, service_password, batch["batch_id"])
+        _worker(schema, int(batch["port"]), rows, generated, service_user, service_password, batch["batch_id"])
         print("exit_code=0")
         return 0
     finally:
-        try:
-            with root.cursor() as cursor:
-                cursor.execute(f"DROP USER IF EXISTS '{service_user}'@'127.0.0.1'")
-        finally:
-            root.close()
-            secure_raw_permissions(RAW)
+        secure_raw_permissions(RAW)
 
 
 if __name__ == "__main__":

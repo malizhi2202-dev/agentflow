@@ -846,16 +846,22 @@ def current_t01_local_binding() -> dict[str, object]:
     text = index_path.read_text(encoding="utf-8")
     batches = re.findall(r"- 批次：`([A-Za-z0-9_-]+)`；执行 SHA：`([0-9a-f]{40})`。", text)
     schemas = re.findall(r"隔离 schema `([A-Za-z0-9_]+)`", text)
-    if len(batches) != 1 or len(schemas) != 1 or "W0 overall: PASS" not in text:
+    ports = re.findall(r"隔离 MySQL：`127\.0\.0\.1:(\d+)`；schema：`([A-Za-z0-9_]+)`", text)
+    if (len(batches) != 1 or len(schemas) != 1 or len(ports) != 1
+            or "W0 overall: PASS" not in text):
         raise ValueError("T01 current W0 index is missing or ambiguous")
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     batch_id, sha = batches[0]
+    port = manifest.get("port")
     current_sha = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
     if (manifest.get("batch_id") != batch_id or manifest.get("schema") != schemas[0]
-            or manifest.get("port") != 3307 or manifest.get("sha") != sha
-            or sha != current_sha):
+            or not isinstance(port, int) or isinstance(port, bool) or not 1 <= port <= 65535
+            or ports[0] != (str(port), schemas[0])
+            or f"127.0.0.1:{port}" not in manifest.get("authorization_basis", "")
+            or "isolated schema" not in manifest.get("authorization_basis", "")
+            or manifest.get("sha") != sha or sha != current_sha):
         raise ValueError("T01 current W0 manifest does not bind this checkout")
-    return {"batch_id": batch_id, "schema": schemas[0], "port": 3307, "sha": sha}
+    return {"batch_id": batch_id, "schema": schemas[0], "port": port, "sha": sha}
 
 
 def t02_local_closure_issues(manifest: object, index_text: str = "") -> list[str]:
@@ -1298,9 +1304,15 @@ def scan_t01_w0() -> int:
         if not root.is_dir() or root.is_symlink():
             continue
         for path in root.rglob("*"):
+            runtime_asset = (
+                root == local_root
+                and path.relative_to(local_root).parts
+                and path.relative_to(local_root).parts[0] in T01_RUNTIME_ASSET_DIRS
+            )
             if path.is_symlink():
-                report(path, "t01_restricted_evidence_symlink")
-                failures += 1
+                if not runtime_asset:
+                    report(path, "t01_restricted_evidence_symlink")
+                    failures += 1
             elif path.is_dir():
                 if not check_permissions(path, True):
                     failures += 1

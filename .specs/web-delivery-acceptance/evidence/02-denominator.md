@@ -625,3 +625,19 @@ I 行 handler 对账补充：校验器现在从 `backend.main.app` 的 FastAPI �
 - 执行 SHA：`b9ee07f6562ef56f099b0f823073862df548df1a`；T01 批次 `T01-local-w0-20261108-b9ee07f6`；T02-1 批次 `T02-1-local-auth-20261108-120152`。
 - 本地 Chromium 158.0.8127.18 / Playwright 1.65.0 打开同 SHA Vite 页面 `http://127.0.0.1:18173/`：HTTP 200，标题 `AgentFlow`，326 个请求事件，最终探针 0 个失败请求；API 与外部域名请求在该基础设施探针中被策略拦截。截图、脱敏 HAR、响应摘要、逐请求元数据见 `raw/screenshots/T02-browser-probe-b9ee07f6.png`、`raw/network/T02-browser-probe-b9ee07f6.har`、`raw/network/T02-browser-probe-b9ee07f6.json`、`raw/responses/T02-browser-probe-b9ee07f6.txt`、`raw/request_logs/T02-browser-probe-b9ee07f6.jsonl`。独立清单 `raw/originals.manifest.json` 逐件记录路径、字节数和 SHA-256。
 - **范围：仅证明当前 SHA 的前端可启动并可由本地 Chromium 打开。** 本探针未登录五身份、未取同批 OpenAPI、未测 B/C 导航可达分母、未执行任何业务动作；I/B/C 实时批次数仍为 0。静态 275/254/44 不作为本轮实时分母；T02 未完成，T03～T11 继续锁定。远端环境与 `./logs` 维持 `NOT_VERIFIED`。
+
+## 当前 SHA 首批实时检查点（2026-11-08）
+
+- 执行 SHA：`9c2ff355b976b6855d50d6de644cad27f7d70339`；batch_id：`T02-live-9c2ff355-20261108-I-000`；MySQL schema/端口与 T01 当前私有清单绑定，API 为同 SHA `127.0.0.1:18307`。
+- 首批 I-ID：I-001, I-002, I-003, I-004, I-005；实际 handler、唯一 owner、确切用例及批次命令/退出码见受限 `raw/batches.json`。
+- 认证 OpenAPI HTTP 200、匿名 HTTP 401；275 个适用 operation 与批准集 275 项完全相等；excluded out-of-scope finetune operations：2；MySQL 探针退出码 0。
+- 本批只验证 I 路由分母与归属，没有执行 I 业务动作；其余 I 与全部浏览器 B/C 仍未运行。登记远端及 `./logs` 为 `NOT_VERIFIED`。
+- 原始依赖安装失败与 scrypt fallback 历史事实仍保留；本轮依赖安装成功不覆盖先前记录。
+- 私有项：`T02/raw/batches.json`、`T02/raw/batches/T02-live-9c2ff355-20261108-I-000/api-probe.json`、`T02/raw/batches/T02-live-9c2ff355-20261108-I-000/mysql-probe.txt`、`T02/raw/handoff/provenance.manifest.json`。
+
+### 本轮精确校验结果与剩余量
+
+- `python3.14 -m unittest discover -s scripts/acceptance -p 'test_collect_t02.py'`：5/5 通过；`test_check_evidence.py`：17/17 通过。
+- `python3.14 scripts/acceptance/collect_t02.py --verify`：退出 1；缺全量 I/B/C 批次、完整 assignment 集与浏览器 probe。`python3.14 scripts/acceptance/check_evidence.py --task T02`：退出 1；缺 HAR/Network、截图、请求日志及上述全量批次/浏览器项。`git diff --check`：退出 0。
+- 已持久化 I=5/275（I-001–I-005，T03）；I 余 270、B=0/254、C=0/44。没有把 NOT_RUN 记为通过；T02 仍 pending，下游保持锁定。
+- 精确失败的 stderr 摘要已随本索引记录；原件与脱敏清单位于被 ignore 的 `T02/raw`，独立 handoff 清单 mode 0600。

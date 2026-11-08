@@ -55,6 +55,21 @@ class DenominatorParserTests(unittest.TestCase):
         self.assertEqual(missing, {"POST /api/agents"})
         self.assertEqual(extra, {"DELETE /api/agents/{agent_id}"})
 
+    def test_live_i_batches_derive_owner_from_handler_and_cap_at_five(self) -> None:
+        rows = [
+            {"id": f"I-{index:03d}", "denominator": "I", "operation": f"GET /api/test/{index}",
+             "owner": "stale", "use_case_file": "stale.py"}
+            for index in range(1, 8)
+        ]
+        runtime_routes = {row["operation"]: {"routes.agents_api"} for row in rows}
+        batches = collect_t02.build_live_i_batches(
+            rows, {row["operation"] for row in rows}, runtime_routes, "T02-live-test"
+        )
+        self.assertEqual([len(batch["ids"]) for batch in batches], [5, 2])
+        self.assertEqual(batches[0]["owner"], "T03")
+        self.assertEqual(batches[0]["use_case_file"], "backend/tests/test_acceptance_03.py")
+        self.assertEqual(batches[0]["ids"], [f"I-{index:03d}" for index in range(1, 6)])
+
 
 if __name__ == "__main__":
     unittest.main()

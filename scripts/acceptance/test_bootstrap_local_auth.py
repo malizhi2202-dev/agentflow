@@ -38,20 +38,22 @@ class BootstrapLocalAuthTests(unittest.TestCase):
     def tearDown(self) -> None:
         self.temporary.cleanup()
 
-    def write_index(self, rows: list[tuple[str, str, str]] | None = None) -> None:
+    def write_index(self, rows: list[tuple[str, str, str]] | None = None,
+                    port: int = 3307) -> None:
         rows = rows or [(BATCH, SCHEMA, SHA)]
         lines = []
         for batch, schema, sha in rows:
             lines.append(f"- 批次：`{batch}`；执行 SHA：`{sha}`。")
-            lines.append(f"- 本机 `127.0.0.1:3307` 隔离 schema `{schema}`；W0 overall: PASS。")
+            lines.append(f"- 本机 `127.0.0.1:{port}` 隔离 schema `{schema}`；W0 overall: PASS。")
         self.index.write_text("\n".join(lines), encoding="utf-8")
 
     def write_manifest(self, *, schema: str = SCHEMA, batch: str = BATCH,
-                       sha: str = SHA, entries: list[dict] | None = None) -> None:
+                       sha: str = SHA, port: int = 3307,
+                       entries: list[dict] | None = None) -> None:
         data = self.original.read_bytes()
         manifest = {
-            "batch_id": batch, "schema": schema, "port": 3307, "sha": sha,
-            "authorization_basis": "127.0.0.1:3307 isolated schema",
+            "batch_id": batch, "schema": schema, "port": port, "sha": sha,
+            "authorization_basis": f"127.0.0.1:{port} isolated schema",
             "authorization_source_sha256": "dab06a2b67a9b72139a21e901d796d513bc8f6e578c5bfee0b56169ef72e90d0",
             "originals": entries or [{
                 "path": "raw/probe.txt", "bytes": len(data),
@@ -67,6 +69,12 @@ class BootstrapLocalAuthTests(unittest.TestCase):
     def test_resolves_only_current_manifest_bound_batch(self) -> None:
         result = self.resolve()
         self.assertEqual(result, {"batch_id": BATCH, "schema": SCHEMA, "port": "3307", "sha": SHA})
+
+    def test_resolves_authorized_private_mysql_port(self) -> None:
+        self.write_index(port=13307)
+        self.write_manifest(port=13307)
+        result = self.resolve()
+        self.assertEqual(result["port"], "13307")
 
     def test_private_runtime_assets_are_not_counted_as_original_evidence(self) -> None:
         assets = self.local / "mysql-dist"
