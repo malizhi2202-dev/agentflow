@@ -1,12 +1,5 @@
 import { useState, useEffect } from 'react';
 import { Activity, GitBranch, Users, ChevronLeft, PanelLeft, Shield, FileSearch, User as UserIcon, AlertCircle, Wrench, Bot, Network, FolderKanban, BarChart3, Link2, MessageSquare, Radio, Bell, BookOpen, ListTodo, Inbox as InboxIcon, Brain, Timer, Boxes, RotateCcw } from 'lucide-react';
-import Home from './pages/Home';
-import Detail from './pages/Detail';
-import Roles from './pages/Roles';
-import WorkflowEditor from './pages/WorkflowEditor';
-import DocEditor from './pages/DocEditor';
-import SpecsEditor from './pages/SpecsEditor';
-import Runtime from './pages/Runtime';
 import UserManagement from './pages/UserManagement';
 import AuditLog from './pages/AuditLog';
 import LoginPage from './pages/LoginPage';
@@ -24,7 +17,6 @@ import OrchestrationPage from './pages/OrchestrationPage';
 import OrchestrationListPage from './pages/OrchestrationListPage';
 import AgentControlPlane from './pages/AgentControlPlane';
 import OrchDocPage from './pages/OrchDocPage';
-import TemplateMarket from './pages/TemplateMarket';
 import MonitoringDashboard from './pages/MonitoringDashboard';
 import ConversationCenter from './pages/ConversationCenter';
 import ProjectManager from './pages/ProjectManager';
@@ -69,7 +61,7 @@ type NavGroup = { key: string; title: string; items: NavItem[] };
 /**
  * 侧栏信息架构（v22-nav-groups）：父级标题 = 业务链的一段，组内顺序即使用顺序。
  * 阅读顺序：造（构建）→ 跑（运行）→ 一起干（协作）→ 沉淀（知识）→ 看（观测）→ 管（治理）。
- * `id` 与 `View` 值一一对应：分组只改变呈现，不改路由、不改权限语义
+ * `id` 与下方视图分发分支对应：分组只改变呈现，不改权限语义
  * （治理组两项仍由 `user:manage` / `audit:view` 过滤，`perm` 不填 = 登录即可见）。
  */
 const NAV_GROUPS: NavGroup[] = [
@@ -128,43 +120,8 @@ const NAV_GROUPS: NavGroup[] = [
 
 /** 壳层面包屑文案（v22-ui-align W1）：页面名只在这里出现一次，页面内不再写大字标题。 */
 const PAGE_LABELS: Record<string, string> = {
-  home: '工作台', detail: '变更详情', specs: '规格', runtime: '运行时数据', workflow: '工作流画布',
-  roles: '角色', docs: '文档', profile: '用户中心',
+  profile: '用户中心',
 };
-
-type View =
-  | { page: 'home' }
-  | { page: 'detail'; changeId: string }
-  | { page: 'specs' }
-  | { page: 'runtime' }
-  | { page: 'workflow' }
-  | { page: 'roles' }
-  | { page: 'docs' }
-  | { page: 'tools' }
-  | { page: 'workflows' }
-  | { page: 'roles-page' }
-  | { page: 'agents' }
-  | { page: 'orchestration' }
-  | { page: 'control-plane' }
-  | { page: 'monitor' }
-  | { page: 'projects' }
-  | { page: 'users' }
-  | { page: 'audit' }
-  | { page: 'templates' }
-  | { page: 'profile' }
-  | { page: 'alerts' }
-  | { page: 'knowledge' }
-  | { page: 'approvals' }
-  | { page: 'tasks' }
-  | { page: 'inbox' }
-  | { page: 'teams' }
-  | { page: 'memory' }
-  | { page: 'stage-model' }
-  | { page: 'decision-models' }
-  | { page: 'finetune' }
-  | { page: 'isolation' }
-  | { page: 'integration' }
-  | { page: 'env-advisor' };
 
 export default function App() {
   const getInitialNav = () => {
@@ -179,7 +136,6 @@ export default function App() {
     return 'projects';
   };
   const [nav, setNav] = useState(getInitialNav);
-  const [detailId, setDetailId] = useState<string | null>(null);
   const [projectDetailId, setProjectDetailId] = useState<number | null>(null);
   const [workflowDetailId, setWorkflowDetailId] = useState<number | null>(null);
   const [showWorkflowCreate, setShowWorkflowCreate] = useState(false);
@@ -233,10 +189,7 @@ export default function App() {
 
   const navigate = (id: string) => {
     setNav(id);
-    setDetailId(null);
   };
-
-  const openDetail = (changeId: string) => setDetailId(changeId);
 
   const renderContent = () => {
     if (agentDetail) {
@@ -298,14 +251,7 @@ export default function App() {
     if (projectDetailId) return <ProjectDetail projectId={projectDetailId} onBack={() => setProjectDetailId(null)} onNavigateAgent={(agent) => {
       setProjectDetailId(null); setNav('agents'); setAgentDetail(agent);
     }} />;
-    if (detailId) return <Detail changeId={detailId} onBack={() => setDetailId(null)} />;
     switch (nav) {
-      case 'home': return <Home onSelect={openDetail} />;
-      case 'workflow': return perm('project:write') ? <WorkflowEditor /> : <EmptyPerm />;
-      case 'roles': return perm('project:write') ? <Roles /> : <EmptyPerm />;
-      case 'specs': return perm('project:read') ? <SpecsEditor onSelect={(id) => setDetailId(id)} /> : <EmptyPerm />;
-      case 'runtime': return perm('project:read') ? <Runtime /> : <EmptyPerm />;
-      case 'docs': return perm('project:write') ? <DocEditor /> : <EmptyPerm />;
       case 'users': return perm('user:manage') ? <UserManagement /> : <EmptyPerm />;
       case 'audit': return perm('audit:view') ? <AuditLog /> : <EmptyPerm />;
       case 'tools': return perm('project:read') ? <ToolMarket onSelect={(t) => setToolDetail(t)} /> : <EmptyPerm />;
@@ -325,7 +271,6 @@ export default function App() {
         }
         return <OrchestrationListPage />;
       }
-      case 'templates': return perm('project:read') ? <TemplateMarket /> : <EmptyPerm />;
       case 'monitor': return perm('project:read') ? <MonitoringDashboard /> : <EmptyPerm />;
       case 'projects': return perm('project:read') ? <ProjectManager onSelect={(id) => setProjectDetailId(id)} /> : <EmptyPerm />;
       case 'profile': return <UserCenter onBack={() => navigate('projects')} />;
@@ -409,11 +354,11 @@ export default function App() {
                       display: 'flex', alignItems: 'center', gap: 8,
                       width: '100%', padding: collapsed ? '8px 0' : '7px 10px',
                       marginBottom: 2, borderRadius: 'var(--r-sm)',
-                      background: nav === item.id && !detailId ? 'var(--bg-selected)' : 'transparent',
+                      background: nav === item.id ? 'var(--bg-selected)' : 'transparent',
                       border: 'none',
-                      color: nav === item.id && !detailId ? 'var(--blue)'
+                      color: nav === item.id ? 'var(--blue)'
                         : item.badge === 'alerts' && alertCount > 0 ? 'var(--red)' : 'var(--text-secondary)',
-                      cursor: 'pointer', fontSize: 13, fontWeight: nav === item.id && !detailId ? 600 : 400,
+                      cursor: 'pointer', fontSize: 13, fontWeight: nav === item.id ? 600 : 400,
                       transition: 'all var(--fast)',
                       justifyContent: collapsed ? 'center' : 'flex-start',
                       position: 'relative' as const }}
@@ -454,7 +399,7 @@ export default function App() {
         {/* 壳层顶栏（原型 .app-top）：页面名 + 上下文 + 右侧 chip/动作。页面自己的动作留在页面工具栏。 */}
         <AppTopBar
           crumb={PAGE_LABELS[nav] || (NAV_GROUPS.flatMap(g => g.items).find(i => i.id === nav)?.label ?? nav)}
-          context={detailId || projectDetailId || workflowDetailId || agentDetail || toolDetail || roleDetail
+          context={projectDetailId || workflowDetailId || agentDetail || toolDetail || roleDetail
             ? '详情' : undefined}
         />
         <ErrorBoundary>{renderContent()}</ErrorBoundary>
