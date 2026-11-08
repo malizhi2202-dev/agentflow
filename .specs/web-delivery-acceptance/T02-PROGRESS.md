@@ -10,9 +10,9 @@
 
 ## 2026-11-08 Stage 2 / MALI-88 当前检出续跑
 
-- 执行分支：`agent/agent/mali-79-22f448c56e10`；从 MALI-86 修复提交 `5e44fc2b60a8d76e5e28460177fe63d154857801` cherry-pick 为 `dc599a66acc8f03ace4369e58329ede6e3c7561c`，未覆盖既有提交。修复落在父任务十文件写集内的四个脚本/测试文件。
+- 执行分支：`agent/agent/mali-79-22f448c56e10`；MALI-86 修复提交 `5e44fc2b60a8d76e5e28460177fe63d154857801` 的四文件补丁已窄范围 cherry-pick 为 `dc599a66acc8f03ace4369e58329ede6e3c7561c`，未覆盖既有提交。未把原 SHA 声称为当前分支祖先。尝试 merge 原提交时发现相对共同基线会引入 11 个文件（含其它分支的旧证据索引/摘要），并与本轮进度文件冲突；已 `git merge --abort`，保留窄 cherry-pick，避免纳入跨分支旧 SHA 证据。
 - R1.8：已查阅 L-002 与 L-014，仍适用；仅使用本轮同 SHA 与自建隔离 schema，旧 SHA、其它 checkout 原件和静态分母均不能抵扣。R6.4 grep：`rg -n 'collect_t02|check_evidence|batches.json' scripts/acceptance` 命中既有 collector/checker 与测试，继续复用；本轮没有新增实现，R19 停在 rung 2。
-- Python 私有环境 `.specs/web-delivery-acceptance/.venv-t01` 已按授权由 Python 3.14.6 创建并安装 `backend/requirements.txt`；安装命令退出 0。任务的精确 W0 命令在新 HEAD `dc599a66` 上退出 **12**：checker 报告 `T01/raw`、`T01/local-runtime` 和独立清单缺失，`01-env.md` 仍指向旧 SHA `ce98bab6`，新 SHA 的当前批次/健康/数据库/只读日志探针原件不存在。
+- Python 私有环境 `.specs/web-delivery-acceptance/.venv-t01` 已按授权由 Python 3.14.6 创建并安装 `backend/requirements.txt`；安装命令退出 0。最终当前 HEAD `0662824bba7d754bfd21c09372b131ee7b80a51e` 的精确 W0 checker 退出 **12**：报告 `T01/raw`、`T01/local-runtime` 和独立清单缺失，`01-env.md` 仍指向旧 SHA `ce98bab6`，当前批次的 MySQL/API/只读日志探针原件不存在；同轮 `git diff --check` 退出 0。`dc599a66` 后只增加了本轮进度记录提交，故在最终 HEAD 上已重跑 W0。
 - 因 W0 未通过，按 TASK 串行门槛未运行 W1a/T02-1 精确 verify，也未开始 T02；实时 I/B/C 批次仍为 0，T02 pending，T03～T11 锁定。注册测试环境 `127.0.0.1:3307` 仅授权新建隔离 schema 与合成探针；下一步按 T01 任务在当前检出生成受限原件、独立哈希清单、数据库及同 SHA 服务/日志探针，更新脱敏 `01-env.md` 并使 W0 精确 verify 退出 0，再顺序复验 W1a。
 
 - **Change ID**: web-delivery-acceptance
