@@ -170,3 +170,12 @@ The required `&&` chain stops at collector verification, so the checker and diff
 - **停止点（R7.3）**：为判断浏览器依赖执行 `rg -n ... frontend/package.json`，该文件不在当前 TASK `read_files`；另探测 `/home/malizhi/.cache/ms-playwright` 与 `/home/malizhi/.local/share/ms-playwright`，在任务工作区外。发现后立即停止继续浏览器/前端依赖探测；未读取口令值、未启动该工作树的 Vite、未启动 T02 批次。需父负责人决定是否扩展读集/提供可用浏览器路径后，再从当前 HEAD 续跑。
 - T02 实时 I/B/C 批次仍为 0；没有同批 OpenAPI 分母、浏览器 B/C 分母、逐行唯一 owner 批次、T02 原件哈希链或同 SHA clean-checkout T02 复验。没有运行 `collect_t02.py --verify` / `check_evidence.py --task T02`，故不得报 T02 通过；T02 保持 pending，T03～T11 继续锁定。
 - 已排除方案：不把旧 SHA 的 275/254/44 静态计数或基础健康探针当作实时 I/B/C；不复用其他 checkout 的原件/服务；不继续读取未列入 `read_files` 的前端包配置或工作区外缓存。下一步待父负责人明确合法读集后，先用同 SHA clean checkout 复验 W0/W1a，再启动实时 I/B/C 采集、原件扫描与最终 verify。
+
+## 2026-11-09 发起人扩展读取授权后的断点核验
+
+- 发起人于 issue 评论 `01a1bc01-930a-7c0e-bb18-3c9aa8518c3d` 明确同意读取其他路径，解除本任务此前针对 `frontend/package.json` 与本机浏览器缓存路径的读集疑问。本轮只读检查了 `frontend/package.json`、`scripts/e2e/README.md`、`scripts/e2e/ui_mysql_e2e.js` 及 `/home/malizhi/.cache/ms-playwright`、`/home/malizhi/.npm/_npx` 中的安装项；确认 Playwright 包与 Chromium headless shell 1248/1254 可用，`E2E_CHROME` 可覆盖 README 示例中的固定版本。
+- 当前分支 `agent/agent/mali-90`，HEAD `c917e8b5dd04d132af148d5875b4877f36539c18`；批准任务基线及 `ff4318b549ce22f60e9e36dc7cd765582168afa2` 为祖先。当前代码内容标识为 `f0fed97209141d6255167c9c3213548444f981c6cd64c22cc20eb8b921acde0d`。其他 checkout 的忽略原件未复用。
+- 因当前 checkout 没有 T01 `raw/`、`local-runtime/`、T02-1 `raw/`、T02 `raw/`，已在此 SHA 重建私有 `.venv-t01`（Python 3.14.6）并安装 `backend/requirements.txt` 成功。W0 checker 真实结果：`BLOCKED ... T01/raw: t01_restricted_directory_missing_or_unsafe`、`BLOCKED ... T01/local-runtime: t01_restricted_directory_missing_or_unsafe`、`BLOCKED ... originals.manifest.json: t01_independent_original_manifest_missing_or_invalid`、`BLOCKED ... T01/raw: t01_required_probe_output_missing`，退出 4。因此按 W0→W1a 屏障，本轮未运行 W1a verify 或 T02 实时批次；实时 I/B/C batches=0，T02 pending，T03～T11 锁定。
+- T02 collector 单测 `.venv-t01/bin/python -m unittest discover -s scripts/acceptance -p 'test_collect_t02.py'`：5/5，退出 0。证据 checker 单测 `.venv-t01/bin/python -m unittest discover -s scripts/acceptance -p 'test_check_evidence.py'`：16/16，退出 0；有既有 `backend/config.py:190` 未关闭文件 `ResourceWarning`，未影响退出码。
+- L-002/L-014：已查阅，仍适用；本轮没有读取/复用其他 checkout 的原件，也没有使用静态分母或旧 SHA 证据替代当前 SHA 实测。远端、`./logs`、保留期限仍为 `NOT_VERIFIED`。
+- 下一动作：在当前 HEAD `c917e8b5...` 的本机隔离 schema 重新采集 W0 原件及独立清单、启动同 SHA 服务并跑只读权限/健康/归属/日志探针；W0 精确 verify 退出 0 后才运行 bootstrap 重采 W1a，继而开始实时 I/B/C 批次。
