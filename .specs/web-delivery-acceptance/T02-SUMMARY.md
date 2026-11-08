@@ -125,3 +125,9 @@ N/A：无实现改动。
 
 - TASK.md 中对应任务已勾选：否（verify 未通过；T02 pending）
 - 提交 hash：无（未完成任务，不提交）
+
+## 2026-11-08 4-dev 恢复检查点
+
+本轮从批准门 `7f3c7ede` 恢复。当前执行 HEAD 为 `a60428bd129dcf55373564adf7a52dbfa6977a90`；W0/T02-1 修复已经提交，当前 SHA 的 T01 checker、T02-1 Python 3.14.6 精确链（19 项测试及 `--verify`）通过。T02 collector 单测 4/4、T02 checker 单测 21/21 通过；完整 T02 精确链在 collector verify 处失败，stderr 为 `T02 evidence missing: .specs/web-delivery-acceptance/evidence/T02/raw/batches.json`，退出 1。T02 raw 及旧 70 件原件当前不可用，实时 I/B/C 批次仍为 0；没有把静态矩阵或旧 checkout 结果作为本轮实测。
+
+T02 尚未完成：本轮未采集 API/浏览器同批批次、未复核 70 件原件，也未执行 T02 clean-checkout 复验。因此不能发验收门或释放 T03～T11。W0 health `consistent=false`、远端/`./logs`/登记保留 `NOT_VERIFIED`、B/C 业务动作 `NOT_RUN` 均按原值保留。详细可续跑状态见 `T02-PROGRESS.md`；根 `STATE.md` 已同步为 4-dev 及当前断点。

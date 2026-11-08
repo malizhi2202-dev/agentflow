@@ -1,15 +1,15 @@
 # STATE — 跨会话状态
 
 > 本文件记录当前进行中的工作与上次断点。**每次会话结束前更新**。
-> 最近更新：2026-11-08（MALI-79 当前 SHA 缺 W0/W1a 私有原件；T02 实时批次尚未采集）
+> 最近更新：2026-11-08（MALI-79 已进入 4-dev；当前 SHA W0/T02-1 精确 verify 通过；T02 实时批次尚未采集）
 
 ## 会话状态（GO.md 第一步四字段 · 2026-10-24 起必填）
 
 - **活跃 Change**：`web-delivery-acceptance`（`CHANGE.md` 修订版 G1 复审 4/4 通过；`REQUIREMENT.md` 第八版需求门 4/4 通过；v27/v28 为独立历史工作，既有未提交改动需保护）。此前活跃 change `v27-ui-polish` 的实现、验证与浏览器走查状态见 `.specs/v27-ui-polish/TEST.md`。
   - 前序**已全部提交**：`v25-r25-clearance`（五笔 `bb54ea48/92e62cc7/66913ab1/9531ed8b/45a2526f` + 用户 `34991e73`）· `v24-doc-refresh` · `ui-parity`（`51fd105d`）· `v22-*` 三件 · `v23-multica-import`——**origin/main 已追至 `66aed2d5`（用户自推）**；本会话新笔（`68c54285` + docs）未推，push 与否仍留用户定
-- **当前阶段**：3-task；MALI-79 的 W1a/T02-1 校验契约、稳定代码内容标识/最终 HEAD 分离及私有 Python 3.14.6 verify 已修订，待新版 Task 门复核。
-  - **当前 Task**：执行分支 `agent/agent/mali-79` 的基线 `9c2ff355`。执行回帖确认 W0 批次 `T01-w0-9c2ff355-20261108-01` 的精确 checker 退出 0，W1a 单测 12/12 通过，但 bootstrap `--verify` 在写库前因旧常量退出 1。T02 pending、实时分母 0；T03～T11 锁定。
-  - **中断任务**：旧版 Task 门含架构师、研发负责人反对票，不抵扣新版投票；新版通过后交开发执行修正 `bootstrap_local_auth.py` 和对应测试；新 HEAD 重采/复验 W0→W1a，两项精确 verify 均退出 0 后才采 T02 I/B/C。健康 `consistent=false`、远端/`./logs`/保留时限 `NOT_VERIFIED` 保持原样；旧 SHA 证据不得抵扣。
+- **当前阶段**：4-dev；MALI-79 Task 门 `7f3c7ede` 已 4/4 通过，执行分支当前 HEAD `a60428bd129dcf55373564adf7a52dbfa6977a90`。
+  - **当前 Task**：L-002/L-014 已查阅并仍适用。当前 HEAD 的 T01/W0 checker 退出 0；T02-1 私有 Python 3.14.6、19 项单测与 `bootstrap_local_auth.py --verify` 均退出 0，五身份登录、`/me` 与 OpenAPI 认证 200/匿名 401 已实测。同 SHA 干净检出也已复验上述前置。
+  - **中断任务**：T02 实时采集尚未启动，批次 0，`evidence/T02/raw/batches.json` 不存在；当前 T02 collect verify 因缺该清单退出 1，精确链止于此。下一步在当前 SHA 完成本地 API/浏览器同批探测、I/B/C 批次与唯一 owner、70 件原件逐件核验或重采、敏感扫描，再做同 SHA 干净检出完整复验。T02 保持 pending，T03～T11 锁定；健康 `consistent=false`、远端/`./logs`/保留时限 `NOT_VERIFIED` 原样保留。
 - **已留档议题**：`web-acceptance-report-automation`（v2 仅为验收证据自动汇总与报表效率增强，不承接 v1 原始诉求）。
 - **ai_context_doc**：`CLAUDE.md`（2026-10-24 用户选定；`.specs/CONTEXT.md` 已作废不用）
 - **last_intel_scan**：（未跑；按用户选择跳过）

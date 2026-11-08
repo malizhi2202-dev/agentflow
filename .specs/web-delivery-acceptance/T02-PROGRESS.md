@@ -8,6 +8,15 @@
 - W1a/T02-1、T02 精确 verify、T02 实时批次均未运行；批次仍为 0。T02 保持 pending，T03～T11 锁定。当前要从 HEAD `347bbcb7` 在任务私有忽略目录重采 W0 原件与独立清单，更新获准的脱敏索引并使 W0 checker 退出 0；之后依序重采/验证 W1a，再启动 T02。
 - 实际差异：仓库当前 HEAD 比 `STATE.md` 最近记录的 `9680d135` 多一个只改进度/状态的 wrapper 提交 `347bbcb7`；故旧 SHA 证据不得抵扣本轮。
 
+## 2026-11-08 4-dev 恢复检查点
+
+- Task 门 `7f3c7ede` 已 4/4 通过。当前分支 `agent/agent/mali-79-5fa9e826779f`，HEAD `a60428bd129dcf55373564adf7a52dbfa6977a90`；W0/W1a 所需修复提交已包含。此前 T01 与 T02-1 原件均绑定此 SHA；本轮未改代码。
+- R1.8 再确认：L-002、L-014 已查阅且仍适用；使用本任务私有 MySQL 与合成身份，不以旧 SHA、SQLite 或共享服务替代真实证据。
+- 当前 SHA 精确前置复验：`.venv-t01/bin/python scripts/acceptance/check_evidence.py --task T01` 退出 0。Python 3.14.6 的 T02-1 verify 链（19 项单测、`bootstrap_local_auth.py --verify`、原件存在与忽略规则、`git diff --check`）退出 0；输出确认五身份登录及 `/me` 成功、OpenAPI 认证 200/匿名 401。此前在 detached clean checkout 同 SHA 复验亦退出 0。
+- T02 精确链执行：`test Python 3.14.6`、`test_collect_t02.py` 4/4、`test_check_evidence.py` 21/21 均通过；随后 `collect_t02.py --verify` 退出 1，stderr：`T02 evidence missing: .specs/web-delivery-acceptance/evidence/T02/raw/batches.json`。因 `&&` 链在此停止；未生成 I/B/C 实时批次，T02 checker 本轮未由该精确链调用。T02 私有 raw 目录与旧 70 件受控原件在当前检出均不可用；未借用其他 checkout 文件。
+- 后续单独运行 `.venv-t01/bin/python scripts/acceptance/check_evidence.py --task T02`，退出 1，5 项缺口：T02 raw 目录、Network/HAR、截图、响应与逐请求日志；`git diff --check` 退出 0。
+- 断点：T02 批次 0，T02 仍 pending，T03～T11 锁定。下一步须从当前 SHA 启动本地同批 API/前端与五类合成浏览器身份，建立至多 5 ID 的 I/B/C 检查点及唯一 owner，核验或重采 70 件原件并扫描脱敏，再运行完整精确 verify 和同 SHA clean-checkout 复验。登记远端与 `./logs` 继续 `NOT_VERIFIED`，B/C 功能动作保持 `NOT_RUN`。
+
 - **Change ID**: web-delivery-acceptance
 - **Task ID**: T02
 - **记录时间**: 2026-11-07
