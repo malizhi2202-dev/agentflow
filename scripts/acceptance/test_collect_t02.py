@@ -8,6 +8,26 @@ import collect_t02
 
 
 class DenominatorParserTests(unittest.TestCase):
+    def test_requirement_context_maps_b_authorized_user_and_c_persona_column(self) -> None:
+        requirement = """\
+### 附录 B
+| 操作 ID / 页面 | 身份 | 前置条件 | 一次操作 | 具体可见结果 | 失败/受限提示 | I-ID | 归属 |
+| B-001 / P-01 | 已登录且有权用户 | 页面可达 | 点击提交 | 完成 | 无权提示 | I-001 | 独立 |
+### 附录 C
+| C-ID | B-ID | 身份与前置条件 | 单次操作 | I-ID | 结果 | 持久状态/日志 |
+| C3.1 | B-207 | 操作者，「工具库」导航可见 | 点击工具库 | I-137 | 显示列表 | 不变 |
+### 附录 D
+"""
+        rows = [
+            {"id": "B-001", "denominator": "B"},
+            {"id": "C3.1", "denominator": "C"},
+        ]
+
+        collect_t02.attach_requirement_context(rows, requirement)
+
+        self.assertEqual([row["identity"] for row in rows], ["owner", "operator"])
+        self.assertEqual(rows[1]["approved_action"], "点击工具库")
+
     def test_parses_i_b_and_c_rows_without_confusing_references(self) -> None:
         source = """\
 | I | I-001 | T03 | `backend/tests/test_acceptance_03.py` | `GET /api/agents` · `routes.agents_api` | 未测，待 T03 |

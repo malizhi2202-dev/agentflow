@@ -88,7 +88,7 @@ def identity_name(label: str) -> str:
         return "admin"
     if "参与者" in label or "成员" in label:
         return "participant"
-    if "负责人" in label or "已登录用户" in label:
+    if "负责人" in label or "已登录用户" in label or "已登录且有权用户" in label:
         return "owner"
     if "操作者" in label:
         return "operator"
@@ -103,7 +103,7 @@ def attach_requirement_context(
     action_by_id: dict[str, str] = {}
     for section, end, pattern in (
         ("### 附录 B", "### 附录 C", re.compile(r"\| (B-\d{3}) / (P-\d{2}) \| ([^|]+) \|")),
-        ("### 附录 C", "### 附录 D", re.compile(r"\| (C\d+\.\d+) \| ([^|]+) \| ([^|]+) \|")),
+        ("### 附录 C", "### 附录 D", re.compile(r"\| (C\d+\.\d+) \| [^|]+ \| ([^|]+) \| ([^|]+) \|")),
     ):
         try:
             content = requirement.split(section, 1)[1].split(end, 1)[0]
