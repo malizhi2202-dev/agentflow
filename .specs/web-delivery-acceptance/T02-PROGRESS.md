@@ -127,3 +127,10 @@ The required `&&` chain stops at collector verification, so the checker and diff
 - 当前没有 T02 raw、T01 raw/local-runtime 或 T02-1 raw；18079/18107 未监听。主 checkout 的 5173/8000 服务未复用。T02 实时批次仍为 0，未运行同批认证 OpenAPI、五身份浏览器分母、owner 冻结、旧 70 件哈希复核或 clean-checkout T02 verify；登记远端和 `./logs` 仍 `NOT_VERIFIED`。
 - **范围缺口**：T02 授权的 tracked `write_files` 仅含 `02-denominator.md`、`REQUIREMENT.md`、T02 collector/checker 及其测试；从当前 SHA 重采 W0/W1a 并让前置索引按当前 SHA 绑定，还需更新 `evidence/01-env.md` 与 `evidence/02-1-auth.md`，不在 T02 声明写集内。私有重采路径已授权，但未改写超出写集的公开索引。
 - 恢复点：恢复与当前 SHA 匹配的 T01/T02-1 私有原件和 manifest，或由负责人扩展两份前置公开索引的本轮写集；随后顺序重跑 W0→W1a，再完成 T02 实时批次、敏感扫描及同 SHA clean-checkout verify。L-002 与 L-014 已查阅，仍适用：不用共享/已迁移 schema，不以 SQLite 或旧 SHA 证据替代 MySQL 同 SHA 实测。T02 保持 pending，T03～T11 继续锁定。
+
+## 2026-11-08 批准任务源纳入执行分支后的续跑
+
+- 按 Task 门交接，将原提交 `4e15a22ff10a0cca606d41541070133ed54b96fc` 合并为执行分支祖先。初次 cherry-pick 生成的 `128bc63e` 未包含原 SHA；随后通过 merge 将批准原提交纳入历史，最终执行 HEAD 锁定为 `9680d13553999a349bebb9c466283279f0d89d64`。该 HEAD 的祖先检查对 `4e15a22f`、`95beed4c`、`c3321d67`、`9eba4c2e` 均退出 0。HEAD 的合并提交变更集仅 `TASK.md`，`git show --format= --check HEAD` 退出 0；TASK `:82-86` 的 T02 写集、W0→W1a→T02 顺序、失败阻断及 `auto=true` 与批准版一致。
+- R1.8 复核：已查阅 L-002 与 L-014，仍适用；本次不使用共享/已迁移 schema，也不以旧 SHA 原件、SQLite 或历史 PASS 抵扣同 SHA 实测。
+- 在 cherry-pick 临时 HEAD `128bc63e` 上的首次 W0 探测也退出 4；确认原提交必须成为祖先后，已在最终锁定 HEAD `9680d135` 上重跑精确链 `python3 scripts/acceptance/check_evidence.py --task T01 && git diff --check`，仍以退出码 4 结束，stderr 为空；stdout 报告：`T01/raw` 与 `T01/local-runtime` 缺失、独立原件 manifest 缺失/无效、required probe output 缺失。由于 `&&` 链在 checker 处失败，`git diff --check` 未执行。当前 MySQL 只读探针 `mysql -h 127.0.0.1 -P 3307 -u root -Nse 'SELECT VERSION(), CURRENT_USER(), @@hostname'` 返回 `8.0.46-0ubuntu0.22.04.4 / root@localhost / ubntu`；这只证明本机实例可达，不构成 W0 原件或身份验收。
+- W0 未退出 0，按 TASK 阻断条件未运行 W1a/T02-1 精确 verify，也未创建 T02 live batch；T02 仍 pending，T03～T11 锁定。未修改受限原件或公开索引，未改产品代码。下一步需为锁定 SHA `9680d135` 重新产生 TASK 要求的 W0 原件、独立清单和 probe outputs，再运行 W0 精确链；成功后才可启动 W1a。

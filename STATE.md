@@ -8,8 +8,8 @@
 - **活跃 Change**：`web-delivery-acceptance`（`CHANGE.md` 修订版 G1 复审 4/4 通过；`REQUIREMENT.md` 第八版需求门 4/4 通过；v27/v28 为独立历史工作，既有未提交改动需保护）。此前活跃 change `v27-ui-polish` 的实现、验证与浏览器走查状态见 `.specs/v27-ui-polish/TEST.md`。
   - 前序**已全部提交**：`v25-r25-clearance`（五笔 `bb54ea48/92e62cc7/66913ab1/9531ed8b/45a2526f` + 用户 `34991e73`）· `v24-doc-refresh` · `ui-parity`（`51fd105d`）· `v22-*` 三件 · `v23-multica-import`——**origin/main 已追至 `66aed2d5`（用户自推）**；本会话新笔（`68c54285` + docs）未推，push 与否仍留用户定
 - **当前阶段**：4-dev；MALI-79 按 W0→W1a→T02 顺序执行。
-  - **当前 Task**：MALI-79 checkout `agent/agent/mali-79`，HEAD `e63f749600e7bfe72df3e319cec9106164a81150`。Python 3.14 私有 venv 与后端依赖已就绪；T02 collector 单测 4/4 通过，但 T01/T02-1 当前 SHA 原件及清单缺失，T02 checker/verify 未通过，实时批次为 0。T02 仍 pending；T03～T11 锁定。续跑实况见 `.specs/web-delivery-acceptance/T02-PROGRESS.md`。
-  - **中断任务**：当前 worktree 无 T01 raw/local-runtime、T02-1 raw、T02 raw；MySQL 3307 只读版本探针为 8.0.46，18079/18107 未监听。重采 W0/W1a 的私有路径已授权，但同步更新 `01-env.md`、`02-1-auth.md` 超出 T02 `write_files`；需恢复与当前 SHA 匹配的原件，或由负责人扩展本轮公开索引写集。之后顺序重跑 W0→W1a，完成 T02 实时采集、敏感扫描及同 SHA clean-checkout 复验。禁止使用主 checkout 服务、静态 275/254/44 或旧 SHA 证据替代；T03～T11 不得释放。
+  - **当前 Task**：MALI-79 checkout `agent/agent/mali-79`，实际执行 HEAD `9680d13553999a349bebb9c466283279f0d89d64`，包含原批准提交 `4e15a22f` 及指定祖先。W0 精确 checker 在当前 SHA 退出 4：T01 raw/local-runtime、独立 manifest 与必需 probe output 缺失；MySQL 3307 只读探针可达。W1a/T02-1 未运行，T02 live batches 仍为 0。T02 pending；T03～T11 锁定。续跑实况见 `.specs/web-delivery-acceptance/T02-PROGRESS.md`。
+  - **中断任务**：按新 TASK 顺序，先在 `9680d135` 重采完整 W0 原件、独立清单和 probe outputs，再运行 W0 精确 verify；只有退出 0 后重采并验 W1a/T02-1，之后才可启动 T02 实时批次。禁止用旧 SHA 原件/索引、共享服务、静态 275/254/44 或历史 PASS 抵扣。当前缺件与失败命令见 `.specs/web-delivery-acceptance/T02-PROGRESS.md`；T03～T11 不得释放。
 - **已留档议题**：`web-acceptance-report-automation`（v2 仅为验收证据自动汇总与报表效率增强，不承接 v1 原始诉求）。
 - **ai_context_doc**：`CLAUDE.md`（2026-10-24 用户选定；`.specs/CONTEXT.md` 已作废不用）
 - **last_intel_scan**：（未跑；按用户选择跳过）
