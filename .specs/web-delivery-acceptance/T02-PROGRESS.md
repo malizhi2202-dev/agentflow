@@ -172,3 +172,11 @@ The required `&&` chain stops at collector verification, so the checker and diff
 - T02 组件测试：collector 4/4、checker 16/16 通过。T02 collector verify exit 1：缺 `evidence/T02/raw/batches.json`；T02 evidence checker exit 1：缺受限 raw、Network/HAR、截图、响应、逐请求日志。实时 I/B/C 批次仍 0。
 - 新发现：T02-1 bootstrap 尚未落独立 `originals.manifest.json`，故即使当前精确 W1a verify 通过，也未满足 T02 所需的原件清单交叉绑定。
 - 当前状态：T02 pending；T03～T11 locked；远端/`./logs`/保留时限 `NOT_VERIFIED`；B/C 功能动作 `NOT_RUN`。
+## 2026-11-08 22:46 Asia/Shanghai · MALI-88 当前执行 HEAD
+
+- 当前执行分支 `agent/agent/mali-88`，HEAD `7525acaa0fb527c10bf937424e16bb418369948b`。已合入 MALI-86 修复提交 `5e44fc2b60a8d76e5e28460177fe63d154857801`；批准 TASK 基线 `4e15a22f` 与 `95beed4c` 均为祖先。
+- 已查阅 L-002/L-014，仍适用：本轮不得依赖历史迁移库、SQLite、其他 checkout、旧 SHA 原件或静态分母。
+- 已完成：任务私有 Python 3.14.6 venv 与依赖安装；T01/T02-1/T02 ignore 规则核验；collector 单测 5/5、checker 单测 21/21、`git diff --check` 均退出 0。
+- 前置失败：当前 SHA 的 `check_evidence.py --task T01` 退出 5，缺 T01 raw/local-runtime、独立原件 manifest、批次/schema 与当前 SHA 绑定及必需 probe 原件。MySQL 3307 的只读版本探针仅确认可达，没有创建 schema、账号或数据，也未启动 API。
+- `bootstrap_local_auth.py --verify` 因 W0 未过而未运行。`collect_t02.py --verify` 退出 1（W1a handoff 不匹配/缺当前批次）；T02 checker 退出 1（缺 raw、Network/HAR、截图、响应、逐请求日志）。当前 live I/B/C 批次 0，W1a/T02 NOT_RUN，T02 pending，T03～T11 锁定；登记远端、`./logs`、保留期限 NOT_VERIFIED。
+- 已排除方案：复用绑定 `b74e4848` 的索引/原件、复用其他 checkout 服务、用现有 MySQL 可达或旧 PASS 抵扣 W0；这些都不能证明当前 HEAD 的 W0。下一步仍从当前 SHA 重采 W0，成功后才重采 W1a 与 T02。

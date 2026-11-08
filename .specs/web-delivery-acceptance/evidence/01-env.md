@@ -1,5 +1,7 @@
 # T01 · W0 当前执行检出隔离环境
 
+> 当前 MALI-88 执行 HEAD 为 `7525acaa0fb527c10bf937424e16bb418369948b`。下方记录绑定旧 HEAD `b74e48480349aeab80b9771a3bfb1c7bedad20b3`，只作历史记录；本 checkout 的 W0 原件、manifest 与服务探针缺失，不能用于当前 SHA。
+
 - 批次：`T01-w0-954c6bf8-20261108-01`；执行 SHA：`b74e48480349aeab80b9771a3bfb1c7bedad20b3`。
 - 代码内容标识：`954c6bf8706d914e5ca5baff8f122e1ad84f5f5dbf488c556c4a621c650ad30e`。
 - 授权来源：Multica 用户评论 `01a1b6d4-af3f-7162-af89-de9077307076`；原文 SHA-256 `07bb8be767d53195e117c2d443b685152a7f4db489a777edeea11a333c867b40`。范围仅为登记的本机 MySQL 测试实例 `127.0.0.1:3307` 上新建隔离 schema 与合成数据。

@@ -1,15 +1,15 @@
 # STATE — 跨会话状态
 
 > 本文件记录当前进行中的工作与上次断点。**每次会话结束前更新**。
-> 最近更新：2026-11-08（MALI-79 执行阶段；W0/W1a 当前 SHA 已复验，T02 分母尚未采集）
+> 最近更新：2026-11-08（MALI-88 执行阶段；MALI-86 修复已纳入，当前 SHA W0 尚未通过）
 
 ## 会话状态（GO.md 第一步四字段 · 2026-10-24 起必填）
 
 - **活跃 Change**：`web-delivery-acceptance`（`CHANGE.md` 修订版 G1 复审 4/4 通过；`REQUIREMENT.md` 第八版需求门 4/4 通过；v27/v28 为独立历史工作，既有未提交改动需保护）。此前活跃 change `v27-ui-polish` 的实现、验证与浏览器走查状态见 `.specs/v27-ui-polish/TEST.md`。
   - 前序**已全部提交**：`v25-r25-clearance`（五笔 `bb54ea48/92e62cc7/66913ab1/9531ed8b/45a2526f` + 用户 `34991e73`）· `v24-doc-refresh` · `ui-parity`（`51fd105d`）· `v22-*` 三件 · `v23-multica-import`——**origin/main 已追至 `66aed2d5`（用户自推）**；本会话新笔（`68c54285` + docs）未推，push 与否仍留用户定
-- **当前阶段**：4-dev；MALI-79 已在 `b74e48480349aeab80b9771a3bfb1c7bedad20b3` 修正 W1a 授权/批次校验。
-  - **当前 Task**：W0/T01 与 W1a/T02-1 均在该 HEAD 精确验证退出 0；当前 W0 批次 `T01-w0-954c6bf8-20261108-01`，五身份登录与 `/me` 均 200，认证 OpenAPI 200、匿名 401。
-  - **中断任务**：T02 实时 I/B/C 采集未开始；`collect_t02.py --verify` 因 `evidence/T02/raw/batches.json` 缺失退出 1，T02 checker 报 Network/HAR、截图、响应及逐请求日志缺失。另 T02-1 尚缺独立私有原件 manifest。T02 保持 pending；T03～T11 锁定；健康 `consistent=false` 原样保留，远端/`./logs`/保留时限 `NOT_VERIFIED`。
+- **当前阶段**：4-dev；MALI-88 当前执行 HEAD `7525acaa0fb527c10bf937424e16bb418369948b` 已纳入 MALI-86 修复 `5e44fc2b`；批准 TASK 基线 `4e15a22f`、`95beed4c` 均为祖先。
+  - **当前 Task**：Python 3.14.6 私有 venv 与依赖已就绪；T02 单测均通过。L-002/L-014 已查阅且仍适用。
+  - **中断任务**：当前 HEAD 的 T01 精确 checker exit 5，缺 T01 raw/local-runtime、独立 manifest、当前批次/schema 绑定与必需探针；W1a 未运行，T02 live I/B/C 批次 0。T02 pending，T03～T11 锁定；旧 `b74e4848` 证据不抵扣当前 SHA；远端/`./logs`/保留时限 `NOT_VERIFIED`。
 - **已留档议题**：`web-acceptance-report-automation`（v2 仅为验收证据自动汇总与报表效率增强，不承接 v1 原始诉求）。
 - **ai_context_doc**：`CLAUDE.md`（2026-10-24 用户选定；`.specs/CONTEXT.md` 已作废不用）
 - **last_intel_scan**：（未跑；按用户选择跳过）
