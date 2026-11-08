@@ -257,6 +257,16 @@ class T01ManifestScanTests(unittest.TestCase):
         with patch.object(checker, "LOCAL_T01_AUTHORIZATION_SOURCE_SHA256", document["authorization_source_sha256"]):
             self.assertFalse(self.scan(document))
 
+    def test_explicit_local_mysql_approval_is_accepted(self) -> None:
+        source = "我明确告诉你使用 mysql -h 127.0.0.1 -P 3307 -u root"
+        document = {
+            "source": source,
+            "authorization_source_id": "01a1b6d4-af3f-7162-af89-de9077307076",
+            "authorization_source_sha256": "07bb8be767d53195e117c2d443b685152a7f4db489a777edeea11a333c867b40",
+            "authorization_basis": "Approved for isolated MySQL at 127.0.0.1:3307",
+        }
+        self.assertTrue(self.scan(document))
+
 
 if __name__ == "__main__":
     unittest.main()

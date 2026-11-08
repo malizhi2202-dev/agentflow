@@ -50,7 +50,20 @@ REGISTERED_AUTHORITY = {
     "source_sha256": "9756a1d0bd7b64bafc7e9ac45de20f8d974db9c82387d699cef5600ccef39c07",
 }
 LOCAL_T01_AUTHORIZATION_SOURCE_SHA256 = "dab06a2b67a9b72139a21e901d796d513bc8f6e578c5bfee0b56169ef72e90d0"
+LOCAL_T01_MYSQL_3307_AUTHORIZATION_ID = "01a1b6d4-af3f-7162-af89-de9077307076"
+LOCAL_T01_MYSQL_3307_AUTHORIZATION_SHA256 = "07bb8be767d53195e117c2d443b685152a7f4db489a777edeea11a333c867b40"
 T01_RUNTIME_ASSET_DIRS = {"mysql-data", "mysql-dist", "mysql-log", "keyring"}
+
+
+def approved_t01_authorization(source: object, source_id: object, source_hash: object) -> bool:
+    if not isinstance(source, str):
+        return False
+    actual_hash = hashlib.sha256(source.encode("utf-8")).hexdigest()
+    approved = {
+        ("01a1b6be-099c-7354-8836-4bc57d2fb157", LOCAL_T01_AUTHORIZATION_SOURCE_SHA256),
+        (LOCAL_T01_MYSQL_3307_AUTHORIZATION_ID, LOCAL_T01_MYSQL_3307_AUTHORIZATION_SHA256),
+    }
+    return (source_id, actual_hash) in approved and source_hash == actual_hash
 
 PATTERNS = (
     ("credential", re.compile(r'''(?i)(?:password|passwd|secret|api[_-]?key|client[_-]?secret)["']?\s*[=:]\s*["']?[^\s,;"'}]+''')),
@@ -1238,9 +1251,9 @@ def scan_t01_manifest(path: Path) -> bool:
     source = document.get("source")
     authorization = document.get("authorization_basis")
     if (not isinstance(source, str)
-            or hashlib.sha256(source.encode("utf-8")).hexdigest() != LOCAL_T01_AUTHORIZATION_SOURCE_SHA256
-            or document.get("authorization_source_id") != "01a1b6be-099c-7354-8836-4bc57d2fb157"
-            or document.get("authorization_source_sha256") != LOCAL_T01_AUTHORIZATION_SOURCE_SHA256
+            or not approved_t01_authorization(
+                source, document.get("authorization_source_id"), document.get("authorization_source_sha256")
+            )
             or not isinstance(authorization, str)
             or "isolated MySQL" not in authorization
             or "127.0.0.1:3307" not in authorization):
@@ -1338,15 +1351,13 @@ def scan_t01_w0() -> int:
         port_match = re.search(r"隔离 MySQL：`127\.0\.0\.1:(\d+)`；schema：`(wda_t01_[A-Za-z0-9_]+)`", index)
         batch_match = re.search(r"- 批次：`([A-Za-z0-9_-]+)`；执行 SHA：`([0-9a-f]{40})`。", index)
         source_id = manifest.get("authorization_source_id")
-        source_sha = hashlib.sha256(source.encode("utf-8")).hexdigest() if isinstance(source, str) else ""
+        source_hash = manifest.get("authorization_source_sha256")
         if (not isinstance(source, str) or not source.strip()
                 or not isinstance(authorization, str)
                 or port_match is None or batch_match is None
                 or f"127.0.0.1:{port_match.group(1)}" not in authorization
                 or "isolated MySQL" not in authorization
-                or source_id != "01a1b6be-099c-7354-8836-4bc57d2fb157"
-                or authorization_hash != LOCAL_T01_AUTHORIZATION_SOURCE_SHA256
-                or source_sha != authorization_hash
+                or not approved_t01_authorization(source, source_id, authorization_hash)
                 or manifest.get("port") != int(port_match.group(1))
                 or manifest.get("schema") != port_match.group(2)
                 or manifest.get("batch_id") != batch_match.group(1)
