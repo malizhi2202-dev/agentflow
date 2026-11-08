@@ -104,8 +104,10 @@ class BootstrapLocalAuthTests(unittest.TestCase):
             self.resolve()
 
     def test_rejects_sha_mismatch(self) -> None:
-        with self.assertRaisesRegex(RuntimeError, "invalid"):
-            bootstrap.current_t01_batch(self.index, self.manifest, "0" * 40)
+        with patch.object(bootstrap, "CHANGE", self.change), \
+                patch.object(bootstrap, "code_tree_sha256", return_value=TREE_SHA256):
+            with self.assertRaisesRegex(RuntimeError, "invalid"):
+                bootstrap.current_t01_batch(self.index, self.manifest, "0" * 40)
 
     def test_rejects_wrong_authorization_source_id(self) -> None:
         manifest = json.loads(self.manifest.read_text(encoding="utf-8"))
