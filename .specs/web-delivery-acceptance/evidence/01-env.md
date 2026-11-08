@@ -1,9 +1,16 @@
 # T01 · W0 当前执行检出隔离环境
 
-- 本轮状态：**BLOCKED**；锁定 HEAD：`ce98bab6d954ce62538ce38eadde3837069209e5`（父提交 `347bbcb7223d13c77a0c9ddfb039974ba8b0a784`）。批准任务源 `4e15a22ff10a0cca606d41541070133ed54b96fc` 为祖先。
-- 授权来源：评论 `01a1b6be-099c-7354-8836-4bc57d2fb157`；原文 SHA-256 `dab06a2b67a9b72139a21e901d796d513bc8f6e578c5bfee0b56169ef72e90d0` 与校验器固定值一致。
-- 官方 MySQL 最小发行包：8.0.46 x86_64，URL `https://cdn.mysql.com/Downloads/MySQL-8.0/mysql-8.0.46-linux-glibc2.17-x86_64-minimal.tar.xz`，61,608,108 bytes；SHA-256 `e2777d490fcaadc5a4be06db89b6935c78909bd9c3382af859ab284af0c950b0`。GPG 主密钥指纹 `BCA43417C3B485DD128EC6D4B7B3B788A8D3785C`；包签名 `gpg --verify` 显示 Good signature、退出 0（GPG 同时提示密钥已过期）。发行包和 keyring 位于被 ignore 的 T01 私有运行目录。
-- 已用该包在独立本机端口 `127.0.0.1:13307` 初始化本任务私有 MySQL 8.0.46，创建本任务隔离 schema `wda_t01_m79_ce98bab6`、synthetic marker 与只读主体 `wda_t01_ro_ce98bab6`；只验证了 root 版本/端口及只读 SELECT 返回 `CURRENT_USER()=wda_t01_ro_ce98bab6@localhost`、`DATABASE()=wda_t01_m79_ce98bab6`、`marker=synthetic`。同 SHA API 健康探针、写拒绝探针、本地受限日志探针尚未完成。
-- 私有原件和独立 manifest 未生成；`python3.14` venv 位于被 ignore 的 `.venv-t01` 并已安装 `backend/requirements.txt`。旧 SHA 原件未复用。
-- 精确命令 `.specs/web-delivery-acceptance/.venv-t01/bin/python scripts/acceptance/check_evidence.py --task T01`：退出 **4**，缺 `T01/raw`、`T01/local-runtime` 必需证据目录、独立 manifest 和探针输出。登记远端及 `./logs` 均保持 **NOT_VERIFIED**；W1a locked，T02 批次为 0。
-- 清理状态：仅通过本轮自建实例的 TCP `mysqladmin shutdown` 停止端口 13307 服务，退出 0；本轮没有启动当前 checkout 的 API 服务。当前实例数据、发行包、密钥环保留在忽略的 T01 私有路径，供恢复后继续。
+- 本轮状态：W0 私有原件与隔离探针已重采；远端与共享日志条件仍未核验。
+- 批次：`T01-w0-f0fed9720914-20261109-02`；代码内容标识：`sha256:f0fed97209141d6255167c9c3213548444f981c6cd64c22cc20eb8b921acde0d`。
+- 执行 HEAD（私有清单绑定）：`ff4318b549ce22f60e9e36dc7cd765582168afa2`；本轮验收实现提交已固定。
+- 授权来源：评论 `01a1b6d4-af3f-7162-af89-de9077307076`；原文 SHA-256：`07bb8be767d53195e117c2d443b685152a7f4db489a777edeea11a333c867b40`。
+- 隔离 MySQL：`127.0.0.1:3307`；schema：`wda_t01_m90_ff4318b5`；版本：`8.0.46-0ubuntu0.22.04.4`。
+- 本任务隔离 schema `wda_t01_m90_ff4318b5`。
+- W0 MySQL read probe: PASS；原件：`raw/mysql-read.txt`；专用主体仅有本 schema 的 SELECT 权限，读取返回 marker=synthetic。
+- W0 MySQL write denial: PASS；原件：`raw/mysql-write-denied.txt`；同一主体 INSERT 由 MySQL 错误码 1142 拒绝。
+- same-SHA service startup: PASS；原件：`raw/service-health.txt`；同 SHA `/api/health` HTTP 200，body 中 `consistent=true`。此项仅记录本机健康响应，不代表 AC-10～14 全部完成。
+- 同 SHA 服务归属：`raw/service-attribution.txt`；PID、cwd、HEAD 与本任务 schema 的 MySQL 会话均可核。
+- W0 local log read-only probe: PASS；`local-runtime/audit.log` 可读、不可写，`local-runtime/permission-check.txt` 记录探针；保留期限：NOT_VERIFIED。
+- 独立私有原件清单：`local-runtime/originals.manifest.json`；列明每件相对路径、字节数、SHA-256。目录权限 0700，证据文件 0600。
+- W0 evidence checks: PASS；此结果仅表示 W0 原件与探针一致，不折算未核验 AC。
+- W1a locked；T02 实时批次仍为 0，T02 保持 pending。登记远端与 `./logs`：NOT_VERIFIED；保留期限：NOT_VERIFIED。

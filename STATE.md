@@ -1,15 +1,15 @@
 # STATE — 跨会话状态
 
 > 本文件记录当前进行中的工作与上次断点。**每次会话结束前更新**。
-> 最近更新：2026-11-08（MALI-79 / MALI-88：合入 MALI-86 W1a 清单修复；新 SHA W0 verify 仍被缺失的 T01 私有原件与探针阻塞）
+> 最近更新：2026-11-09（MALI-90：新 SHA W0/W1a 通过；R7.3 触发后停止，T02 实时 I/B/C 批次仍为 0）
 
 ## 会话状态（GO.md 第一步四字段 · 2026-10-24 起必填）
 
 - **活跃 Change**：`web-delivery-acceptance`（`CHANGE.md` 修订版 G1 复审 4/4 通过；`REQUIREMENT.md` 第八版需求门 4/4 通过；v27/v28 为独立历史工作，既有未提交改动需保护）。此前活跃 change `v27-ui-polish` 的实现、验证与浏览器走查状态见 `.specs/v27-ui-polish/TEST.md`。
   - 前序**已全部提交**：`v25-r25-clearance`（五笔 `bb54ea48/92e62cc7/66913ab1/9531ed8b/45a2526f` + 用户 `34991e73`）· `v24-doc-refresh` · `ui-parity`（`51fd105d`）· `v22-*` 三件 · `v23-multica-import`——**origin/main 已追至 `66aed2d5`（用户自推）**；本会话新笔（`68c54285` + docs）未推，push 与否仍留用户定
-- **当前阶段**：4-dev；Stage 2 / MALI-88 正在从当前执行分支复验 W0→W1a→T02。
-  - **当前 Task**：`agent/agent/mali-79-22f448c56e10`，HEAD `0662824bba7d754bfd21c09372b131ee7b80a51e`，包含 MALI-86 修复补丁提交 `dc599a66`。Python 3.14.6 私有 venv 与 `backend/requirements.txt` 安装完成。当前 `check_evidence.py --task T01` 退出 12：缺 T01 私有目录/独立 manifest、当前 SHA 同批次 MySQL/API/日志探针原件，且公开 `01-env.md` 锁定旧 SHA `ce98bab6`。`git diff --check` 退出 0；T02 实时批次仍为 0。
-  - **中断任务**：先在本轮注册的 `127.0.0.1:3307` 创建仅自用隔离 schema，按 TASK 重采当前 SHA W0 原件与独立 manifest、生成脱敏公开索引并跑 W0 精确 verify；W0 成功后再依序复验 W1a/T02-1，之后才执行 T02 实时 I/B/C。远端与 `./logs` 保持 `NOT_VERIFIED`，健康 `consistent=false` 如实保留；旧 SHA 与静态分母不得抵扣。
+- **当前阶段**：4-dev；MALI-90 / T02 续跑在 R7.3 读集边界处暂停，未进入 T02 实时批次。
+  - **当前 Task**：`agent/agent/mali-90`，HEAD `ff4318b549ce22f60e9e36dc7cd765582168afa2`。批准 TASK 基线及指定前置提交均为祖先；MALI-86 原始交付 SHA `5e44fc2b60a8d76e5e28460177fe63d154857801` 不是祖先。W0/T01 当前 SHA 精确 verify 退出 0；W1a/T02-1 五身份认证精确组件退出 0。T02 实时 I/B/C batches=0；T02 pending，T03～T11 锁定。Python 3.14.6 私有 venv 已安装依赖。
+  - **中断任务**：已记录一次 R7.3 读集越界：探查 `frontend/package.json` 与工作区外浏览器缓存路径；发现后立即停止后续前端/浏览器依赖探测。待父负责人确认扩展合法 read_files 或提供符合现有 read_files 的浏览器启动路径，再从同 SHA clean checkout 复验 W0/W1a，后续采集实时 I/B/C、原件哈希与脱敏证据。远端、`./logs`、保留期限均 `NOT_VERIFIED`；本机 API `health consistent=true` 如实记录。
 - **已留档议题**：`web-acceptance-report-automation`（v2 仅为验收证据自动汇总与报表效率增强，不承接 v1 原始诉求）。
 - **ai_context_doc**：`CLAUDE.md`（2026-10-24 用户选定；`.specs/CONTEXT.md` 已作废不用）
 - **last_intel_scan**：（未跑；按用户选择跳过）

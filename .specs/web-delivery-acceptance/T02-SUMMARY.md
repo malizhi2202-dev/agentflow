@@ -125,3 +125,33 @@ N/A：无实现改动。
 
 - TASK.md 中对应任务已勾选：否（verify 未通过；T02 pending）
 - 提交 hash：无（未完成任务，不提交）
+# 2026-11-09 MALI-90 续跑结果（T02 未完成）
+
+## 当前结果
+
+W0/T01 与 W1a/T02-1 已在最终 HEAD `ff4318b549ce22f60e9e36dc7cd765582168afa2` 按序复验通过。W0 使用本任务隔离 MySQL schema `wda_t01_m90_ff4318b5`：只读 SELECT 成功、写探针返回 1142；同 SHA API 健康 HTTP 200，服务进程 cwd/HEAD/数据库会话归属已留私有原件。独立清单 6/6；目录 0700、原件 0600。W1a 五身份登录及 `/me`、认证 OpenAPI 200、匿名 401；单测 22/22。
+
+T02 尚未开始实时业务采集：I/B/C 实时批次 0，owner 尚未按实时分母冻结；T02 HAR/Network、截图、响应和逐请求日志原件、受控原件哈希链及 clean-checkout T02 复验均缺。静态 275/254/44 不计作实时分母。T02 保持 pending，T03～T11 锁定。
+
+## 命令与验证结果
+
+```text
+Python 环境：Python 3.14.6；backend/requirements.txt 安装成功。
+W0：test "$(.specs/web-delivery-acceptance/.venv-t01/bin/python --version)" = "Python 3.14.6" && .specs/web-delivery-acceptance/.venv-t01/bin/python scripts/acceptance/check_evidence.py --task T01 && git diff --check
+结果：退出 0；输出 T01 W0 local MySQL and service evidence: PASS / T01 W0 evidence check passed。
+W1a：版本检查 + test_bootstrap_local_auth.py（22/22）+ bootstrap_local_auth.py --verify + 索引存在 + T02-1/T02 ignore 检查 + git diff --check
+结果：各段退出 0；五身份登录、/me、认证 OpenAPI 200、匿名 401。首次探针报 MySQL 1054 Unknown column 'value'；仅在本任务 schema 增列并重跑后通过。
+R7.3 停止：`rg -n ... frontend/package.json` 读取了不在 TASK read_files 的路径；另执行浏览器缓存路径探测，工作区外访问。发现后立即停止，未继续读取文件内容/探测浏览器依赖。
+T02 collect/checker 与 clean-checkout T02 verify：未运行（R7.3 停止；当前无实时批次）。
+```
+
+## 改动与边界
+
+- 已提交脚本/测试修复：`7404906c`、`ff4318b5`。最终 tracked 未提交 diff 仅 `evidence/01-env.md`、`evidence/02-1-auth.md`，均在获准写集内；`git diff --check` 退出 0。没有修改 REQUIREMENT/DESIGN 或产品代码。
+- 任务给定的 MALI-86 原提交 `5e44fc2b60a8d76e5e28460177fe63d154857801` 不是当前 HEAD 祖先；批准 TASK 基线与指定前置提交均为祖先。对 MALI-86 交付的文件变更做了授权范围内的代码恢复/对齐，但未声称原始 SHA 满足祖先条件。
+- L-002/L-014：已查阅，仍适用；隔离 MySQL 与同 SHA 新原件，不以静态数量、旧 SHA 或其他 checkout 替代。
+- ponytail：沿用现有 bootstrap/collector/checker 与 MySQL/Python 标准库路径，无新增依赖；阶梯 rung 2。
+
+## 阶段结论
+
+R7.3 触发后已停止：需要父负责人裁定是否将前端依赖元数据/浏览器运行路径纳入合法读集。尚无实时 I/B/C 批次、T02 验收或 clean-checkout 证据；不发验收门，不释放 T03～T11。

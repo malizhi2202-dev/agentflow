@@ -160,3 +160,13 @@ The required `&&` chain stops at collector verification, so the checker and diff
 - 执行中误读了不在 TASK read_files 中的 `backend/config.py`（R7.3 读取边界）；发现后立即停止继续读取/使用该文件内容。服务未启动，MySQL 已停止。另一次发行包服务启动尝试的 stderr 摘要为 socket 路径过长和 MySQL X 端口占用；后续改用短 socket/禁用 X plugin 后才完成只读连通探针，随后已停止实例。不得复用失败尝试输出为 W0 原件。
 - 已排除：共享 3307 实例不满足官方发行包隔离要求；系统安装 `mysqld` 不作为本轮自建实例；长 workspace socket 路径不可用；MySQL X 默认端口已被占用；本地 MySQL 包自带 client 因缺 `libncurses.so.5` 无法运行，使用系统 mysql client 通过 TCP 连到本轮私有实例，版本/端口/主体均验证成功。
 - 下一步：先按 R7.3 由负责人决定是将 `backend/config.py` 增入 W0 read_files，还是由具备合法读集的执行者继续；随后重新确认服务启动路径，仅生成当前 SHA 的原始探针、独立清单并完成敏感扫描，W0 精确 verify 退出 0 后再跑 W1a。此处无复用旧 SHA 原件或历史 PASS。
+# 2026-11-09 · MALI-90 当前执行检出续跑
+
+- 当前分支 `agent/agent/mali-90`，最终 HEAD `ff4318b549ce22f60e9e36dc7cd765582168afa2`。批准 TASK 基线 `4e15a22f`、`95beed4c`、`c3321d67`、`9eba4c2e` 均为祖先；MALI-86 最终交付 SHA `5e44fc2b60a8d76e5e28460177fe63d154857801` **不是**祖先。其脚本/测试变更已在授权四文件写集内恢复/对齐；未将祖先关系谎报为满足。
+- R1.8：已查阅 L-002/L-014，仍适用；只用新建隔离 schema `wda_t01_m90_ff4318b5`，不复用旧 SHA 原件、其他 checkout 服务或静态分母。Python 3.14.6 私有 venv 与 `backend/requirements.txt` 安装完成。
+- W0/T01 当前 HEAD 实测：MySQL 8.0.46 只读主体 SELECT 返回 `DATABASE()=wda_t01_m90_ff4318b5`、`marker=synthetic`；同主体 INSERT 以错误码 1142 拒绝；当前 checkout API `/api/health` HTTP 200，服务 cwd、HEAD 与该 schema 的进程会话均记录；本任务受限日志可读且写入被拒。raw 4 件、local-runtime 2 件，独立 manifest 6/6 路径/字节数/SHA-256 一致；权限为 0700 目录、0600 证据文件。精确 W0 链退出 0。健康正文为 `consistent=true`；远端、`./logs` 与保留期限仍 `NOT_VERIFIED`。
+- W1a/T02-1 同 SHA 实测：单测 22/22；五类合成身份登录及 `/me`、认证 OpenAPI 200、匿名 OpenAPI 401；`bootstrap_local_auth.py --verify` 退出 0；私有原件为 0600，索引、ignore 与 diff check 均通过。首次运行因新隔离 marker 缺 `value` 列退出 1；只在本任务 schema 补列并填入 synthetic marker 后重跑成功，未改共享 schema/账号。
+- 实现修正已提交：`7404906c` 与 `ff4318b5`，只触本任务十文件写集中的脚本/测试。T02-PROGRESS、T02-SUMMARY、STATE 和 `evidence/01-env.md` / `evidence/02-1-auth.md` 依任务写集更新。当前 tracked 未提交 diff 仅两份公开证据索引，写集内。
+- **停止点（R7.3）**：为判断浏览器依赖执行 `rg -n ... frontend/package.json`，该文件不在当前 TASK `read_files`；另探测 `/home/malizhi/.cache/ms-playwright` 与 `/home/malizhi/.local/share/ms-playwright`，在任务工作区外。发现后立即停止继续浏览器/前端依赖探测；未读取口令值、未启动该工作树的 Vite、未启动 T02 批次。需父负责人决定是否扩展读集/提供可用浏览器路径后，再从当前 HEAD 续跑。
+- T02 实时 I/B/C 批次仍为 0；没有同批 OpenAPI 分母、浏览器 B/C 分母、逐行唯一 owner 批次、T02 原件哈希链或同 SHA clean-checkout T02 复验。没有运行 `collect_t02.py --verify` / `check_evidence.py --task T02`，故不得报 T02 通过；T02 保持 pending，T03～T11 继续锁定。
+- 已排除方案：不把旧 SHA 的 275/254/44 静态计数或基础健康探针当作实时 I/B/C；不复用其他 checkout 的原件/服务；不继续读取未列入 `read_files` 的前端包配置或工作区外缓存。下一步待父负责人明确合法读集后，先用同 SHA clean checkout 复验 W0/W1a，再启动实时 I/B/C 采集、原件扫描与最终 verify。
