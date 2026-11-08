@@ -32,3 +32,9 @@ T02 evidence check blocked: 5 issue(s); values were not emitted.
 BLOCKED .specs/web-delivery-acceptance/evidence/T03: required_prerequisite_T02_blocked
 T03 evidence check blocked: 1 prerequisite(s) failed; values were not emitted.
 ```
+
+## 2026-11-09 重跑核查
+
+- `find .specs/web-delivery-acceptance/evidence/T02 -maxdepth 3 -type f -print`：路径不存在；`batches.json` 与 T02 原始证据均缺失。T03 指定测试 `backend/tests/test_acceptance_03.py` 也不存在。
+- 按原顺序重跑 `python3 scripts/acceptance/check_evidence.py --task T03 && cd backend && python3 -m pytest tests/test_acceptance_03.py`：checker 退出 1，报告 T02 raw 目录、network/HAR、screenshots、responses、request_logs 缺失，以及 `required_prerequisite_T02_blocked`；pytest 未执行（前序 `&&` 失败）。
+- 因任务明确禁止猜测 I-ID 的获准身份/资源分区，本轮仍未发送 API 请求；103 行均维持 BLOCKED，响应/数据库前后态/逐请求日志为 0。缺口与前次一致：须由 MALI-79 先完成并持久化 T02 实时批次与原件，再解锁 T03。
