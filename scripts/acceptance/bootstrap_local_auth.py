@@ -34,6 +34,16 @@ IDENTITIES = (
 )
 T01_RUNTIME_ASSET_DIRS = {"mysql-data", "mysql-dist", "mysql-log", "keyring"}
 AUTH_BATCH_ID = f"T02-1-local-auth-{datetime.now().strftime('%Y%m%d-%H%M%S')}"
+T01_AUTHORIZATION_SOURCE_ID = "01a1b6d4-af3f-7162-af89-de9077307076"
+T01_AUTHORIZATION_SOURCE_SHA256 = "07bb8be767d53195e117c2d443b685152a7f4db489a777edeea11a333c867b40"
+
+
+def code_tree_sha256() -> str:
+    listing = subprocess.check_output(
+        ["git", "ls-tree", "-r", "HEAD", "--", "backend", "frontend", "scripts", ".gitignore"],
+        cwd=ROOT,
+    )
+    return hashlib.sha256(listing).hexdigest()
 
 
 def isolated_schema() -> str:
@@ -49,27 +59,43 @@ def current_t01_batch(index_path: Path | None = None, manifest_path: Path | None
         ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True
     ).strip()
     text = index_path.read_text(encoding="utf-8")
-    matches = re.findall(r"- 批次：`([A-Za-z0-9_-]+)`；执行 SHA：`([0-9a-f]{40})`。", text)
+    matches = re.findall(
+        r"- 批次：`([A-Za-z0-9_-]+)`；代码内容标识：`sha256:([0-9a-f]{64})`。", text
+    )
     schema_matches = re.findall(r"隔离 schema `([A-Za-z0-9_]+)`", text)
-    if (len(matches) != 1 or len(schema_matches) != 1
-            or not matches[0][0].startswith("T01-local-w0-")
-            or matches[0][1] != current_sha):
+    source_matches = re.findall(
+        r"授权来源：评论 `([0-9a-f-]{36})`；原文 SHA-256：`([0-9a-f]{64})`", text
+    )
+    if len(matches) != 1 or len(schema_matches) != 1 or len(source_matches) != 1:
         raise RuntimeError("T01 batch index is missing, ambiguous, or from a different checkout")
-    batch_id, batch_sha = matches[0]
+    batch_id, indexed_tree_sha256 = matches[0]
     schema = schema_matches[0]
+    if indexed_tree_sha256 != code_tree_sha256():
+        raise RuntimeError("T01 public index code content does not match this checkout")
+    if (not batch_id.startswith(f"T01-w0-{indexed_tree_sha256[:12]}-")
+            or source_matches[0] != (T01_AUTHORIZATION_SOURCE_ID, T01_AUTHORIZATION_SOURCE_SHA256)):
+        raise RuntimeError("T01 authorization source or code content batch prefix is invalid")
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    if not isinstance(manifest, dict):
+        raise RuntimeError("T01 private manifest is invalid")
     if (manifest.get("batch_id") != batch_id or manifest.get("schema") != schema
             or manifest.get("port") != 3307 or manifest.get("sha") != current_sha
+            or manifest.get("code_tree_sha256") != indexed_tree_sha256
             or "127.0.0.1:3307" not in manifest.get("authorization_basis", "")
             or "isolated schema" not in manifest.get("authorization_basis", "")
-            or manifest.get("authorization_source_sha256") !=
-            "dab06a2b67a9b72139a21e901d796d513bc8f6e578c5bfee0b56169ef72e90d0"
-            or "W0 overall: PASS" not in text):
-        raise RuntimeError("T01 private manifest does not bind this batch, schema, port, and SHA")
+            or manifest.get("authorization_source_id") != T01_AUTHORIZATION_SOURCE_ID
+            or manifest.get("authorization_source_sha256") != T01_AUTHORIZATION_SOURCE_SHA256
+            or not isinstance(manifest.get("source"), str)
+            or hashlib.sha256(manifest["source"].encode("utf-8")).hexdigest() != T01_AUTHORIZATION_SOURCE_SHA256
+            or "W0 evidence checks: PASS" not in text):
+        raise RuntimeError("T01 private manifest authorization or final HEAD binding is invalid")
     entries = manifest.get("originals")
     if not isinstance(entries, list) or not entries:
         raise RuntimeError("T01 private original manifest is missing or empty")
     base = CHANGE / "evidence/T01"
+    roots = (base / "raw", base / "local-runtime")
+    if any(root.is_symlink() or not root.is_dir() for root in roots):
+        raise RuntimeError("T01 private original directories are missing or unsafe")
     listed: dict[str, tuple[int, str]] = {}
     for entry in entries:
         if not isinstance(entry, dict):
@@ -82,19 +108,22 @@ def current_t01_batch(index_path: Path | None = None, manifest_path: Path | None
         listed[relative] = (size, digest)
     actual = {
         path.relative_to(base).as_posix(): path
-        for root in (base / "raw", base / "local-runtime")
+        for root in roots
         for path in root.rglob("*")
+        if not path.is_symlink()
         if path.is_file() and path != manifest_path
         and not (root == base / "local-runtime"
                  and path.relative_to(root).parts[0] in T01_RUNTIME_ASSET_DIRS)
     }
     if set(actual) != set(listed):
         raise RuntimeError("T01 private original set differs from its manifest")
+    if any(path.is_symlink() for root in roots for path in root.rglob("*")):
+        raise RuntimeError("T01 private originals must not contain symlinks")
     for relative, path in actual.items():
         data = path.read_bytes()
         if len(data) != listed[relative][0] or hashlib.sha256(data).hexdigest() != listed[relative][1]:
             raise RuntimeError("T01 private original hash does not match its manifest")
-    return {"batch_id": batch_id, "schema": schema, "port": str(manifest["port"]), "sha": batch_sha}
+    return {"batch_id": batch_id, "schema": schema, "port": str(manifest["port"]), "sha": current_sha}
 
 
 def validate_role(identity: str, role: str, permissions: list[str], expected_admin: bool) -> bool:

@@ -16,8 +16,12 @@ bootstrap = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(bootstrap)
 
 SHA = "d405f818812dfc6f2581ce8106a6a1e61bb92774"
-BATCH = "T01-local-w0-20261107"
+TREE_SHA256 = "9a2cfa5255601cb18c5fe7df809e0fdd7b678686ab72b3daaef367b4d282f3a8"
+BATCH = f"T01-w0-{TREE_SHA256[:12]}-20261108-01"
 SCHEMA = "wda_t01_m79_20261107_d405"
+AUTH_SOURCE_ID = "01a1b6d4-af3f-7162-af89-de9077307076"
+AUTH_SOURCE = "我明确告诉你使用 mysql -h 127.0.0.1 -P 3307 -u root"
+AUTH_SOURCE_SHA256 = "07bb8be767d53195e117c2d443b685152a7f4db489a777edeea11a333c867b40"
 
 
 class BootstrapLocalAuthTests(unittest.TestCase):
@@ -39,11 +43,12 @@ class BootstrapLocalAuthTests(unittest.TestCase):
         self.temporary.cleanup()
 
     def write_index(self, rows: list[tuple[str, str, str]] | None = None) -> None:
-        rows = rows or [(BATCH, SCHEMA, SHA)]
+        rows = rows or [(BATCH, SCHEMA, TREE_SHA256)]
         lines = []
-        for batch, schema, sha in rows:
-            lines.append(f"- 批次：`{batch}`；执行 SHA：`{sha}`。")
-            lines.append(f"- 本机 `127.0.0.1:3307` 隔离 schema `{schema}`；W0 overall: PASS。")
+        for batch, schema, tree_sha256 in rows:
+            lines.append(f"- 批次：`{batch}`；代码内容标识：`sha256:{tree_sha256}`。")
+            lines.append(f"- 本机 `127.0.0.1:3307` 隔离 schema `{schema}`；W0 evidence checks: PASS。")
+        lines.append(f"- 授权来源：评论 `{AUTH_SOURCE_ID}`；原文 SHA-256：`{AUTH_SOURCE_SHA256}`。")
         self.index.write_text("\n".join(lines), encoding="utf-8")
 
     def write_manifest(self, *, schema: str = SCHEMA, batch: str = BATCH,
@@ -51,8 +56,10 @@ class BootstrapLocalAuthTests(unittest.TestCase):
         data = self.original.read_bytes()
         manifest = {
             "batch_id": batch, "schema": schema, "port": 3307, "sha": sha,
+            "code_tree_sha256": TREE_SHA256,
             "authorization_basis": "127.0.0.1:3307 isolated schema",
-            "authorization_source_sha256": "dab06a2b67a9b72139a21e901d796d513bc8f6e578c5bfee0b56169ef72e90d0",
+            "source": AUTH_SOURCE, "authorization_source_id": AUTH_SOURCE_ID,
+            "authorization_source_sha256": AUTH_SOURCE_SHA256,
             "originals": entries or [{
                 "path": "raw/probe.txt", "bytes": len(data),
                 "sha256": hashlib.sha256(data).hexdigest(),
@@ -61,7 +68,8 @@ class BootstrapLocalAuthTests(unittest.TestCase):
         self.manifest.write_text(json.dumps(manifest), encoding="utf-8")
 
     def resolve(self) -> dict[str, str]:
-        with patch.object(bootstrap, "CHANGE", self.change):
+        with patch.object(bootstrap, "CHANGE", self.change), \
+                patch.object(bootstrap, "code_tree_sha256", return_value=TREE_SHA256):
             return bootstrap.current_t01_batch(self.index, self.manifest, SHA)
 
     def test_resolves_only_current_manifest_bound_batch(self) -> None:
@@ -92,23 +100,76 @@ class BootstrapLocalAuthTests(unittest.TestCase):
 
     def test_rejects_schema_or_connection_target_mismatch(self) -> None:
         self.write_manifest(schema="wda_old")
-        with self.assertRaisesRegex(RuntimeError, "does not bind"):
+        with self.assertRaisesRegex(RuntimeError, "invalid"):
             self.resolve()
 
     def test_rejects_sha_mismatch(self) -> None:
-        with self.assertRaisesRegex(RuntimeError, "different checkout"):
-            bootstrap.current_t01_batch(self.index, self.manifest, "0" * 40)
+        with patch.object(bootstrap, "CHANGE", self.change), \
+                patch.object(bootstrap, "code_tree_sha256", return_value=TREE_SHA256):
+            with self.assertRaisesRegex(RuntimeError, "invalid"):
+                bootstrap.current_t01_batch(self.index, self.manifest, "0" * 40)
+
+    def test_rejects_wrong_authorization_source_id(self) -> None:
+        manifest = json.loads(self.manifest.read_text(encoding="utf-8"))
+        manifest["authorization_source_id"] = "01a1b6be-099c-7354-8836-4bc57d2fb157"
+        self.manifest.write_text(json.dumps(manifest), encoding="utf-8")
+        with self.assertRaisesRegex(RuntimeError, "authorization"):
+            self.resolve()
+
+    def test_rejects_wrong_authorization_source_hash(self) -> None:
+        manifest = json.loads(self.manifest.read_text(encoding="utf-8"))
+        manifest["authorization_source_sha256"] = "0" * 64
+        self.manifest.write_text(json.dumps(manifest), encoding="utf-8")
+        with self.assertRaisesRegex(RuntimeError, "authorization"):
+            self.resolve()
+
+    def test_rejects_code_tree_content_mismatch(self) -> None:
+        with patch.object(bootstrap, "CHANGE", self.change), \
+                patch.object(bootstrap, "code_tree_sha256", return_value="0" * 64):
+            with self.assertRaisesRegex(RuntimeError, "code content"):
+                bootstrap.current_t01_batch(self.index, self.manifest, SHA)
 
     def test_invalid_old_first_batch_causes_no_database_write_connection(self) -> None:
-        self.write_index([("T01-local-w0-old", "wda_old", SHA), (BATCH, SCHEMA, SHA)])
+        self.write_index([("T01-local-w0-old", "wda_old", TREE_SHA256), (BATCH, SCHEMA, TREE_SHA256)])
         import pymysql
         with patch.object(bootstrap, "CHANGE", self.change), \
+                patch.object(bootstrap, "code_tree_sha256", return_value=TREE_SHA256), \
                 patch.object(bootstrap.subprocess, "check_output", return_value=SHA), \
                 patch.object(bootstrap.sys, "argv", [str(MODULE_PATH), "--verify"]), \
                 patch.object(pymysql, "connect") as connect:
             with self.assertRaisesRegex(RuntimeError, "ambiguous"):
                 bootstrap.run()
             connect.assert_not_called()
+
+    def assert_run_rejects_before_mysql(self) -> None:
+        import pymysql
+
+        with patch.object(bootstrap, "CHANGE", self.change), \
+                patch.object(bootstrap, "code_tree_sha256", return_value=TREE_SHA256), \
+                patch.object(bootstrap.subprocess, "check_output", return_value=SHA), \
+                patch.object(bootstrap.sys, "argv", [str(MODULE_PATH), "--verify"]), \
+                patch.object(pymysql, "connect") as connect:
+            with self.assertRaises((RuntimeError, FileNotFoundError)):
+                bootstrap.run()
+            connect.assert_not_called()
+
+    def test_wrong_approval_source_is_rejected_before_mysql(self) -> None:
+        manifest = json.loads(self.manifest.read_text(encoding="utf-8"))
+        manifest["authorization_source_id"] = "01a1b6be-099c-7354-8836-4bc57d2fb157"
+        self.manifest.write_text(json.dumps(manifest), encoding="utf-8")
+        self.assert_run_rejects_before_mysql()
+
+    def test_stale_final_head_is_rejected_before_mysql(self) -> None:
+        self.write_manifest(sha="0" * 40)
+        self.assert_run_rejects_before_mysql()
+
+    def test_missing_manifest_is_rejected_before_mysql(self) -> None:
+        self.manifest.unlink()
+        self.assert_run_rejects_before_mysql()
+
+    def test_missing_original_is_rejected_before_mysql(self) -> None:
+        self.original.unlink()
+        self.assert_run_rejects_before_mysql()
 
     def test_admin_has_admin_permissions(self) -> None:
         self.assertTrue(bootstrap.validate_role("admin", "admin", ["project:read", "user:manage"], True))

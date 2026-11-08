@@ -102,7 +102,10 @@ def fixture() -> tuple[dict, str, dict[str, str]]:
 
     operations = sorted(checker.t02_expected_operations())
     flow_ids = checker.t02_expected_flow_ids()
-    t01_binding = checker.current_t01_local_binding()
+    t01_binding = {
+        "batch_id": "T01-w0-test-fixture", "schema": "wda_t01_test_fixture",
+        "port": 3307, "sha": "a" * 40,
+    }
     manifest = {
         "batch_id": umbrella, "environment": "local substitute",
         "database": t01_binding["schema"], "database_port": t01_binding["port"],
@@ -139,7 +142,11 @@ class T02LocalClosureTests(unittest.TestCase):
             index = Path(directory) / "02-denominator.md"
             index.write_text(index_text, encoding="utf-8")
             with contextlib.redirect_stdout(io.StringIO()):
-                return checker.validate_t02_batches(raw, index)
+                with patch.object(checker, "current_t01_local_binding", return_value={
+                    "batch_id": "T01-w0-test-fixture", "schema": "wda_t01_test_fixture",
+                    "port": 3307, "sha": "a" * 40,
+                }):
+                    return checker.validate_t02_batches(raw, index)
 
     def test_complete_local_closure_passes(self) -> None:
         manifest, index, outputs = fixture()
@@ -152,7 +159,7 @@ class T02LocalClosureTests(unittest.TestCase):
 
     def test_current_t01_schema_binding_passes(self) -> None:
         manifest, index, outputs = fixture()
-        self.assertEqual(manifest["database"], checker.current_t01_local_binding()["schema"])
+        self.assertEqual(manifest["database"], "wda_t01_test_fixture")
         self.assertEqual(self.validate(manifest, index, outputs), 0)
 
     def test_old_schema_or_batch_binding_is_nonzero(self) -> None:
@@ -234,7 +241,7 @@ class T01ManifestScanTests(unittest.TestCase):
         source_hash = hashlib.sha256(source.encode("utf-8")).hexdigest()
         return {
             "source": source,
-            "authorization_source_id": "01a1b6be-099c-7354-8836-4bc57d2fb157",
+            "authorization_source_id": "01a1b6d4-af3f-7162-af89-de9077307076",
             "authorization_source_sha256": source_hash,
             "authorization_basis": "Approved for isolated MySQL at 127.0.0.1:3307",
         }
