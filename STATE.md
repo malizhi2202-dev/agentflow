@@ -9,7 +9,7 @@
   - 前序**已全部提交**：`v25-r25-clearance`（五笔 `bb54ea48/92e62cc7/66913ab1/9531ed8b/45a2526f` + 用户 `34991e73`）· `v24-doc-refresh` · `ui-parity`（`51fd105d`）· `v22-*` 三件 · `v23-multica-import`——**origin/main 已追至 `66aed2d5`（用户自推）**；本会话新笔（`68c54285` + docs）未推，push 与否仍留用户定
 - **当前阶段**：4-dev；MALI-79 从保留成果恢复后续跑 W0→W1a→T02。
   - **当前 Task**：MALI-79 checkout `agent/agent/mali-79`，HEAD `b9ee07f6562ef56f099b0f823073862df548df1a`。当前 SHA 的 W0/T01 与 W1a/T02-1 精确验证及 detached clean-checkout 同 SHA 顺序复验均退出 0；公开索引与独立私有原件清单已更新。T02 只完成浏览器基础探针，I/B/C 实时批次仍为 0，T02 仍 pending；T03～T11 锁定。续跑实况见 `.specs/web-delivery-acceptance/T02-PROGRESS.md`。
-  - **中断任务**：先处置 T02 浏览器探针的 HAR 扫描类别命中并提供可用 OCR 扫描，再采集同批实时 OpenAPI、五身份 B/C 导航分母、owner 和批次证据；随后完成 T02 精确 verify 与同 SHA clean-checkout 复验。禁止把静态 275/254/44 或有限浏览器基础探针作为 T02 通过证据；T03～T11 不得释放。
+  - **中断任务**：3 席复投已达到放行线，但当前 task worktree 缺失被 ignore 的 T01/T02-1 私有原件、清单与五身份凭据；记录中的 18079/18107 同 SHA 服务不在运行，现存 5173/8000 服务属于主 checkout，未复用。先恢复经授权可逐件验真的原件，或从 W0/W1a 顺序重采，再处理 HAR/OCR 并采同批 OpenAPI、五身份 B/C 分母、owner 和批次；最后做 T02 verify 与同 SHA clean-checkout 复验。禁止把静态 275/254/44 或有限浏览器基础探针作为 T02 通过证据；T03～T11 不得释放。
 - **已留档议题**：`web-acceptance-report-automation`（v2 仅为验收证据自动汇总与报表效率增强，不承接 v1 原始诉求）。
 - **ai_context_doc**：`CLAUDE.md`（2026-10-24 用户选定；`.specs/CONTEXT.md` 已作废不用）
 - **last_intel_scan**：（未跑；按用户选择跳过）
