@@ -234,9 +234,13 @@ class T01ManifestScanTests(unittest.TestCase):
         source_hash = hashlib.sha256(source.encode("utf-8")).hexdigest()
         return {
             "source": source,
-            "authorization_source_id": "01a1b6be-099c-7354-8836-4bc57d2fb157",
+            "authorization_source_id": checker.LOCAL_T01_AUTHORIZATION_SOURCE_ID,
             "authorization_source_sha256": source_hash,
             "authorization_basis": "Approved for isolated MySQL at 127.0.0.1:3307",
+            "user_authorizations": [
+                {"comment_id": comment_id, "sha256": digest}
+                for comment_id, digest in sorted(checker.LOCAL_T01_USER_AUTHORIZATIONS)
+            ],
         }
 
     def test_bound_provenance_is_scanned_without_misclassifying_its_field_name(self) -> None:
@@ -256,6 +260,30 @@ class T01ManifestScanTests(unittest.TestCase):
         document["api_key"] = "synthetic-value"
         with patch.object(checker, "LOCAL_T01_AUTHORIZATION_SOURCE_SHA256", document["authorization_source_sha256"]):
             self.assertFalse(self.scan(document))
+
+    def test_current_user_authorization_source_is_bound(self) -> None:
+        document = self.document("approved ruling text")
+        self.assertIn(
+            ("01a1baaf-55bc-744c-9dfa-dfae0e0ad142",
+             "1cf0d60d83f11aa5b940d513185b705fe54ca63ee96cf3dd7d83247fdf027c01"),
+            checker.LOCAL_T01_USER_AUTHORIZATIONS,
+        )
+        with patch.object(checker, "LOCAL_T01_AUTHORIZATION_SOURCE_SHA256", document["authorization_source_sha256"]):
+            self.assertTrue(self.scan(document))
+
+    def test_missing_user_authorization_source_is_rejected(self) -> None:
+        document = self.document("approved ruling text")
+        document["user_authorizations"].pop()
+        with patch.object(checker, "LOCAL_T01_AUTHORIZATION_SOURCE_SHA256", document["authorization_source_sha256"]):
+            self.assertFalse(self.scan(document))
+
+    def test_readonly_t01_audit_log_permission_is_accepted(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "audit.log"
+            path.write_text("batch=T01-local-w0-test\n", encoding="utf-8")
+            path.chmod(0o400)
+            self.assertTrue(checker.check_permissions(path, False, readonly_log=True))
+            self.assertFalse(checker.check_permissions(path, False))
 
 
 if __name__ == "__main__":

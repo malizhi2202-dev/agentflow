@@ -50,6 +50,11 @@ REGISTERED_AUTHORITY = {
     "source_sha256": "9756a1d0bd7b64bafc7e9ac45de20f8d974db9c82387d699cef5600ccef39c07",
 }
 LOCAL_T01_AUTHORIZATION_SOURCE_SHA256 = "dab06a2b67a9b72139a21e901d796d513bc8f6e578c5bfee0b56169ef72e90d0"
+LOCAL_T01_AUTHORIZATION_SOURCE_ID = "01a1b6be-099c-7354-8836-4bc57d2fb157"
+LOCAL_T01_USER_AUTHORIZATIONS = {
+    ("01a1b6d3-db6a-7e4c-b66f-435facd84636", "9358ed6ac60e7ffc7cbac632d2ffdb9e00e94f2228937dcdf3653dbcc59b67b7"),
+    ("01a1baaf-55bc-744c-9dfa-dfae0e0ad142", "1cf0d60d83f11aa5b940d513185b705fe54ca63ee96cf3dd7d83247fdf027c01"),
+}
 T01_RUNTIME_ASSET_DIRS = {"mysql-data", "mysql-dist", "mysql-log", "keyring"}
 
 PATTERNS = (
@@ -178,13 +183,13 @@ def check_evidence_ignore_rules() -> int:
     return failures
 
 
-def check_permissions(path: Path, is_dir: bool) -> bool:
+def check_permissions(path: Path, is_dir: bool, *, readonly_log: bool = False) -> bool:
     try:
         mode = path.stat().st_mode & 0o777
     except OSError:
         report(path, "unreadable")
         return False
-    allowed = 0o700 if is_dir else 0o600
+    allowed = 0o700 if is_dir else (0o400 if readonly_log else 0o600)
     if mode != allowed:
         report(path, "raw_evidence_permissions_must_be_0700_directories_and_0600_files")
         return False
@@ -1239,12 +1244,20 @@ def scan_t01_manifest(path: Path) -> bool:
     authorization = document.get("authorization_basis")
     if (not isinstance(source, str)
             or hashlib.sha256(source.encode("utf-8")).hexdigest() != LOCAL_T01_AUTHORIZATION_SOURCE_SHA256
-            or document.get("authorization_source_id") != "01a1b6be-099c-7354-8836-4bc57d2fb157"
+            or document.get("authorization_source_id") != LOCAL_T01_AUTHORIZATION_SOURCE_ID
             or document.get("authorization_source_sha256") != LOCAL_T01_AUTHORIZATION_SOURCE_SHA256
             or not isinstance(authorization, str)
             or "isolated MySQL" not in authorization
             or "127.0.0.1:3307" not in authorization):
         report(path, "t01_manifest_authorization_basis_invalid")
+        return False
+    approvals = document.get("user_authorizations")
+    actual_approvals = {
+        (entry.get("comment_id"), entry.get("sha256"))
+        for entry in approvals if isinstance(entry, dict)
+    } if isinstance(approvals, list) else set()
+    if actual_approvals != LOCAL_T01_USER_AUTHORIZATIONS:
+        report(path, "t01_user_authorization_sources_unbound")
         return False
     # The approval's field name describes provenance, not an Authorization
     # header or bearer credential. Keep scanning its value and every other
@@ -1311,7 +1324,7 @@ def scan_t01_w0() -> int:
                 if tracked(path):
                     report(path, "t01_restricted_evidence_is_tracked")
                     failures += 1
-                if not check_permissions(path, False):
+                if not check_permissions(path, False, readonly_log=path == local_root / "audit.log"):
                     failures += 1
                     continue
                 if path.suffix.lower() not in {".txt", ".json", ".jsonl", ".log", ".md"}:
@@ -1338,13 +1351,19 @@ def scan_t01_w0() -> int:
         port_match = re.search(r"隔离 MySQL：`127\.0\.0\.1:(\d+)`；schema：`(wda_t01_[A-Za-z0-9_]+)`", index)
         batch_match = re.search(r"- 批次：`([A-Za-z0-9_-]+)`；执行 SHA：`([0-9a-f]{40})`。", index)
         source_id = manifest.get("authorization_source_id")
+        approvals = manifest.get("user_authorizations")
+        actual_approvals = {
+            (entry.get("comment_id"), entry.get("sha256"))
+            for entry in approvals if isinstance(entry, dict)
+        } if isinstance(approvals, list) else set()
         source_sha = hashlib.sha256(source.encode("utf-8")).hexdigest() if isinstance(source, str) else ""
         if (not isinstance(source, str) or not source.strip()
                 or not isinstance(authorization, str)
                 or port_match is None or batch_match is None
                 or f"127.0.0.1:{port_match.group(1)}" not in authorization
                 or "isolated MySQL" not in authorization
-                or source_id != "01a1b6be-099c-7354-8836-4bc57d2fb157"
+                or source_id != LOCAL_T01_AUTHORIZATION_SOURCE_ID
+                or actual_approvals != LOCAL_T01_USER_AUTHORIZATIONS
                 or authorization_hash != LOCAL_T01_AUTHORIZATION_SOURCE_SHA256
                 or source_sha != authorization_hash
                 or manifest.get("port") != int(port_match.group(1))
@@ -1425,7 +1444,7 @@ def scan_t01_w0() -> int:
         "mysql-read.txt", "mysql-write-denied.txt",
         "service-health.txt", "service-attribution.txt",
         "local-runtime/audit.log", "local-runtime/permission-check.txt",
-        "W1a locked", "NOT_VERIFIED", "2026-11-21",
+        "NOT_VERIFIED", "2026-11-21",
     )
     if batch_match is None or port_match is None:
         report(index_path, "t01_current_batch_or_local_mysql_binding_missing")
@@ -1440,6 +1459,9 @@ def scan_t01_w0() -> int:
         if marker not in index:
             report(index_path, "t01_w0_evidence_marker_missing")
             failures += 1
+    if "W1a locked" not in index and "W1a/T02-1 same-SHA verify: PASS" not in index:
+        report(index_path, "t01_w1a_state_marker_missing")
+        failures += 1
 
     read_output = raw_root / "mysql-read.txt"
     denied_output = raw_root / "mysql-write-denied.txt"

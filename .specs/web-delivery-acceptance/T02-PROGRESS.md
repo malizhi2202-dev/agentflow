@@ -153,3 +153,11 @@ The required `&&` chain stops at collector verification, so the checker and diff
 - 执行中误读了不在 TASK read_files 中的 `backend/config.py`（R7.3 读取边界）；发现后立即停止继续读取/使用该文件内容。服务未启动，MySQL 已停止。另一次发行包服务启动尝试的 stderr 摘要为 socket 路径过长和 MySQL X 端口占用；后续改用短 socket/禁用 X plugin 后才完成只读连通探针，随后已停止实例。不得复用失败尝试输出为 W0 原件。
 - 已排除：共享 3307 实例不满足官方发行包隔离要求；系统安装 `mysqld` 不作为本轮自建实例；长 workspace socket 路径不可用；MySQL X 默认端口已被占用；本地 MySQL 包自带 client 因缺 `libncurses.so.5` 无法运行，使用系统 mysql client 通过 TCP 连到本轮私有实例，版本/端口/主体均验证成功。
 - 下一步：先按 R7.3 由负责人决定是将 `backend/config.py` 增入 W0 read_files，还是由具备合法读集的执行者继续；随后重新确认服务启动路径，仅生成当前 SHA 的原始探针、独立清单并完成敏感扫描，W0 精确 verify 退出 0 后再跑 W1a。此处无复用旧 SHA 原件或历史 PASS。
+
+## 2026-11-08 负责人授权后的续跑
+
+- 当前 HEAD `9c2ff355b976b6855d50d6de644cad27f7d70339`；L-002/L-014 已查阅并仍适用。负责人回复“选择1 后边授权一切”后，按顺序重跑当前 SHA 前置：` .specs/web-delivery-acceptance/.venv-t01/bin/python scripts/acceptance/check_evidence.py --task T01 && git diff --check` 退出 0；`.../python -m unittest discover -s scripts/acceptance -p 'test_bootstrap_local_auth.py' && .../python scripts/acceptance/bootstrap_local_auth.py --verify && git check-ignore -q .../T02-1/raw/probe.har && git check-ignore -q .../T02/raw/probe.har && git diff --check` 退出 0。W0 报告 MySQL/同 SHA 服务证据 PASS；W1a 12/12 单测、五合成身份登录及 `/me`、认证 OpenAPI 200/匿名 401 PASS。
+- 为运行浏览器准备执行了 `frontend/npm ci`，退出 0（484 packages）；本机 Chromium 可执行文件存在。安装只改被忽略依赖目录，未改 lockfile。
+- T02 当前复验：`test_collect_t02.py` 4/4 通过；`test_check_evidence.py` 19/19 通过（现有 `backend/config.py:190` ResourceWarning 与负例 BLOCKED 输出）；`collect_t02.py --verify` 退出 1，stderr 摘要：缺 `.specs/web-delivery-acceptance/evidence/T02/raw/batches.json`；`check_evidence.py --task T02` 退出 1，报告 raw、HAR/Network、截图、响应、逐请求日志共 5 类证据缺失。未将评论中先前别的运行批次当成本工作树原件。
+- 因本工作树尚无可核验 T02 批次清单，当前可验证的实时 I/B/C 批次数为 0；静态矩阵 275/254/44 仍不作为本轮分母。I 实时 operation 集、B/C 五身份浏览器导航、逐行 owner 批次、T02 原件逐件 SHA 链和 T02 clean-checkout 复验均未完成。登记远端与 `./logs` 仍 `NOT_VERIFIED`；B/C 功能动作保持未运行。
+- 状态：T02 pending，T03～T11 锁定。继续从同 SHA 同批 API/前端启动、采集实时 I/B/C 与唯一 owner、扫描原件和复验干净检出；在这些条件未满足前不得发验收门或释放下游。
