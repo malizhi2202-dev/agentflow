@@ -100,3 +100,13 @@ The required `&&` chain stops at collector verification, so the checker and diff
 - 脱敏核查：T02-1 口令仅在被忽略的 0600 `identity-credentials.json`；未进入公开索引。通用扫描器对 `auth-results.json` 的布尔 `must_change_password` 字段有关键词误报；结构核验确认没有口令值，审计 JSONL 无敏感类别命中。公开工件已如实记载该误报。
 - **门禁状态**：T01/W0 与 W1a/T02-1 前置现已实测通过，但最新安全与研发负责人票在旧 SHA 上均为 ❌，架构师/测试专家尚未复投。未启动 T02 实时 I/B/C 采集；T02 保持 pending，T03～T11 锁定，等待四席基于新证据复投。
 - T02 live batches 仍为 0；I/B/C 实时分母、逐行唯一 owner、70 件旧原件逐件核验或重采及 T02 clean-checkout 复验均未完成。登记远端与 `./logs` 保持 `NOT_VERIFIED`。
+
+## 2026-11-08 研发负责人否决后的当前 HEAD 复验与采集探针
+
+- 当前 HEAD：`b9ee07f6562ef56f099b0f823073862df548df1a`。L-002/L-014 已查阅，仍适用：隔离 schema、同 SHA 服务和当前 SHA 原件必须实测；不复用旧 SHA 原件或共享数据库证据。
+- W0/T01 在当前工作树重采，独立清单 6/6 文件路径/长度/SHA-256 一致；MySQL 8.0.46 专用只读主体 SELECT 成功、INSERT 以 1142 拒绝；同 SHA 服务健康 HTTP 200，进程 cwd/SHA/DB 会话归属已留原件；本地日志可读且不可写。精确命令 `python3 scripts/acceptance/check_evidence.py --task T01 && git diff --check` 退出 0。
+- W1a/T02-1 随后精确验证退出 0：单测 12/12；五合成身份登录与 `/api/auth/me` 200，认证 OpenAPI 200、匿名 401；忽略规则检查及 `git diff --check` 通过。独立原件清单 3/3 与当前 HEAD 绑定。`auth-results.json` 通用扫描器对布尔字段 `must_change_password` 有关键词误报；结构核验无口令值，未将口令写入公开索引。
+- detached clean checkout HEAD 与当前 SHA 完全一致。初始 clean 状态已记录；恢复受限证据后依序重跑 W0 精确命令及 W1a 精确验证链，12/12 单测和五身份/OpenAPI 探针均通过，整链退出 0。清洁检出复验后只有预期 T01/T02-1 两份公开索引文件有 tracked diff。
+- 经 R&D 负责人明确允许启动实时采集后，只做了 T02 浏览器运行时基础探针：Chromium 158.0.8127.18 / Playwright 1.65.0 访问同 SHA Vite 页面，HTTP 200、标题 `AgentFlow`、326 请求事件、0 失败；API/外部域名在此基础探针中被策略拦截。五件探针原件私有权限为目录 0700/文件 0600，manifest 5/5。该探针不是 T02 的 I/B/C 采集批次。
+- T02 checker 对该有限探针退出 1：HAR 命中 `possible_cookie`、`possible_credential`、`possible_email` 类别，截图因 OCR 不可用报 `ocr_unavailable`，且尚无完整 `raw/batches.json`（`t02_batch_manifest_missing`）。这些命中未作为敏感信息已排除或扫描通过。`collect_t02.py --verify` 仍因缺批次清单而不通过；实时 I/B/C 批次仍为 0，静态 275/254/44 不作为实时分母。
+- T02 仍 pending；T03～T11 继续锁定。下一步需先处置/重采可扫描的浏览器原件并补齐同批 OpenAPI、五身份 B/C 导航分母、owner 与批次文件，再完成受限原件哈希链、T02 精确 verify 和同 SHA clean-checkout 复验。当前证据只释放了浏览器基础设施探针，不足以宣告 T02 通过。

@@ -619,3 +619,9 @@ I 行 handler 对账补充：校验器现在从 `backend.main.app` 的 FastAPI �
 ## 最终边界
 
 本任务只冻结运行分母、owner 与执行资源，不验收产品功能。远端环境、远端数据库身份/角色实权保持 `NOT_VERIFIED`，不得折算成本地结果。AC-1/4/8 的验收仍须后续逐行实跑；任何依赖链、登录、页面动作或持久状态未实际执行的项目继续是 `NOT_RUN`。
+
+## 2026-11-08 当前 SHA 实时采集解锁后的浏览器运行时探针
+
+- 执行 SHA：`b9ee07f6562ef56f099b0f823073862df548df1a`；T01 批次 `T01-local-w0-20261108-b9ee07f6`；T02-1 批次 `T02-1-local-auth-20261108-120152`。
+- 本地 Chromium 158.0.8127.18 / Playwright 1.65.0 打开同 SHA Vite 页面 `http://127.0.0.1:18173/`：HTTP 200，标题 `AgentFlow`，326 个请求事件，最终探针 0 个失败请求；API 与外部域名请求在该基础设施探针中被策略拦截。截图、脱敏 HAR、响应摘要、逐请求元数据见 `raw/screenshots/T02-browser-probe-b9ee07f6.png`、`raw/network/T02-browser-probe-b9ee07f6.har`、`raw/network/T02-browser-probe-b9ee07f6.json`、`raw/responses/T02-browser-probe-b9ee07f6.txt`、`raw/request_logs/T02-browser-probe-b9ee07f6.jsonl`。独立清单 `raw/originals.manifest.json` 逐件记录路径、字节数和 SHA-256。
+- **范围：仅证明当前 SHA 的前端可启动并可由本地 Chromium 打开。** 本探针未登录五身份、未取同批 OpenAPI、未测 B/C 导航可达分母、未执行任何业务动作；I/B/C 实时批次数仍为 0。静态 275/254/44 不作为本轮实时分母；T02 未完成，T03～T11 继续锁定。远端环境与 `./logs` 维持 `NOT_VERIFIED`。
