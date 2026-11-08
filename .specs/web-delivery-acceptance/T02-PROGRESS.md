@@ -153,3 +153,13 @@ The required `&&` chain stops at collector verification, so the checker and diff
 - 执行中误读了不在 TASK read_files 中的 `backend/config.py`（R7.3 读取边界）；发现后立即停止继续读取/使用该文件内容。服务未启动，MySQL 已停止。另一次发行包服务启动尝试的 stderr 摘要为 socket 路径过长和 MySQL X 端口占用；后续改用短 socket/禁用 X plugin 后才完成只读连通探针，随后已停止实例。不得复用失败尝试输出为 W0 原件。
 - 已排除：共享 3307 实例不满足官方发行包隔离要求；系统安装 `mysqld` 不作为本轮自建实例；长 workspace socket 路径不可用；MySQL X 默认端口已被占用；本地 MySQL 包自带 client 因缺 `libncurses.so.5` 无法运行，使用系统 mysql client 通过 TCP 连到本轮私有实例，版本/端口/主体均验证成功。
 - 下一步：先按 R7.3 由负责人决定是将 `backend/config.py` 增入 W0 read_files，还是由具备合法读集的执行者继续；随后重新确认服务启动路径，仅生成当前 SHA 的原始探针、独立清单并完成敏感扫描，W0 精确 verify 退出 0 后再跑 W1a。此处无复用旧 SHA 原件或历史 PASS。
+
+## 2026-11-08 18:16 当前授权后的续跑记录
+
+- 当前实际 HEAD `9c2ff355b976b6855d50d6de644cad27f7d70339`；批准任务源 `4e15a22ff10a0cca606d41541070133ed54b96fc` 是祖先。T02 `<auto>true</auto>`，TASK 当前写集已核，L-002/L-014 已查阅且仍适用：不复用已迁移/共享库，不以 SQLite 或旧 SHA 证据抵扣 MySQL 同 SHA 实测。
+- 按用户指示在 T02 ignore 路径建立 Python 3.14.6 venv，`uv pip install --python <private venv> -r backend/requirements.txt` 成功，安装 48 个依赖；私有 `python3.14` 入口可执行。未读取其他 checkout 的身份口令。
+- MySQL 只读命令 `mysql -h 127.0.0.1 -P 3307 -u root -Nse 'SELECT VERSION(), @@port, @@hostname'` 退出 0，返回 `8.0.46-0ubuntu0.22.04.4 / 3307 / ubntu`。没有创建 schema、数据库用户或授权，没有运行 API/浏览器服务。
+- T02 collector 单测 4/4 通过；checker 单测 16 项中 12 项因 `current_t01_local_binding()` 报 `T01 current W0 index is missing or ambiguous` 而错误退出 1。T01 checker 退出 12；W1a bootstrap 退出 1（缺当前 SHA T01 batch index）；T02 collector verify 退出 1（缺 `T02/raw/batches.json`）；T02 checker 退出 1（raw、Network/HAR、截图、响应、逐请求日志五类缺件）；`git diff --check` 退出 0。
+- 按当前用户授权边界，T01 专用只读主体/GRANT 创建属于被排除的数据库权限配置修改；又没有既存的、仅限本任务隔离 schema 的只读主体。因此未把 root、只读事务或旧环境当作权限证据。已把 `evidence/01-env.md` 与 `evidence/02-1-auth.md` 更新为当前 SHA 的 BLOCKED/LOCKED 状态，并刷新 T02 SUMMARY。此写集内记录真实情况，不声称验收通过。
+- 已排除方案：①跨 checkout 复制 T01/T02-1 原件，因绑定 SHA 不同；②把系统 3307 root 当只读主体，权限过宽；③用 `SET TRANSACTION READ ONLY` 代替专用账户拒写，无法满足 checker 与验收语义；④使用 SQLite，违反 L-014/TASK MySQL 口径；⑤跳过 T01/T02-1 直接采 T02，违反顺序屏障。
+- 待解锁条件：隔离 schema 已有的专用只读主体访问（由环境所有者预置；不在评论或普通工件中发送口令），或负责人以安全授权路径提供等效、无需本任务修改数据库权限配置的环境。解锁后依序重采 W0、W1a、T02，复跑精确 verify 与同 SHA clean-checkout；当前实时 I/B/C 批次仍为 0，T03～T11 保持锁定。
