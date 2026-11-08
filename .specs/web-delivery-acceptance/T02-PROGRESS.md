@@ -1,5 +1,13 @@
 # PROGRESS: T02 — 重取实时 I/B/C 分母并冻结唯一归属
 
+## 2026-11-08 批准任务源交接后的复核
+
+- 当前执行分支 `agent/agent/mali-79`，实际 HEAD `347bbcb7223d13c77a0c9ddfb039974ba8b0a784`；`4e15a22ff10a0cca606d41541070133ed54b96fc` 是祖先（`git merge-base --is-ancestor` 退出 0）。`TASK.md:82-85` 已包含获准的两份索引写集、同 SHA 的 W0→W1a→T02 顺序及失败阻断；Task 门四票均通过。
+- R1.8：查阅 L-002 与 L-014，仍适用；只用本轮同 SHA 隔离 MySQL、同 SHA 服务和原件，不复用旧 SHA 证据。
+- 当前工作树中 `.specs/web-delivery-acceptance/evidence/T01/{raw,local-runtime}`、`T02-1/raw`、`T02/raw` 均不存在。精确前置 `python3.14 scripts/acceptance/check_evidence.py --task T01` 退出 4，报告 T01 私有目录、独立 manifest 与探针原件缺失；紧随执行的 `git diff --check` 单独退出 0。只读探针 `mysql -h 127.0.0.1 -P 3307 -u root -Nse 'SELECT VERSION(), CURRENT_USER(), @@hostname'` 返回 MySQL 8.0.46、`root@localhost`、`ubntu`，仅证明端口可达，不是 W0 证据。
+- W1a/T02-1、T02 精确 verify、T02 实时批次均未运行；批次仍为 0。T02 保持 pending，T03～T11 锁定。当前要从 HEAD `347bbcb7` 在任务私有忽略目录重采 W0 原件与独立清单，更新获准的脱敏索引并使 W0 checker 退出 0；之后依序重采/验证 W1a，再启动 T02。
+- 实际差异：仓库当前 HEAD 比 `STATE.md` 最近记录的 `9680d135` 多一个只改进度/状态的 wrapper 提交 `347bbcb7`；故旧 SHA 证据不得抵扣本轮。
+
 - **Change ID**: web-delivery-acceptance
 - **Task ID**: T02
 - **记录时间**: 2026-11-07
@@ -118,3 +126,30 @@ The required `&&` chain stops at collector verification, so the checker and diff
 - 端口只读核查：3307 MySQL 在本机监听；5173/8000 的进程 cwd 分别为 `/home/malizhi/ai/agentflow/frontend` 与 `/home/malizhi/ai/agentflow/backend`，不是当前任务 checkout；8000 `/health` 匿名请求返回 401。未复用、停止或写入这些服务。T01/T02-1 记录的同 SHA 服务端口 18079/18107 当前无监听。
 - 当前可采批次仍为 0。无法在当前可用环境完成 T02-1 前置会话和浏览器分母；未创建批次、未将旧浏览器基础探针充作实测、未将 `must_change_password` 等扫描问题标记为通过。登记远端及 `./logs` 仍为 `NOT_VERIFIED`。
 - 精确失败探测：匿名请求 `http://127.0.0.1:8000/health` 返回 HTTP 401（目标服务 cwd 不属于当前 checkout，故不算 T02 探针）；必要缺件为本机忽略目录下的 T01/T02-1 原件与 manifest。下一步在同一 task worktree 恢复经授权且逐件可验的原件，或按批准顺序重采 W0/W1a 后再进行实时 T02；不得据现有主 checkout 服务或静态矩阵绕过。
+
+## 2026-11-08 “继续”后的 Python 3.14 环境与精确 verify 复核
+
+- 当前 checkout `agent/agent/mali-79`，HEAD `e63f749600e7bfe72df3e319cec9106164a81150`；`95beed4c`、`c3321d67`、`9eba4c2e` 均为祖先。与 `b9ee07f6` 的差异仅为进度、状态和公开索引文件；执行代码未变，但 W0/W1a 索引及既有原件仍绑定 `b9ee07f6`，不能当作本 SHA 验收证据。
+- 已按用户此前指定的 Python 3.14，在被忽略的 `evidence/T02/local-runtime/venv` 创建 venv 并成功安装 `backend/requirements.txt`。MySQL 3307 只读版本探针返回 `8.0.46-0ubuntu0.22.04.4`；本轮未创建 schema 或改动数据库。T02 raw/local-runtime 路径的 `git check-ignore` 均退出 0。
+- TASK 精确链分步运行：`test_collect_t02.py` 4/4 通过；`test_check_evidence.py` 16 项中 4 项通过、12 项因缺 `evidence/T01/local-runtime/originals.manifest.json` 抛 `FileNotFoundError`，退出 1。`collect_t02.py --verify` 退出 1（缺 `evidence/T02/raw/batches.json`）；`check_evidence.py --task T02` 退出 1（T02 raw、HAR/Network、截图、响应、逐请求日志 5 类证据缺失）；`check_evidence.py --task T01` 退出 4（T01 raw/local-runtime、独立清单与探针原件缺失）；`git diff --check` 退出 0。
+- 当前没有 T02 raw、T01 raw/local-runtime 或 T02-1 raw；18079/18107 未监听。主 checkout 的 5173/8000 服务未复用。T02 实时批次仍为 0，未运行同批认证 OpenAPI、五身份浏览器分母、owner 冻结、旧 70 件哈希复核或 clean-checkout T02 verify；登记远端和 `./logs` 仍 `NOT_VERIFIED`。
+- **范围缺口**：T02 授权的 tracked `write_files` 仅含 `02-denominator.md`、`REQUIREMENT.md`、T02 collector/checker 及其测试；从当前 SHA 重采 W0/W1a 并让前置索引按当前 SHA 绑定，还需更新 `evidence/01-env.md` 与 `evidence/02-1-auth.md`，不在 T02 声明写集内。私有重采路径已授权，但未改写超出写集的公开索引。
+- 恢复点：恢复与当前 SHA 匹配的 T01/T02-1 私有原件和 manifest，或由负责人扩展两份前置公开索引的本轮写集；随后顺序重跑 W0→W1a，再完成 T02 实时批次、敏感扫描及同 SHA clean-checkout verify。L-002 与 L-014 已查阅，仍适用：不用共享/已迁移 schema，不以 SQLite 或旧 SHA 证据替代 MySQL 同 SHA 实测。T02 保持 pending，T03～T11 继续锁定。
+
+## 2026-11-08 批准任务源纳入执行分支后的续跑
+
+- 按 Task 门交接，将原提交 `4e15a22ff10a0cca606d41541070133ed54b96fc` 合并为执行分支祖先。初次 cherry-pick 生成的 `128bc63e` 未包含原 SHA；随后通过 merge 将批准原提交纳入历史，最终执行 HEAD 锁定为 `9680d13553999a349bebb9c466283279f0d89d64`。该 HEAD 的祖先检查对 `4e15a22f`、`95beed4c`、`c3321d67`、`9eba4c2e` 均退出 0。HEAD 的合并提交变更集仅 `TASK.md`，`git show --format= --check HEAD` 退出 0；TASK `:82-86` 的 T02 写集、W0→W1a→T02 顺序、失败阻断及 `auto=true` 与批准版一致。
+- R1.8 复核：已查阅 L-002 与 L-014，仍适用；本次不使用共享/已迁移 schema，也不以旧 SHA 原件、SQLite 或历史 PASS 抵扣同 SHA 实测。
+- 在 cherry-pick 临时 HEAD `128bc63e` 上的首次 W0 探测也退出 4；确认原提交必须成为祖先后，已在最终锁定 HEAD `9680d135` 上重跑精确链 `python3 scripts/acceptance/check_evidence.py --task T01 && git diff --check`，仍以退出码 4 结束，stderr 为空；stdout 报告：`T01/raw` 与 `T01/local-runtime` 缺失、独立原件 manifest 缺失/无效、required probe output 缺失。由于 `&&` 链在 checker 处失败，`git diff --check` 未执行。当前 MySQL 只读探针 `mysql -h 127.0.0.1 -P 3307 -u root -Nse 'SELECT VERSION(), CURRENT_USER(), @@hostname'` 返回 `8.0.46-0ubuntu0.22.04.4 / root@localhost / ubntu`；这只证明本机实例可达，不构成 W0 原件或身份验收。
+- W0 未退出 0，按 TASK 阻断条件未运行 W1a/T02-1 精确 verify，也未创建 T02 live batch；T02 仍 pending，T03～T11 锁定。未修改受限原件或公开索引，未改产品代码。下一步需为锁定 SHA `9680d135` 重新产生 TASK 要求的 W0 原件、独立清单和 probe outputs，再运行 W0 精确链；成功后才可启动 W1a。
+
+## 2026-11-08 当前运行器续跑记录
+
+- 当前实际 HEAD `ce98bab6d954ce62538ce38eadde3837069209e5`，父提交 `347bbcb7223d13c77a0c9ddfb039974ba8b0a784`；批准任务源 `4e15a22ff10a0cca606d41541070133ed54b96fc` 为祖先，`git merge-base --is-ancestor` 退出 0。L-002/L-014 已查阅，仍适用：本轮只用自建实例/schema，不复用共享或既有迁移库，也不用 SQLite 替代 MySQL。
+- 按用户既有要求用 Python 3.14 建 `.specs/web-delivery-acceptance/.venv-t01` 并安装 `backend/requirements.txt`，成功。官方 MySQL 8.0.46 minimal tar 包 GPG 主密钥指纹匹配授权评论要求，`gpg --verify` 退出 0、Good signature（工具同时报告 key expired）；本地 SHA-256 `e2777d490fcaadc5a4be06db89b6935c78909bd9c3382af859ab284af0c950b0`，大小 61,608,108 bytes。官方包、keyring、数据目录均保存在 T01 被忽略的私有运行目录。
+- 在私有 MySQL 8.0.46 上建立隔离 schema `wda_t01_m79_ce98bab6`、synthetic marker、只读主体 `wda_t01_ro_ce98bab6`。TCP SELECT 命令返回 `wda_t01_m79_ce98bab6 / 13307 / wda_t01_ro_ce98bab6@localhost / synthetic`；真实 MySQL 写拒绝、同 SHA API health/cwd/DB 会话关联和本地日志读写拒绝探针均未完成。端口 13307 的本轮实例已用 TCP `mysqladmin shutdown` 停止，退出 0。
+- 重新运行 `.specs/web-delivery-acceptance/.venv-t01/bin/python scripts/acceptance/check_evidence.py --task T01`，退出 4；stderr 为空，stdout 报 `T01/raw`、`T01/local-runtime` 私有目录缺件、独立 manifest 缺失及必需 probe output 缺失。`git diff --check` 退出 0。
+- 已将 `evidence/01-env.md` 更新为当前 SHA 且明确 BLOCKED，未保留旧 SHA PASS 声明。未开始 W1a/T02-1；实时 T02 batches 仍为 0，T02 pending、T03～T11 锁定。
+- 执行中误读了不在 TASK read_files 中的 `backend/config.py`（R7.3 读取边界）；发现后立即停止继续读取/使用该文件内容。服务未启动，MySQL 已停止。另一次发行包服务启动尝试的 stderr 摘要为 socket 路径过长和 MySQL X 端口占用；后续改用短 socket/禁用 X plugin 后才完成只读连通探针，随后已停止实例。不得复用失败尝试输出为 W0 原件。
+- 已排除：共享 3307 实例不满足官方发行包隔离要求；系统安装 `mysqld` 不作为本轮自建实例；长 workspace socket 路径不可用；MySQL X 默认端口已被占用；本地 MySQL 包自带 client 因缺 `libncurses.so.5` 无法运行，使用系统 mysql client 通过 TCP 连到本轮私有实例，版本/端口/主体均验证成功。
+- 下一步：先按 R7.3 由负责人决定是将 `backend/config.py` 增入 W0 read_files，还是由具备合法读集的执行者继续；随后重新确认服务启动路径，仅生成当前 SHA 的原始探针、独立清单并完成敏感扫描，W0 精确 verify 退出 0 后再跑 W1a。此处无复用旧 SHA 原件或历史 PASS。
