@@ -153,3 +153,12 @@ The required `&&` chain stops at collector verification, so the checker and diff
 - 执行中误读了不在 TASK read_files 中的 `backend/config.py`（R7.3 读取边界）；发现后立即停止继续读取/使用该文件内容。服务未启动，MySQL 已停止。另一次发行包服务启动尝试的 stderr 摘要为 socket 路径过长和 MySQL X 端口占用；后续改用短 socket/禁用 X plugin 后才完成只读连通探针，随后已停止实例。不得复用失败尝试输出为 W0 原件。
 - 已排除：共享 3307 实例不满足官方发行包隔离要求；系统安装 `mysqld` 不作为本轮自建实例；长 workspace socket 路径不可用；MySQL X 默认端口已被占用；本地 MySQL 包自带 client 因缺 `libncurses.so.5` 无法运行，使用系统 mysql client 通过 TCP 连到本轮私有实例，版本/端口/主体均验证成功。
 - 下一步：先按 R7.3 由负责人决定是将 `backend/config.py` 增入 W0 read_files，还是由具备合法读集的执行者继续；随后重新确认服务启动路径，仅生成当前 SHA 的原始探针、独立清单并完成敏感扫描，W0 精确 verify 退出 0 后再跑 W1a。此处无复用旧 SHA 原件或历史 PASS。
+
+## 2026-11-08 19:35 当前运行器续跑（Python 3.14）
+
+- 当前 HEAD `9c2ff355b976b6855d50d6de644cad27f7d70339`；`95beed4c` 与批准任务源 `4e15a22f` 均为祖先。L-002/L-014 已查阅且仍适用：仅接受同 SHA 隔离 MySQL/API/浏览器证据，不复用共享服务、旧 SHA 原件或静态分母。
+- 按负责人既有授权，在被忽略的 `evidence/T02/local-runtime/venv` 建立 Python 3.14.6 venv 并成功安装 `backend/requirements.txt`。`git check-ignore` 确认 venv 与 T02 raw 原件路径均被忽略。
+- 当前检出没有 T01 raw/local-runtime、T02-1 raw、T02 raw 原件。`check_evidence.py --task T01` 退出 12：T01 私有目录/manifest 缺失，`01-env.md` 没有当前 SHA 的批次/schema 绑定及必需 W0 probe marker/output。
+- W1a `test_bootstrap_local_auth.py` 12/12 通过；`bootstrap_local_auth.py --verify` 退出 1，`RuntimeError: T01 batch index is missing, ambiguous, or from a different checkout`。因此未进入 W1a 真实身份/API 重采，也未开始 T02 批次。
+- T02 `test_collect_t02.py` 4/4 通过；`test_check_evidence.py` 16 项中 4 项通过、12 项因 `current_t01_local_binding()` 找不到唯一当前 W0 索引而错误（exit 1；另有既有 `backend/config.py:190` ResourceWarning）。`collect_t02.py --verify` exit 1，缺 `evidence/T02/raw/batches.json`；`check_evidence.py --task T02` exit 1，缺 raw、HAR/Network、截图、响应、逐请求日志五类证据；`git diff --check` exit 0。
+- 唯一下一步：为当前 SHA 补齐真实 W0 私有原件、独立 manifest 和当前批次/服务绑定，重跑 W0 精确门禁；退出 0 后再重采并验证 W1a，之后执行 T02 实时分母与浏览器批次。不可用旧 SHA `b9ee07f6` 索引或其它 checkout 服务代替。T02 保持 pending，T03～T11 锁定。

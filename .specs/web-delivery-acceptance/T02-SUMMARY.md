@@ -125,3 +125,16 @@ N/A：无实现改动。
 
 - TASK.md 中对应任务已勾选：否（verify 未通过；T02 pending）
 - 提交 hash：无（未完成任务，不提交）
+
+## 2026-11-08 当前运行器续跑补记（本段覆盖前述旧 verify 状态）
+
+当前 HEAD 为 `9c2ff355b976b6855d50d6de644cad27f7d70339`，批准任务源 `4e15a22f` 与 `95beed4c` 均为祖先。已按负责人此前授权用 Python 3.14.6 在被忽略的 `evidence/T02/local-runtime/venv` 创建虚拟环境并成功安装 `backend/requirements.txt`。LESSONS L-002/L-014 已查阅，仍适用：不复用共享服务、旧 SHA 原件或静态分母。
+
+本轮结果：
+
+- W0 `check_evidence.py --task T01`：exit 12；缺 T01 raw/local-runtime、独立 manifest、当前 SHA 的批次/schema 绑定和必需探针原件。
+- W1a 单测：12/12，exit 0。`bootstrap_local_auth.py --verify`：exit 1，`RuntimeError: T01 batch index is missing, ambiguous, or from a different checkout`。
+- T02 collector 单测：4/4，exit 0。证据 checker 单测：16 项中 4 项通过、12 项因 `current_t01_local_binding()` 缺失/歧义失败，exit 1；另有既有 `backend/config.py:190` ResourceWarning。
+- `collect_t02.py --verify`：exit 1，缺 `evidence/T02/raw/batches.json`。`check_evidence.py --task T02`：exit 1，缺 raw、HAR/Network、截图、响应及逐请求日志五类证据。`git diff --check`：exit 0。
+- T02 实时批次为 0，未冻结 I/B/C 分母或唯一 owner，也未做同 SHA clean-checkout 复验。无真实失败页面/API 被采集；不据此触发 T-FIX。
+- T02 保持 pending，T03～T11 锁定。恢复条件为本 SHA 的真实 W0 原件/manifest及服务绑定齐全，W0 精确 verify exit 0 后依序重采 W1a 与 T02。前文历史 SHA 的 PASS/阻塞记录均不抵扣本轮。
