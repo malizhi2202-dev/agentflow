@@ -1,15 +1,15 @@
 # STATE — 跨会话状态
 
 > 本文件记录当前进行中的工作与上次断点。**每次会话结束前更新**。
-> 最近更新：2026-11-08（MALI-79 当前 HEAD W0/W1a 及 clean-checkout 复验通过；T02 实时批次尚未采集）
+> 最近更新：2026-11-08（MALI-79 当前 SHA 缺 W0/W1a 私有原件；T02 实时批次尚未采集）
 
 ## 会话状态（GO.md 第一步四字段 · 2026-10-24 起必填）
 
 - **活跃 Change**：`web-delivery-acceptance`（`CHANGE.md` 修订版 G1 复审 4/4 通过；`REQUIREMENT.md` 第八版需求门 4/4 通过；v27/v28 为独立历史工作，既有未提交改动需保护）。此前活跃 change `v27-ui-polish` 的实现、验证与浏览器走查状态见 `.specs/v27-ui-polish/TEST.md`。
   - 前序**已全部提交**：`v25-r25-clearance`（五笔 `bb54ea48/92e62cc7/66913ab1/9531ed8b/45a2526f` + 用户 `34991e73`）· `v24-doc-refresh` · `ui-parity`（`51fd105d`）· `v22-*` 三件 · `v23-multica-import`——**origin/main 已追至 `66aed2d5`（用户自推）**；本会话新笔（`68c54285` + docs）未推，push 与否仍留用户定
-- **当前阶段**：4-dev；MALI-79 从保留成果恢复后续跑 W0→W1a→T02。
-  - **当前 Task**：MALI-79 checkout `agent/agent/mali-79`，HEAD `b9ee07f6562ef56f099b0f823073862df548df1a`。当前 SHA 的 W0/T01 与 W1a/T02-1 精确验证及 detached clean-checkout 同 SHA 顺序复验均退出 0；公开索引与独立私有原件清单已更新。T02 只完成浏览器基础探针，I/B/C 实时批次仍为 0，T02 仍 pending；T03～T11 锁定。续跑实况见 `.specs/web-delivery-acceptance/T02-PROGRESS.md`。
-  - **中断任务**：3 席复投已达到放行线，但当前 task worktree 缺失被 ignore 的 T01/T02-1 私有原件、清单与五身份凭据；记录中的 18079/18107 同 SHA 服务不在运行，现存 5173/8000 服务属于主 checkout，未复用。先恢复经授权可逐件验真的原件，或从 W0/W1a 顺序重采，再处理 HAR/OCR 并采同批 OpenAPI、五身份 B/C 分母、owner 和批次；最后做 T02 verify 与同 SHA clean-checkout 复验。禁止把静态 275/254/44 或有限浏览器基础探针作为 T02 通过证据；T03～T11 不得释放。
+- **当前阶段**：4-dev；MALI-79 按 W0→W1a→T02 顺序执行。
+  - **当前 Task**：MALI-79 checkout `agent/agent/mali-79`，HEAD `e63f749600e7bfe72df3e319cec9106164a81150`。Python 3.14 私有 venv 与后端依赖已就绪；T02 collector 单测 4/4 通过，但 T01/T02-1 当前 SHA 原件及清单缺失，T02 checker/verify 未通过，实时批次为 0。T02 仍 pending；T03～T11 锁定。续跑实况见 `.specs/web-delivery-acceptance/T02-PROGRESS.md`。
+  - **中断任务**：当前 worktree 无 T01 raw/local-runtime、T02-1 raw、T02 raw；MySQL 3307 只读版本探针为 8.0.46，18079/18107 未监听。重采 W0/W1a 的私有路径已授权，但同步更新 `01-env.md`、`02-1-auth.md` 超出 T02 `write_files`；需恢复与当前 SHA 匹配的原件，或由负责人扩展本轮公开索引写集。之后顺序重跑 W0→W1a，完成 T02 实时采集、敏感扫描及同 SHA clean-checkout 复验。禁止使用主 checkout 服务、静态 275/254/44 或旧 SHA 证据替代；T03～T11 不得释放。
 - **已留档议题**：`web-acceptance-report-automation`（v2 仅为验收证据自动汇总与报表效率增强，不承接 v1 原始诉求）。
 - **ai_context_doc**：`CLAUDE.md`（2026-10-24 用户选定；`.specs/CONTEXT.md` 已作废不用）
 - **last_intel_scan**：（未跑；按用户选择跳过）
