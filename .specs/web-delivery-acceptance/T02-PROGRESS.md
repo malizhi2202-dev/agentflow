@@ -8,14 +8,12 @@
 - W1a/T02-1、T02 精确 verify、T02 实时批次均未运行；批次仍为 0。T02 保持 pending，T03～T11 锁定。当前要从 HEAD `347bbcb7` 在任务私有忽略目录重采 W0 原件与独立清单，更新获准的脱敏索引并使 W0 checker 退出 0；之后依序重采/验证 W1a，再启动 T02。
 - 实际差异：仓库当前 HEAD 比 `STATE.md` 最近记录的 `9680d135` 多一个只改进度/状态的 wrapper 提交 `347bbcb7`；故旧 SHA 证据不得抵扣本轮。
 
-## 2026-11-08 4-dev 恢复检查点
+## 2026-11-08 Stage 2 / MALI-88 当前检出续跑
 
-- Task 门 `7f3c7ede` 已 4/4 通过。当前分支 `agent/agent/mali-79-5fa9e826779f`，HEAD `a60428bd129dcf55373564adf7a52dbfa6977a90`；W0/W1a 所需修复提交已包含。此前 T01 与 T02-1 原件均绑定此 SHA；本轮未改代码。
-- R1.8 再确认：L-002、L-014 已查阅且仍适用；使用本任务私有 MySQL 与合成身份，不以旧 SHA、SQLite 或共享服务替代真实证据。
-- 当前 SHA 精确前置复验：`.venv-t01/bin/python scripts/acceptance/check_evidence.py --task T01` 退出 0。Python 3.14.6 的 T02-1 verify 链（19 项单测、`bootstrap_local_auth.py --verify`、原件存在与忽略规则、`git diff --check`）退出 0；输出确认五身份登录及 `/me` 成功、OpenAPI 认证 200/匿名 401。此前在 detached clean checkout 同 SHA 复验亦退出 0。
-- T02 精确链执行：`test Python 3.14.6`、`test_collect_t02.py` 4/4、`test_check_evidence.py` 21/21 均通过；随后 `collect_t02.py --verify` 退出 1，stderr：`T02 evidence missing: .specs/web-delivery-acceptance/evidence/T02/raw/batches.json`。因 `&&` 链在此停止；未生成 I/B/C 实时批次，T02 checker 本轮未由该精确链调用。T02 私有 raw 目录与旧 70 件受控原件在当前检出均不可用；未借用其他 checkout 文件。
-- 后续单独运行 `.venv-t01/bin/python scripts/acceptance/check_evidence.py --task T02`，退出 1，5 项缺口：T02 raw 目录、Network/HAR、截图、响应与逐请求日志；`git diff --check` 退出 0。
-- 断点：T02 批次 0，T02 仍 pending，T03～T11 锁定。下一步须从当前 SHA 启动本地同批 API/前端与五类合成浏览器身份，建立至多 5 ID 的 I/B/C 检查点及唯一 owner，核验或重采 70 件原件并扫描脱敏，再运行完整精确 verify 和同 SHA clean-checkout 复验。登记远端与 `./logs` 继续 `NOT_VERIFIED`，B/C 功能动作保持 `NOT_RUN`。
+- 执行分支：`agent/agent/mali-79-22f448c56e10`；MALI-86 修复提交 `5e44fc2b60a8d76e5e28460177fe63d154857801` 的四文件补丁已窄范围 cherry-pick 为 `dc599a66acc8f03ace4369e58329ede6e3c7561c`，未覆盖既有提交。未把原 SHA 声称为当前分支祖先。尝试 merge 原提交时发现相对共同基线会引入 11 个文件（含其它分支的旧证据索引/摘要），并与本轮进度文件冲突；已 `git merge --abort`，保留窄 cherry-pick，避免纳入跨分支旧 SHA 证据。
+- R1.8：已查阅 L-002 与 L-014，仍适用；仅使用本轮同 SHA 与自建隔离 schema，旧 SHA、其它 checkout 原件和静态分母均不能抵扣。R6.4 grep：`rg -n 'collect_t02|check_evidence|batches.json' scripts/acceptance` 命中既有 collector/checker 与测试，继续复用；本轮没有新增实现，R19 停在 rung 2。
+- Python 私有环境 `.specs/web-delivery-acceptance/.venv-t01` 已按授权由 Python 3.14.6 创建并安装 `backend/requirements.txt`；安装命令退出 0。最终当前 HEAD `0662824bba7d754bfd21c09372b131ee7b80a51e` 的精确 W0 checker 退出 **12**：报告 `T01/raw`、`T01/local-runtime` 和独立清单缺失，`01-env.md` 仍指向旧 SHA `ce98bab6`，当前批次的 MySQL/API/只读日志探针原件不存在；同轮 `git diff --check` 退出 0。`dc599a66` 后只增加了本轮进度记录提交，故在最终 HEAD 上已重跑 W0。
+- 因 W0 未通过，按 TASK 串行门槛未运行 W1a/T02-1 精确 verify，也未开始 T02；实时 I/B/C 批次仍为 0，T02 pending，T03～T11 锁定。注册测试环境 `127.0.0.1:3307` 仅授权新建隔离 schema 与合成探针；下一步按 T01 任务在当前检出生成受限原件、独立哈希清单、数据库及同 SHA 服务/日志探针，更新脱敏 `01-env.md` 并使 W0 精确 verify 退出 0，再顺序复验 W1a。
 
 - **Change ID**: web-delivery-acceptance
 - **Task ID**: T02
