@@ -16,12 +16,15 @@ from collections import defaultdict
 from pathlib import Path
 
 import check_evidence as checker
+import bootstrap_local_auth as bootstrap
 
 
 ROOT = Path(__file__).resolve().parents[2]
 CHANGE = ROOT / ".specs/web-delivery-acceptance"
 DENOMINATOR = CHANGE / "evidence/02-denominator.md"
 RAW = CHANGE / "evidence/T02/raw"
+AUTH_RAW = CHANGE / "evidence/T02-1/raw"
+AUTH_INDEX = CHANGE / "evidence/02-1-auth.md"
 USE_CASES = {
     "T03": "backend/tests/test_acceptance_03.py",
     "T04": "backend/tests/test_acceptance_04.py",
@@ -210,6 +213,21 @@ def verify_public_matrix() -> tuple[list[dict[str, object]], list[str]]:
 
 
 def verify_evidence() -> int:
+    try:
+        binding = bootstrap.current_t01_batch()
+        current_sha = bootstrap.subprocess.check_output(
+            ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True,
+        ).strip()
+        index = AUTH_INDEX.read_text(encoding="utf-8")
+        batches = re.findall(r"- 批次：`([A-Za-z0-9_-]+)`；环境：T01 已核本机隔离 MySQL schema。", index)
+        if (len(batches) != 1 or binding["sha"] != current_sha
+                or f"T01 批次：`{binding['batch_id']}`" not in index
+                or f"同 checkout SHA `{current_sha}`" not in index):
+            raise RuntimeError("T02-1 public index batch or SHA mismatch")
+        bootstrap.verify_t02_originals_manifest(AUTH_RAW, binding["batch_id"], current_sha, batches[0])
+    except (OSError, UnicodeError, ValueError, RuntimeError, bootstrap.subprocess.SubprocessError) as exc:
+        print(f"T02 W1a handoff blocked: {exc}", file=sys.stderr)
+        return 1
     rows, issues = verify_public_matrix()
     if issues:
         for issue in issues:

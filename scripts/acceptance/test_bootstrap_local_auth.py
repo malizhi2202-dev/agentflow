@@ -194,6 +194,61 @@ class BootstrapLocalAuthTests(unittest.TestCase):
             self.assertEqual(nested.stat().st_mode & 0o777, 0o700)
             self.assertEqual(evidence.stat().st_mode & 0o777, 0o600)
 
+    def test_t02_manifest_records_private_originals_and_provenance(self) -> None:
+        raw = self.change / "evidence/T02-1/raw"
+        (raw / "project").mkdir(parents=True)
+        (raw / "auth-results.json").write_text(json.dumps({"batch": "auth-1", "t01_batch": BATCH,
+            "service_sha": SHA}), encoding="utf-8")
+        (raw / "identity-credentials.json").write_text('{"admin":"private"}', encoding="utf-8")
+        (raw / "project/audit.jsonl").write_text("synthetic\n", encoding="utf-8")
+        manifest_path = bootstrap.write_t02_originals_manifest(raw, BATCH, SHA, "auth-1")
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        self.assertEqual(manifest["t01_batch_id"], BATCH)
+        self.assertEqual(manifest["service_sha"], SHA)
+        self.assertEqual(manifest["identity_batch"], "auth-1")
+        self.assertEqual(manifest["authorization_source_id"], AUTH_SOURCE_ID)
+        self.assertEqual({row["path"] for row in manifest["originals"]},
+            {"auth-results.json", "identity-credentials.json", "project/audit.jsonl"})
+        self.assertEqual(manifest_path.stat().st_mode & 0o777, 0o600)
+        self.assertEqual(raw.stat().st_mode & 0o777, 0o700)
+        self.assertEqual(bootstrap.verify_t02_originals_manifest(raw, BATCH, SHA, "auth-1"), manifest)
+
+    def test_t02_manifest_rejects_tampered_missing_and_extra_originals(self) -> None:
+        raw = self.change / "evidence/T02-1/raw"
+        raw.mkdir(parents=True)
+        original = raw / "auth-results.json"
+        original.write_text(json.dumps({"batch": "auth-1", "t01_batch": BATCH, "service_sha": SHA}), encoding="utf-8")
+        (raw / "identity-credentials.json").write_text('{"admin":"private"}', encoding="utf-8")
+        bootstrap.write_t02_originals_manifest(raw, BATCH, SHA, "auth-1")
+        original.write_text("tampered", encoding="utf-8")
+        with self.assertRaisesRegex(RuntimeError, "hash|bytes"):
+            bootstrap.verify_t02_originals_manifest(raw, BATCH, SHA, "auth-1")
+        original.unlink()
+        with self.assertRaisesRegex(RuntimeError, "set"):
+            bootstrap.verify_t02_originals_manifest(raw, BATCH, SHA, "auth-1")
+        original.write_text("extra", encoding="utf-8")
+        (raw / "extra.txt").write_text("extra", encoding="utf-8")
+        with self.assertRaisesRegex(RuntimeError, "set"):
+            bootstrap.verify_t02_originals_manifest(raw, BATCH, SHA, "auth-1")
+
+    def test_t02_manifest_rejects_stale_sha_and_unsafe_path(self) -> None:
+        raw = self.change / "evidence/T02-1/raw"
+        raw.mkdir(parents=True)
+        (raw / "auth-results.json").write_text(json.dumps({"batch": "auth-1", "t01_batch": BATCH,
+            "service_sha": SHA}), encoding="utf-8")
+        (raw / "identity-credentials.json").write_text('{"admin":"private"}', encoding="utf-8")
+        manifest_path = bootstrap.write_t02_originals_manifest(raw, BATCH, SHA, "auth-1")
+        with self.assertRaisesRegex(RuntimeError, "SHA"):
+            bootstrap.verify_t02_originals_manifest(raw, BATCH, "0" * 40, "auth-1")
+        with patch.object(bootstrap, "ROOT", self.change):
+            with self.assertRaisesRegex(RuntimeError, "checkout"):
+                bootstrap.verify_t02_originals_manifest(raw, BATCH, SHA, "auth-1")
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        manifest["originals"][0]["path"] = "../outside"
+        manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+        with self.assertRaisesRegex(RuntimeError, "path"):
+            bootstrap.verify_t02_originals_manifest(raw, BATCH, SHA, "auth-1")
+
 
 if __name__ == "__main__":
     unittest.main()
