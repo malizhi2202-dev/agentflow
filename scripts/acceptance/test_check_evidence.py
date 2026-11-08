@@ -234,21 +234,19 @@ class T01ManifestScanTests(unittest.TestCase):
         source_hash = hashlib.sha256(source.encode("utf-8")).hexdigest()
         return {
             "source": source,
-            "authorization_source_id": "01a1b6be-099c-7354-8836-4bc57d2fb157",
+            "authorization_source_id": checker.LOCAL_T01_AUTHORIZATION_SOURCE_ID,
             "authorization_source_sha256": source_hash,
             "authorization_basis": "Approved for isolated MySQL at 127.0.0.1:3307",
         }
 
     def test_bound_provenance_is_scanned_without_misclassifying_its_field_name(self) -> None:
-        source = "approved ruling text"
+        source = checker.LOCAL_T01_AUTHORIZATION_SOURCE
         document = self.document(source)
-        with patch.object(checker, "LOCAL_T01_AUTHORIZATION_SOURCE_SHA256", document["authorization_source_sha256"]):
-            self.assertTrue(self.scan(document))
+        self.assertTrue(self.scan(document))
 
     def test_unbound_provenance_is_not_exempted_from_sensitive_scan(self) -> None:
         document = self.document("unapproved text")
-        with patch.object(checker, "LOCAL_T01_AUTHORIZATION_SOURCE_SHA256", "0" * 64):
-            self.assertFalse(self.scan(document))
+        self.assertFalse(self.scan(document))
 
     def test_other_sensitive_fields_remain_blocked(self) -> None:
         source = "approved ruling text"

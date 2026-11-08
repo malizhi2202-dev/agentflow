@@ -33,11 +33,22 @@ IDENTITIES = (
     ("operator", "user", False),
 )
 T01_RUNTIME_ASSET_DIRS = {"mysql-data", "mysql-dist", "mysql-log", "keyring"}
+AUTHORIZATION_SOURCE_ID = "01a1b6d4-af3f-7162-af89-de9077307076"
+AUTHORIZATION_SOURCE = "我明确告诉你使用 mysql -h 127.0.0.1 -P 3307 -u root"
+AUTHORIZATION_SOURCE_SHA256 = "07bb8be767d53195e117c2d443b685152a7f4db489a777edeea11a333c867b40"
 AUTH_BATCH_ID = f"T02-1-local-auth-{datetime.now().strftime('%Y%m%d-%H%M%S')}"
 
 
 def isolated_schema() -> str:
     return current_t01_batch()["schema"]
+
+
+def current_code_content_sha() -> str:
+    listing = subprocess.check_output(
+        ["git", "ls-tree", "-r", "HEAD", "--", "backend", "frontend", "scripts", ".gitignore"],
+        cwd=ROOT, text=True,
+    )
+    return hashlib.sha256(listing.encode("utf-8")).hexdigest()
 
 
 def current_t01_batch(index_path: Path | None = None, manifest_path: Path | None = None,
@@ -51,20 +62,27 @@ def current_t01_batch(index_path: Path | None = None, manifest_path: Path | None
     text = index_path.read_text(encoding="utf-8")
     matches = re.findall(r"- 批次：`([A-Za-z0-9_-]+)`；执行 SHA：`([0-9a-f]{40})`。", text)
     schema_matches = re.findall(r"隔离 schema `([A-Za-z0-9_]+)`", text)
-    if (len(matches) != 1 or len(schema_matches) != 1
-            or not matches[0][0].startswith("T01-local-w0-")
+    code_matches = re.findall(r"代码内容标识：`([0-9a-f]{64})`", text)
+    if (len(matches) != 1 or len(schema_matches) != 1 or len(code_matches) != 1
             or matches[0][1] != current_sha):
         raise RuntimeError("T01 batch index is missing, ambiguous, or from a different checkout")
     batch_id, batch_sha = matches[0]
+    code_sha = current_code_content_sha()
+    if code_matches[0] != code_sha or not batch_id.startswith(f"T01-w0-{code_sha[:8]}-"):
+        raise RuntimeError("T01 code content identifier does not match this checkout")
     schema = schema_matches[0]
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     if (manifest.get("batch_id") != batch_id or manifest.get("schema") != schema
             or manifest.get("port") != 3307 or manifest.get("sha") != current_sha
+            or manifest.get("code_content_sha256") != code_sha
+            or manifest.get("authorization_source_id") != AUTHORIZATION_SOURCE_ID
+            or manifest.get("source") != AUTHORIZATION_SOURCE
+            or hashlib.sha256(str(manifest.get("source", "")).encode("utf-8")).hexdigest()
+            != AUTHORIZATION_SOURCE_SHA256
+            or manifest.get("authorization_source_sha256") != AUTHORIZATION_SOURCE_SHA256
             or "127.0.0.1:3307" not in manifest.get("authorization_basis", "")
             or "isolated schema" not in manifest.get("authorization_basis", "")
-            or manifest.get("authorization_source_sha256") !=
-            "dab06a2b67a9b72139a21e901d796d513bc8f6e578c5bfee0b56169ef72e90d0"
-            or "W0 overall: PASS" not in text):
+            or "W0 evidence checks: PASS" not in text):
         raise RuntimeError("T01 private manifest does not bind this batch, schema, port, and SHA")
     entries = manifest.get("originals")
     if not isinstance(entries, list) or not entries:

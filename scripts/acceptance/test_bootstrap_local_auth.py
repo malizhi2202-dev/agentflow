@@ -16,7 +16,8 @@ bootstrap = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(bootstrap)
 
 SHA = "d405f818812dfc6f2581ce8106a6a1e61bb92774"
-BATCH = "T01-local-w0-20261107"
+CODE_SHA = bootstrap.current_code_content_sha()
+BATCH = f"T01-w0-{CODE_SHA[:8]}-20261107-01"
 SCHEMA = "wda_t01_m79_20261107_d405"
 
 
@@ -43,7 +44,8 @@ class BootstrapLocalAuthTests(unittest.TestCase):
         lines = []
         for batch, schema, sha in rows:
             lines.append(f"- 批次：`{batch}`；执行 SHA：`{sha}`。")
-            lines.append(f"- 本机 `127.0.0.1:3307` 隔离 schema `{schema}`；W0 overall: PASS。")
+            lines.append(f"- 本机 `127.0.0.1:3307` 隔离 schema `{schema}`；W0 evidence checks: PASS。")
+            lines.append(f"- 代码内容标识：`{CODE_SHA}`。")
         self.index.write_text("\n".join(lines), encoding="utf-8")
 
     def write_manifest(self, *, schema: str = SCHEMA, batch: str = BATCH,
@@ -51,8 +53,11 @@ class BootstrapLocalAuthTests(unittest.TestCase):
         data = self.original.read_bytes()
         manifest = {
             "batch_id": batch, "schema": schema, "port": 3307, "sha": sha,
+            "code_content_sha256": CODE_SHA,
+            "authorization_source_id": bootstrap.AUTHORIZATION_SOURCE_ID,
+            "source": bootstrap.AUTHORIZATION_SOURCE,
             "authorization_basis": "127.0.0.1:3307 isolated schema",
-            "authorization_source_sha256": "dab06a2b67a9b72139a21e901d796d513bc8f6e578c5bfee0b56169ef72e90d0",
+            "authorization_source_sha256": bootstrap.AUTHORIZATION_SOURCE_SHA256,
             "originals": entries or [{
                 "path": "raw/probe.txt", "bytes": len(data),
                 "sha256": hashlib.sha256(data).hexdigest(),
@@ -75,7 +80,7 @@ class BootstrapLocalAuthTests(unittest.TestCase):
         self.assertEqual(self.resolve()["batch_id"], BATCH)
 
     def test_rejects_old_batch_before_current_batch(self) -> None:
-        self.write_index([("T01-local-w0-old", "wda_old", SHA), (BATCH, SCHEMA, SHA)])
+        self.write_index([("T01-w0-old", "wda_old", SHA), (BATCH, SCHEMA, SHA)])
         with self.assertRaisesRegex(RuntimeError, "ambiguous"):
             self.resolve()
 
@@ -99,8 +104,28 @@ class BootstrapLocalAuthTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "different checkout"):
             bootstrap.current_t01_batch(self.index, self.manifest, "0" * 40)
 
+    def test_accepts_limited_w0_evidence_check_without_claiming_all_ac_passed(self) -> None:
+        index = self.index.read_text(encoding="utf-8")
+        self.assertIn("W0 evidence checks: PASS", index)
+        self.assertNotIn("W0 overall: PASS", index)
+        self.assertEqual(self.resolve()["batch_id"], BATCH)
+
+    def test_rejects_wrong_authorization_source_id_before_database_access(self) -> None:
+        manifest = json.loads(self.manifest.read_text(encoding="utf-8"))
+        manifest["authorization_source_id"] = "wrong-source"
+        self.manifest.write_text(json.dumps(manifest), encoding="utf-8")
+        with self.assertRaisesRegex(RuntimeError, "does not bind"):
+            self.resolve()
+
+    def test_rejects_forged_authorization_digest_before_database_access(self) -> None:
+        manifest = json.loads(self.manifest.read_text(encoding="utf-8"))
+        manifest["authorization_source_sha256"] = "0" * 64
+        self.manifest.write_text(json.dumps(manifest), encoding="utf-8")
+        with self.assertRaisesRegex(RuntimeError, "does not bind"):
+            self.resolve()
+
     def test_invalid_old_first_batch_causes_no_database_write_connection(self) -> None:
-        self.write_index([("T01-local-w0-old", "wda_old", SHA), (BATCH, SCHEMA, SHA)])
+        self.write_index([("T01-w0-old", "wda_old", SHA), (BATCH, SCHEMA, SHA)])
         import pymysql
         with patch.object(bootstrap, "CHANGE", self.change), \
                 patch.object(bootstrap.subprocess, "check_output", return_value=SHA), \
