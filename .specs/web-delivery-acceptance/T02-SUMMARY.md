@@ -125,3 +125,27 @@ N/A：无实现改动。
 
 - TASK.md 中对应任务已勾选：否（verify 未通过；T02 pending）
 - 提交 hash：无（未完成任务，不提交）
+
+## 2026-11-08 当前检出 W0/W1a 复核结果
+
+当前执行 HEAD 为 `9c2ff355b976b6855d50d6de644cad27f7d70339`，分支 `agent/agent/mali-79-290372d40811`。本轮按当前 TASK 先重采 W0：Python 3.14.6 私有 venv 与 `backend/requirements.txt` 安装退出 0；在登记的本机 MySQL 127.0.0.1:3307 新建隔离 schema `wda_t01_m79_20261108a`，read-only SELECT 成功、写入错误 1142；当前 checkout API health HTTP 200，`consistent=false` 原样保留；受限日志读取成功、写入拒绝。远端和 `./logs` 仍为 `NOT_VERIFIED`。13 件私有原件由独立清单逐件绑定 SHA-256、字节数、schema、批次和当前 SHA。
+
+```text
+$ python3.14 scripts/acceptance/check_evidence.py --task T01 && git diff --check
+T01 W0 local MySQL and service evidence: PASS
+T01 W0 evidence check passed: only W0 evidence was evaluated.
+exit 0
+
+$ .specs/web-delivery-acceptance/.venv-t01/bin/python -m unittest discover -s scripts/acceptance -p 'test_bootstrap_local_auth.py'
+Ran 12 tests
+OK
+exit 0
+
+$ .specs/web-delivery-acceptance/.venv-t01/bin/python scripts/acceptance/bootstrap_local_auth.py --verify
+RuntimeError: T01 batch index is missing, ambiguous, or from a different checkout
+exit 1
+```
+
+W1a 的失败发生于批次解析：`bootstrap_local_auth.py:55-56` 仍硬编码 `T01-local-w0-` 批次前缀；本轮批次为 `T01-w0-...`。该脚本后续 `:65-67` 还固定校验旧授权 SHA-256 `dab06a2b…` 并要求 `W0 overall: PASS`。本轮 checker 按指令退出 0，但日志自动保留时限未实测，因此没有把未验证项伪装成全量 PASS。五身份数据库/API写入流程未启动，未产生新会话。失败前置、stderr 摘要与下一步已记录在 `evidence/02-1-auth.md` 和 `T02-PROGRESS.md`。
+
+本轮改动限于获准 checker 与两份证据索引；进度和摘要按交接要求更新。原始证据保持私有且未进入 Git。尚未满足 T02 done：W1a未通过、T02实时批次为 0、I/B/C 分母与 owner 未冻结、无 clean-checkout 复验。T02 保持 pending，T03～T11 锁定。下一步需在获准范围内修复 W1a 当前批次/授权来源绑定，再完整复跑 W1a verify；通过后才可启动 T02。

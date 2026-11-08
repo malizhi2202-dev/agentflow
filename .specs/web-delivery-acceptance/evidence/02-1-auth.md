@@ -1,19 +1,9 @@
-# T02-1 本地合成身份与认证 OpenAPI
+# T02-1 五类合成身份与认证 OpenAPI
 
-- 批次：`T02-1-local-auth-20261108-120152`；环境：T01 已核本机隔离 MySQL schema。
-- T01 批次：`T01-local-w0-20261108-b9ee07f6`；schema：`wda_t01_m79_20261108_b9ee07f6`；MySQL 端口：3307。
-- 服务：同 checkout SHA `b9ee07f6562ef56f099b0f823073862df548df1a`；地址仅监听 `127.0.0.1:18107`；`DEPLOY_MODE=localhost`。
-- 原件：`raw/auth-results.json` 与 `raw/audit.jsonl`（目录 0700、文件 0600）；五身份口令仅在 `raw/identity-credentials.json`（0600）供后续本地批次受限使用，cookie/token 不持久化。
-- 五类身份通过真实 HTTP 登录与 `/api/auth/me`：
-
-| 类别 | 登录 | `/me` | 有效角色 | 权限 | 必须改密 |
-|---|---:|---:|---|---|---|
-| admin | 200 | 200 | admin | audit:view, project:delete, project:read, project:write, user:manage, workflow:stop | true |
-| guest | 200 | 200 | user | 无 | false |
-| owner | 200 | 200 | user | 无 | false |
-| participant | 200 | 200 | user | 无 | false |
-| operator | 200 | 200 | user | 无 | false |
-
-- `/openapi.json`：认证 HTTP 200（JSON 可解析）；匿名 HTTP 401。
-- 权限、会话和响应体核验通过；登记远端与 `./logs` 仍为 `NOT_VERIFIED`。
-- 独立原件清单：`evidence/T02-1/raw/originals.manifest.json`；3 件按相对路径、字节数和 SHA-256 绑定当前执行 SHA `b9ee07f6562ef56f099b0f823073862df548df1a` 与 T01 清单 SHA-256。
+- 当前状态：**BLOCKED（前置校验未通过，未创建会话/身份）**。
+- 当前 HEAD：`9c2ff355b976b6855d50d6de644cad27f7d70339`；W0 批次：`T01-w0-9c2ff355-20261108-01`；schema：`wda_t01_m79_20261108a`；端口：3307。
+- 前置 W0 精确 verify：`python3.14 scripts/acceptance/check_evidence.py --task T01 && git diff --check`，退出 0。
+- W1a 单测：`.specs/web-delivery-acceptance/.venv-t01/bin/python -m unittest discover -s scripts/acceptance -p 'test_bootstrap_local_auth.py'`，12/12 通过，退出 0。
+- W1a 实采 verify：`.specs/web-delivery-acceptance/.venv-t01/bin/python scripts/acceptance/bootstrap_local_auth.py --verify`，退出 1。stderr 摘要：`RuntimeError: T01 batch index is missing, ambiguous, or from a different checkout`。脚本 `current_t01_batch()` 的 `bootstrap_local_auth.py:55-56` 要求前缀 `T01-local-w0-`，本轮真实批次为 `T01-w0-...`；后续 `:65-67` 固定要求旧授权 SHA-256 `dab06a2b…` 并要求 `W0 overall: PASS`，而本轮仅有 evidence-checker PASS、日志保留时限仍未验证，因此不伪造该标记。因前置拒绝，在连接/写库前停止，没有执行 CREATE USER/GRANT/init_db/replace_all，也没有创建任何身份会话。
+- 本轮没有可报告的五身份登录、`/me`、认证 OpenAPI 或截图 OCR 结果；这些均为 `NOT_RUN`，不沿用其它 SHA 的历史记录。登记远端与 `./logs` 继续 `NOT_VERIFIED`。
+- 下一步：需在已批准写集内修正 W1a 对当前 W0 批次格式与当前授权来源的绑定，并更新相应单测；之后从头运行此文件所列完整 verify，再决定是否释放 T02。

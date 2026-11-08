@@ -153,3 +153,16 @@ The required `&&` chain stops at collector verification, so the checker and diff
 - 执行中误读了不在 TASK read_files 中的 `backend/config.py`（R7.3 读取边界）；发现后立即停止继续读取/使用该文件内容。服务未启动，MySQL 已停止。另一次发行包服务启动尝试的 stderr 摘要为 socket 路径过长和 MySQL X 端口占用；后续改用短 socket/禁用 X plugin 后才完成只读连通探针，随后已停止实例。不得复用失败尝试输出为 W0 原件。
 - 已排除：共享 3307 实例不满足官方发行包隔离要求；系统安装 `mysqld` 不作为本轮自建实例；长 workspace socket 路径不可用；MySQL X 默认端口已被占用；本地 MySQL 包自带 client 因缺 `libncurses.so.5` 无法运行，使用系统 mysql client 通过 TCP 连到本轮私有实例，版本/端口/主体均验证成功。
 - 下一步：先按 R7.3 由负责人决定是将 `backend/config.py` 增入 W0 read_files，还是由具备合法读集的执行者继续；随后重新确认服务启动路径，仅生成当前 SHA 的原始探针、独立清单并完成敏感扫描，W0 精确 verify 退出 0 后再跑 W1a。此处无复用旧 SHA 原件或历史 PASS。
+
+## 2026-11-08 W0 实采续跑（当前 HEAD 9c2ff355）
+
+- 当前分支 `agent/agent/mali-79-290372d40811`，HEAD `9c2ff355b976b6855d50d6de644cad27f7d70339`；批准任务源 `4e15a22f` 为祖先，当前 `.specs/web-delivery-acceptance/TASK.md` 的 W0→W1a→T02 顺序保持。
+- R1.8：已查阅 L-002 与 L-014，仍适用；本轮只对新建的本任务 schema 与当前 checkout 服务取证，不复用其他 checkout 服务/旧 SHA 原件/静态分母。
+- Python 3.14.6 私有 venv 建于 `.specs/web-delivery-acceptance/.venv-t01`，`pip install -r backend/requirements.txt` 退出 0。系统 mysqld 在任务私有数据目录初始化失败：命令退出 1，stderr 摘要 `OS errno 13 Permission denied`；失败原件保存在 `T01/raw/private-mysqld-init-failure.txt`。随后只使用登记入口 `127.0.0.1:3307`，建立唯一新 schema `wda_t01_m79_20261108a` 及其专属合成 marker/只读主体，未触碰共享账号/角色。
+- 同 SHA API 由本 checkout `backend/` 启动于 `127.0.0.1:18308`；PID cwd 与 Git SHA 核对匹配。health HTTP 200、`consistent=false` 原样留档；MySQL SELECT 成功、CREATE TABLE 被 1142 拒绝；本任务 `local-runtime/audit.log` 读取成功且 mode 0400 写入被拒；登记远端与项目 `./logs` 均为 `NOT_VERIFIED`。服务停止前台进程已收到 Ctrl-C 并正常退出 0。
+- T01 独立 manifest `evidence/T01/local-runtime/originals.manifest.json`：13 件私有原件逐件核相对路径/字节数/SHA-256，绑定批次 `T01-w0-9c2ff355-20261108-01`、schema、3307、当前 SHA 及当前 `test-environments` 登记来源。Network JSON/HAR、响应、请求日志及 mysqld 初始化失败原件纳入清单；没有生成截图，W0 OCR 记 `NOT_RUN`。受限日志自动过期/保留时限未实测，保持未验证项。
+- W0 首次 checker 命令报告 5 项：HAR 扩展未支持、只读日志 mode 0400 被错误按 0600 拒绝、3 件索引路径和日期标记缺失。已在授权的 `scripts/acceptance/check_evidence.py` 修正 HAR 扫描、只读日志权限口径及过期日期标记，并补齐索引。复跑 `python3.14 scripts/acceptance/check_evidence.py --task T01 && git diff --check`：PASS，退出 0。
+- W1a 单测 `.venv-t01/bin/python -m unittest discover -s scripts/acceptance -p 'test_bootstrap_local_auth.py'`：12/12，退出 0。随后 `.venv-t01/bin/python scripts/acceptance/bootstrap_local_auth.py --verify` 退出 1；stderr 摘要 `RuntimeError: T01 batch index is missing, ambiguous, or from a different checkout`。脚本要求批次前缀 `T01-local-w0-`，当前 W0 批次为 `T01-w0-...`；静态检查还发现该脚本固定旧授权来源 SHA `dab06a2b…`，当前索引来源 SHA 为 `ef75b1a2…`。失败发生在只读 preflight 前，未执行 CREATE USER/GRANT/init_db/replace_all，五身份会话没有生成。
+- W1a 后续 `test -s evidence/02-1-auth.md`、两个 `git check-ignore -q` 和 `git diff --check` 未随失败的 `&&` 链执行；本轮已更新 `02-1-auth.md` 为当前 SHA 下的阻塞事实，但应在修复前置后重新跑完整 W1a verify。具体失败命令、退出码和摘要已在该文件记录。
+- 当前状态：W0 checker 精确 verify 退出 0；W1a 精确 verify未通过；T02 尚未开始，批次 0、分母/owner 未采。T02 继续 pending，T03～T11 锁定。剩余动作：在已批准写集内修正 W1a 对当前 W0 批次格式和授权来源的绑定及相应测试，再重跑完整 W1a 精确 verify；W1a 完整退出 0 后方可开始 T02。
+- 八文件审计：本轮 tracked 代码/索引变更只在已批准的 `check_evidence.py`、`evidence/01-env.md`、`evidence/02-1-auth.md`；T02 进度/摘要依交接要求更新。无产品代码、TASK、REQUIREMENT 或 DESIGN 修改；私有 evidence 与 venv 均被 ignore。
