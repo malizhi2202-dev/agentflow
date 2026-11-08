@@ -1,15 +1,15 @@
 # STATE — 跨会话状态
 
 > 本文件记录当前进行中的工作与上次断点。**每次会话结束前更新**。
-> 最近更新：2026-11-09（MALI-90：当前 HEAD 92f3084e 上 W0/T01 与 W1a/T02-1 已实测通过；T02 实时 I/B/C 批次仍为 0）
+> 最近更新：2026-11-09（MALI-90 恢复：实际 HEAD e3934ac1；工作树缺少绑定该 SHA 的 W0/W1a 私有原件，T02 实时批次仍为 0）
 
 ## 会话状态（GO.md 第一步四字段 · 2026-10-24 起必填）
 
 - **活跃 Change**：`web-delivery-acceptance`（`CHANGE.md` 修订版 G1 复审 4/4 通过；`REQUIREMENT.md` 第八版需求门 4/4 通过；v27/v28 为独立历史工作，既有未提交改动需保护）。此前活跃 change `v27-ui-polish` 的实现、验证与浏览器走查状态见 `.specs/v27-ui-polish/TEST.md`。
   - 前序**已全部提交**：`v25-r25-clearance`（五笔 `bb54ea48/92e62cc7/66913ab1/9531ed8b/45a2526f` + 用户 `34991e73`）· `v24-doc-refresh` · `ui-parity`（`51fd105d`）· `v22-*` 三件 · `v23-multica-import`——**origin/main 已追至 `66aed2d5`（用户自推）**；本会话新笔（`68c54285` + docs）未推，push 与否仍留用户定
-- **当前阶段**：4-dev；MALI-90 / T02 在 HEAD `92f3084e51e8eb793fa0956f085f747317d4ec1a` 上已重采 W0/T01、W1a/T02-1 并按精确 verify 通过；尚未开始 T02 实时 I/B/C 采集。
-  - **当前 Task**：`agent/agent/mali-90`，代码内容标识 `f0fed97209141d6255167c9c3213548444f981c6cd64c22cc20eb8b921acde0d`。本轮使用自建 schema `wda_t01_m90_92f3084e`，T01 独立 manifest 6 件；T02-1 五身份/API 原件新采。旧 SHA/其他 checkout 原件不抵扣；T02 batches=0，T03～T11 锁定。
-  - **中断任务**：从当前 T01/W1a 批次启动同 SHA API/浏览器，采实时 I/OpenAPI 与五身份 B/C 分母；逐行冻结唯一 owner、用例文件和资源分区，按每批 ≤5 ID 生成批次、受限原件哈希链与敏感扫描结果，完成 clean-checkout 同 SHA T02 复验后再跑精确 verify。T02 两组单测 5/5 与 16/16；W1a 单测 22/22。远端、`./logs`、保留期限仍 `NOT_VERIFIED`。
+- **当前阶段**：4-dev；MALI-90 / T02 在实际 HEAD `e3934ac17854f0573021e86b5d34c57b1d797ad0` 上未通过前置复核，T02 实时 I/B/C 批次为 0。
+  - **当前 Task**：`agent/agent/mali-90`，代码内容标识 `f0fed97209141d6255167c9c3213548444f981c6cd64c22cc20eb8b921acde0d`。批准 TASK 基线 `c3321d67` 与 `95beed4c` 为祖先；指定修复 `5e44fc2b` 非祖先（其四个授权脚本/测试补丁当前为空）。私有 T01/W1a/T02 原件和独立 manifest 缺失；历史索引绑定 `92f3084e` 不抵扣。T03～T11 锁定。
+  - **中断任务**：按 TASK 重新采同 SHA W0/T01 原件与独立清单并使精确 checker 退出 0；再重采/复验 W1a/T02-1，随后启动同 SHA API/浏览器采实时 I/B/C 分母，逐行冻结唯一 owner、用例、资源分区，生成每批 ≤5 ID 的持久证据、脱敏扫描并做同 SHA clean-checkout 复验。当前 T02 测试 5/5、16/16；collector verify 与 T02 checker 均退出 1，diff check 退出 0。远端、`./logs`、保留期限仍 `NOT_VERIFIED`。
 - **已留档议题**：`web-acceptance-report-automation`（v2 仅为验收证据自动汇总与报表效率增强，不承接 v1 原始诉求）。
 - **ai_context_doc**：`CLAUDE.md`（2026-10-24 用户选定；`.specs/CONTEXT.md` 已作废不用）
 - **last_intel_scan**：（未跑；按用户选择跳过）

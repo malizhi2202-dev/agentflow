@@ -1,5 +1,7 @@
 # SUMMARY: T02 - 重取实时 I/B/C 分母并冻结唯一归属
 
+> **最新恢复判定（2026-11-09，实际 checkout `e3934ac17854f0573021e86b5d34c57b1d797ad0`）**：本轮未通过 T02。具体命令和退出码见文末「MALI-90 当前 checkout 复核」；T02 实时批次仍为 0。下方历史执行记录绑定此前 HEAD，不作为本轮通过证据。
+
 ## MALI-90 当前续跑结论（2026-11-09 · HEAD `92f3084e51e8eb793fa0956f085f747317d4ec1a`）
 
 本轮在新隔离 schema `wda_t01_m90_92f3084e` 重新完成 W0/T01 与 W1a/T02-1 前置。Python 3.14.6 私有环境及依赖安装成功；MySQL 8.0.46 的本任务 schema 初始化 38 个迁移。W0 实测只读 SELECT 成功、同主体写入错误码 1142、当前 checkout API `/api/health` HTTP 200 且 `consistent=true`、服务 PID/cwd/HEAD/schema/DB 会话归属已记录、本地日志读成功而写失败；独立清单核对 6 件原件，精确 `check_evidence.py --task T01` 退出 0。随后 T02-1 真实五身份登录与 `/me`、认证 OpenAPI 200、匿名 401；测试 22/22，`bootstrap_local_auth.py --verify` 退出 0。
@@ -163,3 +165,12 @@ T02 collect/checker 与 clean-checkout T02 verify：未运行（R7.3 停止；�
 ## 阶段结论
 
 R7.3 触发后已停止：需要父负责人裁定是否将前端依赖元数据/浏览器运行路径纳入合法读集。尚无实时 I/B/C 批次、T02 验收或 clean-checkout 证据；不发验收门，不释放 T03～T11。
+
+## MALI-90 当前 checkout 复核（2026-11-09）
+
+- L-002/L-014：已查阅，仍适用；本轮只读探针见 `127.0.0.1:3307` 的 MySQL 8.0.46，未以端口监听或 root 连接推断隔离 schema/权限通过。
+- 前置：批准 TASK `c3321d67` 与 `95beed4c` 为祖先；MALI-86 修复 `5e44fc2b` 非祖先。尝试 cherry-pick 得到空补丁并跳过，当前四个授权脚本/测试补丁已存在；未改写历史或伪报祖先成立。公开 T01/W1a 索引仍绑定 `92f3084e`，本轮私有原件及 manifest 缺失。
+- Python 3.14.6 venv 与后端依赖安装成功。T01 checker：退出 4，缺 T01 raw/local-runtime、独立清单和探针原件。W1a bootstrap verify：退出 1，缺 T01 独立清单。
+- 精确 T02 verify：`test_collect_t02.py` 5/5 退出 0；`test_check_evidence.py` 16/16 退出 0（有既有 ResourceWarning）；`collect_t02.py --verify` 退出 1（T01 manifest 缺失）；`check_evidence.py --task T02` 退出 1（缺 T02 raw、Network/HAR、截图、响应、逐请求日志）；`git diff --check` 退出 0。
+- 实时批次/owner/资源分区/用例冻结/哈希链/脱敏/clean-checkout：本轮均未完成。无 T02 业务批次或实时分母；除 SUMMARY、PROGRESS、STATE 外未修改 tracked 文件，T03～T11 继续锁定。
+- 下一步：按 W0→W1a→W1b 顺序在此 checkout 重采同 SHA 私有原件并通过前置 verify；之后再采实时 I/B/C 数据。其他 checkout 的记录和原件均不抵扣。

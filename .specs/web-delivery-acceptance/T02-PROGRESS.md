@@ -189,3 +189,12 @@ The required `&&` chain stops at collector verification, so the checker and diff
 - T02：尚未采实时 I/B/C 分母或业务批次；owner/确切用例与资源分区未冻结。T02 HAR/Network、截图、响应、逐请求日志原件及同 SHA clean-checkout T02 复验缺失。禁止用 275/254/44 静态数或基础探针替代。T02 pending，T03～T11 锁定。
 - 精确验证：collector tests 5/5、evidence checker tests 16/16 均退出 0（后者有既有 `backend/config.py:190` ResourceWarning）；`collect_t02.py --verify` 退出 1，缺 `T02/raw/batches.json`；`check_evidence.py --task T02` 退出 1，缺 T02 raw、Network/HAR、截图、响应及逐请求日志；`git diff --check` 退出 0。
 - 下一步：用本批 T01/W1a 启动同 SHA 隔离 API 与浏览器，采实时 I/OpenAPI 与各身份 B/C 分母；逐行冻结唯一 owner、资源分区和确切用例文件，按每批 ≤5 ID 生成批次和受限原件清单，完成敏感扫描与 clean-checkout 同 SHA 复验后再运行 T02 精确 verify。
+
+## 2026-11-09 MALI-90 恢复检查（实际 checkout HEAD e3934ac1）
+
+- 本轮实际分支 `agent/agent/mali-90`，HEAD `e3934ac17854f0573021e86b5d34c57b1d797ad0`；批准 TASK 基线 `c3321d67` 与 `95beed4c` 是祖先，指定修复提交 `5e44fc2b60a8d76e5e28460177fe63d154857801` 不是祖先。尝试 cherry-pick 时补丁为空，安全跳过；相关脚本/测试当前内容已包含该修复，但祖先条件仍未满足。代码内容标识复算仍为 `f0fed97209141d6255167c9c3213548444f981c6cd64c22cc20eb8b921acde0d`，记录绑定 HEAD `92f3084e` 的私有原件不作为本 HEAD 证据。
+- R1.8：按 `collect_t02`、`check_evidence` 与实时采集动作检索 `.specs/LESSONS.md`；L-002、L-014 已查阅且仍适用。本轮不复用已有 schema、旧 SHA 原件、其他 checkout 服务或静态分母。R6.4 grep `rg -n 'collect_t02|check_evidence|batches.json' scripts/acceptance` 命中既有 collector/checker 与测试，沿用既有实现。
+- 私有 T01、T02-1、T02 原件目录及 T01 独立 manifest 在本工作树均缺失；公开 `01-env.md` / `02-1-auth.md` 绑定执行 HEAD `92f3084e`。只读探针见 MySQL 8.0.46 端口 3307 正在监听；该事实不证明本轮 schema、权限或服务归属。未对数据库写入，未启动或复用共享 API/浏览器批次。
+- 私有 Python 3.14.6 venv 已在 ignore 路径重建，`backend/requirements.txt` 安装成功。`check_evidence.py --task T01` 退出 4：T01 raw/local-runtime 和独立 manifest、探针原件不足。W1a 无法复验：`bootstrap_local_auth.py --verify` 退出 1，缺 T01 `originals.manifest.json`。
+- T02 精确 verify 前两组单测：`test_collect_t02.py` 5/5 退出 0；`test_check_evidence.py` 16/16 退出 0（既有 `backend/config.py:190` ResourceWarning）。`collect_t02.py --verify` 退出 1，缺 T01 独立原件 manifest；`check_evidence.py --task T02` 退出 1，缺 T02 raw、Network/HAR、截图、响应和逐请求日志；`git diff --check` 退出 0。实时 I/B/C 批次仍为 0，唯一 owner/用例/资源分区及 clean-checkout 复验未完成，T02 pending，T03～T11 锁定。
+- 下一步：按 TASK 重新采集同 SHA W0/T01 受限原件及独立 manifest，精确 W0 通过后重采 W1a/T02-1，再从同 SHA 服务采 T02 实时 I/B/C 批次。此前定位到的其他 checkout 原件绑定其他 SHA，按 TASK 拒绝复用。
