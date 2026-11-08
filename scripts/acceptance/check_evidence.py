@@ -185,7 +185,8 @@ def check_permissions(path: Path, is_dir: bool) -> bool:
     except OSError:
         report(path, "unreadable")
         return False
-    allowed = 0o700 if is_dir else 0o600
+    readonly_runtime_log = path == EVIDENCE_ROOT / "T01" / "local-runtime" / "audit.log"
+    allowed = 0o700 if is_dir else (0o400 if readonly_runtime_log else 0o600)
     if mode != allowed:
         report(path, "raw_evidence_permissions_must_be_0700_directories_and_0600_files")
         return False

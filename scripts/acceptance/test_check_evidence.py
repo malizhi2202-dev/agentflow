@@ -227,6 +227,30 @@ class T02LocalClosureTests(unittest.TestCase):
         )
 
 
+class T01ReadonlyLogPermissionsTests(unittest.TestCase):
+    def test_local_runtime_audit_log_can_be_owner_read_only(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            evidence_root = Path(directory)
+            log = evidence_root / "T01/local-runtime/audit.log"
+            log.parent.mkdir(parents=True)
+            log.write_text("batch=T01-w0-test\n", encoding="utf-8")
+            log.chmod(0o400)
+            with patch.object(checker, "EVIDENCE_ROOT", evidence_root):
+                with contextlib.redirect_stdout(io.StringIO()):
+                    self.assertTrue(checker.check_permissions(log, False))
+
+    def test_other_originals_still_require_private_read_write_mode(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            evidence_root = Path(directory)
+            original = evidence_root / "T01/raw/probe.txt"
+            original.parent.mkdir(parents=True)
+            original.write_text("synthetic\n", encoding="utf-8")
+            original.chmod(0o400)
+            with patch.object(checker, "EVIDENCE_ROOT", evidence_root):
+                with contextlib.redirect_stdout(io.StringIO()):
+                    self.assertFalse(checker.check_permissions(original, False))
+
+
 class T01ManifestScanTests(unittest.TestCase):
     def scan(self, document: dict) -> bool:
         with tempfile.TemporaryDirectory() as directory:
