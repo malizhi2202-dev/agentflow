@@ -1,3 +1,15 @@
+## 2026-11-08 · 9c2ff355 新读集执行记录
+
+- 执行 HEAD `9c2ff355b976b6855d50d6de644cad27f7d70339`；run worktree 分支 `agent/agent/mali-79-d108a991b869` 与实际 `agent/agent/mali-79` worktree 的 HEAD 同 SHA。TASK 修订门 4/4 已通过。L-002、L-014 已查阅：仅用本轮自建 schema 和真实 MySQL，旧 SHA 证据不抵扣。
+- Python 3.14.0 私有 venv `.specs/web-delivery-acceptance/.venv-t01` 已建并安装 `backend/requirements.txt`；前端 `npm ci` 成功，未改变 lockfile。
+- W0/T01 已在用户授权的 `127.0.0.1:3307` 创建本任务 schema `wda_t01_9c2ff355_142833` 和本任务专用主体；只读 SELECT 成功、写入探针 MySQL 1142 拒绝。真实同 SHA FastAPI `/api/health` 为 HTTP 200；服务持有的连接绑定当前 schema。仅在本任务私有 `local-runtime/audit.log` 验证可读、写拒绝（0400）；未读写其它 schema/账号，`./logs` 与登记远端仍 `NOT_VERIFIED`。
+- 独立原件清单位于忽略的 `evidence/T01/local-runtime/originals.manifest.json`，共 6 件原件逐一绑定相对路径、字节数、SHA-256；私有目录权限核验通过。公开脱敏索引已更新至 `evidence/01-env.md`。
+- W0 精确命令 `.specs/web-delivery-acceptance/.venv-t01/bin/python scripts/acceptance/check_evidence.py --task T01 && git diff --check`：退出 0，输出 `T01 W0 local MySQL and service evidence: PASS`、`T01 W0 evidence check passed: only W0 evidence was evaluated.`
+- W0 校验器针对本任务证据修正：授权来源绑定本轮用户授权评论；只执行 W0 自有证据校验，不将之后的身份、浏览器及远端门槛误作 W0 前置；本地只读日志允许 0400。`test_check_evidence.py` 18 项通过；`git diff --check` 退出 0。
+- W1a/T02-1 单测 `python -m unittest discover -s scripts/acceptance -p 'test_bootstrap_local_auth.py'`：12 项通过。精确链随后运行 `.specs/web-delivery-acceptance/.venv-t01/bin/python scripts/acceptance/bootstrap_local_auth.py --verify` 退出 1，stderr：`RuntimeError: T01 private manifest does not bind this batch, schema, port, and SHA`。脚本仍固定验证旧授权评论 ID/SHA（3307 运行前的来源），不能接收当前用户授权来源 `01a1b6d4-af3f-7162-af89-de9077307076`；在该预检失败前没有创建身份、GRANT、初始化或替换用户数据，也没有触碰已有账号。
+- `TASK.md` T02 写集不含 `scripts/acceptance/bootstrap_local_auth.py`，因此未自行越界修复。需任务拆解为 W1a bootstrap 的授权来源校验补本轮批准来源/增加当前来源测试，完成 Task 门后才能重跑 W1a。W1a 未通过，故未启动 T02 实时 I/B/C 批次；T02 pending、T03～T11 锁定。
+- 本轮 tracked diff 限于 T02 获准写集：`evidence/01-env.md`、`scripts/acceptance/check_evidence.py`、`scripts/acceptance/test_check_evidence.py`。私有原件均在 ignore 路径；未修改 REQUIREMENT/DESIGN、产品代码或任务外文件。`STATE.md` 由负责人独占维护，本轮未修改。
+
 # PROGRESS: T02 — 重取实时 I/B/C 分母并冻结唯一归属
 
 ## 2026-11-08 批准任务源交接后的复核

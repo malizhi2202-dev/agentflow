@@ -1,9 +1,31 @@
 # T01 · W0 当前执行检出隔离环境
 
-- 本轮状态：**BLOCKED**；锁定 HEAD：`ce98bab6d954ce62538ce38eadde3837069209e5`（父提交 `347bbcb7223d13c77a0c9ddfb039974ba8b0a784`）。批准任务源 `4e15a22ff10a0cca606d41541070133ed54b96fc` 为祖先。
-- 授权来源：评论 `01a1b6be-099c-7354-8836-4bc57d2fb157`；原文 SHA-256 `dab06a2b67a9b72139a21e901d796d513bc8f6e578c5bfee0b56169ef72e90d0` 与校验器固定值一致。
-- 官方 MySQL 最小发行包：8.0.46 x86_64，URL `https://cdn.mysql.com/Downloads/MySQL-8.0/mysql-8.0.46-linux-glibc2.17-x86_64-minimal.tar.xz`，61,608,108 bytes；SHA-256 `e2777d490fcaadc5a4be06db89b6935c78909bd9c3382af859ab284af0c950b0`。GPG 主密钥指纹 `BCA43417C3B485DD128EC6D4B7B3B788A8D3785C`；包签名 `gpg --verify` 显示 Good signature、退出 0（GPG 同时提示密钥已过期）。发行包和 keyring 位于被 ignore 的 T01 私有运行目录。
-- 已用该包在独立本机端口 `127.0.0.1:13307` 初始化本任务私有 MySQL 8.0.46，创建本任务隔离 schema `wda_t01_m79_ce98bab6`、synthetic marker 与只读主体 `wda_t01_ro_ce98bab6`；只验证了 root 版本/端口及只读 SELECT 返回 `CURRENT_USER()=wda_t01_ro_ce98bab6@localhost`、`DATABASE()=wda_t01_m79_ce98bab6`、`marker=synthetic`。同 SHA API 健康探针、写拒绝探针、本地受限日志探针尚未完成。
-- 私有原件和独立 manifest 未生成；`python3.14` venv 位于被 ignore 的 `.venv-t01` 并已安装 `backend/requirements.txt`。旧 SHA 原件未复用。
-- 精确命令 `.specs/web-delivery-acceptance/.venv-t01/bin/python scripts/acceptance/check_evidence.py --task T01`：退出 **4**，缺 `T01/raw`、`T01/local-runtime` 必需证据目录、独立 manifest 和探针输出。登记远端及 `./logs` 均保持 **NOT_VERIFIED**；W1a locked，T02 批次为 0。
-- 清理状态：仅通过本轮自建实例的 TCP `mysqladmin shutdown` 停止端口 13307 服务，退出 0；本轮没有启动当前 checkout 的 API 服务。当前实例数据、发行包、密钥环保留在忽略的 T01 私有路径，供恢复后继续。
+- 本轮状态：**W0/T01 PASS**；锁定 HEAD：`9c2ff355b976b6855d50d6de644cad27f7d70339`；执行分支为本 run worktree，实际 MALI-79 分支同 SHA。
+- 批次：`T01-local-w0-20261108-142833`；执行 SHA：`9c2ff355b976b6855d50d6de644cad27f7d70339`。
+- 隔离 MySQL：`127.0.0.1:3307`；schema：`wda_t01_9c2ff355_142833`。
+- 隔离 schema `wda_t01_9c2ff355_142833`。MySQL 8.0.46；仅在用户授权的本机实例新建本任务隔离 schema 和两个本任务主体。未读取或修改其它 schema、账号或角色。
+- 授权：用户评论 `01a1b6d4-af3f-7162-af89-de9077307076` 明确授权 MySQL 入口；私有清单绑定其原文 SHA-256 `07bb8be767d53195e117c2d443b685152a7f4db489a777edeea11a333c867b40`。授权范围仅本任务新建 schema。
+- MySQL 只读主体 SELECT：PASS；写入探针被 MySQL 1142 拒绝。证据：`raw/mysql-read.txt`、`raw/mysql-write-denied.txt`。
+- 同 SHA FastAPI 服务：`GET /api/health` HTTP 200；服务 PID 进程 cwd、代码 SHA 与该服务持有的 MySQL 会话均核对到本 checkout、本批 schema；健康响应中的 `consistent` 保留原值，不作为额外通过条件。证据：`raw/service-health.txt`、`raw/service-attribution.txt`。
+- 私有日志：本任务 `local-runtime/audit.log` 可读、写拒绝，文件模式 0400；`permission-check.txt` 记录退出码 0。项目 `./logs` 与登记远端保持 `NOT_VERIFIED`。
+- 五类身份候选来源：登记的测试环境授权列出 guest/admin/owner/participant/operator；本轮未创建或读取身份，创建与真实登录留给 W1a/T02-1。
+- Python 3.14 venv：`.venv-t01`，依照 `backend/requirements.txt` 安装；当前运行版本以本机实际包为准。浏览器身份流未运行。
+- 独立私有原件清单：`local-runtime/originals.manifest.json`（T01 私有路径）；逐件绑定当前 SHA、相对路径、字节数和 SHA-256。目录 0700、证据文件 0600（只读日志 0400）；T01/T02 raw 与 local-runtime 均被忽略且未跟踪。
+- 原件：
+- `raw/mysql-read.txt` — 116 bytes; SHA-256 `6c929a7eb5410bcc85c98fd747d0f71ba8e03e64aed05ae420672ed622435d7c`.
+- `raw/mysql-write-denied.txt` — 47 bytes; SHA-256 `3b3b86bedea51d35b3e106d3e579646cb50fc9662c26292eeda6fb90b975e9de`.
+- `raw/service-attribution.txt` — 308 bytes; SHA-256 `2a250e117c304b455d5e709b57d7dc6ac360fb22c344a4b45d2820d1b2aa1bc8`.
+- `raw/service-health.txt` — 146 bytes; SHA-256 `ce414b668b1ff157e0ad7f5e99a98c18d229cd4db68a9c89677455d656900115`.
+- `local-runtime/audit.log` — 73 bytes; SHA-256 `9aae9e32207ffc9ac03b40c90c6158482e47f32f1cbcc3942b94e98daba75007`.
+- `local-runtime/permission-check.txt` — 71 bytes; SHA-256 `c22a6bd64fec4b9a8b11655ef193b17dbdc89831db7bf67d07a1529a24050a88`.
+- 后续阶段：W1a locked：T02-1 尚未验证；T02 保持 pending、实时批次数 0；T03～T11 锁定。远端与 `./logs` 仍 `NOT_VERIFIED`。原始证据保留期限至 2026-11-21。
+- W0 overall: PASS
+- same-SHA service startup: PASS
+- W0 MySQL read probe: PASS
+- W0 MySQL write denial: PASS
+- W0 local log read-only probe: PASS
+- W1a 失败命令 stderr：`RuntimeError: T01 private manifest does not bind this batch, schema, port, and SHA`；本轮没有执行 CREATE USER/GRANT/init_db/replace_all。
+- W0 当前采集的实际命令/状态：
+  - `mysql -h 127.0.0.1 -P 3307 -u root -Nse 'SELECT VERSION(), @@port, CURRENT_USER()'`：退出 0，MySQL 8.0.46、端口 3307、root@localhost。
+  - `.specs/web-delivery-acceptance/.venv-t01/bin/python scripts/acceptance/check_evidence.py --task T01 && git diff --check`：退出 0；`T01 W0 local MySQL and service evidence: PASS`。
+  - `git diff --check`：退出 0。

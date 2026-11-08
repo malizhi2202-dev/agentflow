@@ -234,7 +234,7 @@ class T01ManifestScanTests(unittest.TestCase):
         source_hash = hashlib.sha256(source.encode("utf-8")).hexdigest()
         return {
             "source": source,
-            "authorization_source_id": "01a1b6be-099c-7354-8836-4bc57d2fb157",
+            "authorization_source_id": checker.LOCAL_T01_AUTHORIZATION_SOURCE_ID,
             "authorization_source_sha256": source_hash,
             "authorization_basis": "Approved for isolated MySQL at 127.0.0.1:3307",
         }
@@ -256,6 +256,29 @@ class T01ManifestScanTests(unittest.TestCase):
         document["api_key"] = "synthetic-value"
         with patch.object(checker, "LOCAL_T01_AUTHORIZATION_SOURCE_SHA256", document["authorization_source_sha256"]):
             self.assertFalse(self.scan(document))
+
+    def test_t01_log_probe_is_read_only_and_raw_files_remain_private(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            old_root = checker.EVIDENCE_ROOT
+            try:
+                checker.EVIDENCE_ROOT = Path(directory)
+                log = Path(directory) / "T01/local-runtime/audit.log"
+                log.parent.mkdir(parents=True)
+                log.write_text("synthetic log\n", encoding="utf-8")
+                log.chmod(0o400)
+                raw = Path(directory) / "T01/raw/probe.txt"
+                raw.parent.mkdir(parents=True)
+                raw.write_text("synthetic probe\n", encoding="utf-8")
+                raw.chmod(0o600)
+                self.assertTrue(checker.check_permissions(log, False))
+                self.assertTrue(checker.check_permissions(raw, False))
+            finally:
+                checker.EVIDENCE_ROOT = old_root
+
+    def test_t01_dispatches_to_w0_only_checker(self) -> None:
+        with patch.object(checker, "scan_t01_w0", return_value=0) as w0:
+            self.assertEqual(checker.scan_task("T01"), 0)
+        w0.assert_called_once_with()
 
 
 if __name__ == "__main__":

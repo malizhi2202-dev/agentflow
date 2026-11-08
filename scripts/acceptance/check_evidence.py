@@ -49,7 +49,8 @@ REGISTERED_AUTHORITY = {
     # this run. A raw self-assertion or a copied approval sentence is not proof.
     "source_sha256": "9756a1d0bd7b64bafc7e9ac45de20f8d974db9c82387d699cef5600ccef39c07",
 }
-LOCAL_T01_AUTHORIZATION_SOURCE_SHA256 = "dab06a2b67a9b72139a21e901d796d513bc8f6e578c5bfee0b56169ef72e90d0"
+LOCAL_T01_AUTHORIZATION_SOURCE_ID = "01a1b6d4-af3f-7162-af89-de9077307076"
+LOCAL_T01_AUTHORIZATION_SOURCE_SHA256 = "07bb8be767d53195e117c2d443b685152a7f4db489a777edeea11a333c867b40"
 T01_RUNTIME_ASSET_DIRS = {"mysql-data", "mysql-dist", "mysql-log", "keyring"}
 
 PATTERNS = (
@@ -184,7 +185,8 @@ def check_permissions(path: Path, is_dir: bool) -> bool:
     except OSError:
         report(path, "unreadable")
         return False
-    allowed = 0o700 if is_dir else 0o600
+    read_only_t01_log = path == EVIDENCE_ROOT / "T01" / "local-runtime" / "audit.log"
+    allowed = 0o700 if is_dir else 0o400 if read_only_t01_log else 0o600
     if mode != allowed:
         report(path, "raw_evidence_permissions_must_be_0700_directories_and_0600_files")
         return False
@@ -1239,7 +1241,7 @@ def scan_t01_manifest(path: Path) -> bool:
     authorization = document.get("authorization_basis")
     if (not isinstance(source, str)
             or hashlib.sha256(source.encode("utf-8")).hexdigest() != LOCAL_T01_AUTHORIZATION_SOURCE_SHA256
-            or document.get("authorization_source_id") != "01a1b6be-099c-7354-8836-4bc57d2fb157"
+            or document.get("authorization_source_id") != LOCAL_T01_AUTHORIZATION_SOURCE_ID
             or document.get("authorization_source_sha256") != LOCAL_T01_AUTHORIZATION_SOURCE_SHA256
             or not isinstance(authorization, str)
             or "isolated MySQL" not in authorization
@@ -1344,7 +1346,7 @@ def scan_t01_w0() -> int:
                 or port_match is None or batch_match is None
                 or f"127.0.0.1:{port_match.group(1)}" not in authorization
                 or "isolated MySQL" not in authorization
-                or source_id != "01a1b6be-099c-7354-8836-4bc57d2fb157"
+                or source_id != LOCAL_T01_AUTHORIZATION_SOURCE_ID
                 or authorization_hash != LOCAL_T01_AUTHORIZATION_SOURCE_SHA256
                 or source_sha != authorization_hash
                 or manifest.get("port") != int(port_match.group(1))
@@ -1506,6 +1508,8 @@ def scan_t01_w0() -> int:
 
 def scan_task(task: str) -> int:
     if task == "T01":
+        # W0 owns its own original set and checker. Do not apply later-task
+        # browser, identity, or remote-authority requirements to this gate.
         return scan_t01_w0()
     raw_root = EVIDENCE_ROOT / task / "raw"
     public_records = PUBLIC_RECORDS[task]
