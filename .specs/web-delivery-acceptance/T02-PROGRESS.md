@@ -153,3 +153,10 @@ The required `&&` chain stops at collector verification, so the checker and diff
 - 执行中误读了不在 TASK read_files 中的 `backend/config.py`（R7.3 读取边界）；发现后立即停止继续读取/使用该文件内容。服务未启动，MySQL 已停止。另一次发行包服务启动尝试的 stderr 摘要为 socket 路径过长和 MySQL X 端口占用；后续改用短 socket/禁用 X plugin 后才完成只读连通探针，随后已停止实例。不得复用失败尝试输出为 W0 原件。
 - 已排除：共享 3307 实例不满足官方发行包隔离要求；系统安装 `mysqld` 不作为本轮自建实例；长 workspace socket 路径不可用；MySQL X 默认端口已被占用；本地 MySQL 包自带 client 因缺 `libncurses.so.5` 无法运行，使用系统 mysql client 通过 TCP 连到本轮私有实例，版本/端口/主体均验证成功。
 - 下一步：先按 R7.3 由负责人决定是将 `backend/config.py` 增入 W0 read_files，还是由具备合法读集的执行者继续；随后重新确认服务启动路径，仅生成当前 SHA 的原始探针、独立清单并完成敏感扫描，W0 精确 verify 退出 0 后再跑 W1a。此处无复用旧 SHA 原件或历史 PASS。
+
+## 2026-11-08 MALI-79 停滞反馈后的当前 checkout 复核
+
+- 当前实际 checkout 为 `agent/agent/mali-79-b4117abe38bf`，HEAD `9c2ff355b976b6855d50d6de644cad27f7d70339`；`git merge-base --is-ancestor 9c2ff355 HEAD` 退出 0。该分支上的 T02 任务源仍要求 W0→W1a→T02 顺序，T02 verify 之前不得释放下游。
+- 本次只读 W0 前置命令 `python3 scripts/acceptance/check_evidence.py --task T01` 退出 12。报告缺少 `evidence/T01/raw`、`evidence/T01/local-runtime`、独立 manifest、当前批次/MySQL 绑定、W0 marker 与必需 probe output。只读路径检查确认 T01 raw、T01 local-runtime、T02-1 raw、T02 raw 四个目录均不存在；未复用主 checkout 上的 5173/8000 服务。
+- L-002/L-014 已查阅，差异是本轮未把历史 PASS 或静态索引当作当前原件；当前 checkout 的 W0/W1a 私有原件均缺失，不能直接启动 T02。受限证据重采授权已有，但需先补齐当前 SHA 的 W0 原件、manifest 与同 SHA 服务探针，W0 精确 verify 退出 0 后再重采 W1a。
+- 当前下一步：按正式 T02 action/write_files 在该 checkout 重采 W0 并更新获准的脱敏索引；随后严格顺序重验 W1a，再启动 T02 实时批次。此轮未采集批次、未改需求/DESIGN/产品代码，T02 仍 pending，T03～T11 锁定；`STATE.md` 由负责人维护。
