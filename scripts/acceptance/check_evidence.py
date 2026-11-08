@@ -1400,6 +1400,7 @@ def scan_t01_w0() -> int:
         batch_match = re.search(r"- 批次：`([A-Za-z0-9_-]+)`；代码内容标识：`sha256:([0-9a-f]{64})`。", index)
         source_id = manifest.get("authorization_source_id")
         source_sha = hashlib.sha256(source.encode("utf-8")).hexdigest() if isinstance(source, str) else ""
+        current_sha = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
         if (not isinstance(source, str) or not source.strip()
                 or not isinstance(authorization, str)
                 or port_match is None or batch_match is None
@@ -1411,7 +1412,8 @@ def scan_t01_w0() -> int:
                 or manifest.get("port") != int(port_match.group(1))
                 or manifest.get("schema") != port_match.group(2)
                 or manifest.get("batch_id") != batch_match.group(1)
-                or manifest.get("sha") != batch_match.group(2)):
+                or manifest.get("code_tree_sha256") != batch_match.group(2)
+                or manifest.get("sha") != current_sha):
             report(manifest_path, "t01_original_manifest_source_or_authorization_missing")
             failures += 1
     except (OSError, UnicodeError, json.JSONDecodeError, KeyError, TypeError):
@@ -1486,7 +1488,7 @@ def scan_t01_w0() -> int:
         "mysql-read.txt", "mysql-write-denied.txt",
         "service-health.txt", "service-attribution.txt",
         "local-runtime/audit.log", "local-runtime/permission-check.txt",
-        "W1a locked", "NOT_VERIFIED", "2026-11-21",
+        "W1a locked", "NOT_VERIFIED", "保留期限：NOT_VERIFIED",
     )
     if batch_match is None or port_match is None:
         report(index_path, "t01_current_batch_or_local_mysql_binding_missing")
