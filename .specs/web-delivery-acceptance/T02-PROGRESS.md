@@ -153,3 +153,13 @@ The required `&&` chain stops at collector verification, so the checker and diff
 - 执行中误读了不在 TASK read_files 中的 `backend/config.py`（R7.3 读取边界）；发现后立即停止继续读取/使用该文件内容。服务未启动，MySQL 已停止。另一次发行包服务启动尝试的 stderr 摘要为 socket 路径过长和 MySQL X 端口占用；后续改用短 socket/禁用 X plugin 后才完成只读连通探针，随后已停止实例。不得复用失败尝试输出为 W0 原件。
 - 已排除：共享 3307 实例不满足官方发行包隔离要求；系统安装 `mysqld` 不作为本轮自建实例；长 workspace socket 路径不可用；MySQL X 默认端口已被占用；本地 MySQL 包自带 client 因缺 `libncurses.so.5` 无法运行，使用系统 mysql client 通过 TCP 连到本轮私有实例，版本/端口/主体均验证成功。
 - 下一步：先按 R7.3 由负责人决定是将 `backend/config.py` 增入 W0 read_files，还是由具备合法读集的执行者继续；随后重新确认服务启动路径，仅生成当前 SHA 的原始探针、独立清单并完成敏感扫描，W0 精确 verify 退出 0 后再跑 W1a。此处无复用旧 SHA 原件或历史 PASS。
+
+
+## 续跑记录（2026-11-08 22:10 Asia/Shanghai，执行 HEAD `b74e48480349aeab80b9771a3bfb1c7bedad20b3`）
+
+- 修正并提交 W1a 授权/批次校验脚本与测试：`b74e4848`。当前 batch 绑定可复算代码内容标识 `954c6bf8706d914e5ca5baff8f122e1ad84f5f5dbf488c556c4a621c650ad30e` 和当前执行 SHA；授权来源 ID `01a1b6d4-af3f-7162-af89-de9077307076`、原文摘要 `07bb8be767d53195e117c2d443b685152a7f4db489a777edeea11a333c867b40`。
+- W0/T01 精确 checker：exit 0；隔离 schema `wda_t01_m79_7f3c7ede_20261108a`，6 件 W0 原件逐项绑定路径/字节数/SHA-256；真实 MySQL SELECT 成功、写入 1142 拒绝；本 checkout API health HTTP 200，健康 `consistent` 原值在私有原件保留；本地受限日志只读探针通过。
+- W1a 精确 verify：exit 0；15 项单测通过，五个合成身份 `/api/auth/login` 与 `/api/auth/me` 均 200；认证 OpenAPI 200、匿名 401。
+- T02 组件测试：collector 4/4、checker 16/16 通过。T02 collector verify exit 1：缺 `evidence/T02/raw/batches.json`；T02 evidence checker exit 1：缺受限 raw、Network/HAR、截图、响应、逐请求日志。实时 I/B/C 批次仍 0。
+- 新发现：T02-1 bootstrap 尚未落独立 `originals.manifest.json`，故即使当前精确 W1a verify 通过，也未满足 T02 所需的原件清单交叉绑定。
+- 当前状态：T02 pending；T03～T11 locked；远端/`./logs`/保留时限 `NOT_VERIFIED`；B/C 功能动作 `NOT_RUN`。
