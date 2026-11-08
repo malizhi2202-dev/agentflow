@@ -1,5 +1,13 @@
 # SUMMARY: T02 - 重取实时 I/B/C 分母并冻结唯一归属
 
+## MALI-90 当前续跑结论（2026-11-09 · HEAD `92f3084e51e8eb793fa0956f085f747317d4ec1a`）
+
+本轮在新隔离 schema `wda_t01_m90_92f3084e` 重新完成 W0/T01 与 W1a/T02-1 前置。Python 3.14.6 私有环境及依赖安装成功；MySQL 8.0.46 的本任务 schema 初始化 38 个迁移。W0 实测只读 SELECT 成功、同主体写入错误码 1142、当前 checkout API `/api/health` HTTP 200 且 `consistent=true`、服务 PID/cwd/HEAD/schema/DB 会话归属已记录、本地日志读成功而写失败；独立清单核对 6 件原件，精确 `check_evidence.py --task T01` 退出 0。随后 T02-1 真实五身份登录与 `/me`、认证 OpenAPI 200、匿名 401；测试 22/22，`bootstrap_local_auth.py --verify` 退出 0。
+
+T02 本身仍未满足完成条件：实时 I/B/C 分母和业务批次均为 0，唯一 owner/确切用例/资源分区未冻结，T02 原件哈希链与同 SHA clean-checkout T02 复验缺失。`collect_t02.py --verify` 退出 1（缺 `evidence/T02/raw/batches.json`）；`check_evidence.py --task T02` 退出 1（缺 T02 raw、Network/HAR、截图、响应、逐请求日志）；T02 两组单测 5/5、16/16 通过，`git diff --check` 退出 0。故状态仍为 pending，不得释放 T03～T11。
+
+详细命令、stderr 摘要和续跑动作见 `T02-PROGRESS.md` 的 2026-11-09 MALI-90 记录。L-002/L-014 已查阅且仍适用；没有复用旧 SHA、其他 checkout 或静态 275/254/44 证据。登记远端、`./logs` 和保留期限仍为 NOT_VERIFIED。
+
 - **Change ID**: web-delivery-acceptance
 - **Task ID**: T02
 - **完成时间**: 2026-11-07 20:58 Asia/Shanghai

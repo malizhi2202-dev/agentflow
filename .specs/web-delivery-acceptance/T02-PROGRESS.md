@@ -178,4 +178,14 @@ The required `&&` chain stops at collector verification, so the checker and diff
 - 因当前 checkout 没有 T01 `raw/`、`local-runtime/`、T02-1 `raw/`、T02 `raw/`，已在此 SHA 重建私有 `.venv-t01`（Python 3.14.6）并安装 `backend/requirements.txt` 成功。W0 checker 真实结果：`BLOCKED ... T01/raw: t01_restricted_directory_missing_or_unsafe`、`BLOCKED ... T01/local-runtime: t01_restricted_directory_missing_or_unsafe`、`BLOCKED ... originals.manifest.json: t01_independent_original_manifest_missing_or_invalid`、`BLOCKED ... T01/raw: t01_required_probe_output_missing`，退出 4。因此按 W0→W1a 屏障，本轮未运行 W1a verify 或 T02 实时批次；实时 I/B/C batches=0，T02 pending，T03～T11 锁定。
 - T02 collector 单测 `.venv-t01/bin/python -m unittest discover -s scripts/acceptance -p 'test_collect_t02.py'`：5/5，退出 0。证据 checker 单测 `.venv-t01/bin/python -m unittest discover -s scripts/acceptance -p 'test_check_evidence.py'`：16/16，退出 0；有既有 `backend/config.py:190` 未关闭文件 `ResourceWarning`，未影响退出码。
 - L-002/L-014：已查阅，仍适用；本轮没有读取/复用其他 checkout 的原件，也没有使用静态分母或旧 SHA 证据替代当前 SHA 实测。远端、`./logs`、保留期限仍为 `NOT_VERIFIED`。
-- 下一动作：在当前 HEAD `c917e8b5...` 的本机隔离 schema 重新采集 W0 原件及独立清单、启动同 SHA 服务并跑只读权限/健康/归属/日志探针；W0 精确 verify 退出 0 后才运行 bootstrap 重采 W1a，继而开始实时 I/B/C 批次。
+- 下一动作（已于下方本轮记录完成 W0/W1a）：在当前 SHA 继续采集实时 I/B/C 分母及批次，完成 clean-checkout 同 SHA T02 复验。
+
+## 2026-11-09 MALI-90 本轮继续执行（当前 HEAD 92f3084e）
+
+- R1.8：已查阅 L-002/L-014，仍适用；新建 schema `wda_t01_m90_92f3084e`，未复用已有 schema、旧 SHA 服务或其他 checkout 原件。授权评论 `01a1b6d4-af3f-7162-af89-de9077307076` 原文摘要与 TASK 固定 SHA 一致。
+- Python 3.14.6 私有 venv 已重建，`backend/requirements.txt` 安装退出 0；隔离 MySQL 8.0.46 初始化 38 个迁移。临时 API 由本 checkout 启动于 `127.0.0.1:18190`，健康 HTTP 200、`consistent=true`；执行进程已正常停止。
+- W0/T01：本轮 SELECT 返回当前 schema 内的 synthetic marker；专用只读主体写入被错误码 1142 拒绝。服务 PID/cwd/当前 HEAD/schema/数据库会话及本地日志读写探针已留原件；6 件原件逐件进入独立 manifest，目录 0700、文件 0600。`check_evidence.py --task T01` 最终退出 0。保留期限、登记远端与 `./logs` 仍为 NOT_VERIFIED。
+- W1a/T02-1：单测 22/22；真实五身份登录与 `/me`、认证 OpenAPI 200、匿名 OpenAPI 401；`bootstrap_local_auth.py --verify` 退出 0，凭据与原件 manifest 仅保留在 ignore 路径。
+- T02：尚未采实时 I/B/C 分母或业务批次；owner/确切用例与资源分区未冻结。T02 HAR/Network、截图、响应、逐请求日志原件及同 SHA clean-checkout T02 复验缺失。禁止用 275/254/44 静态数或基础探针替代。T02 pending，T03～T11 锁定。
+- 精确验证：collector tests 5/5、evidence checker tests 16/16 均退出 0（后者有既有 `backend/config.py:190` ResourceWarning）；`collect_t02.py --verify` 退出 1，缺 `T02/raw/batches.json`；`check_evidence.py --task T02` 退出 1，缺 T02 raw、Network/HAR、截图、响应及逐请求日志；`git diff --check` 退出 0。
+- 下一步：用本批 T01/W1a 启动同 SHA 隔离 API 与浏览器，采实时 I/OpenAPI 与各身份 B/C 分母；逐行冻结唯一 owner、资源分区和确切用例文件，按每批 ≤5 ID 生成批次和受限原件清单，完成敏感扫描与 clean-checkout 同 SHA 复验后再运行 T02 精确 verify。
