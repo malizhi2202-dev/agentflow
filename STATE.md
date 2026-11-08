@@ -1,15 +1,15 @@
 # STATE — 跨会话状态
 
 > 本文件记录当前进行中的工作与上次断点。**每次会话结束前更新**。
-> 最近更新：2026-11-08（MALI-79 当前 SHA 缺 W0/W1a 私有原件；T02 实时批次尚未采集）
+> 最近更新：2026-11-08（MALI-79 / MALI-88：合入 MALI-86 W1a 清单修复；新 SHA W0 verify 仍被缺失的 T01 私有原件与探针阻塞）
 
 ## 会话状态（GO.md 第一步四字段 · 2026-10-24 起必填）
 
 - **活跃 Change**：`web-delivery-acceptance`（`CHANGE.md` 修订版 G1 复审 4/4 通过；`REQUIREMENT.md` 第八版需求门 4/4 通过；v27/v28 为独立历史工作，既有未提交改动需保护）。此前活跃 change `v27-ui-polish` 的实现、验证与浏览器走查状态见 `.specs/v27-ui-polish/TEST.md`。
   - 前序**已全部提交**：`v25-r25-clearance`（五笔 `bb54ea48/92e62cc7/66913ab1/9531ed8b/45a2526f` + 用户 `34991e73`）· `v24-doc-refresh` · `ui-parity`（`51fd105d`）· `v22-*` 三件 · `v23-multica-import`——**origin/main 已追至 `66aed2d5`（用户自推）**；本会话新笔（`68c54285` + docs）未推，push 与否仍留用户定
-- **当前阶段**：3-task；MALI-79 的 W1a/T02-1 校验契约、稳定代码内容标识/最终 HEAD 分离及私有 Python 3.14.6 verify 已修订，待新版 Task 门复核。
-  - **当前 Task**：执行分支 `agent/agent/mali-79` 的基线 `9c2ff355`。执行回帖确认 W0 批次 `T01-w0-9c2ff355-20261108-01` 的精确 checker 退出 0，W1a 单测 12/12 通过，但 bootstrap `--verify` 在写库前因旧常量退出 1。T02 pending、实时分母 0；T03～T11 锁定。
-  - **中断任务**：旧版 Task 门含架构师、研发负责人反对票，不抵扣新版投票；新版通过后交开发执行修正 `bootstrap_local_auth.py` 和对应测试；新 HEAD 重采/复验 W0→W1a，两项精确 verify 均退出 0 后才采 T02 I/B/C。健康 `consistent=false`、远端/`./logs`/保留时限 `NOT_VERIFIED` 保持原样；旧 SHA 证据不得抵扣。
+- **当前阶段**：4-dev；Stage 2 / MALI-88 正在从当前执行分支复验 W0→W1a→T02。
+  - **当前 Task**：`agent/agent/mali-79-22f448c56e10`，HEAD `dc599a66acc8f03ace4369e58329ede6e3c7561c`，已包含 MALI-86 修复 `5e44fc2b`。Python 3.14.6 私有 venv 与 `backend/requirements.txt` 安装完成。当前 `check_evidence.py --task T01` 退出 12：缺 T01 私有目录/独立 manifest、当前 SHA 同批次 MySQL/API/日志探针原件，且公开 `01-env.md` 锁定旧 SHA `ce98bab6`。T02 实时批次仍为 0。
+  - **中断任务**：先在本轮注册的 `127.0.0.1:3307` 创建仅自用隔离 schema，按 TASK 重采当前 SHA W0 原件与独立 manifest、生成脱敏公开索引并跑 W0 精确 verify；W0 成功后再依序复验 W1a/T02-1，之后才执行 T02 实时 I/B/C。远端与 `./logs` 保持 `NOT_VERIFIED`，健康 `consistent=false` 如实保留；旧 SHA 与静态分母不得抵扣。
 - **已留档议题**：`web-acceptance-report-automation`（v2 仅为验收证据自动汇总与报表效率增强，不承接 v1 原始诉求）。
 - **ai_context_doc**：`CLAUDE.md`（2026-10-24 用户选定；`.specs/CONTEXT.md` 已作废不用）
 - **last_intel_scan**：（未跑；按用户选择跳过）

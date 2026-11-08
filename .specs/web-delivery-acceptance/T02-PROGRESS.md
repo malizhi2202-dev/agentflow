@@ -8,6 +8,13 @@
 - W1a/T02-1、T02 精确 verify、T02 实时批次均未运行；批次仍为 0。T02 保持 pending，T03～T11 锁定。当前要从 HEAD `347bbcb7` 在任务私有忽略目录重采 W0 原件与独立清单，更新获准的脱敏索引并使 W0 checker 退出 0；之后依序重采/验证 W1a，再启动 T02。
 - 实际差异：仓库当前 HEAD 比 `STATE.md` 最近记录的 `9680d135` 多一个只改进度/状态的 wrapper 提交 `347bbcb7`；故旧 SHA 证据不得抵扣本轮。
 
+## 2026-11-08 Stage 2 / MALI-88 当前检出续跑
+
+- 执行分支：`agent/agent/mali-79-22f448c56e10`；从 MALI-86 修复提交 `5e44fc2b60a8d76e5e28460177fe63d154857801` cherry-pick 为 `dc599a66acc8f03ace4369e58329ede6e3c7561c`，未覆盖既有提交。修复落在父任务十文件写集内的四个脚本/测试文件。
+- R1.8：已查阅 L-002 与 L-014，仍适用；仅使用本轮同 SHA 与自建隔离 schema，旧 SHA、其它 checkout 原件和静态分母均不能抵扣。R6.4 grep：`rg -n 'collect_t02|check_evidence|batches.json' scripts/acceptance` 命中既有 collector/checker 与测试，继续复用；本轮没有新增实现，R19 停在 rung 2。
+- Python 私有环境 `.specs/web-delivery-acceptance/.venv-t01` 已按授权由 Python 3.14.6 创建并安装 `backend/requirements.txt`；安装命令退出 0。任务的精确 W0 命令在新 HEAD `dc599a66` 上退出 **12**：checker 报告 `T01/raw`、`T01/local-runtime` 和独立清单缺失，`01-env.md` 仍指向旧 SHA `ce98bab6`，新 SHA 的当前批次/健康/数据库/只读日志探针原件不存在。
+- 因 W0 未通过，按 TASK 串行门槛未运行 W1a/T02-1 精确 verify，也未开始 T02；实时 I/B/C 批次仍为 0，T02 pending，T03～T11 锁定。注册测试环境 `127.0.0.1:3307` 仅授权新建隔离 schema 与合成探针；下一步按 T01 任务在当前检出生成受限原件、独立哈希清单、数据库及同 SHA 服务/日志探针，更新脱敏 `01-env.md` 并使 W0 精确 verify 退出 0，再顺序复验 W1a。
+
 - **Change ID**: web-delivery-acceptance
 - **Task ID**: T02
 - **记录时间**: 2026-11-07
