@@ -3,11 +3,31 @@
 from __future__ import annotations
 
 import unittest
+from pathlib import Path
+import tempfile
+from unittest.mock import patch
 
 import collect_t02
+import bootstrap_local_auth as bootstrap
 
 
 class DenominatorParserTests(unittest.TestCase):
+    def test_t02_entry_rejects_missing_w1a_manifest_before_batches(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            raw = Path(directory) / "raw"
+            raw.mkdir()
+            index = Path(directory) / "02-1-auth.md"
+            index.write_text("- 批次：`auth-1`；环境：T01 已核本机隔离 MySQL schema。\n"
+                "- T01 批次：`t01-1`；schema：`isolated`；MySQL 端口：3307。\n"
+                "- 服务：同 checkout SHA `" + "a" * 40 + "`。\n", encoding="utf-8")
+            with patch.object(collect_t02, "AUTH_RAW", raw), patch.object(collect_t02, "AUTH_INDEX", index), \
+                    patch.object(bootstrap, "current_t01_batch", return_value={"batch_id": "t01-1", "sha": "a" * 40}), \
+                    patch.object(bootstrap.subprocess, "check_output", return_value="a" * 40), \
+                    patch.object(collect_t02, "verify_public_matrix", return_value=([], [])), \
+                    patch.object(collect_t02.checker, "validate_t02_batches") as batches:
+                self.assertEqual(collect_t02.verify_evidence(), 1)
+                batches.assert_not_called()
+
     def test_parses_i_b_and_c_rows_without_confusing_references(self) -> None:
         source = """\
 | I | I-001 | T03 | `backend/tests/test_acceptance_03.py` | `GET /api/agents` · `routes.agents_api` | 未测，待 T03 |

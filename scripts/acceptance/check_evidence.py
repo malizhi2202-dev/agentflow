@@ -17,6 +17,7 @@ from pathlib import Path
 
 
 CHANGE_ROOT = Path(".specs/web-delivery-acceptance")
+REPO_ROOT = Path(__file__).resolve().parents[2]
 EVIDENCE_ROOT = CHANGE_ROOT / "evidence"
 TASKS = tuple(f"T{i:02d}" for i in range(1, 12))
 PUBLIC_RECORDS = {
@@ -51,7 +52,6 @@ REGISTERED_AUTHORITY = {
 }
 LOCAL_T01_AUTHORIZATION_SOURCE_ID = "01a1b6d4-af3f-7162-af89-de9077307076"
 LOCAL_T01_AUTHORIZATION_SOURCE_SHA256 = "07bb8be767d53195e117c2d443b685152a7f4db489a777edeea11a333c867b40"
-LOCAL_T01_AUTHORIZATION_SOURCE = "我明确告诉你使用 mysql -h 127.0.0.1 -P 3307 -u root"
 T01_RUNTIME_ASSET_DIRS = {"mysql-data", "mysql-dist", "mysql-log", "keyring"}
 
 PATTERNS = (
@@ -841,35 +841,49 @@ def t02_expected_flow_ids() -> set[str]:
     return set(re.findall(r"\bI-\d+\b", appendix))
 
 
+def code_tree_sha256() -> str:
+    listing = subprocess.check_output(
+        ["git", "ls-tree", "-r", "HEAD", "--", "backend", "frontend", "scripts", ".gitignore"],
+        cwd=REPO_ROOT,
+    )
+    return hashlib.sha256(listing).hexdigest()
+
+
 def current_t01_local_binding() -> dict[str, object]:
-    """Read one W0 batch and bind it to code content, final HEAD, and approval provenance."""
+    """Read the one W0 batch, its stable code identity, and final private HEAD binding."""
     index_path = EVIDENCE_ROOT / "01-env.md"
     manifest_path = EVIDENCE_ROOT / "T01" / "local-runtime" / "originals.manifest.json"
     text = index_path.read_text(encoding="utf-8")
-    batches = re.findall(r"- 批次：`([A-Za-z0-9_-]+)`；执行 SHA：`([0-9a-f]{40})`。", text)
+    batches = re.findall(
+        r"- 批次：`([A-Za-z0-9_-]+)`；代码内容标识：`sha256:([0-9a-f]{64})`。", text
+    )
     schemas = re.findall(r"隔离 schema `([A-Za-z0-9_]+)`", text)
-    code_ids = re.findall(r"代码内容标识：`([0-9a-f]{64})`", text)
-    if len(batches) != 1 or len(schemas) != 1 or len(code_ids) != 1 or "W0 evidence checks: PASS" not in text:
+    sources = re.findall(
+        r"授权来源：评论 `([0-9a-f-]{36})`；原文 SHA-256：`([0-9a-f]{64})`", text
+    )
+    if (len(batches) != 1 or len(schemas) != 1 or len(sources) != 1
+            or "W0 evidence checks: PASS" not in text):
         raise ValueError("T01 current W0 index is missing or ambiguous")
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    batch_id, sha = batches[0]
-    current_sha = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
-    tree = subprocess.check_output(
-        ["git", "ls-tree", "-r", "HEAD", "--", "backend", "frontend", "scripts", ".gitignore"],
-        text=True,
-    )
-    code_sha = hashlib.sha256(tree.encode("utf-8")).hexdigest()
+    batch_id, tree_sha256 = batches[0]
+    current_sha = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=REPO_ROOT, text=True).strip()
+    source, source_sha256 = sources[0]
     if (manifest.get("batch_id") != batch_id or manifest.get("schema") != schemas[0]
-            or manifest.get("port") != 3307 or manifest.get("sha") != sha
-            or sha != current_sha or manifest.get("code_content_sha256") != code_sha
-            or code_ids[0] != code_sha or not batch_id.startswith(f"T01-w0-{code_sha[:8]}-")
-            or manifest.get("authorization_source_id") != LOCAL_T01_AUTHORIZATION_SOURCE_ID
-            or manifest.get("source") != LOCAL_T01_AUTHORIZATION_SOURCE
-            or hashlib.sha256(str(manifest.get("source", "")).encode("utf-8")).hexdigest()
-            != LOCAL_T01_AUTHORIZATION_SOURCE_SHA256
-            or manifest.get("authorization_source_sha256") != LOCAL_T01_AUTHORIZATION_SOURCE_SHA256):
+            or manifest.get("port") != 3307 or manifest.get("sha") != current_sha
+            or manifest.get("code_tree_sha256") != tree_sha256
+            or tree_sha256 != code_tree_sha256()
+            or not batch_id.startswith(f"T01-w0-{tree_sha256[:12]}-")
+            or source != LOCAL_T01_AUTHORIZATION_SOURCE_ID
+            or source_sha256 != LOCAL_T01_AUTHORIZATION_SOURCE_SHA256
+            or manifest.get("authorization_source_id") != source
+            or manifest.get("authorization_source_sha256") != source_sha256
+            or "isolated MySQL" not in manifest.get("authorization_basis", "")
+            or "127.0.0.1:3307" not in manifest.get("authorization_basis", "")
+            or not isinstance(manifest.get("source"), str)
+            or hashlib.sha256(manifest["source"].encode("utf-8")).hexdigest() != source_sha256):
         raise ValueError("T01 current W0 manifest does not bind this checkout")
-    return {"batch_id": batch_id, "schema": schemas[0], "port": 3307, "sha": sha}
+    return {"batch_id": batch_id, "schema": schemas[0], "port": 3307, "sha": current_sha,
+            "code_tree_sha256": tree_sha256}
 
 
 def t02_local_closure_issues(manifest: object, index_text: str = "") -> list[str]:
@@ -1251,7 +1265,7 @@ def scan_t01_manifest(path: Path) -> bool:
         return False
     source = document.get("source")
     authorization = document.get("authorization_basis")
-    if (not isinstance(source, str) or source != LOCAL_T01_AUTHORIZATION_SOURCE
+    if (not isinstance(source, str)
             or hashlib.sha256(source.encode("utf-8")).hexdigest() != LOCAL_T01_AUTHORIZATION_SOURCE_SHA256
             or document.get("authorization_source_id") != LOCAL_T01_AUTHORIZATION_SOURCE_ID
             or document.get("authorization_source_sha256") != LOCAL_T01_AUTHORIZATION_SOURCE_SHA256
@@ -1349,33 +1363,37 @@ def scan_t01_w0() -> int:
         source = manifest.get("source")
         authorization = manifest.get("authorization_basis")
         authorization_hash = manifest.get("authorization_source_sha256")
+        public_source_matches = re.findall(
+            r"授权来源：评论 `([0-9a-f-]{36})`；原文 SHA-256：`([0-9a-f]{64})`", index
+        )
         port_match = re.search(r"隔离 MySQL：`127\.0\.0\.1:(\d+)`；schema：`(wda_t01_[A-Za-z0-9_]+)`", index)
-        batch_match = re.search(r"- 批次：`([A-Za-z0-9_-]+)`；执行 SHA：`([0-9a-f]{40})`。", index)
+        batch_match = re.search(
+            r"- 批次：`([A-Za-z0-9_-]+)`；代码内容标识：`sha256:([0-9a-f]{64})`。", index
+        )
         source_id = manifest.get("authorization_source_id")
         source_sha = hashlib.sha256(source.encode("utf-8")).hexdigest() if isinstance(source, str) else ""
-        code_ids = re.findall(r"代码内容标识：`([0-9a-f]{64})`", index)
-        tree = subprocess.check_output(
-            ["git", "ls-tree", "-r", "HEAD", "--", "backend", "frontend", "scripts", ".gitignore"],
-            text=True,
-        )
-        code_sha = hashlib.sha256(tree.encode("utf-8")).hexdigest()
+        current_sha = subprocess.check_output(
+            ["git", "rev-parse", "HEAD"], cwd=REPO_ROOT, text=True,
+        ).strip()
+        current_tree_sha256 = code_tree_sha256()
         if (not isinstance(source, str) or not source.strip()
                 or not isinstance(authorization, str)
                 or port_match is None or batch_match is None
                 or f"127.0.0.1:{port_match.group(1)}" not in authorization
                 or "isolated MySQL" not in authorization
-                or source != LOCAL_T01_AUTHORIZATION_SOURCE
                 or source_id != LOCAL_T01_AUTHORIZATION_SOURCE_ID
+                or len(public_source_matches) != 1
+                or public_source_matches[0] != (LOCAL_T01_AUTHORIZATION_SOURCE_ID,
+                                                 LOCAL_T01_AUTHORIZATION_SOURCE_SHA256)
                 or authorization_hash != LOCAL_T01_AUTHORIZATION_SOURCE_SHA256
                 or source_sha != authorization_hash
-                or manifest.get("code_content_sha256") != code_sha
-                or code_ids != [code_sha]
-                or not batch_match.group(1).startswith(f"T01-w0-{code_sha[:8]}-")
-                or batch_match.group(2) != subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
                 or manifest.get("port") != int(port_match.group(1))
                 or manifest.get("schema") != port_match.group(2)
                 or manifest.get("batch_id") != batch_match.group(1)
-                or manifest.get("sha") != batch_match.group(2)):
+                or manifest.get("sha") != current_sha
+                or manifest.get("code_tree_sha256") != current_tree_sha256
+                or batch_match.group(2) != current_tree_sha256
+                or not batch_match.group(1).startswith(f"T01-w0-{current_tree_sha256[:12]}-")):
             report(manifest_path, "t01_original_manifest_source_or_authorization_missing")
             failures += 1
     except (OSError, UnicodeError, json.JSONDecodeError, KeyError, TypeError):
@@ -1444,7 +1462,9 @@ def scan_t01_w0() -> int:
         report(index_path, "t01_independent_original_manifest_not_indexed")
         failures += 1
 
-    batch_match = re.search(r"- 批次：`([A-Za-z0-9_-]+)`；执行 SHA：`([0-9a-f]{40})`。", index)
+    batch_match = re.search(
+        r"- 批次：`([A-Za-z0-9_-]+)`；代码内容标识：`sha256:([0-9a-f]{64})`。", index
+    )
     port_match = re.search(r"隔离 MySQL：`127\.0\.0\.1:(\d+)`；schema：`(wda_t01_[A-Za-z0-9_]+)`", index)
     required_markers = (
         "mysql-read.txt", "mysql-write-denied.txt",
@@ -1459,7 +1479,12 @@ def scan_t01_w0() -> int:
         schema = ""
         port = ""
     else:
-        batch_id, _, port, schema = batch_match.group(1), batch_match.group(2), port_match.group(1), port_match.group(2)
+        batch_id, indexed_tree_sha256, port, schema = (
+            batch_match.group(1), batch_match.group(2), port_match.group(1), port_match.group(2)
+        )
+        if indexed_tree_sha256 != code_tree_sha256():
+            report(index_path, "t01_public_code_content_id_mismatch")
+            failures += 1
     required_markers = (*required_markers, batch_id)
     for marker in required_markers:
         if marker not in index:
@@ -1516,8 +1541,11 @@ def scan_t01_w0() -> int:
     print("T01 W0 local MySQL and service evidence: PASS" if failures == 0
           else "T01 W0 local evidence: BLOCKED")
     if ("W0 evidence checks: PASS" not in index
-            or "W0 AC status: NOT_VERIFIED" not in index):
-        report(index_path, "t01_w0_evidence_check_status_missing")
+            or "same-SHA service startup: PASS" not in index
+            or "W0 MySQL read probe: PASS" not in index
+            or "W0 MySQL write denial: PASS" not in index
+            or "W0 local log read-only probe: PASS" not in index):
+        report(index_path, "t01_w0_prerequisites_not_all_passed")
         failures += 1
     if failures:
         print(f"T01 W0 evidence check blocked: {failures} issue(s); values were not emitted.")
