@@ -1,5 +1,13 @@
 # PROGRESS: T02 — 重取实时 I/B/C 分母并冻结唯一归属
 
+## 2026-11-09 MALI-99 W0/T01 当前 SHA 缺口复核
+
+- 当前执行 HEAD：`4326e88a51b8cdbf1e71a576233a82369caa5913`；父提交：`b7c20e1dffdfca94045f40da4adc5196cf13f859`；任务固定检查基线 `8c07d3c15d511362757ffa2a22e731ed49584d6a` 可在当前历史中定位。MALI-99 指定的父任务工作树 `/home/malizhi/multica_workspaces/malizhi-ws-cc3bdf9ad6bd/mali-6-c570cebfa643/worktree` 不存在。MALI-79/MALI-97 的活动保留工作树与本地 refs 已只读核对；MALI-79 的候选原件仅来自旧 SHA。
+- 旧候选目录 `/home/malizhi/ai/agentflow/.worktrees/mali-79-5fa9e826779f/.specs/web-delivery-acceptance/evidence/T01` 的清单 SHA 为 `c5c66a7acf9b886643b55363c99a5f206f9c699eabafd14695a9beff1e7c6c28`，绑定执行 SHA `29135200e5ad9587637c9973977d3b204f107781`；该提交存在于本地 Git 对象库，但不等于当前 HEAD。原件逐件核对（相对路径 / 字节数 / SHA-256 / mode）：`raw/mysql-read.txt` / 112 / `cf76428ce2907d46485de3814f63bd21bfdb265fb575b6dbcd9d6c3afb044c63` / 0600；`raw/mysql-write-denied.txt` / 34 / `f9783172671b00cd425e1e25274b1945014c114e3f915cf375f911aa7fc8d80d` / 0600；`raw/service-health.txt` / 149 / `96377106b191d499f23ed26aa1655fabc556191cdc0f3a6b2ce25ca1f81bf736` / 0600；`raw/service-attribution.txt` / 1044 / `2653b38d0f243b42cae1206e277ebe00ceb2019a6bf3e8dc9a35091da2d26540` / 0600；`local-runtime/audit.log` / 111 / `51b58971cf6db5d554425617e9cb73f810e34b2251191964b85627dc8f2ee3ac` / 0600；`local-runtime/permission-check.txt` / 36 / `e97cacc1da6692dfb1366368803f2a7b06f24e6bcc81dfac943ec9b9197f7aad` / 0600。两目录均为 0700。旧原件在其来源 checkout 的 `git check-ignore -v` 命中 `.gitignore:26` 与 `:27`；当前 checkout 的 T01/T02-1/T02 目标运行路径分别命中 `.gitignore:26–30`。这些原件没有复制或计入本轮通过。
+- 固定源/批次要求下无法当前 SHA 重采：`ss -ltnp '( sport = :3307 )'` 显示 `127.0.0.1:3307` 被不属于本任务的现存 `mysqld` PID `989` 占用。未触碰该服务；若使用它即会超出任务自建隔离 schema 边界，其他端口又不满足当前 T01 checker 的固定 3307 绑定。
+- `.specs/web-delivery-acceptance/.venv-t01` 使用 Python `3.14.6` 建立，`uv pip install --python .specs/web-delivery-acceptance/.venv-t01/bin/python -r backend/requirements.txt` 安装 48 项依赖成功。验证输出：`.../.venv-t01/bin/python --version` → `Python 3.14.6`；`.../.venv-t01/bin/python scripts/acceptance/check_evidence.py --task T01` → **exit 12**，脱敏诊断为私有目录/manifest/当前批次索引/原件探针缺失；`git diff --check` → **exit 0**。T01 当前 SHA W0 未通过，W1a/T02-1 未运行，T02 实时批次 0，T02 pending、T03～T11 锁定。
+- **阻断及接续**：本次没有生成当前 SHA 原件、manifest、probe 或有效 handoff；旧 SHA 候选留在其已有忽略工作树，不作交付。需由任务负责人提供可用的专用 `127.0.0.1:3307` 隔离 MySQL 执行位（不复用/停止 PID 989），之后从当前固定 SHA 重采并独立验证。远端、`./logs` 与保留期限仍 `NOT_VERIFIED`。T02 不得启动。
+
 ## 2026-11-08 批准任务源交接后的复核
 
 - 当前执行分支 `agent/agent/mali-79`，实际 HEAD `347bbcb7223d13c77a0c9ddfb039974ba8b0a784`；`4e15a22ff10a0cca606d41541070133ed54b96fc` 是祖先（`git merge-base --is-ancestor` 退出 0）。`TASK.md:82-85` 已包含获准的两份索引写集、同 SHA 的 W0→W1a→T02 顺序及失败阻断；Task 门四票均通过。
