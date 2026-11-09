@@ -161,3 +161,10 @@ The required `&&` chain stops at collector verification, so the checker and diff
 - 执行中误读了不在 TASK read_files 中的 `backend/config.py`（R7.3 读取边界）；发现后立即停止继续读取/使用该文件内容。服务未启动，MySQL 已停止。另一次发行包服务启动尝试的 stderr 摘要为 socket 路径过长和 MySQL X 端口占用；后续改用短 socket/禁用 X plugin 后才完成只读连通探针，随后已停止实例。不得复用失败尝试输出为 W0 原件。
 - 已排除：共享 3307 实例不满足官方发行包隔离要求；系统安装 `mysqld` 不作为本轮自建实例；长 workspace socket 路径不可用；MySQL X 默认端口已被占用；本地 MySQL 包自带 client 因缺 `libncurses.so.5` 无法运行，使用系统 mysql client 通过 TCP 连到本轮私有实例，版本/端口/主体均验证成功。
 - 下一步：先按 R7.3 由负责人决定是将 `backend/config.py` 增入 W0 read_files，还是由具备合法读集的执行者继续；随后重新确认服务启动路径，仅生成当前 SHA 的原始探针、独立清单并完成敏感扫描，W0 精确 verify 退出 0 后再跑 W1a。此处无复用旧 SHA 原件或历史 PASS。
+# 2026-11-09 MALI-99 W0/T01 当前 SHA 续跑复核
+
+- 当前执行 HEAD：`2c55b3831e79b6a4b1d6df1a09da064f19c4248c`。本 worktree 内 `.specs/web-delivery-acceptance/.venv-t01` 不存在（`test ! -d ...` 退出 0）；不留下无交接的 ignored venv。系统 Python 为 3.14.0，非 TASK 指定的 3.14.6，因此仅用它作诊断 checker，不作为指定环境验收。
+- 当前 SHA 下 `evidence/T01/raw`、`evidence/T01/local-runtime` 与 `originals.manifest.json` 均缺失。`git check-ignore -v` 对 T01 raw/local-runtime 和 T02-1 raw 私有路径均退出 0，命中 `.gitignore:26-29`。当前未发现可交接原件，未将不同 SHA 证据折算为通过。
+- 固定端口只读核验：`ss -ltnp '( sport = :3307 )'` 显示 `127.0.0.1:3307` 由既有 `mysqld` PID 989 监听；未停止、改配或写入该实例。TCP 主体探针退出 1：`Access denied for user 'malizhi'@'localhost' (using password: NO)`；socket root 探针退出 1：`Access denied for user 'root'@'localhost' (using password: NO)`。未确认本任务连接主体或 schema 归属，未枚举、创建或触碰 schema。
+- 诊断命令 `python3.14 scripts/acceptance/check_evidence.py --task T01`（Python 3.14.0）退出 **13**；脱敏输出指出私有目录、独立 manifest、当前批次/MySQL 绑定、W0 标记及探针输出缺失。`git diff --check` 退出 **0**。本轮没有采集 W0 原件、没有 durable handoff；W1a/T02-1 未运行，T02 live batches 仍为 0，T02 pending，T03～T11 锁定。
+- R1.8：已查阅 L-002 与 L-014，仍适用；本轮不复用共享/未归属 schema 或不同 SHA 原件，需取得可验证的隔离连接主体与符合绑定的执行位后才采集。失败恢复：提供任务专属 `127.0.0.1:3307` 隔离主体及安全凭据注入，或由负责人修订数据源/端口约束；之后在最终固定 SHA 采集并逐件交接原件，再运行 Python 3.14.6 精确验收链。
