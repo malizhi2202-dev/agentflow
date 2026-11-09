@@ -1,22 +1,24 @@
 # T01 · W0 当前执行检出隔离环境
 
 - 本轮状态：PASS（仅 W0 evidence checks；不代表 AC-10～14 全部完成）。
-- 批次：`T01-w0-7aa2b88da7f9-20261108-03`；代码内容标识：`sha256:7aa2b88da7f9fb775f3505b8f167f4da51a8738a55758fd4f75e9d3ddf3fbdf0`。
+- 批次：`T01-w0-6b0c61d90953-20261109-01`；代码内容标识：`sha256:6b0c61d909534beb1c67d53215abfe7a34f5c8232063268784f9ede97aa82339`。
+- 最终执行 HEAD：`9786453e522348f5d38ad347be47a141befd9d0b`；私有独立清单绑定此 HEAD。
 - 授权来源：评论 `01a1b6d4-af3f-7162-af89-de9077307076`；原文 SHA-256：`07bb8be767d53195e117c2d443b685152a7f4db489a777edeea11a333c867b40`。
-- 隔离 MySQL：`127.0.0.1:3307`；schema：`wda_t01_m79_a60428bd_03`；隔离 schema `wda_t01_m79_a60428bd_03`；服务数据库帐号仅获此 schema 的权限。
-- same-SHA service startup: PASS；服务只监听 `127.0.0.1:18079`，checkout HEAD=`a60428bd129dcf55373564adf7a52dbfa6977a90`，健康 HTTP 200。
-- W0 MySQL read probe: PASS；只读主体 `wda_t01_ro_a60428bd_03@127.0.0.1` SELECT 成功。
+- 隔离 MySQL：`127.0.0.1:3307`；schema：`wda_t01_m79_9786453e_01`；隔离 schema `wda_t01_m79_9786453e_01`；服务帐号限定该 schema。
+- same-SHA service startup: PASS；服务仅监听 `127.0.0.1:18079`；健康 HTTP 200。
+- W0 MySQL read probe: PASS；专用只读主体 `wda_t01_ro_9786453e_01` SELECT 成功。
 - W0 MySQL write denial: PASS；同一主体写入以 MySQL error 1142 拒绝。
-- W0 local log read-only probe: PASS；受限 audit.log 可读，追加写入被操作系统拒绝。
+- W0 local log read-only probe: PASS；受限 `audit.log` 可读，追加写入以文件权限拒绝。
 - W0 evidence checks: PASS。
-- `/api/health` 的 `consistent`：`false`（如为 false 保留原样）。
-- Python：3.14.6；任务私有 venv；浏览器探针留待 W1b，不在 W0 执行。
-- 原件独立清单：`T01/local-runtime/originals.manifest.json`；下列文件按相对路径、字节数及 SHA-256 绑定：
-  - `raw/mysql-read.txt` · 112 bytes · SHA-256 `039b607014699b0a9d64fae99f8849029442cab49231c0962b815aac6af21c1a`
-  - `raw/mysql-write-denied.txt` · 34 bytes · SHA-256 `2f69021914878df8977ca066a3a852e79c7ba60d1c1229cf0adcfa1b5a5a442d`
-  - `raw/service-attribution.txt` · 258 bytes · SHA-256 `3e75009d61d5ac76e7881dc56ae5c2f0de5c49b76945fa3835a53e577d0fabc0`
-  - `raw/service-health.txt` · 3037 bytes · SHA-256 `248a2704b3eff85989f9e094d40bc1b941ded5bf70b17946249da6c3aa04cb28`
-  - `local-runtime/audit.log` · 76 bytes · SHA-256 `d2ef5577d7a515e50a27732948d861467dd63e7557ed27edb0c118d183e3dd2e`
-  - `local-runtime/permission-check.txt` · 36 bytes · SHA-256 `e97cacc1da6692dfb1366368803f2a7b06f24e6bcc81dfac943ec9b9197f7aad`
-- `W1a locked`；T02 当前批次仍为 0。
+- `/api/health` 的 `consistent` 字段：响应已记录；不据此推断 AC 通过。
+- Python：3.14.6；任务私有 venv；浏览器探针留给 W1b。
+- 五类合成身份候选：TASK T02-1 声明的 admin/guest/owner/participant/operator；本轮仅确认候选来源与新建隔离 schema 的使用范围，实际会话留给 W1a。
+- W1a locked；T02 当前批次仍为 0。
 - 登记远端、`./logs` 与登记环境保留期限：`NOT_VERIFIED`；本地证据保留至 `2026-11-21`。
+- 独立原件清单：`local-runtime/originals.manifest.json`；逐件按相对路径、字节数及 SHA-256 核验：
+  - `local-runtime/audit.log` · 88 bytes · SHA-256 `38025025b2caeabee500f58e91ddfa129649daddffe4156340d7ad10a092e3a8`
+  - `local-runtime/permission-check.txt` · 109 bytes · SHA-256 `51443913181fc56b9ee588eda90a2020bf9f5ff8065200a1d9c6072a810fd1b4`
+  - `raw/mysql-read.txt` · 240 bytes · SHA-256 `773ae60c8c248442c48bcc528614742021f35951a89e036db3c0d27ae8413d3e`
+  - `raw/mysql-write-denied.txt` · 247 bytes · SHA-256 `b21974582be16fe7987586f2beb2f60b0d735d3432e083dcfa682d6e5a8bab2f`
+  - `raw/service-attribution.txt` · 580 bytes · SHA-256 `d7ffb1b78c862e5895edaa06ae75424d488addf2976f55c4ed3e9ee85fa94069`
+  - `raw/service-health.txt` · 158 bytes · SHA-256 `a7372d6f40c1e67dfe726029a3f34bd8c6c14ef4c599ad36f260ff54ad303b03`

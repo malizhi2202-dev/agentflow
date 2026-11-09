@@ -7,9 +7,9 @@
 
 - **活跃 Change**：`web-delivery-acceptance`（`CHANGE.md` 修订版 G1 复审 4/4 通过；`REQUIREMENT.md` 第八版需求门 4/4 通过；v27/v28 为独立历史工作，既有未提交改动需保护）。此前活跃 change `v27-ui-polish` 的实现、验证与浏览器走查状态见 `.specs/v27-ui-polish/TEST.md`。
   - 前序**已全部提交**：`v25-r25-clearance`（五笔 `bb54ea48/92e62cc7/66913ab1/9531ed8b/45a2526f` + 用户 `34991e73`）· `v24-doc-refresh` · `ui-parity`（`51fd105d`）· `v22-*` 三件 · `v23-multica-import`——**origin/main 已追至 `66aed2d5`（用户自推）**；本会话新笔（`68c54285` + docs）未推，push 与否仍留用户定
-- **当前阶段**：4-dev；MALI-79 Task 门 `7f3c7ede` 已 4/4 通过，执行分支当前 HEAD `a60428bd129dcf55373564adf7a52dbfa6977a90`。
-  - **当前 Task**：L-002/L-014 已查阅并仍适用。当前 HEAD 的 T01/W0 checker 退出 0；T02-1 私有 Python 3.14.6、19 项单测与 `bootstrap_local_auth.py --verify` 均退出 0，五身份登录、`/me` 与 OpenAPI 认证 200/匿名 401 已实测。同 SHA 干净检出也已复验上述前置。
-  - **中断任务**：T02 实时采集尚未启动，批次 0，`evidence/T02/raw/batches.json` 不存在；当前 T02 collect verify 因缺该清单退出 1，精确链止于此。下一步在当前 SHA 完成本地 API/浏览器同批探测、I/B/C 批次与唯一 owner、70 件原件逐件核验或重采、敏感扫描，再做同 SHA 干净检出完整复验。T02 保持 pending，T03～T11 锁定；健康 `consistent=false`、远端/`./logs`/保留时限 `NOT_VERIFIED` 原样保留。
+- **当前阶段**：4-dev；MALI-79 Task 门 `7f3c7ede` 已 4/4 通过，执行分支当前 HEAD `9786453e522348f5d38ad347be47a141befd9d0b`（2026-11-09 复验）。
+  - **当前 Task**：L-002/L-014 已查阅并仍适用。2026-11-09 在当前 HEAD 重采并复验：T01/W0 checker **exit 0**（批次 `T01-w0-6b0c61d90953-20261109-01` · schema `wda_t01_m79_9786453e_01` · 只读主体读成功/写 1142 拒绝 · 同 checkout 服务 `127.0.0.1:18079` 健康 200 · 受限日志读成功/写拒绝 · 6 件原件私有清单逐件路径/字节/SHA-256），T02-1 完整链 **exit 0**（19 单测 + 真实五身份登录 `/me` + OpenAPI 认证 200/匿名 401）。两份公开索引故意未提交：checker 以「私有清单 `sha` == 当前 HEAD」为判据，提交即失效，需在最终 HEAD 统一重采后再提交。
+  - **中断任务**：T02 实时采集尚未启动，批次 0，`evidence/T02/raw/batches.json` 不存在；`collect_t02.py --verify` 因缺该清单退出 1，checker 报 raw 目录权限、Network/HAR、截图、响应、逐请求日志与批次清单 6 项缺失。待建能力：本案工具已备（`evidence/T02/local-runtime/tools` 内 playwright + chromium headless shell + 解包 tesseract），I=275/B=254/C=44 静态分母与唯一 owner 已在 `02-denominator.md` 冻结，尚缺实时批次与 573 条 assignment。T02 保持 pending，T03～T11 锁定；远端/`./logs`/保留时限 `NOT_VERIFIED` 原样保留。
 - **已留档议题**：`web-acceptance-report-automation`（v2 仅为验收证据自动汇总与报表效率增强，不承接 v1 原始诉求）。
 - **ai_context_doc**：`CLAUDE.md`（2026-10-24 用户选定；`.specs/CONTEXT.md` 已作废不用）
 - **last_intel_scan**：（未跑；按用户选择跳过）

@@ -49,18 +49,23 @@ fi
 step "前端：类型检查"
 run bash -c "cd frontend && npx tsc --noEmit"
 
+step "前端：ESLint（v27 T10 门禁）"
+run bash -c "cd frontend && npx eslint src"
+
 step "前端：单测"
 if [ "$WITH_COV" = "1" ]; then
-  run bash -c "cd frontend && npx vitest run --coverage 2>&1 | tail -12"
+  # pipefail 必须在上游显式打开：`bash -c` 不会继承外层的 pipefail，
+  # 否则 `vitest | tail` 的退出码会变成 tail 的 0（v27 T10 修复的吞码缺陷）。
+  run bash -c "set -o pipefail; cd frontend && npx vitest run --coverage 2>&1 | tail -12"
 else
-  run bash -c "cd frontend && npx vitest run 2>&1 | tail -3"
+  run bash -c "set -o pipefail; cd frontend && npx vitest run 2>&1 | tail -3"
 fi
 
 step "原型对齐：缺失/部分页族必须为 0"
 run bash -c "python3 scripts/proto_parity_check.py --strict >/tmp/ci-parity.log 2>&1 || (cat /tmp/ci-parity.log; exit 1)"
 
 step "前端：生产构建"
-run bash -c "cd frontend && npm run build 2>&1 | tail -3"
+run bash -c "set -o pipefail; cd frontend && npm run build 2>&1 | tail -3"
 
 if [ "$WITH_E2E" = "1" ]; then
   step "E2E（需外部已起 MySQL 后端 + vite，见 scripts/e2e/README.md）"

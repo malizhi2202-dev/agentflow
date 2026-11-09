@@ -162,3 +162,22 @@ The required `&&` chain stops at collector verification, so the checker and diff
 - 执行中误读了不在 TASK read_files 中的 `backend/config.py`（R7.3 读取边界）；发现后立即停止继续读取/使用该文件内容。服务未启动，MySQL 已停止。另一次发行包服务启动尝试的 stderr 摘要为 socket 路径过长和 MySQL X 端口占用；后续改用短 socket/禁用 X plugin 后才完成只读连通探针，随后已停止实例。不得复用失败尝试输出为 W0 原件。
 - 已排除：共享 3307 实例不满足官方发行包隔离要求；系统安装 `mysqld` 不作为本轮自建实例；长 workspace socket 路径不可用；MySQL X 默认端口已被占用；本地 MySQL 包自带 client 因缺 `libncurses.so.5` 无法运行，使用系统 mysql client 通过 TCP 连到本轮私有实例，版本/端口/主体均验证成功。
 - 下一步：先按 R7.3 由负责人决定是将 `backend/config.py` 增入 W0 read_files，还是由具备合法读集的执行者继续；随后重新确认服务启动路径，仅生成当前 SHA 的原始探针、独立清单并完成敏感扫描，W0 精确 verify 退出 0 后再跑 W1a。此处无复用旧 SHA 原件或历史 PASS。
+
+## 2026-11-08 当前触发评论后的 T02 续跑
+
+- 触发评论确认在含 `a60428bd` 的执行分支续跑，不重开 Task 门、不释放 T03～T11。当前分支为 `agent/agent/mali-79-5fa9e826779f`，续跑时 HEAD `29135200e5ad9587637c9973977d3b204f107781`。
+- T02 需求上下文解析复现了两个缺陷：B persona「已登录且有权用户」未映射；C 行将 B-ID 当作 persona。新增回归测试先因 unmapped persona 退出 1；修复后单例及 collector 全套 5/5 通过。提交 `9786453e522348f5d38ad347be47a141befd9d0b`，所以旧 SHA W0/W1a 结果不能抵扣，两个索引已显式注明过期。
+- 修复后当前精确 T02 verify：Python 3.14.6 检查通过；`test_collect_t02.py` 5/5、`test_check_evidence.py` 21/21 通过（后者有既有 `backend/config.py` ResourceWarning）；`collect_t02.py --verify` 返回 0，但紧随其后的 `check_evidence.py --task T02` 以 `T02 evidence missing: .specs/web-delivery-acceptance/evidence/T02/raw/batches.json` 退出 1。故整条 verify 失败，`git diff --check` 未由 `&&` 执行；另行运行的 `git diff --check` 退出 0。
+- 试启动同批 Vite 后进程因依赖错误退出，stderr 为 `@codemirror/state ... could not be resolved`；不能作为可用浏览器会话。API/Vite 已停止，端口 18107/15173 无监听。本轮没有建立 I/B/C batch，也没有保存 T02 浏览器证据。后续精确 checker 只能证明 manifest 缺失，不能构成采集结果。
+- T02 原始批次仍 0；远端与 `./logs` 仍 `NOT_VERIFIED`，未执行 B/C 业务动作仍 `NOT_RUN`。应从当前 HEAD 重采 W0→W1a 并让两者精确 verify 退出 0；修复本地 Vite 依赖后再采最多 5 ID 的实时批次。旧 70 件来源仍未逐件核验，默认不得复用。
+- 下一步：核当前 SHA 的 W0 私有原件/manifest 与 T01 verify；若不匹配则在本任务获准私有路径重采。之后重跑 W1a；两项均 0 后启动隔离 MySQL/API/Vite 和五类合成会话，逐批产出脱敏证据、日志与 owner。失败时保留当前 pending 状态，不发验收门。
+
+## 2026-11-09 W0/W1a 在当前 HEAD 重采并复验通过
+
+- 执行 HEAD `9786453e522348f5d38ad347be47a141befd9d0b`；代码内容标识 `6b0c61d909534beb1c67d53215abfe7a34f5c8232063268784f9ede97aa82339`（`git ls-tree -r HEAD -- backend frontend scripts .gitignore | sha256sum`）。
+- 任务私有 Python：`python3.14 -m venv .specs/web-delivery-acceptance/.venv-t01` → Python **3.14.6**（uv 提供，系统 PATH 无 3.14）；`pip install -r backend/requirements.txt` 退出 0。
+- 旧 T01 私有原件已过期（绑定 `29135200`），按 TASK 在当前 SHA 重采：新 schema `wda_t01_m79_9786453e_01`（67 表）、专用只读主体 `wda_t01_ro_9786453e_01@127.0.0.1`（SELECT 成功 / INSERT 以 MySQL **1142** 拒绝）、本任务服务 `wda_t01_svc_9786453e_01` 仅授权该 schema；同 checkout 服务仅监听 `127.0.0.1:18079`，`/api/health` HTTP 200，进程 cwd/cmdline/`sha`/`database`/`service_db_session` 已入受限原件；受限 `audit.log` 可读、追加写入被文件权限拒绝。批次 `T01-w0-6b0c61d90953-20261109-01`；原件 6 件逐件记相对路径/字节数/SHA-256 于私有独立清单，公开索引只留脱敏摘要。
+- 精确 verify：`.venv-t01/bin/python scripts/acceptance/check_evidence.py --task T01` → **exit 0**（`T01 W0 local MySQL and service evidence: PASS`）；同次 `git diff --check` → exit 0。
+- T02-1 完整链在新 HEAD 重跑：19 项单测 OK → `bootstrap_local_auth.py --verify` 退出 0（五身份真实登录与 `/me` 200、认证 OpenAPI 200 / 匿名 401）→ `02-1-auth.md` 非空 → T02-1/T02 raw ignore 核验 → `git diff --check`，整链 **exit 0**（批次 `T02-1-local-auth-20261109-184641`）。
+- 未提交说明：`evidence/01-env.md` 与 `evidence/02-1-auth.md` 的更新**故意不提交**——checker 以「私有清单的 `sha` == 当前 HEAD」为判据，提交会立刻改变 HEAD 使绑定失效。待后续代码批（T10 等）与 T02 证据全部落定后，在最终 HEAD 统一重采一次再提交并复跑。
+- 当前断点未变：T02 实时 I/B/C 批次仍为 **0**；`collect_t02.py --verify` 因缺 `evidence/T02/raw/batches.json` 退出 1；T02 checker 报 raw 目录权限、Network/HAR、截图、响应、逐请求日志与批次清单 6 项缺失。T03～T11 保持锁定。

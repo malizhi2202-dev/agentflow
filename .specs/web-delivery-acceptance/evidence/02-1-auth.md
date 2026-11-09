@@ -1,8 +1,8 @@
 # T02-1 本地合成身份与认证 OpenAPI
 
-- 批次：`T02-1-local-auth-20261108-212924`；环境：T01 已核本机隔离 MySQL schema。
-- T01 批次：`T01-w0-7aa2b88da7f9-20261108-03`；schema：`wda_t01_m79_a60428bd_03`；MySQL 端口：3307。
-- 服务：同 checkout SHA `a60428bd129dcf55373564adf7a52dbfa6977a90`；地址仅监听 `127.0.0.1:18107`；`DEPLOY_MODE=localhost`。
+- 批次：`T02-1-local-auth-20261109-184747`；环境：T01 已核本机隔离 MySQL schema。
+- T01 批次：`T01-w0-6b0c61d90953-20261109-01`；schema：`wda_t01_m79_9786453e_01`；MySQL 端口：3307。
+- 服务：同 checkout SHA `9786453e522348f5d38ad347be47a141befd9d0b`；地址仅监听 `127.0.0.1:18107`；`DEPLOY_MODE=localhost`。
 - 原件：`raw/auth-results.json` 与 `raw/project/audit.jsonl`（目录 0700、文件 0600）；五身份口令仅在 `raw/identity-credentials.json`（0600）供后续本地批次受限使用，cookie/token 不持久化。
 - 五类身份通过真实 HTTP 登录与 `/api/auth/me`：
 
