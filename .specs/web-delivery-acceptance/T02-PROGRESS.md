@@ -182,6 +182,7 @@ The required `&&` chain stops at collector verification, so the checker and diff
 - 首批/全量证据复验：`collect_t02.py --verify` 退出 1，缺 `evidence/T02/raw/batches.json`；`collect_t02.py --verify-first-batch` 退出 1，T02 raw 目录缺失；`check_evidence.py --task T02` 退出 1，Network/HAR、截图、响应及逐请求日志缺失。当前 T02 批次仍为 0。
 - `git check-ignore -v` 确认 T01/T02-1/T02 raw 路径分别命中 `.gitignore:26,29,30`；扫描未发现任何 raw 子目录或私有原件，因而无需外部 handoff。3307 及同 SHA 本地服务未启动、未写数据库；无可运行的 T01/W1a 环境原件可复用。
 - 下一步：在固定树先确定实现最终提交 SHA，再按同 SHA 启动/验证受控 MySQL、API/前端并重采 T01（当前授权源与隔离 schema），W0 精确 verify 退出 0 后执行 W1a；不得跳过 W0/W1a 直接跑首批。首批与全量仍未完成，T02 pending，T03～T11 锁定。
+- 实现及进度已提交：`11acdacd957b20ca8602a62c047ddf442e4c0cb4`。该提交后只读 MySQL 探针再次确认 127.0.0.1:3307 为 MySQL 8.0.46、DATABASE() NULL、read_only=0；未执行任何 SQL 写入。API/Vite 当前进程属于 `/home/malizhi/ai/agentflow` 主 checkout，未复用；因此本轮没有服务归属证据，T01 仍未通过。
 
 ## 2026-11-09 MALI-79 fixed worktree checkpoint
 
