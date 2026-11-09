@@ -845,27 +845,48 @@ def t02_expected_flow_ids() -> set[str]:
     return set(re.findall(r"\bI-\d+\b", appendix))
 
 
-def validate_t01_binding(index: str, manifest: object, current_sha: str) -> dict[str, object] | None:
-    """Bind the public index, private manifest, MySQL datasource and checkout."""
+def current_code_content_id() -> str:
+    """Return the stable tracked source-tree identifier used by the public index."""
+    listing = subprocess.check_output(
+        ["git", "ls-tree", "-r", "HEAD", "--", "backend", "frontend", "scripts", ".gitignore"]
+    )
+    return hashlib.sha256(listing).hexdigest()
+
+
+def validate_t01_binding(index: str, manifest: object, current_sha: str,
+                         current_code_id: str | None = None) -> dict[str, object] | None:
+    """Bind private W0 evidence to this checkout and its public locator."""
     if not isinstance(manifest, dict):
         return None
-    endpoints = re.findall(r"隔离 MySQL：`(127\.0\.0\.1):(\d+)`；schema：`(wda_t01_[A-Za-z0-9_]+)`", index)
-    datasources = re.findall(r"datasource：`(mysql(?:\+[A-Za-z0-9_]+)?://127\.0\.0\.1:(\d+)/(wda_t01_[A-Za-z0-9_]+))`", index)
-    batches = re.findall(r"- 批次：`([A-Za-z0-9_-]+)`；执行 SHA：`([0-9a-f]{40})`。", index)
-    if len(endpoints) != 1 or len(datasources) != 1 or len(batches) != 1:
+    code_ids = re.findall(r"代码内容标识：`([0-9a-f]{64})`", index)
+    if (len(code_ids) != 1 or manifest.get("code_content_sha256") != code_ids[0]
+            or index.count("W0 overall: PENDING") != 1
+            or "W0 overall: PASS" in index
+            or "受限 handoff:" not in index
+            or re.search(r"隔离 MySQL：|datasource：|- 批次：", index)):
         return None
-    host, port_text, schema = endpoints[0]
-    datasource, datasource_port, datasource_schema = datasources[0]
-    batch_id, sha = batches[0]
-    port = int(port_text)
-    if port == 3307 or datasource_port != port_text or datasource_schema != schema:
+    expected_code_id = current_code_id if current_code_id is not None else current_code_content_id()
+    if code_ids[0] != expected_code_id:
         return None
-    if (manifest.get("batch_id") != batch_id or manifest.get("host") != host
-            or manifest.get("port") != port or manifest.get("schema") != schema
-            or manifest.get("datasource") != datasource or manifest.get("sha") != sha
-            or sha != current_sha):
+    batch_id = manifest.get("batch_id")
+    host = manifest.get("host")
+    port = manifest.get("port")
+    schema = manifest.get("schema")
+    datasource = manifest.get("datasource")
+    sha = manifest.get("sha")
+    match = re.fullmatch(r"mysql(?:\+[A-Za-z0-9_]+)?://127\.0\.0\.1:(\d+)/(wda_t01_[A-Za-z0-9_]+)",
+                         datasource if isinstance(datasource, str) else "")
+    if (not isinstance(batch_id, str) or not batch_id
+            or host != "127.0.0.1" or not isinstance(port, int) or isinstance(port, bool)
+            or port == 3307 or not isinstance(schema, str)
+            or not re.fullmatch(r"wda_t01_[A-Za-z0-9_]+", schema)
+            or match is None or int(match.group(1)) != port or match.group(2) != schema
+            or manifest.get("w0_status") != "PASS"
+            or not isinstance(sha, str) or not re.fullmatch(r"[0-9a-f]{40}", sha)
+            or sha != current_sha or manifest.get("service_sha") != current_sha):
         return None
-    return {"batch_id": batch_id, "host": host, "port": port, "schema": schema, "sha": sha}
+    return {"batch_id": batch_id, "host": host, "port": port, "schema": schema,
+            "datasource": datasource, "sha": sha, "code_content_sha256": code_ids[0]}
 
 
 def current_t01_local_binding() -> dict[str, object]:
@@ -873,8 +894,6 @@ def current_t01_local_binding() -> dict[str, object]:
     index_path = EVIDENCE_ROOT / "01-env.md"
     manifest_path = EVIDENCE_ROOT / "T01" / "local-runtime" / "originals.manifest.json"
     text = index_path.read_text(encoding="utf-8")
-    if "W0 overall: PASS" not in text:
-        raise ValueError("T01 current W0 index is missing or ambiguous")
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     current_sha = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
     binding = validate_t01_binding(text, manifest, current_sha)
@@ -1350,9 +1369,8 @@ def scan_t01_w0() -> int:
                 if not scan_ok:
                     failures += 1
 
-    # A separately stored, private manifest is the integrity authority for
-    # restored/recollected W0 originals.  It is deliberately outside raw/ and
-    # excludes itself from the enumerated original set.
+    # A separately stored, private manifest is the integrity and runtime
+    # binding authority. The public index is only a stable source locator.
     manifest_path = local_root / "originals.manifest.json"
     try:
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
@@ -1362,9 +1380,11 @@ def scan_t01_w0() -> int:
         authorization_hash = manifest.get("authorization_source_sha256")
         source_id = manifest.get("authorization_source_id")
         source_sha = hashlib.sha256(source.encode("utf-8")).hexdigest() if isinstance(source, str) else ""
-        batch_match = re.search(r"- 批次：`([A-Za-z0-9_-]+)`；执行 SHA：`([0-9a-f]{40})`。", index)
         current_sha = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
         binding = validate_t01_binding(index, manifest, current_sha)
+        batch_match = re.fullmatch(
+            r"(?P<batch>[A-Za-z0-9_-]+)", str(manifest.get("batch_id", ""))
+        )
         if (not isinstance(source, str) or not source.strip()
                 or not isinstance(authorization, str)
                 or binding is None or batch_match is None
@@ -1379,6 +1399,7 @@ def scan_t01_w0() -> int:
     except (OSError, UnicodeError, json.JSONDecodeError, KeyError, TypeError):
         report(manifest_path, "t01_independent_original_manifest_missing_or_invalid")
         failures += 1
+        manifest = {}
         entries = []
     if not isinstance(entries, list):
         report(manifest_path, "t01_independent_original_manifest_entries_invalid")
@@ -1432,22 +1453,9 @@ def scan_t01_w0() -> int:
             report(path, "t01_original_sha256_mismatch")
             failures += 1
 
-    for path in all_files:
-        relative = path.relative_to(EVIDENCE_ROOT / "T01").as_posix()
-        if f"{relative}" not in index:
-            report(index_path, "t01_raw_evidence_not_indexed")
-            failures += 1
-
-    if manifest_path.is_file() and "local-runtime/originals.manifest.json" not in index:
-        report(index_path, "t01_independent_original_manifest_not_indexed")
-        failures += 1
-
-    batch_match = re.search(r"- 批次：`([A-Za-z0-9_-]+)`；执行 SHA：`([0-9a-f]{40})`。", index)
     required_markers = (
-        "mysql-read.txt", "mysql-write-denied.txt",
-        "service-health.txt", "service-attribution.txt",
-        "local-runtime/audit.log", "local-runtime/permission-check.txt",
         "W1a locked", "NOT_VERIFIED", "Python 3.14.6", "W0 datasource: MySQL",
+        "受限 handoff",
     )
     try:
         binding_manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
@@ -1455,14 +1463,17 @@ def scan_t01_w0() -> int:
         binding = validate_t01_binding(index, binding_manifest, current_sha)
     except (OSError, UnicodeError, json.JSONDecodeError, subprocess.SubprocessError):
         binding = None
-    if batch_match is None or binding is None:
+    if binding is None or "W0 overall: PENDING" not in index or "W0 overall: PASS" in index:
         report(index_path, "t01_current_batch_or_local_mysql_binding_missing")
         failures += 1
         batch_id = ""
         schema = ""
         port = ""
+        service_sha = ""
     else:
-        batch_id, _, port, schema = batch_match.group(1), batch_match.group(2), str(binding["port"]), str(binding["schema"])
+        batch_id, port, schema, service_sha = (
+            str(binding["batch_id"]), str(binding["port"]), str(binding["schema"]), str(binding["sha"])
+        )
     required_markers = (*required_markers, batch_id)
     for marker in required_markers:
         if marker not in index:
@@ -1498,10 +1509,9 @@ def scan_t01_w0() -> int:
         failures += 1
     if (f"batch={batch_id}" not in attribution_text
             or "cwd=" not in attribution_text
-            or "sha=" not in attribution_text
+            or f"sha={service_sha}" not in attribution_text
             or f"database=mysql://127.0.0.1:{port}/{schema}" not in attribution_text
             or f"datasource=mysql://127.0.0.1:{port}/{schema}" not in attribution_text
-            or f"sha={batch_match.group(2) if batch_match else ''}" not in attribution_text
             or "service_db_session=" not in attribution_text):
         report(attribution_output, "t01_service_database_association_missing")
         failures += 1
@@ -1518,18 +1528,14 @@ def scan_t01_w0() -> int:
         report(local_root, "t01_local_log_readonly_probe_not_correlated")
         failures += 1
 
-    print("T01 W0 local MySQL and service evidence: PASS" if failures == 0
-          else "T01 W0 local evidence: BLOCKED")
-    if ("W0 overall: PASS" not in index
-            or "same-SHA service startup: PASS" not in index
-            or "W0 MySQL read probe: PASS" not in index
-            or "W0 MySQL write denial: PASS" not in index
-            or "W0 local log read-only probe: PASS" not in index):
+    if manifest.get("w0_status") != "PASS":
         report(index_path, "t01_w0_prerequisites_not_all_passed")
         failures += 1
     if failures:
+        print("T01 W0 local evidence: BLOCKED")
         print(f"T01 W0 evidence check blocked: {failures} issue(s); values were not emitted.")
         return 1
+    print("T01 W0 local MySQL and service evidence: PASS")
     print("T01 W0 evidence check passed: only W0 evidence was evaluated.")
     return 0
 
