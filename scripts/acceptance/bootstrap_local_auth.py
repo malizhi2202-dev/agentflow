@@ -34,6 +34,9 @@ IDENTITIES = (
 )
 T01_RUNTIME_ASSET_DIRS = {"mysql-data", "mysql-dist", "mysql-log", "keyring"}
 AUTH_BATCH_ID = f"T02-1-local-auth-{datetime.now().strftime('%Y%m%d-%H%M%S')}"
+T01_AUTHORIZATION_SOURCE_ID = "01a1b6d4-af3f-7162-af89-de9077307076"
+T01_AUTHORIZATION_SOURCE = "我明确告诉你使用 mysql -h 127.0.0.1 -P 3307 -u root"
+T01_AUTHORIZATION_SOURCE_SHA256 = "07bb8be767d53195e117c2d443b685152a7f4db489a777edeea11a333c867b40"
 
 
 def isolated_schema() -> str:
@@ -62,9 +65,11 @@ def current_t01_batch(index_path: Path | None = None, manifest_path: Path | None
             or manifest.get("port") != 3307 or manifest.get("sha") != current_sha
             or "127.0.0.1:3307" not in manifest.get("authorization_basis", "")
             or "isolated schema" not in manifest.get("authorization_basis", "")
-            or manifest.get("authorization_source_sha256") !=
-            "dab06a2b67a9b72139a21e901d796d513bc8f6e578c5bfee0b56169ef72e90d0"
-            or "W0 overall: PASS" not in text):
+            or manifest.get("authorization_source_id") != T01_AUTHORIZATION_SOURCE_ID
+            or manifest.get("source") != T01_AUTHORIZATION_SOURCE
+            or hashlib.sha256(T01_AUTHORIZATION_SOURCE.encode("utf-8")).hexdigest() != T01_AUTHORIZATION_SOURCE_SHA256
+            or manifest.get("authorization_source_sha256") != T01_AUTHORIZATION_SOURCE_SHA256
+            or "W0 evidence checks: PASS" not in text):
         raise RuntimeError("T01 private manifest does not bind this batch, schema, port, and SHA")
     entries = manifest.get("originals")
     if not isinstance(entries, list) or not entries:

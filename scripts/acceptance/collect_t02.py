@@ -9,8 +9,11 @@ It never executes a business action; B/C action outcomes remain NOT_RUN.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
+import stat
+import subprocess
 import sys
 from collections import defaultdict
 from pathlib import Path
@@ -227,14 +230,186 @@ def verify_evidence() -> int:
     return 0
 
 
+def verify_first_batch() -> int:
+    """Verify the persisted, same-SHA first B/C business-action checkpoint."""
+    manifest_path = RAW / "batches.json"
+    if RAW.is_symlink() or not RAW.is_dir() or not checker.check_permissions(RAW, True):
+        print("T02 first-batch raw directory missing, unsafe, or not mode 0700", file=sys.stderr)
+        return 1
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        checkpoint = manifest["first_batch"]
+        entries = checkpoint["items"]
+    except (OSError, UnicodeError, json.JSONDecodeError, KeyError, TypeError):
+        print("T02 first-batch checkpoint missing or unreadable", file=sys.stderr)
+        return 1
+    if not isinstance(checkpoint, dict) or not isinstance(entries, list) or not 1 <= len(entries) <= 5:
+        print("T02 first-batch checkpoint must contain one to five ID items", file=sys.stderr)
+        return 1
+    private_files: set[str] = {"batches.json", "originals.manifest.json"}
+    for path in RAW.rglob("*"):
+        if path.is_symlink():
+            print("T02 first-batch raw evidence must not contain symlinks", file=sys.stderr)
+            return 1
+        if path.is_dir():
+            if not checker.check_permissions(path, True):
+                return 1
+        elif path.is_file():
+            if not checker.check_permissions(path, False):
+                return 1
+            private_files.add(path.relative_to(RAW).as_posix())
+    if not checker.scan_text(manifest_path):
+        print("T02 first-batch batch manifest failed sensitive-data scanning", file=sys.stderr)
+        return 1
+    sha = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+    seen: set[str] = set()
+    successful_business_action = False
+    failures: list[str] = []
+    artifact_records: dict[str, dict[str, object]] = {}
+    approved_rows = parse_denominator_rows(DENOMINATOR.read_text(encoding="utf-8"))
+    approved_i = {str(row["id"]) for row in approved_rows if row["denominator"] == "I"}
+    indexed_files = {"batches.json", "originals.manifest.json"}
+    for item in entries:
+        if not isinstance(item, dict):
+            failures.append("item_invalid")
+            continue
+        item_id = item.get("id")
+        if not isinstance(item_id, str) or item_id in seen:
+            failures.append("id_missing_or_duplicate")
+            continue
+        seen.add(item_id)
+        row = next((row for row in approved_rows if row["id"] == item_id), None)
+        if not row or row["denominator"] not in {"B", "C"}:
+            failures.append(f"{item_id}:not_approved_B_or_C")
+            continue
+        if item.get("denominator") != row["denominator"] or item.get("owner") != row["owner"]:
+            failures.append(f"{item_id}:denominator_or_owner_mismatch")
+        if item.get("identity") not in {"admin", "guest", "owner", "participant", "operator"}:
+            failures.append(f"{item_id}:identity_missing")
+        if item.get("resource_prefix") != checkpoint.get("resource_prefix") or not item.get("resource_prefix"):
+            failures.append(f"{item_id}:resource_prefix_mismatch")
+        if item.get("service_sha") != sha or item.get("api_sha") != sha or item.get("frontend_sha") != sha or item.get("schema_sha") != sha:
+            failures.append(f"{item_id}:same_SHA_binding_missing")
+        if item.get("status") not in {"PASS", "FAIL", "BLOCKED", "NOT_RUN"}:
+            failures.append(f"{item_id}:status_invalid")
+        if item.get("status") == "PASS" and item.get("exit_code") == 0 and item.get("action_performed") is True:
+            successful_business_action = True
+        elif item.get("status") == "PASS":
+            failures.append(f"{item_id}:PASS_without_successful_action")
+        if not isinstance(item.get("command"), str) or not item["command"].strip() or not isinstance(item.get("exit_code"), int):
+            failures.append(f"{item_id}:command_or_exit_code_missing")
+        prerequisites = item.get("prerequisite_i")
+        expected_prerequisites = row.get("prerequisite_i", [])
+        if (not isinstance(prerequisites, list)
+                or any(not isinstance(value, str) or value not in approved_i for value in prerequisites)
+                or set(prerequisites) != set(expected_prerequisites)):
+            failures.append(f"{item_id}:I_prerequisite_missing")
+        prerequisite_results = item.get("prerequisite_results")
+        if not isinstance(prerequisite_results, list):
+            failures.append(f"{item_id}:I_prerequisite_results_missing")
+        else:
+            result_ids = {
+                entry.get("id") for entry in prerequisite_results
+                if isinstance(entry, dict) and isinstance(entry.get("id"), str)
+            }
+            if set(prerequisites or []) != result_ids or any(
+                not isinstance(entry, dict) or entry.get("status") != "PASS"
+                or entry.get("exit_code") != 0 or not entry.get("command")
+                or entry.get("service_sha") != sha
+                or entry.get("completed_before_action") is not True
+                for entry in prerequisite_results
+            ):
+                failures.append(f"{item_id}:I_prerequisite_not_verified_before_action")
+        artifacts = item.get("artifacts")
+        if not isinstance(artifacts, list) or not artifacts:
+            failures.append(f"{item_id}:raw_artifacts_missing")
+            continue
+        artifact_kinds: set[str] = set()
+        for artifact in artifacts:
+            if not isinstance(artifact, dict):
+                failures.append(f"{item_id}:artifact_record_invalid")
+                continue
+            relative = Path(str(artifact.get("path", "")))
+            kind = str(artifact.get("kind", ""))
+            artifact_kinds.add(kind)
+            if relative.is_absolute() or ".." in relative.parts or not relative.parts:
+                failures.append(f"{item_id}:artifact_path_invalid")
+                continue
+            if kind == "screenshot" and relative.suffix.lower() not in {".png", ".jpg", ".jpeg", ".webp"}:
+                failures.append(f"{item_id}:screenshot_must_be_OCR_scannable_image")
+                continue
+            if kind == "network_har" and relative.suffix.lower() not in {".har", ".json"}:
+                failures.append(f"{item_id}:network_HAR_format_invalid")
+                continue
+            path = RAW / relative
+            try:
+                if path.is_symlink():
+                    failures.append(f"{item_id}:artifact_symlink_forbidden")
+                    continue
+                path.resolve(strict=True).relative_to(RAW.resolve(strict=True))
+                data = path.read_bytes()
+                mode = stat.S_IMODE(path.stat().st_mode)
+            except (OSError, ValueError):
+                failures.append(f"{item_id}:artifact_missing")
+                continue
+            digest = hashlib.sha256(data).hexdigest()
+            indexed_files.add(relative.as_posix())
+            if relative.as_posix() in artifact_records:
+                failures.append(f"{item_id}:duplicate_artifact_path")
+            artifact_records[relative.as_posix()] = {
+                "path": relative.as_posix(), "bytes": len(data), "sha256": digest,
+            }
+            if len(data) != artifact.get("bytes") or digest != artifact.get("sha256") or mode != 0o600:
+                failures.append(f"{item_id}:artifact_integrity_or_permissions_invalid")
+            if kind == "network_har":
+                clean = checker.scan_har(path)
+            elif path.suffix.lower() in {".txt", ".jsonl", ".log", ".md"}:
+                clean = checker.scan_text(path)
+            elif path.suffix.lower() in {".png", ".jpg", ".jpeg", ".webp"}:
+                clean = checker.scan_image(path)
+            else:
+                clean = False
+            if not clean:
+                failures.append(f"{item_id}:artifact_scan_failed")
+        if not {"network_har", "screenshot", "response", "request_log"}.issubset(artifact_kinds):
+            failures.append(f"{item_id}:required_raw_evidence_layer_missing")
+    if checkpoint.get("execution_sha") != sha or checkpoint.get("exit_code") != 0:
+        failures.append("checkpoint_execution_SHA_or_exit_code_invalid")
+    try:
+        originals_path = RAW / "originals.manifest.json"
+        originals_document = json.loads(originals_path.read_text(encoding="utf-8"))
+        originals = originals_document.get("originals") if isinstance(originals_document, dict) else None
+        declared_originals = {
+            entry.get("path"): entry for entry in originals
+            if isinstance(entry, dict) and isinstance(entry.get("path"), str)
+        } if isinstance(originals, list) else {}
+        if (not checker.scan_text(originals_path)
+                or originals_document.get("batch_id") != checkpoint.get("batch_id")
+                or originals_document.get("execution_sha") != sha
+                or declared_originals != artifact_records):
+            failures.append("first_batch_independent_original_manifest_invalid")
+    except (OSError, UnicodeError, json.JSONDecodeError, AttributeError):
+        failures.append("first_batch_independent_original_manifest_missing_or_unreadable")
+    if private_files != indexed_files:
+        failures.append("first_batch_private_files_not_fully_indexed")
+    if not successful_business_action:
+        failures.append("no_accessible_B_or_C_business_action_succeeded")
+    if failures:
+        print("T02 first-batch verification blocked: " + ", ".join(failures), file=sys.stderr)
+        return 1
+    print(f"T02 first-batch checkpoint: {len(entries)} IDs verified; same SHA; successful B/C business action")
+    return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--verify", action="store_true", help="verify the persisted T02 evidence")
+    parser.add_argument("--verify-first-batch", action="store_true", help="verify the persisted first B/C checkpoint")
     args = parser.parse_args()
-    if not args.verify:
-        parser.error("run this script with --verify after collecting live T02 evidence")
+    if args.verify == args.verify_first_batch:
+        parser.error("choose exactly one of --verify or --verify-first-batch")
     try:
-        return verify_evidence()
+        return verify_evidence() if args.verify else verify_first_batch()
     except (OSError, UnicodeError, ValueError) as exc:
         print(f"T02 collector verification blocked: {type(exc).__name__}", file=sys.stderr)
         return 1

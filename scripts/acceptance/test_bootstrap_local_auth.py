@@ -21,6 +21,9 @@ SCHEMA = "wda_t01_m79_20261107_d405"
 
 
 class BootstrapLocalAuthTests(unittest.TestCase):
+    AUTH_SOURCE_ID = "01a1b6d4-af3f-7162-af89-de9077307076"
+    AUTH_SOURCE_SHA256 = "07bb8be767d53195e117c2d443b685152a7f4db489a777edeea11a333c867b40"
+
     def setUp(self) -> None:
         self.temporary = tempfile.TemporaryDirectory()
         self.change = Path(self.temporary.name)
@@ -43,7 +46,7 @@ class BootstrapLocalAuthTests(unittest.TestCase):
         lines = []
         for batch, schema, sha in rows:
             lines.append(f"- 批次：`{batch}`；执行 SHA：`{sha}`。")
-            lines.append(f"- 本机 `127.0.0.1:3307` 隔离 schema `{schema}`；W0 overall: PASS。")
+            lines.append(f"- 本机 `127.0.0.1:3307` 隔离 schema `{schema}`；W0 evidence checks: PASS。")
         self.index.write_text("\n".join(lines), encoding="utf-8")
 
     def write_manifest(self, *, schema: str = SCHEMA, batch: str = BATCH,
@@ -52,7 +55,9 @@ class BootstrapLocalAuthTests(unittest.TestCase):
         manifest = {
             "batch_id": batch, "schema": schema, "port": 3307, "sha": sha,
             "authorization_basis": "127.0.0.1:3307 isolated schema",
-            "authorization_source_sha256": "dab06a2b67a9b72139a21e901d796d513bc8f6e578c5bfee0b56169ef72e90d0",
+            "authorization_source_id": self.AUTH_SOURCE_ID,
+            "source": "我明确告诉你使用 mysql -h 127.0.0.1 -P 3307 -u root",
+            "authorization_source_sha256": self.AUTH_SOURCE_SHA256,
             "originals": entries or [{
                 "path": "raw/probe.txt", "bytes": len(data),
                 "sha256": hashlib.sha256(data).hexdigest(),
@@ -67,6 +72,13 @@ class BootstrapLocalAuthTests(unittest.TestCase):
     def test_resolves_only_current_manifest_bound_batch(self) -> None:
         result = self.resolve()
         self.assertEqual(result, {"batch_id": BATCH, "schema": SCHEMA, "port": "3307", "sha": SHA})
+
+    def test_rejects_old_authorization_source(self) -> None:
+        manifest = json.loads(self.manifest.read_text(encoding="utf-8"))
+        manifest["authorization_source_id"] = "01a1b6be-099c-7354-8836-4bc57d2fb157"
+        self.manifest.write_text(json.dumps(manifest), encoding="utf-8")
+        with self.assertRaisesRegex(RuntimeError, "does not bind"):
+            self.resolve()
 
     def test_private_runtime_assets_are_not_counted_as_original_evidence(self) -> None:
         assets = self.local / "mysql-dist"

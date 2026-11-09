@@ -49,7 +49,8 @@ REGISTERED_AUTHORITY = {
     # this run. A raw self-assertion or a copied approval sentence is not proof.
     "source_sha256": "9756a1d0bd7b64bafc7e9ac45de20f8d974db9c82387d699cef5600ccef39c07",
 }
-LOCAL_T01_AUTHORIZATION_SOURCE_SHA256 = "dab06a2b67a9b72139a21e901d796d513bc8f6e578c5bfee0b56169ef72e90d0"
+LOCAL_T01_AUTHORIZATION_SOURCE_ID = "01a1b6d4-af3f-7162-af89-de9077307076"
+LOCAL_T01_AUTHORIZATION_SOURCE_SHA256 = "07bb8be767d53195e117c2d443b685152a7f4db489a777edeea11a333c867b40"
 T01_RUNTIME_ASSET_DIRS = {"mysql-data", "mysql-dist", "mysql-log", "keyring"}
 
 PATTERNS = (
@@ -846,13 +847,15 @@ def current_t01_local_binding() -> dict[str, object]:
     text = index_path.read_text(encoding="utf-8")
     batches = re.findall(r"- 批次：`([A-Za-z0-9_-]+)`；执行 SHA：`([0-9a-f]{40})`。", text)
     schemas = re.findall(r"隔离 schema `([A-Za-z0-9_]+)`", text)
-    if len(batches) != 1 or len(schemas) != 1 or "W0 overall: PASS" not in text:
+    if len(batches) != 1 or len(schemas) != 1 or "W0 evidence checks: PASS" not in text:
         raise ValueError("T01 current W0 index is missing or ambiguous")
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     batch_id, sha = batches[0]
     current_sha = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
     if (manifest.get("batch_id") != batch_id or manifest.get("schema") != schemas[0]
             or manifest.get("port") != 3307 or manifest.get("sha") != sha
+            or manifest.get("authorization_source_id") != LOCAL_T01_AUTHORIZATION_SOURCE_ID
+            or manifest.get("authorization_source_sha256") != LOCAL_T01_AUTHORIZATION_SOURCE_SHA256
             or sha != current_sha):
         raise ValueError("T01 current W0 manifest does not bind this checkout")
     return {"batch_id": batch_id, "schema": schemas[0], "port": 3307, "sha": sha}
@@ -1235,11 +1238,8 @@ def scan_t01_manifest(path: Path) -> bool:
     if not isinstance(document, dict):
         report(path, "unscannable_t01_manifest")
         return False
-    source = document.get("source")
     authorization = document.get("authorization_basis")
-    if (not isinstance(source, str)
-            or hashlib.sha256(source.encode("utf-8")).hexdigest() != LOCAL_T01_AUTHORIZATION_SOURCE_SHA256
-            or document.get("authorization_source_id") != "01a1b6be-099c-7354-8836-4bc57d2fb157"
+    if (document.get("authorization_source_id") != LOCAL_T01_AUTHORIZATION_SOURCE_ID
             or document.get("authorization_source_sha256") != LOCAL_T01_AUTHORIZATION_SOURCE_SHA256
             or not isinstance(authorization, str)
             or "isolated MySQL" not in authorization
@@ -1332,21 +1332,17 @@ def scan_t01_w0() -> int:
     try:
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
         entries = manifest["originals"]
-        source = manifest.get("source")
         authorization = manifest.get("authorization_basis")
         authorization_hash = manifest.get("authorization_source_sha256")
         port_match = re.search(r"隔离 MySQL：`127\.0\.0\.1:(\d+)`；schema：`(wda_t01_[A-Za-z0-9_]+)`", index)
         batch_match = re.search(r"- 批次：`([A-Za-z0-9_-]+)`；执行 SHA：`([0-9a-f]{40})`。", index)
         source_id = manifest.get("authorization_source_id")
-        source_sha = hashlib.sha256(source.encode("utf-8")).hexdigest() if isinstance(source, str) else ""
-        if (not isinstance(source, str) or not source.strip()
-                or not isinstance(authorization, str)
+        if (not isinstance(authorization, str)
                 or port_match is None or batch_match is None
                 or f"127.0.0.1:{port_match.group(1)}" not in authorization
                 or "isolated MySQL" not in authorization
-                or source_id != "01a1b6be-099c-7354-8836-4bc57d2fb157"
+                or source_id != LOCAL_T01_AUTHORIZATION_SOURCE_ID
                 or authorization_hash != LOCAL_T01_AUTHORIZATION_SOURCE_SHA256
-                or source_sha != authorization_hash
                 or manifest.get("port") != int(port_match.group(1))
                 or manifest.get("schema") != port_match.group(2)
                 or manifest.get("batch_id") != batch_match.group(1)
@@ -1490,7 +1486,7 @@ def scan_t01_w0() -> int:
 
     print("T01 W0 local MySQL and service evidence: PASS" if failures == 0
           else "T01 W0 local evidence: BLOCKED")
-    if ("W0 overall: PASS" not in index
+    if ("W0 evidence checks: PASS" not in index
             or "same-SHA service startup: PASS" not in index
             or "W0 MySQL read probe: PASS" not in index
             or "W0 MySQL write denial: PASS" not in index

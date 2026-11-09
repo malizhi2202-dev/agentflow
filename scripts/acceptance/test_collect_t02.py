@@ -2,7 +2,12 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
+import tempfile
 import unittest
+from pathlib import Path
+from unittest.mock import patch
 
 import collect_t02
 
@@ -54,6 +59,90 @@ class DenominatorParserTests(unittest.TestCase):
         )
         self.assertEqual(missing, {"POST /api/agents"})
         self.assertEqual(extra, {"DELETE /api/agents/{agent_id}"})
+
+
+class FirstBatchVerificationTests(unittest.TestCase):
+    def test_missing_checkpoint_is_rejected(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            with patch.object(collect_t02, "RAW", root):
+                with patch("builtins.print") as output:
+                    self.assertEqual(collect_t02.verify_first_batch(), 1)
+            self.assertIn("T02 first-batch checkpoint missing", output.call_args.args[0])
+
+    def test_valid_business_action_requires_i_and_all_raw_layers(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "evidence").mkdir(mode=0o700)
+            root.chmod(0o700)
+            artifacts = []
+            for kind, filename, content in (
+                ("network_har", "network.har", "{}"),
+                ("screenshot", "screen.png", "synthetic image fixture"),
+                ("response", "response.txt", "HTTP 200"),
+                ("request_log", "requests.jsonl", "GET /api/projects 200"),
+            ):
+                path = root / "evidence" / filename
+                path.write_text(content, encoding="utf-8")
+                path.chmod(0o600)
+                data = path.read_bytes()
+                artifacts.append({"kind": kind, "path": f"evidence/{filename}",
+                                  "bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()})
+            sha = "a" * 40
+            row = {"id": "B-001", "denominator": "B", "owner": "T06",
+                   "identity": "admin", "resource_prefix": "first", "status": "PASS",
+                   "action_performed": True, "command": "browser action B-001",
+                   "exit_code": 0, "service_sha": sha, "api_sha": sha,
+                   "frontend_sha": sha, "schema_sha": sha, "prerequisite_i": ["I-049"],
+                   "prerequisite_results": [{"id": "I-049", "status": "PASS", "exit_code": 0,
+                                             "command": "curl /api/auth/me", "service_sha": sha,
+                                             "completed_before_action": True}],
+                   "artifacts": artifacts}
+            checkpoint = {"batch_id": "T02-first-001", "execution_sha": sha, "exit_code": 0,
+                          "resource_prefix": "first", "items": [row]}
+            (root / "originals.manifest.json").write_text(json.dumps({
+                "batch_id": checkpoint["batch_id"], "execution_sha": sha,
+                "originals": [{key: value for key, value in artifact.items() if key != "kind"}
+                              for artifact in artifacts],
+            }), encoding="utf-8")
+            (root / "originals.manifest.json").chmod(0o600)
+            (root / "batches.json").write_text(json.dumps({"first_batch": {
+                **checkpoint
+            }}), encoding="utf-8")
+            (root / "batches.json").chmod(0o600)
+            with patch.object(collect_t02, "RAW", root), \
+                 patch.object(collect_t02, "DENOMINATOR", root.parent / "denominator.md"), \
+                 patch.object(collect_t02, "ROOT", root), \
+                 patch.object(collect_t02.subprocess, "check_output", return_value=sha), \
+                 patch.object(collect_t02.checker, "scan_text", return_value=True), \
+                 patch.object(collect_t02.checker, "scan_har", return_value=True), \
+                 patch.object(collect_t02.checker, "scan_image", return_value=True):
+                collect_t02.DENOMINATOR.write_text(
+                    "| I | I-049 | T03 | `test_api.py` | GET /api/auth/me · routes.auth_api | 未测 |\n"
+                    "| B | B-001 | T06 | `case.mjs` | P-01 · sample · 前置 I: I-049 | 未测 |\n", encoding="utf-8")
+                self.assertEqual(collect_t02.verify_first_batch(), 0)
+                (root / "evidence").chmod(0o755)
+                self.assertEqual(collect_t02.verify_first_batch(), 1)
+                (root / "evidence").chmod(0o700)
+                row["status"] = "BLOCKED"
+                row["action_performed"] = False
+                row["exit_code"] = 403
+                (root / "batches.json").write_text(
+                    json.dumps({"first_batch": {**checkpoint, "items": [row]}}), encoding="utf-8")
+                self.assertEqual(collect_t02.verify_first_batch(), 1)
+                (root / "originals.manifest.json").unlink()
+                self.assertEqual(collect_t02.verify_first_batch(), 1)
+
+    def test_blocked_and_not_run_do_not_count_as_success(self) -> None:
+        # A real checkpoint is mandatory; absence can never be interpreted as a pass.
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "batches.json").write_text(json.dumps({"first_batch": {
+                "execution_sha": "a" * 40, "exit_code": 0,
+                "resource_prefix": "first", "items": []
+            }}), encoding="utf-8")
+            with patch.object(collect_t02, "RAW", root):
+                self.assertEqual(collect_t02.verify_first_batch(), 1)
 
 
 if __name__ == "__main__":

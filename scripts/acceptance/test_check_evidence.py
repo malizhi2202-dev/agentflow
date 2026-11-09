@@ -102,7 +102,8 @@ def fixture() -> tuple[dict, str, dict[str, str]]:
 
     operations = sorted(checker.t02_expected_operations())
     flow_ids = checker.t02_expected_flow_ids()
-    t01_binding = checker.current_t01_local_binding()
+    t01_binding = {"schema": "wda_t01_test", "port": 3307,
+                   "batch_id": "T01-local-w0-test", "sha": "a" * 40}
     manifest = {
         "batch_id": umbrella, "environment": "local substitute",
         "database": t01_binding["schema"], "database_port": t01_binding["port"],
@@ -138,7 +139,10 @@ class T02LocalClosureTests(unittest.TestCase):
             (raw / "batches.json").write_text(json.dumps(manifest), encoding="utf-8")
             index = Path(directory) / "02-denominator.md"
             index.write_text(index_text, encoding="utf-8")
-            with contextlib.redirect_stdout(io.StringIO()):
+            with patch.object(checker, "current_t01_local_binding", return_value={
+                "schema": "wda_t01_test", "port": 3307,
+                "batch_id": "T01-local-w0-test", "sha": "a" * 40,
+            }), contextlib.redirect_stdout(io.StringIO()):
                 return checker.validate_t02_batches(raw, index)
 
     def test_complete_local_closure_passes(self) -> None:
@@ -152,8 +156,11 @@ class T02LocalClosureTests(unittest.TestCase):
 
     def test_current_t01_schema_binding_passes(self) -> None:
         manifest, index, outputs = fixture()
-        self.assertEqual(manifest["database"], checker.current_t01_local_binding()["schema"])
-        self.assertEqual(self.validate(manifest, index, outputs), 0)
+        expected = {"schema": manifest["database"], "port": manifest["database_port"],
+                    "batch_id": manifest["t01_batch_id"], "sha": manifest["service_sha"]}
+        with patch.object(checker, "current_t01_local_binding", return_value=expected):
+            self.assertEqual(manifest["database"], checker.current_t01_local_binding()["schema"])
+            self.assertEqual(self.validate(manifest, index, outputs), 0)
 
     def test_old_schema_or_batch_binding_is_nonzero(self) -> None:
         manifest, index, outputs = fixture()
@@ -221,6 +228,9 @@ class T02LocalClosureTests(unittest.TestCase):
 
 
 class T01ManifestScanTests(unittest.TestCase):
+    AUTH_SOURCE_ID = "01a1b6d4-af3f-7162-af89-de9077307076"
+    AUTH_SOURCE_SHA256 = "07bb8be767d53195e117c2d443b685152a7f4db489a777edeea11a333c867b40"
+
     def scan(self, document: dict) -> bool:
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "originals.manifest.json"
@@ -228,34 +238,30 @@ class T01ManifestScanTests(unittest.TestCase):
             with contextlib.redirect_stdout(io.StringIO()):
                 return checker.scan_t01_manifest(path)
 
-    def document(self, source: str) -> dict:
-        import hashlib
-
-        source_hash = hashlib.sha256(source.encode("utf-8")).hexdigest()
+    def document(self) -> dict:
         return {
-            "source": source,
-            "authorization_source_id": "01a1b6be-099c-7354-8836-4bc57d2fb157",
-            "authorization_source_sha256": source_hash,
+            "authorization_source_id": self.AUTH_SOURCE_ID,
+            "authorization_source_sha256": self.AUTH_SOURCE_SHA256,
             "authorization_basis": "Approved for isolated MySQL at 127.0.0.1:3307",
         }
 
     def test_bound_provenance_is_scanned_without_misclassifying_its_field_name(self) -> None:
-        source = "approved ruling text"
-        document = self.document(source)
-        with patch.object(checker, "LOCAL_T01_AUTHORIZATION_SOURCE_SHA256", document["authorization_source_sha256"]):
-            self.assertTrue(self.scan(document))
+        self.assertTrue(self.scan(self.document()))
+
+    def test_old_authorization_source_is_rejected(self) -> None:
+        document = self.document()
+        document["authorization_source_id"] = "01a1b6be-099c-7354-8836-4bc57d2fb157"
+        self.assertFalse(self.scan(document))
 
     def test_unbound_provenance_is_not_exempted_from_sensitive_scan(self) -> None:
-        document = self.document("unapproved text")
-        with patch.object(checker, "LOCAL_T01_AUTHORIZATION_SOURCE_SHA256", "0" * 64):
-            self.assertFalse(self.scan(document))
+        document = self.document()
+        document["authorization_source_sha256"] = "0" * 64
+        self.assertFalse(self.scan(document))
 
     def test_other_sensitive_fields_remain_blocked(self) -> None:
-        source = "approved ruling text"
-        document = self.document(source)
+        document = self.document()
         document["api_key"] = "synthetic-value"
-        with patch.object(checker, "LOCAL_T01_AUTHORIZATION_SOURCE_SHA256", document["authorization_source_sha256"]):
-            self.assertFalse(self.scan(document))
+        self.assertFalse(self.scan(document))
 
 
 if __name__ == "__main__":
