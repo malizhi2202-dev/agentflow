@@ -16,7 +16,8 @@ bootstrap = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(bootstrap)
 
 SHA = "d405f818812dfc6f2581ce8106a6a1e61bb92774"
-BATCH = "T01-local-w0-20261107"
+CODE_CONTENT_SHA256 = "b" * 64
+BATCH = f"T01-w0-{CODE_CONTENT_SHA256[:12]}-20261109-01"
 SCHEMA = "wda_t01_m79_20261107_d405"
 
 
@@ -45,7 +46,7 @@ class BootstrapLocalAuthTests(unittest.TestCase):
         rows = rows or [(BATCH, SCHEMA, SHA)]
         lines = []
         for batch, schema, sha in rows:
-            lines.append(f"- 批次：`{batch}`；执行 SHA：`{sha}`。")
+            lines.append(f"- 批次：`{batch}`；代码内容 SHA-256：`{CODE_CONTENT_SHA256}`。")
             lines.append(f"- 本机 `127.0.0.1:3307` 隔离 schema `{schema}`；W0 evidence checks: PASS。")
         self.index.write_text("\n".join(lines), encoding="utf-8")
 
@@ -54,6 +55,7 @@ class BootstrapLocalAuthTests(unittest.TestCase):
         data = self.original.read_bytes()
         manifest = {
             "batch_id": batch, "schema": schema, "port": 3307, "sha": sha,
+            "code_content_sha256": CODE_CONTENT_SHA256,
             "authorization_basis": "127.0.0.1:3307 isolated schema",
             "authorization_source_id": self.AUTH_SOURCE_ID,
             "source": "我明确告诉你使用 mysql -h 127.0.0.1 -P 3307 -u root",
@@ -66,7 +68,8 @@ class BootstrapLocalAuthTests(unittest.TestCase):
         self.manifest.write_text(json.dumps(manifest), encoding="utf-8")
 
     def resolve(self) -> dict[str, str]:
-        with patch.object(bootstrap, "CHANGE", self.change):
+        with patch.object(bootstrap, "CHANGE", self.change), \
+             patch.object(bootstrap.checker, "code_content_sha256", return_value=CODE_CONTENT_SHA256):
             return bootstrap.current_t01_batch(self.index, self.manifest, SHA)
 
     def test_resolves_only_current_manifest_bound_batch(self) -> None:
@@ -93,7 +96,7 @@ class BootstrapLocalAuthTests(unittest.TestCase):
 
     def test_rejects_missing_manifest(self) -> None:
         self.manifest.unlink()
-        with self.assertRaises(FileNotFoundError):
+        with self.assertRaisesRegex(RuntimeError, "validation failed"):
             self.resolve()
 
     def test_rejects_ambiguous_manifest_entries(self) -> None:
@@ -108,7 +111,7 @@ class BootstrapLocalAuthTests(unittest.TestCase):
             self.resolve()
 
     def test_rejects_sha_mismatch(self) -> None:
-        with self.assertRaisesRegex(RuntimeError, "different checkout"):
+        with self.assertRaisesRegex(RuntimeError, "does not bind"):
             bootstrap.current_t01_batch(self.index, self.manifest, "0" * 40)
 
     def test_invalid_old_first_batch_causes_no_database_write_connection(self) -> None:

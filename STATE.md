@@ -1,15 +1,15 @@
 # STATE — 跨会话状态
 
 > 本文件记录当前进行中的工作与上次断点。**每次会话结束前更新**。
-> 最近更新：2026-11-08（MALI-79 当前 SHA 缺 W0/W1a 私有原件；T02 实时批次尚未采集）
+> 最近更新：2026-11-09（MALI-79 固定工作树代码校验已通过；当前 SHA 的 W0 原件缺失，T02 实时批次为 0）
 
 ## 会话状态（GO.md 第一步四字段 · 2026-10-24 起必填）
 
 - **活跃 Change**：`web-delivery-acceptance`（`CHANGE.md` 修订版 G1 复审 4/4 通过；`REQUIREMENT.md` 第八版需求门 4/4 通过；v27/v28 为独立历史工作，既有未提交改动需保护）。此前活跃 change `v27-ui-polish` 的实现、验证与浏览器走查状态见 `.specs/v27-ui-polish/TEST.md`。
   - 前序**已全部提交**：`v25-r25-clearance`（五笔 `bb54ea48/92e62cc7/66913ab1/9531ed8b/45a2526f` + 用户 `34991e73`）· `v24-doc-refresh` · `ui-parity`（`51fd105d`）· `v22-*` 三件 · `v23-multica-import`——**origin/main 已追至 `66aed2d5`（用户自推）**；本会话新笔（`68c54285` + docs）未推，push 与否仍留用户定
-- **当前阶段**：3-task Task 门 3/4 通过；MALI-79 T02 交接与首批定向 verify 契约已修订，待固定工作树合入后进入 4-dev。
-  - **当前 Task**：实际执行分支 `agent/agent/mali-79` 基线 `7f3c7ede`；W0 checker 退出 12、W1a verify 退出 1、T02 两项 verify 均退出 1，持久真实业务批次 0。`TASK.md` 的 T02 handoff/first_batch 规定唯一固定工作树、当前 SHA 校验与首个至多 5 ID 批次。T02 pending，T03～T11 锁定。
-  - **中断任务**：历史受控 handoff 仅有 `9c2ff355` 元数据与 0 批次；旧工作树 T01 清单绑定 `1e8ab671`，不能抵扣当前 SHA。开发执行须先合入本轮任务源，在固定工作树以最终 HEAD 顺序通过 W0→W1a，完成首批 T02 定向 verify，并在同一次运行结束前持久写出首批原件、清单和脱敏证据；失败保留命令、退出码、stderr 与剩余 ID。健康 `consistent=false`、远端/`./logs`/保留时限 `NOT_VERIFIED` 保持原样。
+- **当前阶段**：4-dev：MALI-79 T02 重启执行中；首批定向 verify 已有实现和单测，真实采集仍被 W0/W1a 当前 SHA 原件缺失阻塞。
+  - **当前 Task**：固定树 `/home/malizhi/multica_workspaces/malizhi-ws-cc3bdf9ad6bd/mali-79-d8ef8a310575/worktree`，分支 `agent/agent/mali-79`，HEAD `2e8c67a84fa4067e8e1994d6b95a1a4934a966c8`，`77b9e559` 为祖先。T02 十文件写集内 6 个 tracked 文件有未提交改动，另有进度与 STATE 更新；collector 单测 7/7、checker 21/21、bootstrap 13/13 通过。W0 退出 13；W1a 只运行 verify，退出 1；首批 verify 退出 1；全量 collector/checker 各退出 1。实际 T02 批次为 0，仍 pending，T03～T11 锁定。
+  - **中断任务**：固定树没有当前 SHA 的 T01/T02-1 原件或独立清单，也没有 T02 `batches.json`；历史 handoff 绑定旧 SHA，不能复用。当前 5173/8000 服务来自其它 checkout，未复用；3307 只读见 MySQL 8.0.46、当前无 schema，未建对象或写库。下一步需在同一固定树、最终 SHA 重采 W0 原件与同 SHA 服务探针，先通过 W0，再执行 W1a，最后进行首批 1～5 ID 动作和 `--verify-first-batch`。细节与真实失败输出见 `.specs/web-delivery-acceptance/T02-PROGRESS.md`。健康 `consistent=false`、远端/`./logs`/保留时限 `NOT_VERIFIED` 保持原样。
 - **已留档议题**：`web-acceptance-report-automation`（v2 仅为验收证据自动汇总与报表效率增强，不承接 v1 原始诉求）。
 - **ai_context_doc**：`CLAUDE.md`（2026-10-24 用户选定；`.specs/CONTEXT.md` 已作废不用）
 - **last_intel_scan**：（未跑；按用户选择跳过）

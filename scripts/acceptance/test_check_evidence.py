@@ -127,6 +127,62 @@ def fixture() -> tuple[dict, str, dict[str, str]]:
     return manifest, "remote_environment=NOT_VERIFIED\nraw/batches.json\n", outputs
 
 
+class CurrentT01LocalBindingTests(unittest.TestCase):
+    SOURCE = "我明确告诉你使用 mysql -h 127.0.0.1 -P 3307 -u root"
+    SOURCE_SHA = "07bb8be767d53195e117c2d443b685152a7f4db489a777edeea11a333c867b40"
+    SOURCE_ID = "01a1b6d4-af3f-7162-af89-de9077307076"
+    CODE_SHA = "b" * 64
+    HEAD = "a" * 40
+    BATCH = f"T01-w0-{CODE_SHA[:12]}-20261109-01"
+
+    def setUp(self) -> None:
+        self.temporary = tempfile.TemporaryDirectory()
+        root = Path(self.temporary.name)
+        self.index = root / "01-env.md"
+        self.manifest = root / "originals.manifest.json"
+        self.index.write_text(
+            f"- 批次：`{self.BATCH}`；代码内容 SHA-256：`{self.CODE_SHA}`。\n"
+            "- 隔离 MySQL：`127.0.0.1:3307`；schema：`wda_t01_test`。\n"
+            "- W0 evidence checks: PASS\n", encoding="utf-8")
+        self.manifest.write_text(json.dumps({
+            "batch_id": self.BATCH, "schema": "wda_t01_test", "port": 3307,
+            "sha": self.HEAD, "code_content_sha256": self.CODE_SHA,
+            "source": self.SOURCE, "authorization_source_id": self.SOURCE_ID,
+            "authorization_source_sha256": self.SOURCE_SHA,
+        }), encoding="utf-8")
+
+    def tearDown(self) -> None:
+        self.temporary.cleanup()
+
+    def resolve(self, *, head: str | None = None, code_sha: str | None = None) -> dict[str, object]:
+        with patch.object(checker, "code_content_sha256", return_value=self.CODE_SHA):
+            return checker.current_t01_local_binding(
+                self.index, self.manifest, head or self.HEAD,
+                code_sha or self.CODE_SHA,
+            )
+
+    def test_public_index_binds_code_contents_and_private_manifest_binds_final_head(self) -> None:
+        self.assertEqual(self.resolve(), {
+            "batch_id": self.BATCH, "schema": "wda_t01_test", "port": 3307, "sha": self.HEAD,
+        })
+
+    def test_rejects_old_public_sha_binding(self) -> None:
+        with self.assertRaisesRegex(ValueError, "does not bind"):
+            self.resolve(head="c" * 40)
+
+    def test_rejects_different_code_content(self) -> None:
+        with self.assertRaisesRegex(ValueError, "does not bind"):
+            self.resolve(code_sha="c" * 64)
+
+    def test_rejects_legacy_batch_prefix(self) -> None:
+        self.index.write_text(
+            f"- 批次：`T01-local-w0-{self.CODE_SHA[:12]}-20261109`；代码内容 SHA-256：`{self.CODE_SHA}`。\n"
+            "- 隔离 MySQL：`127.0.0.1:3307`；schema：`wda_t01_test`。\n"
+            "- W0 evidence checks: PASS\n", encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "missing or ambiguous"):
+            self.resolve()
+
+
 class T02LocalClosureTests(unittest.TestCase):
     def validate(self, manifest: dict, index_text: str, outputs: dict[str, str]) -> int:
         with tempfile.TemporaryDirectory() as directory:

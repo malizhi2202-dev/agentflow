@@ -18,6 +18,7 @@ import time
 import urllib.error
 import urllib.request
 from pathlib import Path
+import check_evidence as checker
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -34,11 +35,6 @@ IDENTITIES = (
 )
 T01_RUNTIME_ASSET_DIRS = {"mysql-data", "mysql-dist", "mysql-log", "keyring"}
 AUTH_BATCH_ID = f"T02-1-local-auth-{datetime.now().strftime('%Y%m%d-%H%M%S')}"
-T01_AUTHORIZATION_SOURCE_ID = "01a1b6d4-af3f-7162-af89-de9077307076"
-T01_AUTHORIZATION_SOURCE = "我明确告诉你使用 mysql -h 127.0.0.1 -P 3307 -u root"
-T01_AUTHORIZATION_SOURCE_SHA256 = "07bb8be767d53195e117c2d443b685152a7f4db489a777edeea11a333c867b40"
-
-
 def isolated_schema() -> str:
     return current_t01_batch()["schema"]
 
@@ -51,26 +47,17 @@ def current_t01_batch(index_path: Path | None = None, manifest_path: Path | None
     current_sha = current_sha or subprocess.check_output(
         ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True
     ).strip()
-    text = index_path.read_text(encoding="utf-8")
-    matches = re.findall(r"- 批次：`([A-Za-z0-9_-]+)`；执行 SHA：`([0-9a-f]{40})`。", text)
-    schema_matches = re.findall(r"隔离 schema `([A-Za-z0-9_]+)`", text)
-    if (len(matches) != 1 or len(schema_matches) != 1
-            or not matches[0][0].startswith("T01-local-w0-")
-            or matches[0][1] != current_sha):
-        raise RuntimeError("T01 batch index is missing, ambiguous, or from a different checkout")
-    batch_id, batch_sha = matches[0]
-    schema = schema_matches[0]
+    try:
+        binding = checker.current_t01_local_binding(index_path, manifest_path, current_sha)
+    except (OSError, UnicodeError, ValueError, subprocess.SubprocessError) as exc:
+        raise RuntimeError(f"T01 batch index or private manifest validation failed: {exc}") from exc
+    batch_id, schema = str(binding["batch_id"]), str(binding["schema"])
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    if (manifest.get("batch_id") != batch_id or manifest.get("schema") != schema
-            or manifest.get("port") != 3307 or manifest.get("sha") != current_sha
-            or "127.0.0.1:3307" not in manifest.get("authorization_basis", "")
+    index_text = index_path.read_text(encoding="utf-8")
+    if ("127.0.0.1:3307" not in manifest.get("authorization_basis", "")
             or "isolated schema" not in manifest.get("authorization_basis", "")
-            or manifest.get("authorization_source_id") != T01_AUTHORIZATION_SOURCE_ID
-            or manifest.get("source") != T01_AUTHORIZATION_SOURCE
-            or hashlib.sha256(T01_AUTHORIZATION_SOURCE.encode("utf-8")).hexdigest() != T01_AUTHORIZATION_SOURCE_SHA256
-            or manifest.get("authorization_source_sha256") != T01_AUTHORIZATION_SOURCE_SHA256
-            or "W0 evidence checks: PASS" not in text):
-        raise RuntimeError("T01 private manifest does not bind this batch, schema, port, and SHA")
+            or "W0 evidence checks: PASS" not in index_text):
+        raise RuntimeError("T01 private manifest does not bind this authorized batch")
     entries = manifest.get("originals")
     if not isinstance(entries, list) or not entries:
         raise RuntimeError("T01 private original manifest is missing or empty")
@@ -99,7 +86,7 @@ def current_t01_batch(index_path: Path | None = None, manifest_path: Path | None
         data = path.read_bytes()
         if len(data) != listed[relative][0] or hashlib.sha256(data).hexdigest() != listed[relative][1]:
             raise RuntimeError("T01 private original hash does not match its manifest")
-    return {"batch_id": batch_id, "schema": schema, "port": str(manifest["port"]), "sha": batch_sha}
+    return {"batch_id": batch_id, "schema": schema, "port": str(manifest["port"]), "sha": str(binding["sha"])}
 
 
 def validate_role(identity: str, role: str, permissions: list[str], expected_admin: bool) -> bool:

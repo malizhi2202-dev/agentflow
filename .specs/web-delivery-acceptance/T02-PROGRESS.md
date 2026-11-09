@@ -91,6 +91,17 @@ The required `&&` chain stops at collector verification, so the checker and diff
 - 实时 I/B/C 批次仍 0；T02 原件/哈希链、唯一 owner 冻结和同 SHA 干净检出复验未完成。未改 REQUIREMENT/DESIGN/产品代码或其它 tracked 文件；当前只追加本进度工件。保持 T02 pending、T03～T11 锁定。
 - 下一步：从当前 HEAD 的隔离服务与本机隔离 MySQL 重新执行 T01，逐件生成并验证新私有清单和探针原件；W0 通过后再按 TASK 精确重跑 W1a/T02-1 同 SHA verify，随后才逐批采集 T02。登记远端和 `./logs` 继续 NOT_VERIFIED。
 
+## 2026-11-09 固定工作树首批检查点续跑
+
+- 固定工作树：`/home/malizhi/multica_workspaces/malizhi-ws-cc3bdf9ad6bd/mali-79-d8ef8a310575/worktree`；分支 `agent/agent/mali-79`；HEAD `77b9e5597ee5edf363315808d4e11b61e83db275`，任务源 `77b9e559` 为祖先。固定树原有 4 个未提交文件变更均在 TASK 十文件写集内；本轮继续了其中的首批 verify 实现，并修改 auth/checker/tests，当前共有 8 个 tracked 文件变更，无其它 tracked 越界。
+- 私有原件恢复核查：全盘只读搜索未找到 T01 `originals.manifest.json`、T02-1 独立 manifest 或 T02 `batches.json`。历史 handoff 仅记旧 SHA/0 个批次；未复制。T01/T02-1/T02 raw 目录在固定树均不存在。`git check-ignore -v` 确认 raw 路径由 `.gitignore:26,29,30` 忽略。
+- 本机 MySQL 只读探针 `mysql --protocol=TCP -h127.0.0.1 -P3307 -uroot --batch --skip-column-names -e 'SELECT VERSION(), DATABASE(), @@port'` 返回 `8.0.46-0ubuntu0.22.04.4 / NULL / 3307`。当前 5173 前端与 8000 API 属主 checkout（不是固定树），未复用；没有建 schema、创建用户或写入数据库。固定树 Python 私有环境为 3.14.6。
+- 已查阅 L-002 和 L-014：隔离 schema/应用验证不得依赖残留库或 SQLite 结果。当前计划仍要求本固定树唯一新 schema、同 SHA API/前端和真实 MySQL探针；不以只读版本结果放行。
+- 实现：`collect_t02.py --verify-first-batch` 现要求 1～5 个真实 B/C ID、分母/owner、同 SHA、真实命令/退出码、明确 I 前置、至少一个成功动作；同时检查 0700/0600、拒绝符号链接/路径逃逸、逐件哈希、独立 `originals.manifest.json` 和敏感/截图 OCR 扫描。认证来源核验已从历史 source ID/SHA 更新到批准评论 `01a1b6d4-af3f-7162-af89-de9077307076` / `07bb8be767d53195e117c2d443b685152a7f4db489a777edeea11a333c867b40`；checker 和 bootstrap 测试覆盖旧来源拒绝。`test_check_evidence.py` 的绑定测试改用受控 fixture，不再依赖工作树当前是否有 T01 私有清单（对应 L-002）。
+- RED/GREEN：来源绑定测试先失败，修正后通过；focused `T01ManifestScanTests` 4/4、`BootstrapLocalAuthTests` 13/13 通过。首批有效 fixture 通过；将状态改为 BLOCKED 或删掉独立 manifest 均被拒绝；目录 0755 也被拒绝。
+- 当前 verify：`test_collect_t02.py` 7/7、`test_check_evidence.py` 17/17、`test_bootstrap_local_auth.py` 13/13 均通过。checker 单测输出既有 `backend/config.py:190` 未关闭文件 `ResourceWarning`。T01 精确 checker 退出 13（缺 raw/local-runtime、独立清单、索引标记及探针原件）；W1a `bootstrap_local_auth.py --verify` 退出 1，在数据库写入前因当前 T01 批次缺失而拒绝。首批 verify 退出 1（raw 目录缺失）；全量 collector 退出 1（缺 `T02/raw/batches.json`）；T02 checker 退出 1（缺 raw、Network/HAR、截图、响应、逐请求日志）。TASK 精确 verify 链在全量 collector 处退出 1；`git diff --check` 单独退出 0。
+- 已完成：首批 verifier 实现与测试；未完成：W0/T01 当前 SHA 原件、W1a/T02-1 身份批次及独立清单、首批真实 B/C 动作与 I 前置、T02 原件/manifest、同 SHA 干净检出复验及全量 verify。T02 批次仍为 0、T02 pending、T03～T11 锁定。下一步在固定树启动同 SHA 隔离服务、用 3307 自建仅本任务 schema，完整落盘 W0 原件/manifest 后重跑 W0，再顺序执行 W1a 并生成其独立清单；两者均退出 0 才能运行首批业务动作与定向 verify。不要复用不匹配当前 HEAD 的既有服务或历史原件。
+
 ## 2026-11-07 “继续”裁决后的复核
 
 - 当前 HEAD `23cba6d6e2a9f07725b49da9e88b0590506eda4c`；批准任务源 `c3321d67` 与 W0/W1a 先决 SHA `9eba4c2e` 是祖先。短 SHA `95beed4c` 未被本地解析（`git merge-base --is-ancestor 95beed4c HEAD` 返回 2），需以 issue 记录中的完整 SHA/对象复核；不据此声称前置通过。
@@ -153,3 +164,30 @@ The required `&&` chain stops at collector verification, so the checker and diff
 - 执行中误读了不在 TASK read_files 中的 `backend/config.py`（R7.3 读取边界）；发现后立即停止继续读取/使用该文件内容。服务未启动，MySQL 已停止。另一次发行包服务启动尝试的 stderr 摘要为 socket 路径过长和 MySQL X 端口占用；后续改用短 socket/禁用 X plugin 后才完成只读连通探针，随后已停止实例。不得复用失败尝试输出为 W0 原件。
 - 已排除：共享 3307 实例不满足官方发行包隔离要求；系统安装 `mysqld` 不作为本轮自建实例；长 workspace socket 路径不可用；MySQL X 默认端口已被占用；本地 MySQL 包自带 client 因缺 `libncurses.so.5` 无法运行，使用系统 mysql client 通过 TCP 连到本轮私有实例，版本/端口/主体均验证成功。
 - 下一步：先按 R7.3 由负责人决定是将 `backend/config.py` 增入 W0 read_files，还是由具备合法读集的执行者继续；随后重新确认服务启动路径，仅生成当前 SHA 的原始探针、独立清单并完成敏感扫描，W0 精确 verify 退出 0 后再跑 W1a。此处无复用旧 SHA 原件或历史 PASS。
+
+## 2026-11-09 MALI-97 fixed worktree continuation
+
+- 依据 MALI-97 指定固定 checkout `/home/malizhi/multica_workspaces/malizhi-ws-cc3bdf9ad6bd/mali-79-d8ef8a310575/worktree`，HEAD `2e8c67a84fa4067e8e1994d6b95a1a4934a966c8`，任务源 `77b9e559` 已是祖先。旧临时 worktree 的原件不匹配当前源码；主项目历史 handoff 绑定旧 SHA `9c2ff355`，均未复用。
+- 本轮只读 MySQL 3307 探测：8.0.46，root@localhost，当前无 schema；目标 schema/user 均不存在。未创建数据库对象，因为 W0 索引和私有原件未能通过当前校验。
+- 当前 tracked 改动仍在 TASK 声明写集/阶段工件范围。按 Python 3.14.6 venv 执行 collector 单测：7/7 通过。`test_bootstrap_local_auth.py`：13 例中 5 个错误，因测试 fixture 的隔离 schema 行格式与 W0 binding parser 不一致（`ValueError: T01 current W0 index is missing or ambiguous` / `T01 current W0 manifest does not bind this checkout`）。`test_check_evidence.py`：21 例中 1 error、2 failures，同为 fixture 与 W0 binding 行格式不一致。`git diff --check` 退出 0。较早一次 unittest 模块导入命令因未将 `scripts/acceptance` 放入模块路径而失败，不作为产品证据。
+- 未运行 W0/T01 精确 verify、W1a/T02-1 verify 或首批采集；无可持久交接的 `T02/raw/batches.json`、独立 manifest 或业务原件。不得宣告 T02 通过，T03–T11 保持锁定。
+- 下一步：先统一 W0 public index 的 schema 行解析/测试 fixture，去除授权原文存储依赖并使两组单测全绿；提交最终源码后按新 HEAD 重采 W0 与 W1a 原件、精确验证，再执行 1–5 个真实 B/C ID。当前阻塞是校验代码与 fixture 尚未闭合，未触碰 3307 数据。
+
+## 2026-11-09 parser fixture 修复与重采前置复核
+
+- 恢复起点：同一固定工作树，HEAD `2e8c67a84fa4067e8e1994d6b95a1a4934a966c8`；批准任务源 `77b9e5597ee5edf363315808d4e11b61e83db275` 是祖先。当前 8 个 tracked 改动仍在 T02 十文件写集内；中断产物为本 PROGRESS。未改 DESIGN/产品代码。
+- 已查阅 LESSONS L-002（MySQL/测试不得依赖环境残留状态；修订测试使用受控 fixture）与 L-014（SQLite 全绿不代表 MySQL；仍要求隔离真实 MySQL）。
+- Python 精确版本断言 `test "$(.venv-t01/bin/python --version)" = "Python 3.14.6"` 通过。任务单测：`unittest discover -s scripts/acceptance -p 'test_collect_t02.py'` 7/7；`test_check_evidence.py` 21/21；`test_bootstrap_local_auth.py` 13/13，均退出 0。checker 有 `backend/config.py:190` 未关闭文件 ResourceWarning。`git diff --check` 退出 0。
+- 当前 W0/W1a 重采前置真实复验：`check_evidence.py --task T01` 退出 13，缺 T01 raw/local-runtime、清单、当前批次与探针原件；`bootstrap_local_auth.py --verify` 退出 1，`T01 current W0 index is missing or ambiguous`。W1a 失败发生在 DB 写入前。
+- 首批/全量证据复验：`collect_t02.py --verify` 退出 1，缺 `evidence/T02/raw/batches.json`；`collect_t02.py --verify-first-batch` 退出 1，T02 raw 目录缺失；`check_evidence.py --task T02` 退出 1，Network/HAR、截图、响应及逐请求日志缺失。当前 T02 批次仍为 0。
+- `git check-ignore -v` 确认 T01/T02-1/T02 raw 路径分别命中 `.gitignore:26,29,30`；扫描未发现任何 raw 子目录或私有原件，因而无需外部 handoff。3307 及同 SHA 本地服务未启动、未写数据库；无可运行的 T01/W1a 环境原件可复用。
+- 下一步：在固定树先确定实现最终提交 SHA，再按同 SHA 启动/验证受控 MySQL、API/前端并重采 T01（当前授权源与隔离 schema），W0 精确 verify 退出 0 后执行 W1a；不得跳过 W0/W1a 直接跑首批。首批与全量仍未完成，T02 pending，T03～T11 锁定。
+
+## 2026-11-09 MALI-79 fixed worktree checkpoint
+
+- 固定工作树仍为 `/home/malizhi/multica_workspaces/malizhi-ws-cc3bdf9ad6bd/mali-79-d8ef8a310575/worktree`，分支 `agent/agent/mali-79`，当前 HEAD `2e8c67a84fa4067e8e1994d6b95a1a4934a966c8`；`77b9e559` 是祖先。当前脏文件仅为 TASK 写集内证据索引/验收脚本与测试，加阶段进度及 STATE；没有 T02 原件或批次数据。
+- 复核 TASK 原件后按 Python 3.14.6 环境重跑测试：`test_collect_t02.py` 7/7、`test_check_evidence.py` 21/21、`test_bootstrap_local_auth.py` 13/13；三条命令均退出 0。checker 测试输出既有 `backend/config.py:190` ResourceWarning，但测试通过。`git diff --check` 退出 0。此前记录中的 fixture 失败已由现有脏改动修正，不代表本次当前结果。
+- W0 精确前置 `check_evidence.py --task T01` 退出 13：缺 T01/raw、T01/local-runtime、原件独立 manifest、当前批次绑定与必需 probe output。W0 不通过，故未进行任何数据库写、未继续 W1a 采集或服务启动。
+- 顺序门禁探测：`bootstrap_local_auth.py --verify` 退出 1，报当前 W0 index 缺失/歧义；`collect_t02.py --verify-first-batch` 退出 1，T02 first-batch raw 目录缺失/权限不符；`collect_t02.py --verify` 退出 1，缺 `T02/raw/batches.json`；`check_evidence.py --task T02` 退出 1，缺 T02 raw、Network/HAR、screenshots、responses、request logs 五类证据。MySQL 3307 只读可达但无 schema；没有同 SHA 本 checkout 服务可复用，未使用其它 checkout 的 5173/8000 服务。
+- `git check-ignore -v` 对 T01 `originals.manifest.json` 与 T02 `batches.json` 均退出 0，分别命中 `.gitignore:27` 与 `:30`。目前没有文件可移交；未伪造 manifest 或将旧 SHA/静态探针充作成功证据。T02 仍 pending、T03–T11 锁定。
+- 断点：当前 HEAD 的同 SHA W0 独立原件/探针缺失，W1a→首批依赖因此不能启动；历史 handoff 绑定旧 SHA，不能复用。现有代码与测试已通过，但首批/全量验收未通过。下一次应在任务允许路径重采 W0 原件与同 SHA 服务探针，W0 精确 verify 通过后才运行 W1a，再启动首批 1–5 个 ID 与定向 verify。

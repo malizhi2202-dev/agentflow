@@ -840,25 +840,42 @@ def t02_expected_flow_ids() -> set[str]:
     return set(re.findall(r"\bI-\d+\b", appendix))
 
 
-def current_t01_local_binding() -> dict[str, object]:
-    """Read the one W0 batch and ensure its manifest belongs to this checkout."""
-    index_path = EVIDENCE_ROOT / "01-env.md"
-    manifest_path = EVIDENCE_ROOT / "T01" / "local-runtime" / "originals.manifest.json"
+def code_content_sha256() -> str:
+    """Hash the stable code tree used to bind a public W0 index."""
+    listing = subprocess.check_output(
+        ["git", "ls-tree", "-r", "HEAD", "--", "backend", "frontend", "scripts", ".gitignore"],
+    )
+    return hashlib.sha256(listing).hexdigest()
+
+
+def current_t01_local_binding(
+    index_path: Path | None = None, manifest_path: Path | None = None,
+    current_sha: str | None = None, current_code_sha: str | None = None,
+) -> dict[str, object]:
+    """Read one W0 batch; bind the index to code contents and private manifest to HEAD."""
+    index_path = index_path or EVIDENCE_ROOT / "01-env.md"
+    manifest_path = manifest_path or EVIDENCE_ROOT / "T01" / "local-runtime" / "originals.manifest.json"
     text = index_path.read_text(encoding="utf-8")
-    batches = re.findall(r"- 批次：`([A-Za-z0-9_-]+)`；执行 SHA：`([0-9a-f]{40})`。", text)
-    schemas = re.findall(r"隔离 schema `([A-Za-z0-9_]+)`", text)
+    batches = re.findall(
+        r"- 批次：`(T01-w0-[0-9a-f]{12}-\d{8}-\d{2})`；代码内容 SHA-256：`([0-9a-f]{64})`。",
+        text,
+    )
+    schemas = re.findall(r"(?:隔离 schema|schema)：?\s*`?([A-Za-z0-9_]+)`?", text)
     if len(batches) != 1 or len(schemas) != 1 or "W0 evidence checks: PASS" not in text:
         raise ValueError("T01 current W0 index is missing or ambiguous")
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    batch_id, sha = batches[0]
-    current_sha = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
-    if (manifest.get("batch_id") != batch_id or manifest.get("schema") != schemas[0]
-            or manifest.get("port") != 3307 or manifest.get("sha") != sha
+    batch_id, indexed_code_sha = batches[0]
+    current_sha = current_sha or subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).decode().strip()
+    current_code_sha = current_code_sha or code_content_sha256()
+    if (not batch_id.startswith(f"T01-w0-{indexed_code_sha[:12]}-")
+            or indexed_code_sha != current_code_sha
+            or manifest.get("code_content_sha256") != current_code_sha
+            or manifest.get("batch_id") != batch_id or manifest.get("schema") != schemas[0]
+            or manifest.get("port") != 3307 or manifest.get("sha") != current_sha
             or manifest.get("authorization_source_id") != LOCAL_T01_AUTHORIZATION_SOURCE_ID
-            or manifest.get("authorization_source_sha256") != LOCAL_T01_AUTHORIZATION_SOURCE_SHA256
-            or sha != current_sha):
+            or manifest.get("authorization_source_sha256") != LOCAL_T01_AUTHORIZATION_SOURCE_SHA256):
         raise ValueError("T01 current W0 manifest does not bind this checkout")
-    return {"batch_id": batch_id, "schema": schemas[0], "port": 3307, "sha": sha}
+    return {"batch_id": batch_id, "schema": schemas[0], "port": 3307, "sha": current_sha}
 
 
 def t02_local_closure_issues(manifest: object, index_text: str = "") -> list[str]:
@@ -1335,7 +1352,12 @@ def scan_t01_w0() -> int:
         authorization = manifest.get("authorization_basis")
         authorization_hash = manifest.get("authorization_source_sha256")
         port_match = re.search(r"隔离 MySQL：`127\.0\.0\.1:(\d+)`；schema：`(wda_t01_[A-Za-z0-9_]+)`", index)
-        batch_match = re.search(r"- 批次：`([A-Za-z0-9_-]+)`；执行 SHA：`([0-9a-f]{40})`。", index)
+        batch_match = re.search(
+            r"- 批次：`(T01-w0-[0-9a-f]{12}-\d{8}-\d{2})`；代码内容 SHA-256：`([0-9a-f]{64})`。",
+            index,
+        )
+        current_sha = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+        current_code_sha = code_content_sha256()
         source_id = manifest.get("authorization_source_id")
         if (not isinstance(authorization, str)
                 or port_match is None or batch_match is None
@@ -1343,10 +1365,13 @@ def scan_t01_w0() -> int:
                 or "isolated MySQL" not in authorization
                 or source_id != LOCAL_T01_AUTHORIZATION_SOURCE_ID
                 or authorization_hash != LOCAL_T01_AUTHORIZATION_SOURCE_SHA256
+                or not batch_match.group(1).startswith(f"T01-w0-{batch_match.group(2)[:12]}-")
+                or batch_match.group(2) != current_code_sha
+                or manifest.get("code_content_sha256") != current_code_sha
                 or manifest.get("port") != int(port_match.group(1))
                 or manifest.get("schema") != port_match.group(2)
                 or manifest.get("batch_id") != batch_match.group(1)
-                or manifest.get("sha") != batch_match.group(2)):
+                or manifest.get("sha") != current_sha):
             report(manifest_path, "t01_original_manifest_source_or_authorization_missing")
             failures += 1
     except (OSError, UnicodeError, json.JSONDecodeError, KeyError, TypeError):
@@ -1415,7 +1440,10 @@ def scan_t01_w0() -> int:
         report(index_path, "t01_independent_original_manifest_not_indexed")
         failures += 1
 
-    batch_match = re.search(r"- 批次：`([A-Za-z0-9_-]+)`；执行 SHA：`([0-9a-f]{40})`。", index)
+    batch_match = re.search(
+        r"- 批次：`(T01-w0-[0-9a-f]{12}-\d{8}-\d{2})`；代码内容 SHA-256：`([0-9a-f]{64})`。",
+        index,
+    )
     port_match = re.search(r"隔离 MySQL：`127\.0\.0\.1:(\d+)`；schema：`(wda_t01_[A-Za-z0-9_]+)`", index)
     required_markers = (
         "mysql-read.txt", "mysql-write-denied.txt",
@@ -1423,7 +1451,9 @@ def scan_t01_w0() -> int:
         "local-runtime/audit.log", "local-runtime/permission-check.txt",
         "W1a locked", "NOT_VERIFIED", "2026-11-21",
     )
-    if batch_match is None or port_match is None:
+    if (batch_match is None or port_match is None
+            or batch_match.group(2) != code_content_sha256()
+            or not batch_match.group(1).startswith(f"T01-w0-{batch_match.group(2)[:12]}-")):
         report(index_path, "t01_current_batch_or_local_mysql_binding_missing")
         failures += 1
         batch_id = ""
