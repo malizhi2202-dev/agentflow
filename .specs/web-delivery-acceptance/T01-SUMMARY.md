@@ -113,6 +113,19 @@ BLOCKED .specs/web-delivery-acceptance/evidence/T01/raw: t01_required_probe_outp
 - **R6 领域准确性**：区分“原执行轮 T02-1 命令通过”与“W1a 同 SHA 干净检出门仍 pending”；公开索引保留未验证状态，不把历史 SHA 结果表述为当前通过。
 - **经验复核**：已查阅 L-002，本摘要记录隔离 schema 与服务探针的历史结果；已查阅 L-014，MySQL 结果没有用 SQLite 替代。当前复核缺少同 SHA 私有原件，故不重试历史成功结论，也不将其升级为当前证据。
 
+## MALI-99 开发续跑（冻结前记录）
+
+- **本轮结论**：W0/T01 仍待最终 SHA 的真实采集与受限交接；未复用任何旧 SHA 原件，也未声明 W0 通过。T02 保持 pending，实时业务批次 0。
+- **已纳入基线**：合入 `1454299d` 校验器修订及 `4675985f` Task 门修订；其后在授权写集内调整校验器，使公开索引只提供待验状态、代码内容标识与 handoff 定位，最终 SHA、端口、schema、批次和通过结果须由受限 manifest/probe 绑定。当前尚未冻结最终源码 SHA。
+- **稳定代码内容标识**：`068da8cdf1d366a0d5d251ae9ebe841798280afb66d51b7bad4d430816e87e4c`（`git ls-tree -r HEAD -- backend frontend scripts .gitignore | sha256sum`；校验器与回归测试已提交，后续仅改 `.specs/` 跟踪输出）。
+- **Python 环境**：Python 3.14.6；以 `python3.14 -m venv .specs/web-delivery-acceptance/.venv-t01` 建立私有可重建环境，依赖由 `backend/requirements.txt` 安装。结束前须清理该被忽略环境并确认 `test ! -d .specs/web-delivery-acceptance/.venv-t01` 退出 0。
+- **回归**：`.specs/web-delivery-acceptance/.venv-t01/bin/python -m unittest discover -s scripts/acceptance -p 'test_check_evidence.py'` → `Ran 25 tests / OK`；`git diff --check` → 退出 0。加入覆盖公开索引仅待验/定位、稳定代码内容标识、最终源码与服务 SHA、实际 loopback 端口和 MySQL datasource 绑定，以及 3307、PostgreSQL、跨实例/SHA、缺少私有 PASS 回执的拒绝用例。
+- **阶梯与 6 维自查**：该校验属于 T01 `done` 必需能力；复用现有 checker/标准库 hashlib 与 git 命令，无新依赖。R1 函数职责限定为稳定标识和绑定校验；R2 改动只在声明写集；R3 不复制 datasource 解析；R4 不新增框架或通用层；R5 无反向依赖；R6 用 `code_content_sha256`、`service_sha`、`w0_status` 表达领域绑定。无未接受的 Major 项。
+- **MySQL 边界**：`ss -ltnp '( sport = :3307 )'` 显示既有 `mysqld` PID 989 监听；不连接写入、不停止、不改配置。尚未在本轮启动自建 MySQL 或创建 schema；W0 实际 datasource、健康及只读权限探针均待执行。
+- **Lessons（R1.8）**：已查阅 L-002；本轮使用独立 schema/真实任务实例，不依赖仓库里碰巧存在的已迁移库，故不重试共享库路径。已查阅 L-014；本轮仍要求真实 MySQL，不以 SQLite 测试替代方言证据。
+- **越界检查（R6.5）**：本轮跟踪改动限于 `T01-SUMMARY.md`、`evidence/01-env.md`、`scripts/acceptance/check_evidence.py`、`scripts/acceptance/test_check_evidence.py`，均在 MALI-99 与 T01 授权写集内；`STATE.md` 未修改。
+- **受限交接**：公开索引定位到项目受限目录 `.specs/web-delivery-acceptance/evidence/T01/handoff/`。当前无本轮 raw/manifest/probe，待最终 SHA 采集、逐件核验、持久交接及同 SHA 干净检出复验完成后，只在受限 handoff 与 issue 回执记录动态结果。
+
 ## 越界检查（R6.5）
 
 ```text
