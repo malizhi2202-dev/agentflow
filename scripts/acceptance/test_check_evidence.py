@@ -102,7 +102,7 @@ def fixture() -> tuple[dict, str, dict[str, str]]:
 
     operations = sorted(checker.t02_expected_operations())
     flow_ids = checker.t02_expected_flow_ids()
-    t01_binding = checker.current_t01_local_binding()
+    t01_binding = {"batch_id": "T01-test", "schema": "wda_t01_test", "port": 13317, "sha": "a" * 40}
     manifest = {
         "batch_id": umbrella, "environment": "local substitute",
         "database": t01_binding["schema"], "database_port": t01_binding["port"],
@@ -139,7 +139,10 @@ class T02LocalClosureTests(unittest.TestCase):
             index = Path(directory) / "02-denominator.md"
             index.write_text(index_text, encoding="utf-8")
             with contextlib.redirect_stdout(io.StringIO()):
-                return checker.validate_t02_batches(raw, index)
+                with patch.object(checker, "current_t01_local_binding", return_value={
+                    "batch_id": "T01-test", "schema": "wda_t01_test", "port": 13317, "sha": "a" * 40,
+                }):
+                    return checker.validate_t02_batches(raw, index)
 
     def test_complete_local_closure_passes(self) -> None:
         manifest, index, outputs = fixture()
@@ -151,9 +154,9 @@ class T02LocalClosureTests(unittest.TestCase):
         self.assertGreater(self.validate(manifest, index, outputs), 0)
 
     def test_current_t01_schema_binding_passes(self) -> None:
-        manifest, index, outputs = fixture()
-        self.assertEqual(manifest["database"], checker.current_t01_local_binding()["schema"])
-        self.assertEqual(self.validate(manifest, index, outputs), 0)
+        sample = T01DynamicMySQLBindingTests().binding()
+        binding = checker.validate_t01_binding(sample["index"], sample["manifest"], sample["current_sha"])
+        self.assertEqual(binding["schema"], "wda_t01_run1")
 
     def test_old_schema_or_batch_binding_is_nonzero(self) -> None:
         manifest, index, outputs = fixture()
@@ -234,13 +237,13 @@ class T01ManifestScanTests(unittest.TestCase):
         source_hash = hashlib.sha256(source.encode("utf-8")).hexdigest()
         return {
             "source": source,
-            "authorization_source_id": "01a1b6be-099c-7354-8836-4bc57d2fb157",
+            "authorization_source_id": checker.LOCAL_T01_AUTHORIZATION_SOURCE_ID,
             "authorization_source_sha256": source_hash,
-            "authorization_basis": "Approved for isolated MySQL at 127.0.0.1:3307",
+            "authorization_basis": "Approved for isolated MySQL at actual loopback port",
         }
 
     def test_bound_provenance_is_scanned_without_misclassifying_its_field_name(self) -> None:
-        source = "approved ruling text"
+        source = checker.LOCAL_T01_AUTHORIZATION_SOURCE
         document = self.document(source)
         with patch.object(checker, "LOCAL_T01_AUTHORIZATION_SOURCE_SHA256", document["authorization_source_sha256"]):
             self.assertTrue(self.scan(document))
@@ -251,11 +254,57 @@ class T01ManifestScanTests(unittest.TestCase):
             self.assertFalse(self.scan(document))
 
     def test_other_sensitive_fields_remain_blocked(self) -> None:
-        source = "approved ruling text"
+        source = checker.LOCAL_T01_AUTHORIZATION_SOURCE
         document = self.document(source)
         document["api_key"] = "synthetic-value"
         with patch.object(checker, "LOCAL_T01_AUTHORIZATION_SOURCE_SHA256", document["authorization_source_sha256"]):
             self.assertFalse(self.scan(document))
+
+
+class T01DynamicMySQLBindingTests(unittest.TestCase):
+    def binding(self, *, port: int = 13317, host: str = "127.0.0.1",
+                datasource: str = "mysql+pymysql://127.0.0.1:13317/wda_t01_run1",
+                service_sha: str = "a" * 40, manifest_port: int = 13317,
+                manifest_host: str = "127.0.0.1", manifest_schema: str = "wda_t01_run1",
+                manifest_sha: str = "a" * 40) -> dict:
+        index = (
+            f"隔离 MySQL：`{host}:{port}`；schema：`wda_t01_run1`\n"
+            f"datasource：`{datasource}`\n"
+            f"- 批次：`T01-w0-a1-20261109-01`；执行 SHA：`{service_sha}`。\n"
+        )
+        manifest = {
+            "batch_id": "T01-w0-a1-20261109-01", "host": manifest_host,
+            "port": manifest_port, "schema": manifest_schema, "sha": manifest_sha,
+            "datasource": datasource,
+        }
+        return {"index": index, "manifest": manifest, "current_sha": "a" * 40}
+
+    def test_accepts_actual_isolated_port_and_matching_mysql_datasource(self) -> None:
+        values = self.binding()
+        result = checker.validate_t01_binding(values["index"], values["manifest"], values["current_sha"])
+        self.assertEqual(result, {"batch_id": "T01-w0-a1-20261109-01", "host": "127.0.0.1",
+                                  "port": 13317, "schema": "wda_t01_run1", "sha": "a" * 40})
+
+    def test_rejects_3307_when_index_manifest_otherwise_match(self) -> None:
+        values = self.binding(port=3307, manifest_port=3307,
+                              datasource="mysql+pymysql://127.0.0.1:3307/wda_t01_run1")
+        self.assertIsNone(checker.validate_t01_binding(values["index"], values["manifest"], values["current_sha"]))
+
+    def test_rejects_postgresql_datasource(self) -> None:
+        values = self.binding(datasource="postgresql://127.0.0.1:13317/wda_t01_run1")
+        self.assertIsNone(checker.validate_t01_binding(values["index"], values["manifest"], values["current_sha"]))
+
+    def test_rejects_manifest_port_or_instance_mismatch(self) -> None:
+        values = self.binding(manifest_port=13318)
+        self.assertIsNone(checker.validate_t01_binding(values["index"], values["manifest"], values["current_sha"]))
+        values = self.binding(manifest_host="localhost")
+        self.assertIsNone(checker.validate_t01_binding(values["index"], values["manifest"], values["current_sha"]))
+
+    def test_rejects_cross_sha_binding(self) -> None:
+        values = self.binding(manifest_sha="b" * 40)
+        self.assertIsNone(checker.validate_t01_binding(values["index"], values["manifest"], values["current_sha"]))
+        values = self.binding(service_sha="b" * 40, manifest_sha="b" * 40)
+        self.assertIsNone(checker.validate_t01_binding(values["index"], values["manifest"], values["current_sha"]))
 
 
 if __name__ == "__main__":
