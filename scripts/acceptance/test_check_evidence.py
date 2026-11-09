@@ -9,6 +9,7 @@ import re
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import check_evidence as checker
 
@@ -101,9 +102,12 @@ def fixture() -> tuple[dict, str, dict[str, str]]:
 
     operations = sorted(checker.t02_expected_operations())
     flow_ids = checker.t02_expected_flow_ids()
+    t01_binding = checker.current_t01_local_binding()
     manifest = {
         "batch_id": umbrella, "environment": "local substitute",
-        "database": "agentflow_t01_local", "remote_environment": "NOT_VERIFIED",
+        "database": t01_binding["schema"], "database_port": t01_binding["port"],
+        "t01_batch_id": t01_binding["batch_id"], "service_sha": t01_binding["sha"],
+        "remote_environment": "NOT_VERIFIED",
         "counts": {"I": len(expected["I"]), "I_flow": len(flow_ids),
                    "I_standalone": len(expected["I"] - flow_ids),
                    "B": len(expected["B"]), "C": len(expected["C"]),
@@ -144,6 +148,17 @@ class T02LocalClosureTests(unittest.TestCase):
     def test_probe_fail_is_nonzero(self) -> None:
         manifest, index, outputs = fixture()
         manifest["probes"]["mysql"].update(status="FAIL", exit_code=1)
+        self.assertGreater(self.validate(manifest, index, outputs), 0)
+
+    def test_current_t01_schema_binding_passes(self) -> None:
+        manifest, index, outputs = fixture()
+        self.assertEqual(manifest["database"], checker.current_t01_local_binding()["schema"])
+        self.assertEqual(self.validate(manifest, index, outputs), 0)
+
+    def test_old_schema_or_batch_binding_is_nonzero(self) -> None:
+        manifest, index, outputs = fixture()
+        manifest["database"] = "agentflow_t01_local"
+        manifest["t01_batch_id"] = "T01-old-batch"
         self.assertGreater(self.validate(manifest, index, outputs), 0)
 
     def test_missing_probe_output_is_nonzero(self) -> None:
@@ -203,6 +218,44 @@ class T02LocalClosureTests(unittest.TestCase):
             checker.t02_route_module_issues([assignment], {operation_by_id["I-001"]: {"routes.projects_api"}}),
             ["t02_runtime_route_module_mismatch", "t02_runtime_route_owner_mismatch"],
         )
+
+
+class T01ManifestScanTests(unittest.TestCase):
+    def scan(self, document: dict) -> bool:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "originals.manifest.json"
+            path.write_text(json.dumps(document), encoding="utf-8")
+            with contextlib.redirect_stdout(io.StringIO()):
+                return checker.scan_t01_manifest(path)
+
+    def document(self, source: str) -> dict:
+        import hashlib
+
+        source_hash = hashlib.sha256(source.encode("utf-8")).hexdigest()
+        return {
+            "source": source,
+            "authorization_source_id": "01a1b6be-099c-7354-8836-4bc57d2fb157",
+            "authorization_source_sha256": source_hash,
+            "authorization_basis": "Approved for isolated MySQL at 127.0.0.1:3307",
+        }
+
+    def test_bound_provenance_is_scanned_without_misclassifying_its_field_name(self) -> None:
+        source = "approved ruling text"
+        document = self.document(source)
+        with patch.object(checker, "LOCAL_T01_AUTHORIZATION_SOURCE_SHA256", document["authorization_source_sha256"]):
+            self.assertTrue(self.scan(document))
+
+    def test_unbound_provenance_is_not_exempted_from_sensitive_scan(self) -> None:
+        document = self.document("unapproved text")
+        with patch.object(checker, "LOCAL_T01_AUTHORIZATION_SOURCE_SHA256", "0" * 64):
+            self.assertFalse(self.scan(document))
+
+    def test_other_sensitive_fields_remain_blocked(self) -> None:
+        source = "approved ruling text"
+        document = self.document(source)
+        document["api_key"] = "synthetic-value"
+        with patch.object(checker, "LOCAL_T01_AUTHORIZATION_SOURCE_SHA256", document["authorization_source_sha256"]):
+            self.assertFalse(self.scan(document))
 
 
 if __name__ == "__main__":

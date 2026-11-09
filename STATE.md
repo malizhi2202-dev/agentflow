@@ -1,15 +1,15 @@
 # STATE — 跨会话状态
 
 > 本文件记录当前进行中的工作与上次断点。**每次会话结束前更新**。
-> 最近更新：2026-11-05（web-delivery-acceptance TASK 门 3/4 通过，工程效能反对意见已纳入 T10/T11；逐 task 自动化票均为 👤；交接 4-dev）
+> 最近更新：2026-11-08（MALI-79 当前 SHA 缺 W0/W1a 私有原件；T02 实时批次尚未采集）
 
 ## 会话状态（GO.md 第一步四字段 · 2026-10-24 起必填）
 
 - **活跃 Change**：`web-delivery-acceptance`（`CHANGE.md` 修订版 G1 复审 4/4 通过；`REQUIREMENT.md` 第八版需求门 4/4 通过；v27/v28 为独立历史工作，既有未提交改动需保护）。此前活跃 change `v27-ui-polish` 的实现、验证与浏览器走查状态见 `.specs/v27-ui-polish/TEST.md`。
   - 前序**已全部提交**：`v25-r25-clearance`（五笔 `bb54ea48/92e62cc7/66913ab1/9531ed8b/45a2526f` + 用户 `34991e73`）· `v24-doc-refresh` · `ui-parity`（`51fd105d`）· `v22-*` 三件 · `v23-multica-import`——**origin/main 已追至 `66aed2d5`（用户自推）**；本会话新笔（`68c54285` + docs）未推，push 与否仍留用户定
-- **当前阶段**：4-dev 待执行；范围同步版 TASK 门 3/4 通过，工程效能反对票和 T10/T11 修复验收条件已记录；逐 task 自动化三票均为 👤。
-- **当前 Task**：从 T01 隔离环境与验收校验器开始；按 TASK 波次执行，T01～T11 均遵守人工介入策略及安全红线。
-- **中断任务**：功能验收未执行；T01 隔离环境待核实，实时 I/B 分母和 owner 待 T02 冻结；T10 须修正并实测 CI 失败退出码传播。
+- **当前阶段**：3-task Task 门 3/4 通过；MALI-79 T02 交接与首批定向 verify 契约已修订，待固定工作树合入后进入 4-dev。
+  - **当前 Task**：实际执行分支 `agent/agent/mali-79` 基线 `7f3c7ede`；W0 checker 退出 12、W1a verify 退出 1、T02 两项 verify 均退出 1，持久真实业务批次 0。`TASK.md` 的 T02 handoff/first_batch 规定唯一固定工作树、当前 SHA 校验与首个至多 5 ID 批次。T02 pending，T03～T11 锁定。
+  - **中断任务**：历史受控 handoff 仅有 `9c2ff355` 元数据与 0 批次；旧工作树 T01 清单绑定 `1e8ab671`，不能抵扣当前 SHA。开发执行须先合入本轮任务源，在固定工作树以最终 HEAD 顺序通过 W0→W1a，完成首批 T02 定向 verify，并在同一次运行结束前持久写出首批原件、清单和脱敏证据；失败保留命令、退出码、stderr 与剩余 ID。健康 `consistent=false`、远端/`./logs`/保留时限 `NOT_VERIFIED` 保持原样。
 - **已留档议题**：`web-acceptance-report-automation`（v2 仅为验收证据自动汇总与报表效率增强，不承接 v1 原始诉求）。
 - **ai_context_doc**：`CLAUDE.md`（2026-10-24 用户选定；`.specs/CONTEXT.md` 已作废不用）
 - **last_intel_scan**：（未跑；按用户选择跳过）
