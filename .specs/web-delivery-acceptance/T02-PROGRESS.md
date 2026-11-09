@@ -161,3 +161,12 @@ The required `&&` chain stops at collector verification, so the checker and diff
 - 执行中误读了不在 TASK read_files 中的 `backend/config.py`（R7.3 读取边界）；发现后立即停止继续读取/使用该文件内容。服务未启动，MySQL 已停止。另一次发行包服务启动尝试的 stderr 摘要为 socket 路径过长和 MySQL X 端口占用；后续改用短 socket/禁用 X plugin 后才完成只读连通探针，随后已停止实例。不得复用失败尝试输出为 W0 原件。
 - 已排除：共享 3307 实例不满足官方发行包隔离要求；系统安装 `mysqld` 不作为本轮自建实例；长 workspace socket 路径不可用；MySQL X 默认端口已被占用；本地 MySQL 包自带 client 因缺 `libncurses.so.5` 无法运行，使用系统 mysql client 通过 TCP 连到本轮私有实例，版本/端口/主体均验证成功。
 - 下一步：先按 R7.3 由负责人决定是将 `backend/config.py` 增入 W0 read_files，还是由具备合法读集的执行者继续；随后重新确认服务启动路径，仅生成当前 SHA 的原始探针、独立清单并完成敏感扫描，W0 精确 verify 退出 0 后再跑 W1a。此处无复用旧 SHA 原件或历史 PASS。
+
+## 2026-11-09 MALI-99 当前 SHA W0 恢复复核
+
+- 当前执行 HEAD：`2c55b3831e79b6a4b1d6df1a09da064f19c4248c`。已检查当前 worktree 与先前 MALI-99 worktree；tracked 状态干净、HEAD 一致，但私有 T01 原件和独立 manifest 均缺失。较早候选清单绑定 `29135200e5ad9587637c9973977d3b204f107781`，不同 SHA 不复用。未找到指定父任务工作树。
+- R1.8：已查阅 L-002 与 L-014；本轮差异是只尝试本任务获准的隔离 MySQL 环境，不读写共享/既有 schema，也不以 SQLite、旧 SHA 或历史 PASS 抵扣当前 SHA。
+- Python 3.14.6 私有 venv 已重建并安装 `backend/requirements.txt`。`ss -ltnp '( sport = :3307 )'` 仍显示 `127.0.0.1:3307` 由非本任务 `mysqld` PID 989 监听；未连接写入、停止或改动该实例。没有获准的隔离 schema/实例，未生成伪造探针、批次或原件。
+- 精确 W0 checker `.specs/web-delivery-acceptance/.venv-t01/bin/python scripts/acceptance/check_evidence.py --task T01` 退出 13，stdout 脱敏诊断为 T01 raw/local-runtime 缺失、manifest 缺失、当前批次/MySQL 绑定与 W0 标记缺失、必需探针缺失；stderr 为空。`git diff --check` 退出 0。T02 业务批次仍 0；W1a/T02-1 未运行；T02 pending，T03～T11 锁定。
+- `git check-ignore -v --no-index` 确认 `.venv-t01`、T01 raw/local-runtime 与 manifest 路径由 `.gitignore` 忽略。忽略的私有原件、manifest 和批次均未生成，故没有可做哈希清单或 durable handoff 的内容；不声称 clean-checkout 复验或 W0 通过。
+- 下一步：由任务负责人提供/协调专用隔离 MySQL 执行位（符合批准的 `127.0.0.1:3307` 绑定），或经任务拆解修订批准等价本机实例的绑定；随后只从当前 SHA 采集 W0 原件/manifest/probe，精确校验并在同一 run 完成受限 durable handoff。失败命令与缺口已记录；不进入 W1a/T02。
