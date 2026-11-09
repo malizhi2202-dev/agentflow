@@ -7,8 +7,8 @@
 
 - **活跃 Change**：`web-delivery-acceptance`（`CHANGE.md` 修订版 G1 复审 4/4 通过；`REQUIREMENT.md` 第八版需求门 4/4 通过；v27/v28 为独立历史工作，既有未提交改动需保护）。此前活跃 change `v27-ui-polish` 的实现、验证与浏览器走查状态见 `.specs/v27-ui-polish/TEST.md`。
   - 前序**已全部提交**：`v25-r25-clearance`（五笔 `bb54ea48/92e62cc7/66913ab1/9531ed8b/45a2526f` + 用户 `34991e73`）· `v24-doc-refresh` · `ui-parity`（`51fd105d`）· `v22-*` 三件 · `v23-multica-import`——**origin/main 已追至 `66aed2d5`（用户自推）**；本会话新笔（`68c54285` + docs）未推，push 与否仍留用户定
-- **当前阶段**：3-task Task 门待复核；基于批准任务源 `77b9e559` 最小修订 MALI-97 的 T02 tracked 进度文件与受限交接/失败续跑判据，门禁通过前不派 T02。
-  - **当前 Task**：MALI-97 断点 `443abc70`；W0 checker 退出 13、W1a bootstrap 退出 1，持久真实业务批次 0。T02 pending，T03～T11 锁定；先过本次 Task 门，再由开发执行在固定工作树按最终 SHA 续跑。
+- **当前阶段**：3-task Task 门 4/4 通过（基线 `3d873f71`；裁决见 `.specs/web-delivery-acceptance/TASK.md`），进入 4-dev；MALI-97 的 T02 tracked 进度文件与受限交接/失败续跑判据已获放行。
+  - **当前 Task**：MALI-97 断点 `443abc70`；W0 checker 退出 13、W1a bootstrap 退出 1，持久真实业务批次 0。T02 pending，T03～T11 锁定；由开发执行在固定工作树合入任务源后按最终 SHA 续跑。
   - **中断任务**：历史受控 handoff 仅有 `9c2ff355` 元数据与 0 批次；旧工作树 T01 清单绑定 `1e8ab671`，不能抵扣当前 SHA。开发执行须先合入本轮任务源，在固定工作树以最终 HEAD 顺序通过 W0→W1a，完成首批 T02 定向 verify，并在同一次运行结束前持久写出首批原件、清单和脱敏证据；失败保留命令、退出码、stderr 与剩余 ID。健康 `consistent=false`、远端/`./logs`/保留时限 `NOT_VERIFIED` 保持原样。
 - **已留档议题**：`web-acceptance-report-automation`（v2 仅为验收证据自动汇总与报表效率增强，不承接 v1 原始诉求）。
 - **ai_context_doc**：`CLAUDE.md`（2026-10-24 用户选定；`.specs/CONTEXT.md` 已作废不用）

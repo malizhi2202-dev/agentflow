@@ -188,7 +188,16 @@ MALI-97 续跑断点（`443abc70`）：W0/T01 checker 退出 13，W1a/T02-1 boot
 ## 门禁与自检
 
 - [x] MALI-97 本次修订仅在 T02 增加 tracked `T02-PROGRESS.md`；T02 的 7 字段、原有十文件、AC-1/4/8、精确 verify 和 W0→W1a→首批→全量依赖顺序保留。新增文件是可恢复检查点，属于 DESIGN §0.5.1 的验收证据范围，未触禁动清单；T03～T08 并行边与 T-FIX 准入不变。
-- [x] 受限原件逐件来源/字节数/SHA-256/权限/同 SHA 校验、实际 `git check-ignore -v`、durable 交接与失败续跑判据已写明；`443abc70` 的 13/1 退出和 0 业务批次均不抵扣。新 Task 门票待四位专家复核，旧票不抵扣本次修订。
+- [x] 受限原件逐件来源/字节数/SHA-256/权限/同 SHA 校验、实际 `git check-ignore -v`、durable 交接与失败续跑判据已写明；`443abc70` 的 13/1 退出和 0 业务批次均不抵扣。本次 Task 门四席 4/4 通过，旧票不抵扣本次修订。
+
+### MALI-97 受限交接与进度文件修订 Task 门（2026-11-09，基线 `3d873f71`）
+
+- 🟫 工程效能专家 ✅：`TASK.md:27-33,59,83-90` 的 W0→W1a→首批→全量屏障、首批定向 verify、至多 5 ID 与全局至多 3 人可执行；`git show --format= --check 3d873f71` 退出 0。
+- 🟦 架构师 ✅：`TASK.md:83-90,186` 将固定工作树、最终 HEAD、服务与证据同 SHA、T-FIX 隔离写明；`git show --format= --check 3d873f71` 退出 0。
+- 🟩 研发负责人 ✅：`git diff --name-only 3d873f71^ 3d873f71` 仅列 TASK.md、STATE.md；`TASK.md:87` 保留原十文件且只增加 `T02-PROGRESS.md`，失败续跑与写集边界可核。
+- 🔴 资深测试工程师 ✅：`TASK.md:59,84-90` 明确当前 SHA 原件、权限、脱敏、首批真实 B/C 动作及全量双 verify；13/1 退出与 0 批次仍 pending。
+- 结果：4/4 ✅，无反对票或待二次确认的严重问题；任务计划进入 4-dev。此票只放行执行，不抵扣 W0/W1a/T02 运行时验收。T02 pending，T03～T11 锁定；先在固定工作树合入任务源，再按最终 HEAD 续跑。
+
 ### MALI-67 T02 修订依据与待复核
 
 MALI-63 在 `agent/agent/mali-63` 的 `cf475fef` 留有 70 件受限原件恢复和哈希比对方法；其同 SHA 干净检出复验单测 11/11 通过、checker 退出 1、`git diff --check` 退出 0。checker 八项阻断归为：认证 OpenAPI 401、浏览器缺有效会话、B/C 实时分母缺失、B/C 批次缺失、ID 集合与计数无法对账。`backend/main.py:317-359` 显示 OpenAPI 经过认证中间件，现有 T02 写集仅证据与需求文档，无法落下 bootstrap/探针脚本。T02-1 因此只授权新验收脚本及测试；T02 扩写收集脚本和校验器测试的写集，不授权产品鉴权更改。旧 I=275 的静态 handler/owner 对账仅作候选，不能抵扣实时探针；B/C 功能未运行仍为 NOT_RUN，登记远端为 NOT_VERIFIED。
