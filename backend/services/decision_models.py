@@ -50,12 +50,18 @@ def register(db: Session, owner_id: str, payload: dict) -> DecisionModel:
     track = (payload.get("track") or "local").strip()
     if track not in ("local", "cloud"):
         raise DecisionError("track 必须是 local 或 cloud")
+    base_url = (payload.get("base_url") or "").strip()
+    if base_url and not base_url.startswith(("http://", "https://")):
+        raise DecisionError("base_url 必须是 http(s) 地址")
+    if track == "cloud" and not base_url:
+        raise DecisionError("云端模型必须填写调用地址 base_url")
     if db.query(DecisionModel).filter(DecisionModel.name == name,
                                       DecisionModel.owner_id == owner_id).first():
         raise DecisionError("同名模型已登记")
     row = DecisionModel(
         owner_id=owner_id, name=name, track=track,
         kind=(payload.get("kind") or "").strip(),
+        base_url=base_url or None,
         threshold=float(payload.get("threshold", 0.6)),
         # 健康态默认 unprobed：登记不产生健康事实
         health="unprobed",

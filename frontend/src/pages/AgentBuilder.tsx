@@ -1,111 +1,112 @@
-import { useEffect, useState } from 'react';
-import { Plus, Trash2, Bot, Play, Square, Brain } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { Brain, Bot, Play, Search, Square, Trash2 } from 'lucide-react';
 import { useAgents } from '../stores/agents';
 import ConfirmDialog from '../components/ConfirmDialog';
+import Pagination from '../components/ui/Pagination';
+import { useClientPagination } from '../components/ui/useClientPagination';
 
 interface Props { onSelect?: (agent: any) => void; }
 
 export default function AgentBuilder({ onSelect }: Props) {
-  var { agents, fetchAgents, deleteAgent, runAgent, stopAgent, loading } = useAgents();
-  var [deleteId, setDeleteId] = useState<number | null>(null);
-  var [memoryLoading, setMemoryLoading] = useState<Record<number, boolean>>({});
-  var [loadedMemories, setLoadedMemories] = useState<Record<number, any[]>>({});
+  const { agents, fetchAgents, deleteAgent, runAgent, stopAgent, loading } = useAgents();
+  const [deleteId, setDeleteId] = useState<number | null>(null);
+  const [deleteError, setDeleteError] = useState('');
+  const [memoryLoading, setMemoryLoading] = useState<Record<number, boolean>>({});
+  const [loadedMemories, setLoadedMemories] = useState<Record<number, any[]>>({});
+  const [search, setSearch] = useState('');
 
-  useEffect(function() { fetchAgents(); }, []);
+  useEffect(() => { fetchAgents(); }, [fetchAgents]);
 
-  var loadMemories = async function(agentId: number) {
-    setMemoryLoading(function(prev) { return { ...prev, [agentId]: true }; });
+  const loadMemories = async (agentId: number) => {
+    setMemoryLoading((prev) => ({ ...prev, [agentId]: true }));
     try {
-      var res = await fetch('/api/agents/' + agentId + '/load-memory', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+      const res = await fetch(`/api/agents/${agentId}/load-memory`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ limit: 20, days: 7 }),
       });
-      var data = await res.json();
-      setLoadedMemories(function(prev) { return { ...prev, [agentId]: data.memories || [] }; });
-    } catch (e) {
-      console.error('加载记忆失败:', e);
+      const data = await res.json();
+      setLoadedMemories((prev) => ({ ...prev, [agentId]: data.memories || [] }));
+    } catch (error) {
+      console.error('加载记忆失败:', error);
     } finally {
-      setMemoryLoading(function(prev) { return { ...prev, [agentId]: false }; });
+      setMemoryLoading((prev) => ({ ...prev, [agentId]: false }));
     }
   };
 
-  var statusColor = function(s: string) { return s === 'standby' ? 'var(--color-success)' : s === 'running' ? 'var(--color-warning)' : s === 'error' ? 'var(--color-danger)' : 'var(--text-dim)'; };
-  var statusLabel = function(s: string) { var m: Record<string, string> = { standby: '待命', running: '运行中', completed: '已完成', error: '错误', disabled: '已禁用' }; return m[s] || s; };
+  const filteredAgents = useMemo(() => {
+    const term = search.trim().toLocaleLowerCase();
+    if (!term) return agents;
+    return agents.filter((agent) => [agent.name, agent.runtime, agent.model_name]
+      .some((value) => String(value || '').toLocaleLowerCase().includes(term)));
+  }, [agents, search]);
+  const pagination = useClientPagination(filteredAgents, 20, search);
+
+  const statusTone = (status: string) => status === 'standby' || status === 'completed' ? 'ok' : status === 'running' ? 'info' : status === 'error' ? 'bad' : '';
+  const statusLabel = (status: string) => ({ standby: '待命', running: '运行中', completed: '已完成', error: '错误', disabled: '已禁用' } as Record<string, string>)[status] || status;
 
   return (
-    <div style={{ padding: 24, height: '100%', overflow: 'auto' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-        <h1 style={{ fontFamily: 'var(--font-display)', fontSize: 24, fontWeight: 600, margin: 0 }}>Agent</h1>
-        {/* 新建默认值不再预置模型 / Provider / API Key：运行时与模型由表单从「运行时发现」里选 */}
-        <button onClick={function() { if (onSelect) onSelect({ name: '', description: '' }); }} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '8px 16px', background: 'var(--color-primary)', color: '#fff', border: 'none', borderRadius: 4, cursor: 'pointer', fontSize: 13 }}>
-          <Plus size={14} /> 创建 Agent
-        </button>
+    <div className="page">
+      <div className="list-toolbar">
+        <label className="list-search">
+          <Search size={15} aria-hidden="true" />
+          <input aria-label="搜索 Agent" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="按名称、运行时或模型搜索" />
+        </label>
+        <span className="list-result-count">{filteredAgents.length} 个 Agent</span>
+        <span className="grow" />
+        <button type="button" className="btn btn-primary" onClick={() => onSelect?.({ name: '', description: '' })}><Bot size={15} /> 创建 Agent</button>
       </div>
-      {loading ? <p style={{ color: 'var(--text-dim)' }}>加载中...</p> : (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(340px, 1fr))', gap: 12 }}>
-          {agents.map(function(a) {
-            var capabilities = (a.model_config_json && a.model_config_json.capabilities) || [];
-            var mems = loadedMemories[a.id] || [];
-            return (
-              <div key={a.id} onClick={function() { if (onSelect) onSelect(a); }} style={{ background: 'var(--color-surface)', borderRadius: 8, padding: 16, border: '1px solid var(--color-border)', cursor: onSelect ? 'pointer' : 'default' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <Bot size={18} color="var(--color-primary)" />
-                    <span style={{ fontFamily: 'var(--font-display)', fontSize: 16, fontWeight: 600 }}>{a.name}</span>
-                    <span style={{ fontSize: 10, padding: '1px 6px', borderRadius: 3, background: statusColor(a.status), color: '#fff' }}>{statusLabel(a.status)}</span>
-                    {/* ── A4: 加载记忆 指示器 ── */}
-                    {capabilities.length > 0 && (
-                      <button
-                        onClick={function(e) { e.stopPropagation(); loadMemories(a.id); }}
-                        disabled={memoryLoading[a.id]}
-                        title="加载记忆"
-                        style={{
-                          fontSize: 10, padding: '2px 8px', borderRadius: 3,
-                          border: '1px solid var(--border)',
-                          background: mems.length > 0 ? 'var(--blue-bg)' : 'var(--bg-input)',
-                          color: mems.length > 0 ? 'var(--blue)' : 'var(--text-dim)',
-                          cursor: memoryLoading[a.id] ? 'wait' : 'pointer',
-                          display: 'inline-flex', alignItems: 'center', gap: 4,
-                        }}>
-                        <Brain size={10} />
-                        {memoryLoading[a.id] ? '加载中...' : mems.length > 0 ? '记忆 ' + mems.length : '加载记忆'}
-                      </button>
-                    )}
-                  </div>
-                  <div style={{ display: 'flex', gap: 4 }} onClick={function(e) { e.stopPropagation(); }}>
-                    {a.status === 'standby' && <button onClick={function() { runAgent(a.id); }} style={{ padding: 4, background: 'none', border: 'none', cursor: 'pointer', color: 'var(--color-success)' }} title="运行"><Play size={14} /></button>}
-                    {a.status === 'running' && <button onClick={function() { stopAgent(a.id); }} style={{ padding: 4, background: 'none', border: 'none', cursor: 'pointer', color: 'var(--color-danger)' }} title="停止"><Square size={14} /></button>}
-                    {a.status !== 'running' && <button onClick={function() { setDeleteId(a.id); }} style={{ padding: 4, background: 'none', border: 'none', cursor: 'pointer', color: 'var(--color-danger)' }} title="删除"><Trash2 size={14} /></button>}
-                  </div>
-                </div>
-                {/* 已加载记忆预览 */}
-                {mems.length > 0 && (
-                  <div style={{ fontSize: 10, color: 'var(--text-dim)', marginBottom: 6, maxHeight: 60, overflow: 'auto', background: 'var(--bg-input)', borderRadius: 4, padding: '4px 8px' }}>
-                    {mems.slice(0, 3).map(function(m: any, i: number) {
-                      return <div key={i} style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>📝 {m.key}</div>;
-                    })}
-                    {mems.length > 3 && <div style={{ color: 'var(--blue)' }}>...还有 {mems.length - 3} 条</div>}
-                  </div>
-                )}
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 4, fontSize: 11, fontFamily: 'var(--font-mono)', color: 'var(--text-secondary)', marginBottom: 8 }}>
-                  {/* 模型留空 = 用运行时自身默认；不显示成空白，免得看成「未配置」 */}
-                  <span>运行时: {a.runtime || '未选'}</span><span>模型: {a.model_name || '随运行时默认'}</span>
-                  <span>软限制: {a.token_soft_limit?.toLocaleString()}</span><span>硬限制: {a.token_hard_limit?.toLocaleString()}</span>
-                </div>
-                <div style={{ fontSize: 11, fontFamily: 'var(--font-mono)', color: 'var(--text-dim)' }}>Token 已用: {a.total_tokens_used?.toLocaleString()} | 项目: {a.project_count}</div>
-                {capabilities.length > 0 && (
-                  <div style={{ marginTop: 6, display: 'flex', flexWrap: 'wrap', gap: 4 }}>
-                    {capabilities.map(function(cap: string) { return <span key={cap} style={{ fontSize: 9, padding: '1px 6px', borderRadius: 2, background: 'var(--purple-bg)', color: 'var(--purple)' }}>{cap}</span>; })}
-                  </div>
-                )}
-              </div>
-            );
-          })}
-          {agents.length === 0 && <p style={{ color: 'var(--text-dim)', gridColumn: '1/-1', textAlign: 'center', padding: 40 }}>暂无 Agent，点击「创建 Agent」开始</p>}
+
+      {loading && agents.length === 0 ? <p className="page-note" role="status">正在读取 Agent…</p> : filteredAgents.length === 0 ? (
+        <div className="list-empty" role="status">
+          {search ? <>没有匹配的 Agent。<button type="button" className="btn btn-ghost btn-sm" onClick={() => setSearch('')}>清除搜索</button></> : <>还没有 Agent。<button type="button" className="btn btn-sm btn-primary" onClick={() => onSelect?.({ name: '', description: '' })}>创建第一个 Agent</button></>}
         </div>
+      ) : (
+        <>
+          <div className="resource-list agent-resource-list">
+            {pagination.items.map((agent) => {
+              const capabilities = agent.model_config_json?.capabilities || [];
+              const memories = loadedMemories[agent.id] || [];
+              return (
+                <div key={agent.id}>
+                  <div className="resource-row agent-resource-row">
+                    <div className="resource-row-main">
+                      <div className="agent-name-line">
+                        <Bot size={16} aria-hidden="true" />
+                        <button type="button" className="resource-row-title-button" onClick={() => onSelect?.(agent)}>{agent.name}</button>
+                        <span className={`chip ${statusTone(agent.status)}`}>{statusLabel(agent.status)}</span>
+                      </div>
+                      {capabilities.length > 0 && <div className="resource-row-detail">{capabilities.slice(0, 4).join(' · ')}{capabilities.length > 4 ? ` · +${capabilities.length - 4}` : ''}</div>}
+                    </div>
+                    <div className="resource-row-secondary agent-resource-runtime">
+                      <span>{agent.runtime || '未配置运行时'}</span>
+                      <span className="resource-row-detail">{agent.model_name || '使用运行时默认模型'}</span>
+                    </div>
+                    <div className="resource-row-secondary agent-resource-usage">
+                      <span>{agent.project_count} 个项目</span>
+                      <span className="resource-row-detail">已用 {agent.total_tokens_used?.toLocaleString() || 0} tokens</span>
+                    </div>
+                    <div className="resource-row-actions">
+                      {capabilities.length > 0 && <button type="button" className="btn btn-ghost btn-sm" onClick={() => loadMemories(agent.id)} disabled={memoryLoading[agent.id]} title="加载近 7 天记忆"><Brain size={14} />{memoryLoading[agent.id] ? '读取中' : memories.length ? `${memories.length} 条记忆` : '记忆'}</button>}
+                      {agent.status === 'standby' && <button type="button" className="btn btn-ghost btn-sm" aria-label={`运行 ${agent.name}`} title="运行" onClick={() => runAgent(agent.id)}><Play size={14} /></button>}
+                      {agent.status === 'running' && <button type="button" className="btn btn-ghost btn-sm" aria-label={`停止 ${agent.name}`} title="停止" onClick={() => stopAgent(agent.id)}><Square size={14} /></button>}
+                      {agent.status !== 'running' && <button type="button" className="btn btn-ghost btn-sm danger-action" aria-label={`删除 ${agent.name}`} title="删除" onClick={() => { setDeleteError(''); setDeleteId(agent.id); }}><Trash2 size={14} /></button>}
+                    </div>
+                  </div>
+                  {memories.length > 0 && <div className="agent-memory-preview"><span>最近记忆</span>{memories.slice(0, 3).map((memory: any, index: number) => <span className="chip" key={`${memory.key}-${index}`}>{memory.key}</span>)}</div>}
+                </div>
+              );
+            })}
+          </div>
+          <Pagination {...pagination} pageSize={20} onPageChange={pagination.setPage} />
+        </>
       )}
-      {deleteId && <ConfirmDialog open={true} title="确认删除" message="确定删除此 Agent？" onConfirm={async function() { if (deleteId !== null) await deleteAgent(deleteId); setDeleteId(null); }} onCancel={function() { setDeleteId(null); }} />}
+
+      {deleteError && <p role="alert" style={{ marginTop: 10, color: 'var(--red)', fontSize: 12 }}>{deleteError}</p>}
+      {deleteId !== null && <ConfirmDialog open title="确认删除" message="删除后，该 Agent 将无法继续运行。" onConfirm={async () => {
+        setDeleteError('');
+        try { await deleteAgent(deleteId); setDeleteId(null); }
+        catch (error: any) { setDeleteId(null); setDeleteError(error?.message || '删除 Agent 失败'); }
+      }} onCancel={() => setDeleteId(null)} />}
     </div>
   );
 }

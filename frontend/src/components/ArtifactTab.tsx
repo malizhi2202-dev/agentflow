@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import { Save, Edit3, X, FileText, ChevronRight } from 'lucide-react';
 import { artifactName } from '../hooks/useFileNames';

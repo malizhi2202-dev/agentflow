@@ -1,6 +1,5 @@
 import React, { useEffect } from 'react';
 import { useOrchestration } from '../stores/orchestration';
-import { RefreshCw, AlertTriangle } from 'lucide-react';
 
 interface Props {
   instanceId: number;
@@ -8,13 +7,13 @@ interface Props {
 }
 
 export default function TopologyMonitor({ instanceId, collapsed }: Props) {
-  const { metricData, reconcileStatus, fetchMetrics, fetchDetail } = useOrchestration();
+  const { metricData, fetchMetrics } = useOrchestration();
 
   useEffect(() => {
     fetchMetrics(instanceId, 60);
     const interval = setInterval(() => fetchMetrics(instanceId, 60), 5000);
     return () => clearInterval(interval);
-  }, [instanceId]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [instanceId]);
 
   const m = metricData || {};
   const healthy = m.total_calls ? Math.round(m.total_calls * (m.success_rate || 0) / 100) : 0;

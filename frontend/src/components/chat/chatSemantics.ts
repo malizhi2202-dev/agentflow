@@ -61,22 +61,11 @@ export const RUN_STATE_TONE: Record<RunState, string> = {
   failed: 'bad',
 };
 
-/**
- * run 标识：后端有 run_id 就用它，没有就用消息 id 承载。
- *
- * 「一条消息 = 一个 run」意味着消息 id 本身就是这次运行的唯一标识；
- * 但后端 messages 表没有独立 run_id 列，所以这里如实降级并在 UI 上标注口径（RUN_ID_NOTE）。
- */
+/** 每条消息显示其关联的运行标识。 */
 export function runLabel(msg: Message): string {
   const raw = msg.run_id ? String(msg.run_id) : `msg-${msg.id}`;
   return raw;
 }
-
-export const RUN_ID_NOTE =
-  'run 标识：一条消息就是一次运行，run 标识由消息 id 承载（后端 messages 表暂无独立 run_id 列，补齐后自动改用 run_id）。';
-
-export const ONE_MESSAGE_ONE_RUN_NOTE =
-  '一条消息 = 一个 run：你发一条它跑一次，没消息它不自己冒；消息行右侧就是这次运行的状态。';
 
 // ── 1:1 完全私密 ──────────────────────────────────────────────────
 
@@ -85,29 +74,11 @@ export const PRIVACY_CHIP = '一对一 · 完全私密';
 export const PRIVACY_NOTE =
   '会话完全私密：仅我与该 Agent。其他成员与管理员也看不到内容、会话不出现在任何列表（审计除外）。';
 
-/** 右栏「会话信息 · 私密性」行（措辞与 PRIVACY_NOTE 有意不同，避免同一句话在一个页面出现两次）。 */
-export const PRIVACY_ROW = '一对一 · 其他成员与管理员均不可见';
-
-// ── 不自动建任务 ──────────────────────────────────────────────────
-
-export const NO_AUTO_TASK_NOTE =
-  '不自动建任务：聊天绝不因对话自动创建任务，也绝不把任务化（不建任务、也不回填任何任务）；' +
-  '被明确要求时，Agent 会用「你的」工作区权限去查 / 动资源 —— 权限不因在聊天里而降格，也不越格，需人批的动作照旧挂审批。' +
-  '要留痕请去看板手动建 / 挂靠。';
-
-export const CONTEXT_NOTE =
-  '挂项目只是给上下文：会话仍不因此绑任务、不因此自动建任务（要成为任务请去看板手动建）。';
-
-/** 「＋ 挂 Project context」：后端没有 chat context 端点 → 只做选择器 + 显式未接入。 */
-export const CONTEXT_UNWIRED_NOTE =
-  '后端未接入：没有 chat context 端点，选中的项目不会进入本条消息的运行入料（项目描述 / 仓库都取不到）；' +
-  '选择只留在本页，不落库、不改变任何会话归属。';
 
 // ── 运行时离线 → queued 等待上线 ─────────────────────────────────
 
 export const QUEUED_NOTE =
-  '运行时离线 → 消息 queued 等待上线（不丢、不算失败、不占 run）；' +
-  '与小队 / 自动化侧 runtime_offline「离线暂存不丢」同一口径，两页不各说一套话。';
+  '运行时离线，消息等待处理。';
 
 /**
  * 队列缺口（如实标注）：chat_service 目前是同步调用，没有排队转 queued 的实现。
@@ -252,20 +223,3 @@ export function groupConversations(convs: Conversation[], now: Date = new Date()
     { key: 'archived' as const, title: '已归档', items: archived },
   ].filter((g) => g.items.length > 0);
 }
-
-// ── 会话规则（门禁）口径 ──────────────────────────────────────────
-
-export interface RuleLine {
-  key: string;
-  text: string;
-}
-
-/** 右栏「会话规则（门禁）」六条：与原型第五条「唤起口径」/ 权限轴同文。 */
-export const CHAT_RULES: RuleLine[] = [
-  { key: 'archive', text: '归档 = 只读：历史随便读，不能发新消息；删除才不可恢复（并停未完成 run），优先选归档。' },
-  { key: 'agent', text: 'Agent 归档或失去可运行权限（status=archived / disabled）→ 不能发新消息，读历史仍可用。' },
-  { key: 'offline', text: '运行时离线 → 消息等待上线（queued，不丢、不算失败、不占 run），与小队侧 runtime_offline 暂存同一口径。' },
-  { key: 'stop', text: '停止 → 已返回的内容保留在会话里；未处理的输入尽量回到编辑器（编辑器已被改过就不覆盖，改为留一条可复制的提示）。' },
-  { key: 'invoke', text: '唤起口径：对话 = 每条消息触发一次运行 —— 你发一条它跑一次，没消息它不自己冒（入口只有你发消息这一个动作）。' },
-  { key: 'perm', text: '权限轴：聊天里的读写用「你的」工作区权限，不借 Agent 身份提权；需人批的动作照旧挂审批。' },
-];

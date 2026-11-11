@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Plus, X, Wifi, WifiOff, RefreshCw, Trash2, QrCode } from 'lucide-react';
+import { Plus, Wifi, WifiOff, RefreshCw, Trash2, QrCode } from 'lucide-react';
 import QrScanModal from './QrScanModal';
 
 const CHANNEL_META: Record<string, { label: string; icon: string; fields: { key: string; label: string; type: string; placeholder: string }[] }> = {
@@ -189,7 +189,7 @@ export default function ChannelConfigComponent({ agentId }: ChannelConfigProps) 
           </button>
           <button onClick={() => { setQrScanChannelType('dingtalk'); setShowQrScan(true); }} style={{
             display: 'flex', alignItems: 'center', gap: 4, padding: '8px 12px',
-            background: 'var(--bg-card)', color: 'var(--color-primary)', border: '1px solid var(--color-primary)', borderRadius: 6,
+            background: 'var(--bg-card)', color: 'var(--blue)', border: '1px solid var(--blue)', borderRadius: 6,
             cursor: 'pointer', fontSize: 11,
           }}>
             <QrCode size={14} /> 扫码接入钉钉
@@ -238,7 +238,7 @@ export default function ChannelConfigComponent({ agentId }: ChannelConfigProps) 
         <QrScanModal
           channelType={qrScanChannelType}
           agentId={agentId}
-          onSuccess={(channel) => {
+          onSuccess={() => {
             loadChannels();
             setShowQrScan(false);
           }}

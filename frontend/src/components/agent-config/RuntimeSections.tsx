@@ -194,7 +194,7 @@ export function ExecutionSection({ data, patch }: { data: any; patch: (p: any) =
           <option value="sanitize">sanitize（基础：入参去 shell 元字符）</option>
           <option value="strict">strict（出参过 IO Schema）</option>
         </select>
-        <p style={F.hint}>当前值来自 Agent 行；本页不提供编辑入口（见下方未接入说明）。</p>
+        <p style={F.hint}>当前值来自 Agent 配置；IO 过滤暂不支持在此编辑。</p>
       </div>
 
       <Unwired>
@@ -228,11 +228,10 @@ export function GateSection({ data }: { data: any; patch: (p: any) => void; isNe
       </div>
       <div style={{ marginTop: 8 }}>
         <ReadRow label="IO 过滤" value={showValue(data.io_filter || 'none')} mono />
-        <p style={F.hint}>io_filter 与 5 区同一字段，不重复渲染；其编辑口径见 5 区说明。</p>
+        <p style={F.hint}>IO 过滤与「执行参数」区是同一项设置，这里只读显示。</p>
       </div>
       <Unwired>
-        gate_pre_check / gate_post_check / io_filter：`PUT /api/agents/{'{id}'}` 白名单未收录这三项
-        （后端只 `setattr` 白名单内的字段），故本页只读回显，不做「改完静默不落库」的假编辑。
+        前置校验 / 后置校验 / IO 过滤暂不支持修改，这里只读显示当前值。
       </Unwired>
     </Section>
   );

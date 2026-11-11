@@ -52,7 +52,7 @@ export default function StatsTab() {
           ...(stats.by_skill || []).map(d => ({ name: d.skill, tokens: d.tokens })),
           ...(stats.by_mcp || []).map(d => ({ name: d.mcp, tokens: d.tokens })),
         ]} chartType={chartType} color="var(--purple)" empty={!stats.by_skill?.length && !stats.by_mcp?.length}
-          emptyMsg="暂无 Skill/MCP 数据（v2 埋点后可用）" />
+          emptyMsg="暂无 Skill 或 MCP 使用数据" />
       </div>
 
       {/* 时间趋势 */}

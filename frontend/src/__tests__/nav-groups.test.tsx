@@ -76,11 +76,11 @@ describe('侧栏分组', () => {
     const names = (name: string) =>
       group(name).getAllByRole('button').map(b => b.getAttribute('aria-label'));
 
-    expect(names('构建')).toEqual(['工具库', '工作流', '角色', 'Agent', '阶段模型配置', '决策模型目录', '微调工厂']);
+    expect(names('构建')).toEqual(['工具库', '工作流', '角色', 'Agent', '决策模型目录', '微调工厂']);
     // v26：侧栏「Agent 详情」二级入口已移除（列表点卡片即进详情），这里锁死不再回来
     expect(names('构建')).not.toContain('Agent 详情');
     expect(names('运行')).toEqual(['编排', 'Agent 管控', '运行时', '回放', '自动化', '执行隔离', '对外集成', '环境参谋']);
-    expect(names('协作')).toEqual(['项目', '任务', '收件箱', '团队与小队', '💬 对话中心']);
+    expect(names('协作')).toEqual(['工作台', '项目', '任务', '收件箱', '团队与小队', '💬 对话中心']);
     // v27-A：「小队中心」独立页与 Teams·squads tab 是同实体双入口，侧栏项已删（功能并入 团队与小队）
     expect(names('协作')).not.toContain('小队中心');
     expect(names('知识')).toEqual(['知识库', '记忆中心']);
@@ -112,6 +112,15 @@ describe('侧栏分组', () => {
     expect(screen.getByRole('button', { name: '用户管理' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '团队与小队' })).toBeInTheDocument();
   });
+
+  it.each(['/home', '/detail', '/specs', '/runtime', '/workflow', '/roles', '/docs', '/templates'])(
+    '旧入口 %s 不再挂载遗留页面，回落到项目页', async (path) => {
+      window.history.replaceState({}, '', path);
+      await renderApp('admin');
+      expect(screen.getByRole('heading', { name: '项目' })).toBeInTheDocument();
+      expect(screen.queryByRole('heading', { name: /工作台|变更详情|规格|运行时数据|工作流画布|文档/ })).toBeNull();
+    },
+  );
 });
 
 describe('文档资料 · 原型入口仅管理员可见', () => {

@@ -32,6 +32,7 @@ class Agent(Base):
     domain_id: Mapped[int | None] = mapped_column(Integer, ForeignKey("domains.id", ondelete="SET NULL"), nullable=True)
     workflow_id: Mapped[int | None] = mapped_column(Integer, ForeignKey("workflows.id"), nullable=True)
     workflow_ids: Mapped[dict] = mapped_column(JSON, default=list)  # [1, 2, 3] 绑定多个工作流
+    scene_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
     token_soft_limit: Mapped[int] = mapped_column(Integer, default=800000)
     token_hard_limit: Mapped[int] = mapped_column(Integer, default=1000000)
     total_tokens_used: Mapped[int] = mapped_column(Integer, default=0)
@@ -65,6 +66,7 @@ class Agent(Base):
             "model_provider": self.model_provider, "model_name": self.model_name,
             "model_config_json": self.model_config_json or {},
             "workflow_id": self.workflow_id,
+            "scene_id": self.scene_id,
             "token_soft_limit": self.token_soft_limit, "token_hard_limit": self.token_hard_limit,
             "total_tokens_used": self.total_tokens_used,
             "system_prompt": self.system_prompt,

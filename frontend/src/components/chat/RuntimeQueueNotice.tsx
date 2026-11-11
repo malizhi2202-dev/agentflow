@@ -7,7 +7,7 @@
  * 其余情况一律不渲染 —— 没有离线证据就不摆「等待上线」，避免吓人。
  */
 import type { Reachability } from './chatSemantics';
-import { QUEUED_GAP_NOTE, QUEUED_NOTE } from './chatSemantics';
+import { QUEUED_NOTE } from './chatSemantics';
 
 export default function RuntimeQueueNotice({
   reachability,
@@ -32,7 +32,6 @@ export default function RuntimeQueueNotice({
         {queuedCount > 0 && <span className="chip mono">排队 {queuedCount} 条</span>}
       </div>
       <p className="page-note">{QUEUED_NOTE}</p>
-      <p className="page-note" style={{ color: 'var(--text-dim)' }}>{QUEUED_GAP_NOTE}</p>
     </div>
   );
 }

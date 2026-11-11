@@ -18,7 +18,7 @@ interface ChatState {
   loading: boolean;
   error: string | null;
 
-  loadConversations: () => void;
+  loadConversations: () => Promise<void>;
   selectConversation: (conv: Conversation) => void;
   createConversation: (agentId: number) => Promise<Conversation | null>;
   sendMessage: (content: string) => Promise<void>;
@@ -35,13 +35,14 @@ export const useChat = create<ChatState>((set, get) => ({
   loading: false,
   error: null,
 
-  loadConversations: () => {
-    fetch('/api/chat/conversations')
-      .then(r => r.json())
-      .then(data => {
-        set({ conversations: Array.isArray(data) ? data : [] });
-      })
-      .catch(() => {});
+  loadConversations: async () => {
+    try {
+      const response = await fetch('/api/chat/conversations');
+      const data = await response.json();
+      set({ conversations: Array.isArray(data) ? data : [] });
+    } catch {
+      // Preserve the last loaded conversation list if refresh fails.
+    }
   },
 
   selectConversation: (conv: Conversation) => {

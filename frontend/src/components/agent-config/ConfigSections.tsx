@@ -67,8 +67,7 @@ export function EnvVarsSection({ rows, setRows }: { rows: EnvRow[]; setRows: (ne
         </div>
       </div>
       <Unwired>
-        专用端点与乐观锁：原型要求 env 只走 `PUT /api/agents/{'{id}'}/env`（带 rev；常规全字段请求带 env 应被 400 拒收）。
-        本仓无该端点，env 随本页一次 PUT 落到 `custom_env` —— 「防顺手改 env」的服务端闸门尚未实现。
+        环境变量与 Agent 配置一起保存。
       </Unwired>
     </Section>
   );
@@ -110,7 +109,7 @@ export function CliArgsSection({ items, setItems }: { items: string[]; setItems:
         </div>
       </div>
       <p style={F.hint}>凭据不要放这里：argv 可被同机进程从 `ps` / `/proc/&lt;pid&gt;/cmdline` 读到，凭据走 6 区环境变量。</p>
-      <Unwired>launch 预览（保存前逐次重算 argv 既有段）：后端无 argv 组装预览端点，本页不伪造预览文本。</Unwired>
+      <Unwired>启动参数预览暂不支持。</Unwired>
     </Section>
   );
 }
@@ -135,8 +134,7 @@ export function McpSection({ text, setText, error }: { text: string; setText: (t
         <span style={F.hint}>transport：stdio 带 command/args/env；http 带 url/header。两者都按敏感值处理（日志脱敏）。</span>
       </div>
       <Unwired>
-        即存端点：原型是 `PUT /api/agents/{'{id}'}/mcp` 行尾即存；本仓无该端点，本区随本页一次 PUT 提交
-        （`mcp_config` + `model_config_json.mcp_servers`），因此不落库前「放弃」就是真的放弃。
+        MCP 配置随本页一起保存；未保存前点「放弃改动」不会影响已保存的配置。
       </Unwired>
     </Section>
   );

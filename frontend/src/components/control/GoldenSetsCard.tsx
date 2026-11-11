@@ -69,10 +69,7 @@ export default function GoldenSetsCard() {
       </div>
 
       <p className="page-note">
-        <b>为何要真实体</b>（R25-6 / D10 结案）：此前「金标已冻结 / judge 来自异厂」是**调用方自报布尔**，
-        平台不校验——门禁可绕过。现在影子重放可引用**已冻结**金标集（gate_evidence=platform_validated：
-        冻结查账 + judge 厂牌 == produced_by ⇒ 拒、识别不了也拒）；不引用则回退自报并如实标 self_declared。
-        用例全文不回列表（防污染：金标内容绝不回流记忆管道）。
+        冻结的金标集可用于评估结果。平台会校验引用的金标集状态及评估模型来源；列表只展示集合信息，不显示用例正文。
       </p>
 
       {showNew && (

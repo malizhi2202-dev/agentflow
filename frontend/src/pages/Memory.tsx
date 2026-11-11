@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Activity, Brain, ChevronDown, ChevronRight, Plus, RefreshCw, ShieldAlert } from 'lucide-react';
+import { Activity, ChevronDown, ChevronRight, Plus, RefreshCw, ShieldAlert } from 'lucide-react';
 import {
   useRsi, LAYERS, MEMORY_STATUSES, MEMORY_DOMAINS, MEMORY_LIFE_STATUSES, DIMENSIONS,
   type Breaker, type Memory, type Proposal, type Switch,
 } from '../stores/rsi';
 import { useAuth } from '../stores/auth';
+import Pagination from '../components/ui/Pagination';
+import { useClientPagination } from '../components/ui/useClientPagination';
 
 const panel: React.CSSProperties = {
   background: 'var(--bg-panel)', border: '1px solid var(--border)',
@@ -288,15 +290,14 @@ function MemoryTab() {
   useEffect(() => { fetchDecay(days); }, [days, fetchDecay]);
 
   const selected = useMemo(() => memories.find((m) => m.id === reviewsMemoryId), [memories, reviewsMemoryId]);
+  const memoryPagination = useClientPagination(memories, 20, `${layer}:${status}:${domainF}:${lifeF}`);
 
   return (
     <div>
       <GovernanceFold open={govOpen} onToggle={() => setGovOpen((v) => !v)} />
 
-      {/* v24-doc-refresh：四层为何只列三层——如实口径（不假装 L0 在库里） */}
       <p style={{ fontSize: 11.5, color: 'var(--text-muted)', margin: '0 0 8px' }}>
-        记忆四层管道：<b>L0 对话原文</b>由会话表承载（不重复入库，L0→L1 由抽取器加工，默认 dry_run），
-        本页列 <b>L1 / L2 / L3</b> 三层加工产物。
+        这里只展示从会话中提炼并保存的记忆；原始对话仍在对话中心。
       </p>
 
       <header style={{ display: 'flex', gap: 8, alignItems: 'flex-end', flexWrap: 'wrap', marginBottom: 8 }}>
@@ -344,7 +345,7 @@ function MemoryTab() {
 
       <div style={{ display: 'grid', gridTemplateColumns: 'minmax(280px, 1fr) minmax(280px, 420px)', gap: 12 }}>
         <div>
-          {memories.map((m: Memory) => (
+          {memoryPagination.items.map((m: Memory) => (
             <div key={m.id} style={{ ...panel, marginBottom: 6 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
                 <span style={{ fontWeight: 600, fontSize: 12.5 }}>{m.cue || '（无 cue）'}</span>
@@ -371,6 +372,7 @@ function MemoryTab() {
               </div>
             </div>
           ))}
+          <Pagination {...memoryPagination} pageSize={20} onPageChange={memoryPagination.setPage} />
         </div>
 
         <div>
@@ -575,6 +577,7 @@ function ProposalTab() {
   const [target, setTarget] = useState('');
   const [budgetSteps, setBudgetSteps] = useState('10');
   const [budgetTokens, setBudgetTokens] = useState('20000');
+  const proposalPagination = useClientPagination(proposals, 20, 'proposals');
 
   // surfaces 必须在这里拉：提案列表为空时 ProposalActions 不渲染，若只在那边拉，
   // 新建表单的"可改面"下拉会是空的 → 创建按钮永远禁用（用例抓到）。
@@ -719,11 +722,11 @@ function ProposalTab() {
       {proposalsError && <div role="alert" style={{ color: 'var(--red)', fontSize: 12, marginBottom: 8 }}>{proposalsError}</div>}
       {!proposalsLoading && proposals.length === 0 && !proposalsError && (
         <p style={{ color: 'var(--text-muted)', fontSize: 12.5 }}>
-          还没有提案。提案 = 对四类产物的改进草案，发布前必须过人批。
+          还没有提案。新建的提案需审核后才能发布。
         </p>
       )}
 
-      {proposals.map((p) => (
+      {proposalPagination.items.map((p) => (
         <article key={p.id} style={{ ...panel, marginBottom: 8 }} aria-label={`提案 ${p.title}`}>
           <header style={{ display: 'flex', gap: 8, alignItems: 'baseline', flexWrap: 'wrap' }}>
             <strong style={{ fontSize: 13 }}>{p.title}</strong>
@@ -736,6 +739,7 @@ function ProposalTab() {
           <ProposalActions p={p} />
         </article>
       ))}
+      <Pagination {...proposalPagination} pageSize={20} onPageChange={proposalPagination.setPage} />
     </div>
   );
 }

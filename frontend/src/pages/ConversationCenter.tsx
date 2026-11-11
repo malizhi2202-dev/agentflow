@@ -1,22 +1,8 @@
-/**
- * 对话中心（原型 6.8 `chat.html`，change ui-parity · P3-3/P3-4）
- *
- * 页名由壳层 `.crumb` 承担（本页不写 h1/h2）。四语义分别落在：
- *   ① 1:1 完全私密 —— 左栏底部常驻私密句 + 详情头 chip；后端 list/get 只按 owner_id 过滤，事实与文案一致。
- *   ② 一条消息 = 一个 run —— 消息行 run 标识 + run 状态（ChatWindow 内，queued/running/done/failed）。
- *   ③ 运行时离线 → queued 等待上线 —— 运行时注册表（GET /api/runtimes）判 CLI 在线性 + 排队提示条。
- *   ④ 归档 = 只读 / Agent 不可运行禁发 —— 会话 archived_at / agent.status 判定后禁用输入并写明原因。
- * 另加：不自动建任务说明、＋ 挂 Project context（后端无端点 → 只做选择器 + 未接入标）。
- *
- * 后端缺列的（conversation.archived_at、message.run_id、chat context 端点）不造假：
- * 能表达的先表达，缺的显式标未接入，缺口写进 `.specs/ui-parity/P3-chat-knowledge.md`。
- */
+/** 对话中心：会话列表与消息窗口。 */
 import { useEffect, useState } from 'react';
 import { MessageSquare, Plus, Bot } from 'lucide-react';
 import ChatWindow from '../components/ChatWindow';
 import ConversationList from '../components/chat/ConversationList';
-import ProjectContextPicker from '../components/chat/ProjectContextPicker';
-import ChatRulesPanel from '../components/chat/ChatRulesPanel';
 import {
   PRIVACY_CHIP,
   agentNotRunnableReason,
@@ -27,7 +13,8 @@ import {
 import { useChat } from '../stores/chat';
 import { useAgents } from '../stores/agents';
 import { useRuntimes } from '../stores/runtimes';
-import { useProjects } from '../stores/projects';
+import Pagination from '../components/ui/Pagination';
+import { useClientPagination } from '../components/ui/useClientPagination';
 
 export default function ConversationCenter() {
   const {
@@ -39,23 +26,18 @@ export default function ConversationCenter() {
 
   const { agents, fetchAgents } = useAgents();
   const { registry, fetchRegistry } = useRuntimes();
-  const { projects, fetchProjects } = useProjects();
-
   const [agentSearch, setAgentSearch] = useState('');
   const [showAgentPicker, setShowAgentPicker] = useState(false);
-  // 挂 Project context 只在本页生效（后端无 chat context 端点，见 ProjectContextPicker 的未接入说明）
-  const [contextProjectId, setContextProjectId] = useState<number | null>(null);
+  const conversationPagination = useClientPagination(conversations, 20, 'conversations');
 
   useEffect(() => {
     loadConversations();
     fetchAgents();
     fetchRegistry();
-    fetchProjects();
     // 轮询新消息（既有实现：2s）
     const interval = setInterval(() => pollMessages(), 2000);
     return () => clearInterval(interval);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [loadConversations, fetchAgents, fetchRegistry, pollMessages]);
 
   const currentAgent = agents.find((a) => a.id === currentAgentId) || null;
   const currentConv = conversations.find((c) => c.id === currentConversationId) || null;
@@ -68,13 +50,14 @@ export default function ConversationCenter() {
   );
 
   return (
-    <div className="app-body" style={{ height: '100%' }}>
-      <div style={{ display: 'flex', gap: 'var(--s2)', flex: 1, minHeight: 520 }}>
+    <div className="conversation-center">
+      {/* 消息列表独立滚动，输入区固定在窗口底部。 */}
+      <div className="conversation-layout">
         {/* ── 左栏：会话列表 ───────────────────────────────── */}
         <aside
-          className="panel"
           aria-label="会话列表"
-          style={{ width: 300, minWidth: 260, display: 'flex', flexDirection: 'column', padding: 0, overflow: 'hidden' }}
+          className="panel conversation-sidebar"
+          style={{ padding: 0 }}
         >
           <div className="toolbar" style={{ padding: '10px 12px', borderBottom: '1px solid var(--border)' }}>
             <span className="section-title" style={{ fontSize: 13, color: 'var(--text)' }}>💬 对话中心</span>
@@ -141,11 +124,12 @@ export default function ConversationCenter() {
           )}
 
           <ConversationList
-            conversations={conversations.slice(0, 30)}
+            conversations={conversationPagination.items}
             agents={agents}
             currentConversationId={currentConversationId}
             onSelect={selectConversation}
           />
+          <Pagination {...conversationPagination} pageSize={20} onPageChange={conversationPagination.setPage} />
           {conversations.length === 0 && (
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', padding: '0 16px 16px', color: 'var(--text-dim)', gap: 6 }}>
               <MessageSquare size={28} style={{ opacity: 0.3 }} />
@@ -156,7 +140,7 @@ export default function ConversationCenter() {
         </aside>
 
         {/* ── 右栏：会话详情 ───────────────────────────────── */}
-        <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 'var(--s2)' }}>
+        <div className="conversation-pane">
           <div className="panel" style={{ padding: 'var(--s2) var(--s3)' }}>
             <div className="toolbar">
               <span className="chip">{currentAgent ? currentAgent.name : '未选会话'}</span>
@@ -165,15 +149,10 @@ export default function ConversationCenter() {
               </span>
               {archived && <span className="chip warn">已归档 · 只读</span>}
               <span className="grow" />
-              <ProjectContextPicker
-                projects={projects}
-                selectedProjectId={contextProjectId}
-                onSelect={setContextProjectId}
-              />
             </div>
           </div>
 
-          <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+          <div className="conversation-chat-slot">
             {currentAgentId && currentAgent ? (
               <ChatWindow
                 agentId={currentAgentId}
@@ -208,12 +187,6 @@ export default function ConversationCenter() {
             )}
           </div>
 
-          <ChatRulesPanel
-            agent={currentAgent}
-            conversationId={currentConversationId}
-            archived={archived}
-            reachability={reachability}
-          />
         </div>
       </div>
     </div>

@@ -1,19 +1,20 @@
-import { useEffect, useState } from 'react';
-import { Plus, Trash2, GitBranch } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { Plus, Search, Trash2, GitBranch } from 'lucide-react';
 import { useWorkflows } from '../stores/workflows';
-import { useTools } from '../stores/tools';
 import ConfirmDialog from '../components/ConfirmDialog';
+import Pagination from '../components/ui/Pagination';
+import { useClientPagination } from '../components/ui/useClientPagination';
 
 interface Props { onSelect?: (id: number) => void; onCreate?: () => void; }
 
 export default function WorkflowList({ onSelect, onCreate }: Props) {
-  const { workflows, fetchWorkflows, createWorkflow, deleteWorkflow, publishWorkflow, executeWorkflow, loading } = useWorkflows();
-  const { tools, fetchTools } = useTools();
+  const { workflows, fetchWorkflows, createWorkflow, deleteWorkflow, publishWorkflow, loading } = useWorkflows();
   const [showCreate, setShowCreate] = useState(false);
   const [deleteId, setDeleteId] = useState<number | null>(null);
   const [form, setForm] = useState({ name: '', description: '' });
+  const [search, setSearch] = useState('');
 
-  useEffect(() => { fetchWorkflows(); fetchTools(); }, []);
+  useEffect(() => { fetchWorkflows(); }, [fetchWorkflows]);
 
   const handleCreate = async () => {
     await createWorkflow({ name: form.name, description: form.description, definition_mode: 'visual', spec_json: { nodes: [], edges: [] }, token_soft_limit: 800000, token_hard_limit: 1000000 });
@@ -21,42 +22,45 @@ export default function WorkflowList({ onSelect, onCreate }: Props) {
     setForm({ name: '', description: '' });
   };
 
-  const statusColor = (s: string) => s === 'published' ? 'var(--color-success)' : s === 'running' ? 'var(--color-warning)' : s === 'draft' ? 'var(--color-text-dim)' : 'var(--color-text-dim)';
   const statusLabel = (s: string) => ({ draft: '草稿', published: '已发布', running: '运行中', completed: '已完成', failed: '失败', stopped: '已停止' } as Record<string, string>)[s] || s;
+  const filtered = useMemo(() => {
+    const term = search.trim().toLocaleLowerCase();
+    return workflows.filter((workflow) => !term || [workflow.name, workflow.description].some((value) => String(value || '').toLocaleLowerCase().includes(term)));
+  }, [workflows, search]);
+  const pagination = useClientPagination(filtered, 20, search);
 
   return (
-    <div style={{ padding: 24, height: '100%', overflow: 'auto' }}>
-      <div className="toolbar" style={{ justifyContent: 'flex-end', marginBottom: 16 }}>
-        <button onClick={function() { if (onCreate) onCreate(); }} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '8px 16px', background: 'var(--color-primary)', color: '#fff', border: 'none', borderRadius: 4, cursor: 'pointer', fontSize: 13 }}>
-          <Plus size={14} /> 创建工作流
-        </button>
+    <div className="page">
+      <div className="list-toolbar">
+        <label className="list-search"><Search size={15} aria-hidden="true" /><input aria-label="搜索工作流" placeholder="搜索工作流或描述" value={search} onChange={(event) => setSearch(event.target.value)} /></label>
+        <span className="list-result-count">{filtered.length} 个工作流</span>
+        <span className="grow" />
+        <button type="button" className="btn btn-primary" onClick={() => onCreate ? onCreate() : setShowCreate(true)}><Plus size={15} /> 创建工作流</button>
       </div>
-      {loading ? <p style={{ color: 'var(--color-text-dim)' }}>加载中...</p> : (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(340px, 1fr))', gap: 12 }}>
-          {workflows.map((wf) => (
-            <div key={wf.id} onClick={function() { if (onSelect) onSelect(wf.id); }} style={{ background: 'var(--surface, #181a1f)', borderRadius: 8, padding: 16, border: '1px solid var(--border-normal, #2a2d35)', cursor: onSelect ? 'pointer' : 'default' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <GitBranch size={18} color="var(--color-primary)" />
-                  <span style={{ fontFamily: 'var(--font-display)', fontSize: 16, fontWeight: 600, color: 'var(--color-text)' }}>{wf.name}</span>
-                  <span style={{ fontSize: 10, padding: '1px 6px', borderRadius: 3, background: statusColor(wf.status), color: '#fff' }}>{statusLabel(wf.status)}</span>
+      {loading && workflows.length === 0 ? <p className="page-note" role="status">正在读取工作流…</p> : filtered.length === 0 ? (
+        <div className="list-empty" role="status">{search ? <>没有匹配的工作流。<button type="button" className="btn btn-ghost btn-sm" onClick={() => setSearch('')}>清除搜索</button></> : <>还没有工作流。<button type="button" className="btn btn-sm btn-primary" onClick={() => onCreate ? onCreate() : setShowCreate(true)}>创建第一个工作流</button></>}</div>
+      ) : (
+        <>
+          <div className="resource-list">
+            {pagination.items.map((workflow) => {
+              const tone = workflow.status === 'published' || workflow.status === 'completed' ? 'ok' : workflow.status === 'running' ? 'info' : workflow.status === 'failed' ? 'bad' : '';
+              return (
+                <div className="resource-row workflow-resource-row" key={workflow.id}>
+                  <div className="resource-row-main">
+                    <button type="button" className="resource-row-title-button" onClick={() => onSelect?.(workflow.id)}><GitBranch size={15} /> {workflow.name}</button>
+                    <div className="resource-row-detail summary-clamp">{workflow.description || '暂无描述'}</div>
+                  </div>
+                  <div className="workflow-resource-meta"><span className={`chip ${tone}`}>{statusLabel(workflow.status)}</span><span>{(workflow.spec_json?.nodes || []).length} 个节点</span><span>{workflow.definition_mode === 'visual' ? '画布' : '文本'}</span></div>
+                  <div className="resource-row-actions">
+                    {workflow.status === 'draft' && <button type="button" className="btn btn-sm" onClick={() => publishWorkflow(workflow.id)}>发布</button>}
+                    {workflow.status !== 'running' && <button type="button" className="btn btn-ghost btn-sm danger-action" aria-label={`删除 ${workflow.name}`} title="删除" onClick={() => setDeleteId(workflow.id)}><Trash2 size={14} /></button>}
+                  </div>
                 </div>
-                <div style={{ display: 'flex', gap: 4 }}>
-                  {wf.status === 'draft' && <button onClick={function(e) { e.stopPropagation(); publishWorkflow(wf.id); }} style={{ padding: '4px 8px', background: 'var(--color-success)', color: '#fff', border: 'none', borderRadius: 4, cursor: 'pointer', fontSize: 11 }}>发布</button>}
-                  {wf.status === 'published' && <span style={{ fontSize: 10, color: 'var(--text-dim)', padding: '2px 6px', background: 'var(--bg-input)', borderRadius: 3 }}>点击进入详情</span>}
-                  {wf.status !== 'running' && <button onClick={function(e) { e.stopPropagation(); setDeleteId(wf.id); }} style={{ padding: 4, background: 'none', border: 'none', cursor: 'pointer', color: 'var(--color-danger)' }} title="删除"><Trash2 size={14} /></button>}
-                </div>
-              </div>
-              <div style={{ fontSize: 12, color: 'var(--color-text-secondary)', marginBottom: 8 }}>{wf.description || '暂无描述'}</div>
-              <div style={{ display: 'flex', gap: 12, fontSize: 11, fontFamily: 'var(--font-mono)', color: 'var(--color-text-dim)' }}>
-                <span>节点: {(wf.spec_json?.nodes || []).length}</span>
-                <span>模式: {wf.definition_mode === 'visual' ? '可视化' : '文本'}</span>
-                <span>token: {wf.token_hard_limit?.toLocaleString()}</span>
-              </div>
-            </div>
-          ))}
-          {workflows.length === 0 && <p style={{ color: 'var(--color-text-dim)', gridColumn: '1/-1', textAlign: 'center', padding: 40 }}>暂无工作流，点击「新建工作流」开始</p>}
-        </div>
+              );
+            })}
+          </div>
+          <Pagination {...pagination} pageSize={20} onPageChange={pagination.setPage} />
+        </>
       )}
       {showCreate && (
         <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 100 }}>

@@ -25,8 +25,7 @@ export function ProbeSection() {
     >
       <AgentProbePanel />
       <Unwired>
-        探活配置（health_url / 探测周期 / 连续失败阈值 / 退避序列）：Agent 表无这些列，
-        现由 `backend/services/agent_probe_service.py` 按 base_url 推导 health_url；本页不渲染「填了不生效」的输入框。
+        探活配置暂不支持修改；系统会按服务地址自动推导健康检查。
       </Unwired>
     </Section>
   );
@@ -35,22 +34,26 @@ export function ProbeSection() {
 export function DangerSection({ agentId, agentName, onDelete }: {
   agentId?: number;
   agentName?: string;
-  onDelete?: () => void;
+  onDelete?: () => void | Promise<void>;
 }) {
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  function doDelete() {
-    setConfirming(false);
+  async function doDelete() {
     setError(null);
-    if (onDelete) { onDelete(); return; }
+    if (onDelete) {
+      try { await onDelete(); setConfirming(false); }
+      catch (e: any) { setConfirming(false); setError(e?.message || '删除 Agent 失败'); }
+      return;
+    }
     if (!agentId) return;
     fetch('/api/agents/' + agentId, { method: 'DELETE' })
       .then(function (r) {
         if (!r.ok) {
           return r.json().catch(function () { return { detail: '删除失败 (' + r.status + ')' }; })
-            .then(function (b: any) { setError(b.detail || ('删除失败 (' + r.status + ')')); });
+            .then(function (b: any) { setConfirming(false); setError(b.detail || ('删除失败 (' + r.status + ')')); });
         }
+        setConfirming(false);
         return undefined;
       })
       .catch(function (e) { setError('删除失败：' + ((e && e.message) || String(e))); });
@@ -67,7 +70,7 @@ export function DangerSection({ agentId, agentName, onDelete }: {
         <tbody>
           <tr>
             <td>彻底删除</td>
-            <td>删除该 Agent（记忆 / 渠道绑定 / 知识源挂载一并失效）；运行中的 Agent 后端会拒绝（400「运行中 Agent 不可删除」）。</td>
+            <td>删除该 Agent 时会一并删除其对话、消息、记忆、渠道、知识源、定时任务和技能绑定；关联项目保留并清空负责人。运行中的 Agent、团队/小队 Leader 或场景节点不能删除。</td>
             <td><span className="chip bad">不可逆</span></td>
             <td style={{ textAlign: 'right' }}>
               <button type="button" className="btn btn-sm" onClick={function () { setConfirming(true); }}
@@ -93,17 +96,16 @@ export function DangerSection({ agentId, agentName, onDelete }: {
       {error ? <p role="alert" style={F.err}>{error}</p> : null}
 
       <Unwired>
-        归档（archived_at / archived_by 软删 + 恢复）与「删除前 9 项前置检查」：Agent 表这些列与端点都还没有，
-        故本区只给真实的删除动作；不伪造「已做前置检查」的通过态。
+        归档与「删除前检查」暂不支持；本区只提供真实的删除动作。
       </Unwired>
 
       <ConfirmDialog
         open={confirming}
         danger
         title="彻底删除这个 Agent？"
-        message={'「' + (agentName || '未命名 Agent') + '」删除后不可恢复：记忆、IM 通道绑定与知识源挂载一并失效。确认删除？'}
+        message={'「' + (agentName || '未命名 Agent') + '」删除后不可恢复：对话记录、记忆、IM 通道、知识源、定时任务和技能绑定会一并删除；关联项目会保留，但默认 Agent 会清空。确认删除？'}
         onCancel={function () { setConfirming(false); }}
-        onConfirm={doDelete}
+        onConfirm={() => { void doDelete(); }}
       />
     </Section>
   );

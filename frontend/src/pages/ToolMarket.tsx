@@ -1,127 +1,102 @@
-import { useEffect, useState } from 'react';
-import { Plus, Download, Trash2, Wrench, Zap, Link, Search, BarChart3, Upload, TrendingUp } from 'lucide-react';
-import { BarChart, Bar, ResponsiveContainer, Tooltip as ReTooltip } from 'recharts';
-import { useTools, Tool } from '../stores/tools';
+import { useEffect, useMemo, useState } from 'react';
+import { BarChart3, Download, Link, Plus, Search, Trash2, Upload, Wrench, Zap } from 'lucide-react';
+import { useTools, type Tool } from '../stores/tools';
 import ConfirmDialog from '../components/ConfirmDialog';
 import EntityBreakdownPanel from '../components/EntityBreakdownPanel';
+import Pagination from '../components/ui/Pagination';
+import { useClientPagination } from '../components/ui/useClientPagination';
 
-var TYPE_ICONS: Record<string, any> = { plugin: <Wrench size={16} />, skill: <Zap size={16} />, mcp: <Link size={16} /> };
-var TYPE_LABELS: Record<string, string> = { plugin: 'Plugin', skill: 'Skill', mcp: 'MCP' };
+const TYPE_ICONS: Record<string, React.ReactNode> = { plugin: <Wrench size={15} />, skill: <Zap size={15} />, mcp: <Link size={15} /> };
+const TYPE_LABELS: Record<string, string> = { plugin: '插件', skill: '技能', mcp: 'MCP 服务' };
 
 interface Props { onSelect?: (tool: any) => void; }
 
 export default function ToolMarket({ onSelect }: Props) {
-  var { tools, fetchTools, deleteTool, loading } = useTools();
-  var [typeFilter, setTypeFilter] = useState('');
-  var [search, setSearch] = useState('');
-  var [deleteId, setDeleteId] = useState<number | null>(null);
-  var [monitorTool, setMonitorTool] = useState<Tool | null>(null);
-  var [toolStats, setToolStats] = useState<Record<string, {tokens: number, calls: number}>>({});
+  const { tools, fetchTools, deleteTool, loading } = useTools();
+  const [typeFilter, setTypeFilter] = useState('');
+  const [search, setSearch] = useState('');
+  const [deleteId, setDeleteId] = useState<number | null>(null);
+  const [monitorTool, setMonitorTool] = useState<Tool | null>(null);
+  const [toolStats, setToolStats] = useState<Record<string, { tokens: number; calls: number }>>({});
 
-  useEffect(function() { fetchTools(typeFilter || undefined); }, [typeFilter]);
-  useEffect(function() {
-    fetch('/api/metrics/rankings?dimension=tool&top=50&minutes=1440').then(r => r.json()).then(d => {
-      var map: Record<string, any> = {};
-      (Array.isArray(d) ? d : []).forEach(function(item: any) { map[item.name] = item; });
-      setToolStats(map);
-    }).catch(() => {});
-  }, [tools]);
+  useEffect(() => { fetchTools(typeFilter || undefined); }, [fetchTools, typeFilter]);
+  useEffect(() => {
+    fetch('/api/metrics/rankings?dimension=tool&top=50&minutes=1440')
+      .then((response) => response.json())
+      .then((data) => {
+        const map: Record<string, { tokens: number; calls: number }> = {};
+        (Array.isArray(data) ? data : []).forEach((item: any) => { map[item.name] = item; });
+        setToolStats(map);
+      }).catch(() => {});
+  }, []);
 
-  var filtered = tools.filter(function(t) { return !search || t.name.toLowerCase().indexOf(search.toLowerCase()) >= 0; });
+  const filtered = useMemo(() => {
+    const term = search.trim().toLocaleLowerCase();
+    return tools.filter((tool) => !term || [tool.name, tool.description]
+      .some((value) => String(value || '').toLocaleLowerCase().includes(term)));
+  }, [tools, search]);
+  const pagination = useClientPagination(filtered, 20, `${typeFilter}:${search}`);
+
+  const openNewTool = (data: any) => onSelect?.(data);
+  const uploadMarkdown = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => openNewTool({
+      name: file.name.replace(/\.md$/i, ''), type: 'plugin', description: '', content_md: reader.result as string,
+      token_soft_limit: 80000, token_hard_limit: 100000, permissions: ['read'], gate_pre: '', gate_post: '', io_filter: 'none',
+    });
+    reader.readAsText(file);
+    event.target.value = '';
+  };
 
   return (
-    <div style={{ padding: 24, height: '100%', overflow: 'auto' }}>
-      <div className="toolbar" style={{ justifyContent: 'flex-end', marginBottom: 16 }}>
-        <div style={{ display: 'flex', gap: 8 }}>
-          <label style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '8px 14px', background: 'var(--bg-card)', color: 'var(--text-secondary)', border: '1px solid var(--border)', borderRadius: 4, cursor: 'pointer', fontSize: 12 }}>
-            <Upload size={13} /> 上传 MD
-            <input type="file" accept=".md,.markdown" onChange={function(e) { var f = e.target.files?.[0]; if (f) { var fileName = f.name; var r = new FileReader(); r.onload = function() { if (onSelect) onSelect({ name: fileName.replace('.md',''), type: 'plugin', description: '', content_md: r.result as string, token_soft_limit: 80000, token_hard_limit: 100000, permissions: ['read'], gate_pre: '', gate_post: '', io_filter: 'none' }); }; r.readAsText(f); } }} style={{ display: 'none' }} />
-          </label>
-<button onClick={function() { if (onSelect) onSelect({ name: '', type: 'plugin', description: '', content_md: '', token_soft_limit: 80000, token_hard_limit: 100000, permissions: ['read'], gate_pre: '', gate_post: '', io_filter: 'none' }); }} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '8px 16px', background: 'var(--color-primary)', color: '#fff', border: 'none', borderRadius: 4, cursor: 'pointer', fontSize: 13 }}>
-            <Plus size={14} /> 创建工具
-          </button>
+    <div className="page">
+      <div className="list-toolbar">
+        <div className="type-filter" role="group" aria-label="按工具类型筛选">
+          {['', 'plugin', 'skill', 'mcp'].map((type) => <button key={type || 'all'} type="button" className={`btn btn-sm ${typeFilter === type ? 'btn-primary' : 'btn-ghost'}`} aria-pressed={typeFilter === type} onClick={() => setTypeFilter(type)}>{type ? TYPE_LABELS[type] : '全部'}</button>)}
         </div>
+        <label className="list-search"><Search size={15} aria-hidden="true" /><input aria-label="搜索工具" placeholder="搜索名称或说明" value={search} onChange={(event) => setSearch(event.target.value)} /></label>
+        <span className="list-result-count">{filtered.length} 个工具</span>
+        <span className="grow" />
+        <label className="btn btn-ghost upload-tool-button"><Upload size={14} /> 上传 Markdown<input type="file" accept=".md,.markdown" onChange={uploadMarkdown} /></label>
+        <button type="button" className="btn btn-primary" onClick={() => openNewTool({ name: '', type: 'plugin', description: '', content_md: '', token_soft_limit: 80000, token_hard_limit: 100000, permissions: ['read'], gate_pre: '', gate_post: '', io_filter: 'none' })}><Plus size={15} /> 创建工具</button>
       </div>
 
-      <div style={{ display: 'flex', gap: 8, marginBottom: 16 }}>
-        {['', 'plugin', 'skill', 'mcp'].map(function(t) {
-          return <button key={t} onClick={function() { setTypeFilter(t); }} style={{ padding: '4px 12px', borderRadius: 4, border: '1px solid var(--border)', background: typeFilter === t ? 'var(--color-primary)' : 'var(--bg-card)', color: typeFilter === t ? '#fff' : 'var(--text-secondary)', cursor: 'pointer', fontSize: 12 }}>{t || '全部'}</button>;
-        })}
-        <div style={{ flex: 1 }} />
-        <div style={{ display: 'flex', alignItems: 'center', gap: 4, background: 'var(--bg-card)', borderRadius: 4, padding: '0 8px', border: '1px solid var(--border)' }}>
-          <Search size={14} color="var(--text-dim)" />
-          <input placeholder="搜索..." value={search} onChange={function(e) { setSearch(e.target.value); }} style={{ border: 'none', background: 'none', color: 'var(--color-text)', fontFamily: 'var(--font-mono)', fontSize: 12, padding: '6px 0', outline: 'none', width: 160 }} />
-        </div>
-      </div>
-
-      {loading ? <p style={{ color: 'var(--text-dim)' }}>加载中...</p> : (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(340px, 1fr))', gap: 12 }}>
-          {filtered.map(function(tool) {
-            return (
-              <div key={tool.id} onClick={function() { if (onSelect) onSelect(tool); }} style={{ background: 'var(--bg-card)', borderRadius: 8, padding: 16, border: '1px solid var(--border)', cursor: 'pointer' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <span style={{ color: 'var(--color-primary)' }}>{TYPE_ICONS[tool.type]}</span>
-                    <span style={{ fontSize: 11, color: 'var(--text-dim)' }}>{TYPE_LABELS[tool.type]}</span>
-                  {/* 多文件技能包：列表只带 files_count（文件全文按需在详情拉） */}
-                  {(tool.files_count || 0) > 0 && (
-                    <span style={{ fontSize: 10, padding: '1px 6px', borderRadius: 3, background: 'var(--blue-bg)', color: 'var(--blue)' }}>{tool.files_count} 文件</span>
-                  )}
-                    <span style={{ fontSize: 10, padding: '1px 6px', borderRadius: 3, background: tool.status === 'active' ? 'var(--green-bg)' : 'var(--red-bg)', color: tool.status === 'active' ? 'var(--green)' : 'var(--red)' }}>{tool.status === 'active' ? '已发布' : '已禁用'}</span>
-                  </div>
-                  <div style={{ display: 'flex', gap: 4 }}>
-                    <button onClick={function(e: any) { e.stopPropagation(); setMonitorTool(tool); }} style={{ padding: 3, background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-secondary)' }} title="监控"><BarChart3 size={14} /></button>
-                    <button onClick={function(e: any) { e.stopPropagation(); window.open('/api/tools/' + tool.id + '/demo'); }} style={{ padding: 3, background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-secondary)' }} title="下载 demo"><Download size={14} /></button>
-                    <button onClick={function(e: any) { e.stopPropagation(); setDeleteId(tool.id); }} style={{ padding: 3, background: 'none', border: 'none', cursor: 'pointer', color: 'var(--color-danger)' }} title="删除"><Trash2 size={14} /></button>
-                  </div>
+      {loading && tools.length === 0 ? <p className="page-note" role="status">正在读取工具…</p> : filtered.length === 0 ? (
+        <div className="list-empty" role="status">{search ? <>没有匹配的工具。<button type="button" className="btn btn-ghost btn-sm" onClick={() => setSearch('')}>清除搜索</button></> : <>还没有工具。<button type="button" className="btn btn-sm btn-primary" onClick={() => openNewTool({ name: '', type: 'plugin', description: '', content_md: '', token_soft_limit: 80000, token_hard_limit: 100000, permissions: ['read'], gate_pre: '', gate_post: '', io_filter: 'none' })}>创建第一个工具</button></>}</div>
+      ) : (
+        <>
+          <div className="resource-list">
+            {pagination.items.map((tool) => (
+              <div className="resource-row tool-resource-row" key={tool.id}>
+                <div className="resource-row-main">
+                  <button type="button" className="resource-row-title-button" onClick={() => onSelect?.(tool)}>{TYPE_ICONS[tool.type]} {tool.name}</button>
+                  <div className="resource-row-detail summary-clamp">{tool.description || '未填写说明'}{(tool.files_count || 0) > 0 ? ` · ${tool.files_count} 个文件` : ''}</div>
                 </div>
-                <div style={{ fontSize: 15, fontWeight: 600, marginBottom: 6 }}>{tool.name}</div>
-                {tool.content_md ? (
-                  <div style={{ fontSize: 11, fontFamily: 'var(--font-mono)', color: 'var(--text-secondary)', maxHeight: 60, overflow: 'hidden', whiteSpace: 'pre-wrap', lineHeight: 1.5, opacity: 0.7, marginBottom: 8 }}>{tool.content_md.slice(0, 200)}{tool.content_md.length > 200 ? '...' : ''}</div>
-                ) : <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 8 }}>{tool.description || '点击进入详情编辑'}</div>}
-                <div style={{ display: 'flex', gap: 12, fontSize: 11, fontFamily: 'var(--font-mono)', color: 'var(--text-dim)' }}>
-                  <span>软: {tool.token_soft_limit?.toLocaleString()}</span>
-                  <span>硬: {tool.token_hard_limit?.toLocaleString()}</span>
-                  <span>权限: {(function(p: any) { if (Array.isArray(p)) return p.join(', '); try { return JSON.parse(p || '[]').join(', '); } catch(e) { return 'read'; } })(tool.permissions)}</span>
+                <div className="tool-resource-meta"><span className="chip">{TYPE_LABELS[tool.type] || tool.type}</span><span className={`chip ${tool.status === 'active' ? 'ok' : ''}`}>{tool.status === 'active' ? '已启用' : '已停用'}</span></div>
+                <div className="tool-resource-usage">{toolStats[tool.name] ? <>近 24 小时 {toolStats[tool.name].calls} 次调用</> : '暂无调用记录'}</div>
+                <div className="resource-row-actions">
+                  <button type="button" className="btn btn-ghost btn-sm" aria-label={`查看 ${tool.name} 使用情况`} title="使用情况" onClick={() => setMonitorTool(tool)}><BarChart3 size={14} /></button>
+                  <button type="button" className="btn btn-ghost btn-sm" aria-label={`下载 ${tool.name} 示例`} title="下载示例" onClick={() => window.open(`/api/tools/${tool.id}/demo`, '_blank', 'noopener,noreferrer')}><Download size={14} /></button>
+                  <button type="button" className="btn btn-ghost btn-sm danger-action" aria-label={`删除 ${tool.name}`} title="删除" onClick={() => setDeleteId(tool.id)}><Trash2 size={14} /></button>
                 </div>
-                {toolStats[tool.name] && (
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 8, padding: '6px 8px', background: 'var(--bg-input)', borderRadius: 4 }}>
-                    <TrendingUp size={12} color="#f59e0b" />
-                    <span style={{ fontSize: 10, fontFamily: 'var(--font-mono)', color: '#f59e0b' }}>{(toolStats[tool.name].tokens || 0).toLocaleString()} tokens</span>
-                    <span style={{ fontSize: 10, color: 'var(--text-dim)' }}>{toolStats[tool.name].calls} calls</span>
-                    <div style={{ flex: 1, height: 16, maxWidth: 80 }}>
-                      <ResponsiveContainer width="100%" height="100%">
-                        <BarChart data={[{ tokens: toolStats[tool.name].tokens }]}>
-                          <ReTooltip contentStyle={{ background: '#1f2937', border: '1px solid #374151', borderRadius: 4, fontSize: 10, color: '#f1f5f9' }} />
-                          <Bar dataKey="tokens" fill="#f59e0b" radius={[2, 2, 0, 0]} />
-                        </BarChart>
-                      </ResponsiveContainer>
-                    </div>
-                  </div>
-                )}
               </div>
-            );
-          })}
-          {filtered.length === 0 && <p style={{ color: 'var(--text-dim)', gridColumn: '1/-1', textAlign: 'center', padding: 40 }}>暂无工具，点击「创建工具」开始</p>}
-        </div>
+            ))}
+          </div>
+          <Pagination {...pagination} pageSize={20} onPageChange={pagination.setPage} />
+        </>
       )}
-{deleteId && <ConfirmDialog open={true} title="确认删除" message="确定删除此工具？" onConfirm={async function() { if (deleteId !== null) await deleteTool(deleteId); setDeleteId(null); }} onCancel={function() { setDeleteId(null); }} />}
+
+      {deleteId !== null && <ConfirmDialog open title="确认删除" message="删除后，使用该工具的 Agent 将无法调用它。" onConfirm={async () => { await deleteTool(deleteId); setDeleteId(null); }} onCancel={() => setDeleteId(null)} />}
       {monitorTool && (
-        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.6)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000 }}>
-          <div style={{ background: 'var(--bg-card)', borderRadius: 12, padding: 24, width: '90vw', maxWidth: 800, maxHeight: '85vh', overflow: 'auto', border: '1px solid var(--border)' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-              <h2 style={{ fontSize: 18, fontWeight: 600, margin: 0 }}>📊 {monitorTool.name} 监控</h2>
-              <button onClick={() => setMonitorTool(null)} style={{ padding: '6px 12px', fontSize: 12, background: 'var(--bg-input)', border: '1px solid var(--border)', borderRadius: 4, cursor: 'pointer', color: 'var(--text-secondary)' }}>关闭</button>
-            </div>
-            <EntityBreakdownPanel entityType="tool" entityId={0} entityName={monitorTool.name} toolName={monitorTool.name} />
+        <div className="modal-backdrop">
+          <div className="modal-surface tool-monitor-modal">
+            <div className="workbench-section-heading"><h2>{monitorTool.name} 使用情况</h2><button type="button" className="btn btn-ghost btn-sm" onClick={() => setMonitorTool(null)}>关闭</button></div>
+            <EntityBreakdownPanel entityType="tool" entityId={monitorTool.id} entityName={monitorTool.name} toolName={monitorTool.name} />
           </div>
         </div>
       )}
     </div>
   );
 }
-
-var lbl: React.CSSProperties = { fontSize: 11, fontWeight: 500, color: 'var(--text-dim)', display: 'block', marginBottom: 4 };
-var inp: React.CSSProperties = { width: '100%', padding: '8px', background: 'var(--bg-input)', color: 'var(--color-text)', border: '1px solid var(--border)', borderRadius: 4, fontSize: 13, boxSizing: 'border-box' };
-var btn1: React.CSSProperties = { padding: '8px 16px', background: 'var(--color-primary)', color: '#fff', border: 'none', borderRadius: 4, cursor: 'pointer', fontSize: 13 };
-var btn2: React.CSSProperties = { padding: '8px 16px', background: 'var(--bg-card)', color: 'var(--color-text)', border: '1px solid var(--border)', borderRadius: 4, cursor: 'pointer', fontSize: 13 };

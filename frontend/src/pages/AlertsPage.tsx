@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Bell, BellOff, AlertTriangle, XCircle, AlertCircle } from 'lucide-react';
+import Pagination from '../components/ui/Pagination';
+import { useClientPagination } from '../components/ui/useClientPagination';
 
 interface Alert {
   id: string;
@@ -31,6 +33,7 @@ export default function AlertsPage() {
   const [unackCount, setUnackCount] = useState(0);
   const [typeFilter, setTypeFilter] = useState<string>('all');
   const [loading, setLoading] = useState(true);
+  const pagination = useClientPagination(alerts, 20, typeFilter);
 
   const fetchAlerts = () => {
     var url = '/api/alerts?limit=100';
@@ -73,7 +76,7 @@ export default function AlertsPage() {
   }
 
   return (
-    <div style={{ padding: '20px 24px', height: '100%', overflow: 'auto' }}>
+    <div className="page">
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <Bell size={18} />
@@ -118,7 +121,7 @@ export default function AlertsPage() {
           <p style={{ fontSize: 12, marginTop: 4 }}>系统运行正常 🎉</p>
         </div>
       ) : (
-        alerts.map(a => (
+        pagination.items.map(a => (
           <div key={a.id}
             style={{
               background: a.acknowledged ? 'var(--bg-card)' : 'var(--bg-selected)',
@@ -148,7 +151,7 @@ export default function AlertsPage() {
                   </span>
                 </div>
                 <div style={{ fontWeight: 600, fontSize: 13, marginBottom: 2 }}>{a.title}</div>
-                <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginBottom: 4 }}>{a.message}</div>
+                <div className="summary-clamp" style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginBottom: 4 }}>{a.message}</div>
                 {a.metadata && Object.keys(a.metadata).length > 0 && (
                   <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', fontSize: 10, color: 'var(--text-dim)' }}>
                     {Object.entries(a.metadata).slice(0, 4).map(([k, v]) => (
@@ -170,6 +173,7 @@ export default function AlertsPage() {
           </div>
         ))
       )}
+      <Pagination {...pagination} pageSize={20} onPageChange={pagination.setPage} />
     </div>
   );
 }

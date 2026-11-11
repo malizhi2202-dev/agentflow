@@ -19,7 +19,6 @@ type ScanStatus = 'loading' | 'scanning' | 'authorized' | 'rejected' | 'expired'
 export default function QrScanModal({ channelType, agentId, onSuccess, onClose, onManualEntry }: Props) {
   const [status, setStatus] = useState<ScanStatus>('loading');
   const [qrUrl, setQrUrl] = useState('');
-  const [deviceCode, setDeviceCode] = useState('');
   const [expiresIn, setExpiresIn] = useState(300);
   const [errorDetail, setErrorDetail] = useState('');
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -50,7 +49,6 @@ export default function QrScanModal({ channelType, agentId, onSuccess, onClose, 
       const data = await res.json();
       if (!mountedRef.current) return;
       setQrUrl(data.qr_url);
-      setDeviceCode(data.device_code);
       setExpiresIn(data.expires_in || 300);
       setStatus('scanning');
       startPolling(data.device_code, data.expires_in || 300);
@@ -198,7 +196,7 @@ export default function QrScanModal({ channelType, agentId, onSuccess, onClose, 
 
         {(status === 'rejected' || status === 'expired' || status === 'error') && (
           <div style={s.btnRow}>
-            <button onClick={startOAuth} style={{ ...s.btnSecondary, borderColor: 'var(--color-primary)', color: 'var(--color-primary)' }}><RefreshCw size={14} /> 重试</button>
+            <button onClick={startOAuth} style={{ ...s.btnSecondary, borderColor: 'var(--blue)', color: 'var(--blue)' }}><RefreshCw size={14} /> 重试</button>
             <button onClick={onManualEntry} style={s.btnSecondary}>✍️ 手动填写</button>
           </div>
         )}

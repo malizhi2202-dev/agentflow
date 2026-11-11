@@ -46,7 +46,7 @@ export default function YamlEditor({ value, onChange, readOnly, minHeight = '400
     viewRef.current = view;
 
     return () => view.destroy();
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     if (viewRef.current) {

@@ -1143,6 +1143,196 @@ def m037_im_bindings(conn, dialect: str) -> None:
                             "im_bindings", "status")
 
 
+
+def m038_decision_model_base_url(conn, dialect: str) -> None:
+    """决策模型补 `base_url`：云端 provider 必须有可证调用地址（登记时校验）。
+
+    背景：登记表只有 name/track/kind，track=cloud 的记录没有任何「地址」承载列，
+    等于登记了一个不知道往哪调的模型。本列可空（历史行不动），云端登记时强制填写。
+    """
+    add_column_if_missing(conn, dialect, "decision_models", "base_url", "VARCHAR(255)")
+
+
+def m039_project_tasks_and_lead(conn, dialect: str) -> None:
+    """项目负责人与任务项目归属。"""
+    add_column_if_missing(conn, dialect, "projects", "lead_kind", "VARCHAR(16)")
+    add_column_if_missing(conn, dialect, "projects", "lead_id", "VARCHAR(64)")
+    add_column_if_missing(conn, dialect, "work_items", "project_id", "INTEGER")
+    create_index_if_missing(conn, dialect, "ix_work_items_project_id", "work_items", "project_id")
+
+
+def m040_team_execution_profile(conn, dialect: str) -> None:
+    """团队可选执行 Leader 与协作规约，小队能力并入团队。"""
+    add_column_if_missing(conn, dialect, "teams", "leader_agent_id", "INTEGER")
+    add_column_if_missing(conn, dialect, "teams", "instructions", "TEXT")
+    create_index_if_missing(conn, dialect, "ix_teams_leader_agent_id", "teams", "leader_agent_id")
+    if not _is_sqlite(dialect) and _table_exists(conn, dialect, "agents"):
+        add_fk_if_missing(conn, "teams", "fk_teams_leader_agent",
+                          "FOREIGN KEY (leader_agent_id) REFERENCES agents(id) ON DELETE RESTRICT")
+
+
+def m041_migrate_squads_into_teams(conn, dialect: str) -> None:
+    """把历史小队复制为可执行团队；旧 squad 行保留供历史任务/自动化兼容。"""
+    if not all(_table_exists(conn, dialect, table) for table in ("squads", "teams", "team_members", "squad_members", "agents")):
+        return
+    ph = "%s" if dialect == "mysql" else "?"
+    cur = conn.cursor()
+    cur.execute("SELECT id, slug, name, leader_agent_id, instructions, status, created_by, created_at, updated_at FROM squads ORDER BY id")
+    squads = cur.fetchall()
+    for squad_id, old_slug, name, leader_id, instructions, status, created_by, created_at, updated_at in squads:
+        leader_cur = conn.cursor()
+        leader_cur.execute(f"SELECT owner_id FROM agents WHERE id = {ph}", (leader_id,))
+        leader_row = leader_cur.fetchone()
+        if not leader_row:
+            continue
+        owner_id = created_by or leader_row[0] or "admin"
+        slug = str(old_slug or f"team-{squad_id}")[:32]
+        check = conn.cursor()
+        check.execute(f"SELECT id FROM teams WHERE slug = {ph}", (slug,))
+        if check.fetchone():
+            slug = f"exec-{slug}"[:25] + f"-{squad_id}"[:6]
+            check.execute(f"SELECT id FROM teams WHERE slug = {ph}", (slug,))
+            if check.fetchone():
+                slug = f"exec-team-{squad_id}"
+        count_cur = conn.cursor()
+        count_cur.execute(f"SELECT COUNT(*) FROM squad_members WHERE squad_id = {ph} AND member_kind = 'agent'", (squad_id,))
+        max_agents = max(10, int(count_cur.fetchone()[0]) + 1)
+        now = datetime.datetime.utcnow()
+        write = conn.cursor()
+        write.execute(
+            f"INSERT INTO teams (slug, name, description, owner_user_id, status, leader_agent_id, instructions, "
+            f"token_soft_limit, token_hard_limit, max_agents, max_workflows, max_members, created_at, updated_at) "
+            f"VALUES ({ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph}, 80000, 100000, {ph}, 5, 20, {ph}, {ph})",
+            (slug, name, "", owner_id,
+             "archived" if status == "archived" else "active", leader_id, instructions or "",
+             max_agents, created_at or now, updated_at or now),
+        )
+        team_id = getattr(write, "lastrowid", None)
+        if team_id is None:
+            lookup = conn.cursor()
+            lookup.execute(f"SELECT id FROM teams WHERE slug = {ph}", (slug,))
+            found = lookup.fetchone()
+            if not found:
+                continue
+            team_id = found[0]
+        exists = conn.cursor()
+        exists.execute(f"SELECT id FROM team_members WHERE team_id = {ph} AND user_id = {ph}", (team_id, owner_id))
+        if not exists.fetchone():
+            conn.cursor().execute(
+                f"INSERT INTO team_members (team_id, user_id, role, created_at) VALUES ({ph}, {ph}, 'owner', {ph})",
+                (team_id, owner_id, now),
+            )
+        members = conn.cursor()
+        members.execute(f"SELECT member_kind, member_id FROM squad_members WHERE squad_id = {ph}", (squad_id,))
+        for member_kind, member_id in members.fetchall():
+            if member_kind == "member":
+                exists = conn.cursor()
+                exists.execute(f"SELECT id FROM team_members WHERE team_id = {ph} AND user_id = {ph}", (team_id, member_id))
+                if not exists.fetchone():
+                    conn.cursor().execute(
+                        f"INSERT INTO team_members (team_id, user_id, role, created_at) VALUES ({ph}, {ph}, 'member', {ph})",
+                        (team_id, member_id, now),
+                    )
+            # Agent 成员关系由 m043 建立，不改变其资产归属。
+
+
+def m042_agent_scene_binding(conn, dialect: str) -> None:
+    """Agent 可选绑定一个可调用场景。"""
+    add_column_if_missing(conn, dialect, "agents", "scene_id", "INTEGER")
+    create_index_if_missing(conn, dialect, "ix_agents_scene_id", "agents", "scene_id")
+
+
+def m043_unified_team_agent_roster(conn, dialect: str) -> None:
+    """把原小队混编 Agent 与团队资产 Agent 纳入统一成员池，保留原资产归属。"""
+    pk = _pk_clause(dialect)
+    create_table_if_missing(conn, dialect, "team_agent_members",
+        f"id {pk}, team_id INTEGER NOT NULL, agent_id INTEGER NOT NULL, "
+        "role VARCHAR(32) DEFAULT 'member', created_at DATETIME, UNIQUE(team_id, agent_id)")
+    create_index_if_missing(conn, dialect, "ix_team_agent_members_team_id", "team_agent_members", "team_id")
+    create_index_if_missing(conn, dialect, "ix_team_agent_members_agent_id", "team_agent_members", "agent_id")
+    if not all(_table_exists(conn, dialect, table) for table in ("agents", "teams")):
+        return
+    ph = "%s" if dialect == "mysql" else "?"
+    cur = conn.cursor()
+    cur.execute("SELECT id, team_id FROM agents WHERE team_id IS NOT NULL")
+    pairs = {(int(team_id), int(agent_id)): "member" for agent_id, team_id in cur.fetchall()}
+    cur.execute("SELECT id, leader_agent_id FROM teams WHERE leader_agent_id IS NOT NULL")
+    for team_id, agent_id in cur.fetchall():
+        pairs[(int(team_id), int(agent_id))] = "leader"
+    if all(_table_exists(conn, dialect, table) for table in ("squads", "squad_members")):
+        cur.execute("SELECT id, slug, name, leader_agent_id FROM squads")
+        for squad_id, slug, name, leader_id in cur.fetchall():
+            match = conn.cursor()
+            match.execute(f"SELECT id FROM teams WHERE leader_agent_id = {ph} AND name = {ph} ORDER BY id DESC", (leader_id, name))
+            row = match.fetchone()
+            if row is None:
+                match.execute(f"SELECT id FROM teams WHERE slug = {ph}", (slug,))
+                row = match.fetchone()
+            if row is None:
+                continue
+            team_id = int(row[0])
+            pairs[(team_id, int(leader_id))] = "leader"
+            members = conn.cursor()
+            members.execute(f"SELECT member_id, role FROM squad_members WHERE squad_id = {ph} AND member_kind = 'agent'", (squad_id,))
+            for member_id, role in members.fetchall():
+                if str(member_id).isdigit():
+                    if int(member_id) != int(leader_id):
+                        pairs[(team_id, int(member_id))] = role or "member"
+    now = datetime.datetime.utcnow()
+    for (team_id, agent_id), role in pairs.items():
+        exists = conn.cursor()
+        exists.execute(f"SELECT id FROM team_agent_members WHERE team_id = {ph} AND agent_id = {ph}", (team_id, agent_id))
+        if not exists.fetchone():
+            conn.cursor().execute(
+                f"INSERT INTO team_agent_members (team_id, agent_id, role, created_at) "
+                f"SELECT {ph}, id, {ph}, {ph} FROM agents WHERE id = {ph}",
+                (team_id, role, now, agent_id),
+            )
+
+
+def m044_remove_known_mysql_test_teams(conn, dialect: str) -> None:
+    """清理测试环境已核实的 13 条空白 MySQL 团队，保留真实小队迁移数据。"""
+    if not _table_exists(conn, dialect, "teams"):
+        return
+    slugs = (
+        "mysql-888987", "mysql-094746", "mysql-215569", "mysql-052397",
+        "mysql-104735", "mysql-189134", "mysql-269061", "mysql-443393",
+        "mysql-501892", "mysql-554910", "mysql-339186", "mysql-405725",
+        "mysql-469425",
+    )
+    ph = "%s" if dialect == "mysql" else "?"
+    for slug in slugs:
+        cur = conn.cursor()
+        cur.execute(f"SELECT id, name, status, leader_agent_id FROM teams WHERE slug = {ph}", (slug,))
+        row = cur.fetchone()
+        if row is None:
+            continue
+        team_id, name, status, leader_id = row
+        if name != f"MySQL 团队 {slug.split('-')[1]}" or status != "paused" or leader_id is not None:
+            continue
+        if any(_table_exists(conn, dialect, table) and _count_refs(conn, table, "team_id", team_id, ph)
+               for table in ("agents", "workflows", "tools", "knowledge_sources", "domains", "team_agent_members", "work_items")):
+            continue
+        if _table_exists(conn, dialect, "work_items"):
+            check = conn.cursor()
+            check.execute(f"SELECT 1 FROM work_items WHERE assignee_kind = 'team' AND assignee_id = {ph} LIMIT 1", (str(team_id),))
+            if check.fetchone():
+                continue
+        if _table_exists(conn, dialect, "projects") and "lead_kind" in _columns(conn, dialect, "projects"):
+            check = conn.cursor()
+            check.execute(f"SELECT 1 FROM projects WHERE lead_kind = 'team' AND lead_id = {ph} LIMIT 1", (str(team_id),))
+            if check.fetchone():
+                continue
+        conn.cursor().execute(f"DELETE FROM team_members WHERE team_id = {ph}", (team_id,))
+        conn.cursor().execute(f"DELETE FROM teams WHERE id = {ph}", (team_id,))
+
+
+def _count_refs(conn, table: str, column: str, value, ph: str) -> bool:
+    cur = conn.cursor()
+    cur.execute(f"SELECT 1 FROM {table} WHERE {column} = {ph} LIMIT 1", (value,))
+    return cur.fetchone() is not None
+
+
 MIGRATIONS: list[Migration] = [
     ("001_agent_memories_domain_id", "agent_memories 增加 domain_id（域归属）", m001_agent_memories_domain_id),
     ("002_knowledge_sources_status_file_path", "knowledge_sources 增加 status/file_path", m002_knowledge_sources_status_file_path),
@@ -1182,6 +1372,13 @@ MIGRATIONS: list[Migration] = [
     ("035_automation_shape", "automations 并发策略/标题模板/created_by + trigger signing_secret（HMAC 前置）（R25-11）", m035_automation_shape),
     ("036_collab_receipts", "mention_targets 收据表 + 订阅泛化列（旧 UNIQUE 保留挂残项）（R25-11）", m036_collab_receipts),
     ("037_im_bindings", "im_bindings 身份绑定表落表（与连接配置分层 · 表先行挂账）（R25-11）", m037_im_bindings),
+    ("038_decision_model_base_url", "决策模型补 base_url（云端调用地址）", m038_decision_model_base_url),
+    ("039_project_tasks_and_lead", "项目负责人与任务项目归属", m039_project_tasks_and_lead),
+    ("040_team_execution_profile", "团队可选执行 Leader 与协作规约", m040_team_execution_profile),
+    ("041_migrate_squads_into_teams", "历史小队迁移为可执行团队", m041_migrate_squads_into_teams),
+    ("042_agent_scene_binding", "Agent 可选绑定调用场景", m042_agent_scene_binding),
+    ("043_unified_team_agent_roster", "团队统一 Agent 成员池与历史小队成员迁移", m043_unified_team_agent_roster),
+    ("044_remove_known_mysql_test_teams", "清理已核实的空白 MySQL 测试团队", m044_remove_known_mysql_test_teams),
 ]
 
 
@@ -1335,7 +1532,21 @@ def _down_037(conn, dialect: str) -> None:
     drop_table_if_exists(conn, dialect, "im_bindings")
 
 
+
+def _down_038(conn, dialect: str) -> None:
+    drop_column_if_exists(conn, dialect, "decision_models", "base_url")
+
+
+def _down_039(conn, dialect: str) -> None:
+    drop_index_if_exists(conn, dialect, "ix_work_items_project_id", "work_items")
+    drop_column_if_exists(conn, dialect, "work_items", "project_id")
+    drop_column_if_exists(conn, dialect, "projects", "lead_id")
+    drop_column_if_exists(conn, dialect, "projects", "lead_kind")
+
+
 DOWN: dict[str, Callable[[object, str], None]] = {
+    "039_project_tasks_and_lead": _down_039,
+    "038_decision_model_base_url": _down_038,
     "037_im_bindings": _down_037,
     "036_collab_receipts": _down_036,
     "035_automation_shape": _down_035,

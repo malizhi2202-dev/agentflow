@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useStageConfig } from '../stores/stageConfig';
-import { CheckCircle, Circle, Play, Users, ChevronDown, ChevronRight, ArrowRight, GitCommit } from 'lucide-react';
+import { CheckCircle, Circle, Users, ChevronDown, ChevronRight, ArrowRight, GitCommit } from 'lucide-react';
 
 interface StageInfo {
   id: string; name: string; what: string; tasks: string[]; experts: string[]; autoAction: string;

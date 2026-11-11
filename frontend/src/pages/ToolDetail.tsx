@@ -32,7 +32,7 @@ export default function ToolDetail({ tool, onBack, onSave, onDelete }: {
     if (tool) {
       var t = Object.assign({}, tool);
       if (typeof t.permissions === 'string') {
-        try { t.permissions = JSON.parse(t.permissions); } catch(e) { t.permissions = ['read']; }
+        try { t.permissions = JSON.parse(t.permissions); } catch { t.permissions = ['read']; }
       }
       if (!Array.isArray(t.permissions)) t.permissions = ['read'];
       setData(t);
@@ -92,7 +92,7 @@ export default function ToolDetail({ tool, onBack, onSave, onDelete }: {
     setFiles(files);
   };
 
-  var fmtPerms = function(p: any) { if (Array.isArray(p)) return p.join(', '); try { return JSON.parse(p || '[]').join(', '); } catch(e) { return 'read'; } };
+  var fmtPerms = function(p: any) { if (Array.isArray(p)) return p.join(', '); try { return JSON.parse(p || '[]').join(', '); } catch { return 'read'; } };
   var isNew = !tool || !tool.id;
   var defaultMd = '# ' + (data.name || '工具名称') + '\n\n**类型**: ' + data.type + '\n**描述**: ' + (data.description || '') + '\n\n## 配置\n- token软限制: ' + data.token_soft_limit + '\n- token硬限制: ' + data.token_hard_limit + '\n- 权限: ' + fmtPerms(data.permissions) + '\n\n## 接口定义\n\n```json\n{\n  \n}\n```\n';
   var mdContent = data.content_md || defaultMd;

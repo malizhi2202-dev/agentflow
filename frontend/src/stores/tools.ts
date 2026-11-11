@@ -24,7 +24,7 @@ interface ToolsState {
   deleteTool: (id: number) => Promise<boolean>;
 }
 
-export const useTools = create<ToolsState>((set, get) => ({
+export const useTools = create<ToolsState>((set) => ({
   tools: [], filter: '', loading: false,
   setFilter: (f) => set({ filter: f }),
   fetchTools: async (type?) => {

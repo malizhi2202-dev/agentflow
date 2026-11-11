@@ -10,10 +10,8 @@ import {
   ChevronRight,
   Play,
   Pause,
-  Trash2,
-  Plus,
 } from 'lucide-react';
-import { useControlPlane, type QueueItem } from '../stores/controlPlane';
+import { useControlPlane } from '../stores/controlPlane';
 
 // ── 调度算法选项 ──
 const ALGORITHM_OPTIONS = [

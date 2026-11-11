@@ -22,7 +22,7 @@ export interface Message {
   created_at: string;
   /**
    * run 标识。后端 messages 表暂无 run_id 列 → 可空，缺省由消息 id 承载
-   * （见 chatSemantics.runLabel / RUN_ID_NOTE）。后端补列后无需改页面。
+   * 缺省时由 chatSemantics.runLabel 使用消息 id 作为标识。
    */
   run_id?: string | null;
   /** 失败原因。后端 `chat_service` 只把原始 error 放在响应体，消息行本身可空 → 可空。 */

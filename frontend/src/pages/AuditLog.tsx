@@ -1,6 +1,8 @@
 import { useEffect, useState, useCallback } from 'react';
 import { FileSearch, Shield, Filter, RefreshCw } from 'lucide-react';
 import { useAuth, authHeaders } from '../stores/auth';
+import Pagination from '../components/ui/Pagination';
+import { useClientPagination } from '../components/ui/useClientPagination';
 
 interface AuditEntry {
   timestamp: string; user_id: string; user_name: string;
@@ -27,6 +29,7 @@ export default function AuditLog() {
   const [stats, setStats] = useState<AuditStats | null>(null);
   const [loading, setLoading] = useState(false);
   const [filter, setFilter] = useState({ userId: '', action: '', days: '7' });
+  const pagination = useClientPagination(entries, 25, `${filter.userId}:${filter.action}:${filter.days}`);
 
   const fetchData = useCallback(async () => {
     setLoading(true);
@@ -62,7 +65,7 @@ export default function AuditLog() {
   }
 
   return (
-    <div style={{ padding: '20px 24px' }}>
+    <div className="page">
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 24 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
           <span className="chip mono">{entries.length} 条记录</span>
@@ -134,7 +137,7 @@ export default function AuditLog() {
               </tr>
             </thead>
             <tbody>
-              {entries.map((e, i) => (
+              {pagination.items.map((e, i) => (
                 <tr key={i} style={{ borderBottom: '1px solid var(--border)', background: i % 2 === 0 ? 'var(--bg-card)' : 'transparent' }}>
                   <td style={{ padding: '6px 12px', fontFamily: 'var(--font-mono)', fontSize: 11, whiteSpace: 'nowrap', color: 'var(--text-secondary)' }}>
                     {e.timestamp?.replace('T', ' ').substring(0, 19) || '-'}
@@ -163,6 +166,7 @@ export default function AuditLog() {
           </table>
         </div>
       )}
+      <Pagination {...pagination} pageSize={25} onPageChange={pagination.setPage} />
     </div>
   );
 }

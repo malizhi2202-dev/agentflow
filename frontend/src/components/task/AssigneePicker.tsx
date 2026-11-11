@@ -18,21 +18,22 @@
  * 交回调用方一处 display。确认层本体只做这一份（`board__task-new` 深链复用 AssignConfirm，
  * 不复制第二套弹层）。
  */
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ASSIGNEE_KIND_LABEL, SQUAD_ASSIGN_NOTE } from './axis';
 
-export type AssigneeKind = 'member' | 'agent' | 'squad';
+export type AssigneeKind = 'member' | 'agent' | 'team';
+const PICKER_KINDS: AssigneeKind[] = ['member', 'agent', 'team'];
 
 const KIND_HINT: Record<AssigneeKind, string> = {
   member: '人轨：只登记负责人，不产生 run（人不产生 run）',
   agent: 'Agent 轨：移交所有权；要跑走确认层「开始」（指派 ≠ 开工）',
-  squad: '小队轨：给 leader 入队 leader 任务，成员不抢单',
+  team: '团队轨：由团队 Leader 执行，结果回到原任务',
 };
 
 const KIND_NOTE: Record<AssigneeKind, string> = {
   member: '人轨：只登记负责人，不产生 run，也不弹确认层。',
   agent: 'Agent 轨：这里只移交所有权；要它真开跑走「指派确认」层的『开始』（指派 ≠ 开工）。',
-  squad: SQUAD_ASSIGN_NOTE,
+  team: SQUAD_ASSIGN_NOTE,
 };
 
 /** 确认层（原型 #md-assign-confirm）：只做一份，卡片与新建流共用。 */
@@ -92,6 +93,13 @@ export default function AssigneePicker({
   parked?: boolean;
 }) {
   const [confirming, setConfirming] = useState(false);
+  const [teams, setTeams] = useState<{ id: number; name: string; leader_name?: string }[]>([]);
+
+  useEffect(() => {
+    fetch('/api/teams').then((response) => response.ok ? response.json() : Promise.reject())
+      .then((data) => setTeams((data.teams || []).filter((team: any) => team.status === 'active' && team.leader_agent_id)))
+      .catch(() => setTeams([]));
+  }, []);
 
   const activate = () => {
     if (!onSubmit) return;
@@ -107,7 +115,7 @@ export default function AssigneePicker({
     >
       <div className="toolbar">
         <span className="section-title" style={{ margin: 0 }}>指派（三轨）</span>
-        {(Object.keys(ASSIGNEE_KIND_LABEL) as AssigneeKind[]).map((k) => (
+        {PICKER_KINDS.map((k) => (
           <button
             key={k}
             type="button"
@@ -120,13 +128,16 @@ export default function AssigneePicker({
             {ASSIGNEE_KIND_LABEL[k]}
           </button>
         ))}
-        <input
+        {kind === 'team' ? <select aria-label="选择团队负责人" value={assigneeId} onChange={(e) => onIdChange(e.target.value)} style={{ fontSize: 12, padding: '3px 6px', width: 200 }}>
+          <option value="">选择可执行团队…</option>
+          {teams.map((team) => <option key={team.id} value={team.id}>{team.name} · {team.leader_name || 'Leader'}</option>)}
+        </select> : <input
           aria-label="负责人 ID"
           value={assigneeId}
           onChange={(e) => onIdChange(e.target.value)}
-          placeholder={kind === 'squad' ? '小队 slug（例 code-review）' : '负责人 ID'}
+          placeholder="负责人 ID"
           style={{ fontSize: 12, padding: '3px 6px', width: 160 }}
-        />
+        />}
         {onSubmit && (
           <button
             type="button"

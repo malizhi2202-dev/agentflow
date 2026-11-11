@@ -23,16 +23,17 @@ export const TRIAGE_LABEL: Record<Task['triage_state'], string> = {
   triaged: '已受理',
 };
 
-/** 负责人三轨（member / agent / squad）的中文名。 */
-export const ASSIGNEE_KIND_LABEL: Record<'member' | 'agent' | 'squad', string> = {
+/** 负责人类型文案；squad 只保留给历史任务读侧。 */
+export const ASSIGNEE_KIND_LABEL: Record<'member' | 'agent' | 'team' | 'squad', string> = {
   member: '人',
   agent: 'Agent',
-  squad: '小队',
+  team: '团队',
+  squad: '团队（历史）',
 };
 
 /** 小队指派语义（原型 v14 扩三轨的原话）：给 leader 入队，成员不抢单。 */
 export const SQUAD_ASSIGN_NOTE =
-  '指派小队 = 平台给 leader 入队一条 leader 任务，成员不抢单（成员由 leader 在评论流点名委派）';
+  '指派团队 = 由团队 Leader 执行，任务结果回到原任务；其他成员共享任务上下文。';
 
 /**
  * 受理门口径（原型同构实证）：只拦「自动推导执行者」的运行，不拦人点名派发。

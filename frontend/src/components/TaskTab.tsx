@@ -2,7 +2,7 @@ import { Bot, UserCheck, RotateCcw } from 'lucide-react';
 
 const STATUS_LABEL: Record<string, { text: string; color: string; bg: string }> = {
   done: { text: '✅ done', color: 'var(--color-success)', bg: 'oklch(0.65 0.16 150 / 0.1)' },
-  in_progress: { text: '● 进行中', color: 'var(--color-primary)', bg: 'oklch(0.65 0.18 230 / 0.1)' },
+  in_progress: { text: '● 进行中', color: 'var(--blue)', bg: 'oklch(0.65 0.18 230 / 0.1)' },
   pending: { text: '○ pending', color: 'var(--color-text-dim)', bg: 'transparent' },
   blocked: { text: '🚫 blocked', color: 'var(--color-danger)', bg: 'oklch(0.55 0.22 25 / 0.1)' },
 };
@@ -20,7 +20,7 @@ export default function TaskTab({ tasks }: { tasks: any[] }) {
       {/* 自动化策略总览 */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12, marginBottom: 20 }}>
         <div style={{ background: 'var(--color-surface)', borderRadius: 'var(--radius-md)', padding: 12, textAlign: 'center', border: '1px solid var(--color-grid)' }}>
-          <div style={{ fontSize: 22, fontFamily: 'var(--font-display)', fontWeight: 600, color: 'var(--color-primary)' }}>{doneCount}/{tasks.length}</div>
+          <div style={{ fontSize: 22, fontFamily: 'var(--font-display)', fontWeight: 600, color: 'var(--blue)' }}>{doneCount}/{tasks.length}</div>
           <div style={{ fontSize: 11, color: 'var(--color-text-dim)', marginTop: 2 }}>完成</div>
         </div>
         <div style={{ background: 'var(--color-surface)', borderRadius: 'var(--radius-md)', padding: 12, textAlign: 'center', border: '1px solid var(--color-info)', borderLeft: '3px solid var(--color-info)' }}>

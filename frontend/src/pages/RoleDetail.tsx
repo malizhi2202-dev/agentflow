@@ -32,7 +32,6 @@ export default function RoleDetail({ role, templates, onBack, onSave, onDelete }
   var [newCannot, setNewCannot] = useState('');
   var [newInput, setNewInput] = useState('');
   var [newOutput, setNewOutput] = useState('');
-  var [newEval, setNewEval] = useState({ step: '', title: '', items: '' });
   var [newResp, setNewResp] = useState('');
 
   useEffect(function() {

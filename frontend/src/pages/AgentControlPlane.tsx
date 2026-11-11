@@ -1,21 +1,23 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
 import {
-  Circle, Activity, RefreshCw, Clock, XCircle,
-  Play, Pause, RotateCcw, X, Server, Cpu, BarChart3, Link2,
-  Layers, Plus, Trash2, Edit3, Check, ChevronDown, ChevronRight,
-  GitBranch, Zap, CopyPlus, AlertTriangle,
+  Activity, RefreshCw, Clock, XCircle,
+  Pause, RotateCcw, X, Server, Cpu, BarChart3, Link2,
+  Layers, Plus, Trash2, ChevronRight,
+  GitBranch, CopyPlus, AlertTriangle,
 } from 'lucide-react';
 import { useControlPlane, AgentStatus, QueueItem, ReconcileEntry, ClusterStatus } from '../stores/controlPlane';
-import { useDomains, Domain, RouteResult, ScaleResult } from '../stores/domains';
+import { useDomains } from '../stores/domains';
 import DomainPolicyCard from '../components/DomainPolicyCard';
 import RsiSwitchesCard from '../components/control/RsiSwitchesCard';
 import GoldenSetsCard from '../components/control/GoldenSetsCard';
 import SchedulerBaseCard from '../components/control/SchedulerBaseCard';
 import MaintenanceJobsCard from '../components/control/MaintenanceJobsCard';
 import { useAgents, Agent } from '../stores/agents';
+import Pagination from '../components/ui/Pagination';
+import { useClientPagination } from '../components/ui/useClientPagination';
 
 // ── 常量 ──
-type TabKey = 'agents' | 'queue' | 'reconcile' | 'domains';
+type TabKey = 'agents' | 'queue' | 'reconcile' | 'domains' | 'scheduler' | 'improvement' | 'golden-sets' | 'maintenance';
 
 const STATUS_PRIORITY: Record<string, number> = {
   dead: 0,
@@ -45,11 +47,6 @@ function getHealthLabel(status: string) {
 }
 
 // ── 样式片段 ──
-const cardBase: React.CSSProperties = {
-  background: 'var(--bg-card)', borderRadius: 8, padding: 20,
-  border: '1px solid var(--border)', textAlign: 'center',
-};
-
 const cardValue: React.CSSProperties = {
   fontFamily: 'var(--font-mono)', fontSize: 28, fontWeight: 700,
 };
@@ -88,15 +85,15 @@ function OverviewCards({ probes, queue }: { probes: AgentStatus[]; queue: QueueI
   ];
 
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12, marginBottom: 20 }}>
+    <div className="control-overview-cards" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12, marginBottom: 20 }}>
       {cards.map(function(c) {
         return (
-          <div key={`card-${c.label}`} style={cardBase}>
-            <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 6, marginBottom: 8, color: c.color }}>
+          <div key={`card-${c.label}`} className="control-metric-card">
+            <div className="control-metric-label" style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 6, marginBottom: 8, color: c.color }}>
               {c.icon}
               <div style={cardLabel}>{c.label}</div>
             </div>
-            <div style={{ ...cardValue, color: c.color }}>{c.value}</div>
+            <div className="control-metric-value" style={{ ...cardValue, color: c.color }}>{c.value}</div>
             <div style={cardSub}>{c.sub}</div>
           </div>
         );
@@ -203,6 +200,7 @@ function AgentListTab({
     const pb = STATUS_PRIORITY[b.status] ?? 99;
     return pa - pb;
   });
+  const pagination = useClientPagination(sorted, 20, 'agent-status-list');
 
   if (sorted.length === 0) {
     return (
@@ -228,7 +226,7 @@ function AgentListTab({
           </tr>
         </thead>
         <tbody>
-          {sorted.map(function(agent) {
+          {pagination.items.map(function(agent) {
             return (
               <AgentRow
                 key={`agent-${agent.agent_id}`}
@@ -240,6 +238,7 @@ function AgentListTab({
           })}
         </tbody>
       </table>
+      <Pagination {...pagination} pageSize={20} onPageChange={pagination.setPage} />
     </div>
   );
 }
@@ -382,12 +381,10 @@ function isAgentHealthy(status: string): boolean {
 }
 
 function CapabilityGroupRow({
-  groupKey,
   capability,
   agents,
   isExpanded,
   onToggle,
-  domainId,
   autoRouteEnabled,
   queueCount,
   onRoute,
@@ -395,12 +392,10 @@ function CapabilityGroupRow({
   routeLoading,
   scaleLoading,
 }: {
-  groupKey: string;
   capability: string;
   agents: Agent[];
   isExpanded: boolean;
   onToggle: () => void;
-  domainId: number | null;
   autoRouteEnabled: boolean;
   queueCount: number;
   onRoute: (capability: string) => void;
@@ -693,12 +688,10 @@ function DomainAccordionRow({
               return (
                 <CapabilityGroupRow
                   key={groupKey}
-                  groupKey={groupKey}
                   capability={cap}
                   agents={groupAgents}
                   isExpanded={expandedGroups.has(groupKey)}
                   onToggle={function() { onToggleGroup(groupKey); }}
-                  domainId={domainId}
                   autoRouteEnabled={autoRouteEnabled}
                   queueCount={capQueueCount}
                   onRoute={onRoute}
@@ -716,7 +709,7 @@ function DomainAccordionRow({
 }
 
 function DomainTreeTab() {
-  const { domains, fetchDomains, createDomain, deleteDomain, autoRoute, queueCounts, toggleAutoRoute, routeToAgent, scaleAgents, fetchQueueCounts } = useDomains();
+  const { domains, fetchDomains, createDomain, deleteDomain, autoRoute, queueCounts, routeToAgent, scaleAgents, fetchQueueCounts } = useDomains();
   const { fetchAgentsByDomain } = useAgents();
 
   const [expandedKeys, setExpandedKeys] = useState<Set<string>>(new Set());
@@ -727,27 +720,23 @@ function DomainTreeTab() {
   const [newDomainName, setNewDomainName] = useState('');
   const [deleteConfirm, setDeleteConfirm] = useState<number | null>(null);
   const [defaultAgentCount, setDefaultAgentCount] = useState(0);
-  const [routeResult, setRouteResult] = useState<RouteResult | null>(null);
-  const [scaleResult, setScaleResult] = useState<ScaleResult | null>(null);
   const [routeLoading, setRouteLoading] = useState(false);
   const [scaleLoading, setScaleLoading] = useState(false);
   // Track which domain gets the toggle (null = disabled state)
   const [activeDomainId] = useState<number | null>(null);
-  const [activeDomainKey] = useState('');
 
   // Route handler
   const handleRoute = async function(capability: string) {
     setRouteLoading(true);
     try {
       const result = await routeToAgent(activeDomainId, capability);
-      setRouteResult(result);
       if (result) {
         // Refresh queue counts
         if (activeDomainId !== null) {
           fetchQueueCounts(activeDomainId);
         }
       }
-    } catch (_e) {
+    } catch {
       // ignore
     } finally {
       setRouteLoading(false);
@@ -760,13 +749,12 @@ function DomainTreeTab() {
     setScaleLoading(true);
     try {
       const result = await scaleAgents(activeDomainId, capability, 5);
-      setScaleResult(result);
       // Refresh agents
       if (result && result.status === 'scaled') {
         const updatedAgents = await fetchAgentsByDomain(activeDomainId);
         setDomainAgents(function(prev) { return { ...prev, [String(activeDomainId)]: updatedAgents }; });
       }
-    } catch (_e) {
+    } catch {
       // ignore
     } finally {
       setScaleLoading(false);
@@ -808,7 +796,7 @@ function DomainTreeTab() {
           const agents = await fetchAgentsByDomain(domainId);
           setDomainAgents(function(prev) { return { ...prev, [key]: agents }; });
           if (key === 'default') setDefaultAgentCount(agents.length);
-        } catch (_e) {
+        } catch {
           // ignore
         } finally {
           setAgentsLoading(function(prev) { return { ...prev, [key]: false }; });
@@ -1304,41 +1292,25 @@ function ClusterStrip({ cluster }: { cluster: ClusterStatus | null }) {
   });
 
   return (
-    <div style={{
-      background: 'var(--bg-card)', border: '1px solid var(--border)', borderRadius: 8,
-      padding: '12px 16px', marginBottom: 16, display: 'flex', flexWrap: 'wrap',
-      alignItems: 'center', gap: 18, fontSize: 11, color: 'var(--text-secondary)',
-    }}>
-      <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-        <Server size={13} />
-        <span style={{ color: 'var(--text-muted)' }}>当前副本</span>
-        <code style={{ fontFamily: 'var(--font-mono)', fontSize: 10 }}>{cluster.instance_id}</code>
-      </span>
-      <span style={{ color: 'var(--text-muted)' }}>部署模式 <b style={{ color: 'var(--text)' }}>{cluster.deploy_mode}</b></span>
-      <span style={{ color: 'var(--text-muted)' }}>
-        队列 <b style={{ color: 'var(--text)' }}>{cluster.queue.total}</b>
-        （执行中 {cluster.queue.leased}）
-      </span>
-      <span style={{ color: 'var(--text-muted)' }}>
-        单例循环：
-        {active.length === 0
-          ? ' 无（待选主）'
-          : active.map(function(k) {
-              return (
-                <span key={`lease-${k}`} style={{ marginLeft: 6 }}>
-                  {leaseNames[k] || k}
-                  <code style={{ fontFamily: 'var(--font-mono)', fontSize: 10, marginLeft: 4 }}>
-                    {(cluster.leases[k].owner || '').split(':')[0] || '-'}
-                  </code>
-                </span>
-              );
-            })}
-      </span>
-      <span style={{ color: 'var(--text-muted)', flex: 1, minWidth: 220 }}>
-        队列 / 限流 / 退避 / 监控偏移均已落库；单例循环靠 {cluster.lease_ttl_seconds}s 租约选主，
-        多副本可同时启动。仍属进程内的：{cluster.process_local.join('；')}。
-      </span>
-    </div>
+    <details className="panel" style={{ marginBottom: 14, padding: '10px 14px' }}>
+      <summary style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8, cursor: 'pointer', color: 'var(--text-secondary)', fontSize: 12 }}>
+        <Server size={14} />
+        <strong style={{ color: 'var(--text)' }}>实例与调度信息</strong>
+        <span className="chip mono">{cluster.instance_id}</span>
+        <span className="chip">{cluster.deploy_mode}</span>
+        <span className="chip">队列 {cluster.queue.total} · 执行中 {cluster.queue.leased}</span>
+        <span className="chip">活动循环 {active.length}</span>
+      </summary>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 8, marginTop: 12, fontSize: 11.5 }}>
+        <div className="panel" style={{ padding: 10 }}><strong>活动循环</strong>
+          {active.length === 0 ? <p className="page-note">当前没有活动循环。</p> : active.map((key) => <div key={key} style={{ marginTop: 6 }}>{leaseNames[key] || key} <span className="chip mono">{(cluster.leases[key].owner || '').split(':')[0] || '—'}</span></div>)}
+        </div>
+        <div className="panel" style={{ padding: 10 }}><strong>运行配置</strong>
+          <div style={{ marginTop: 6 }}>选主租约 · {cluster.lease_ttl_seconds} 秒</div>
+          <div style={{ marginTop: 6, color: 'var(--text-muted)' }}>进程内任务 · {cluster.process_local.length ? cluster.process_local.join('、') : '无'}</div>
+        </div>
+      </div>
+    </details>
   );
 }
 
@@ -1398,7 +1370,7 @@ export default function AgentControlPlane() {
       }
       // 操作完成后刷新数据
       await fetchProbes();
-    } catch (_e) {
+    } catch {
       // silently handled
     } finally {
       setActionLoading(null);
@@ -1406,18 +1378,22 @@ export default function AgentControlPlane() {
   }, [selectedAgentData, restartAgent, fetchProbes]);
 
   const tabs: { key: TabKey; label: string; icon: React.ReactNode; count: number }[] = [
-    { key: 'agents',    label: 'Agent 列表',   icon: <Server size={13} />,     count: probes.length },
-    { key: 'domains',   label: '隔离域',        icon: <Layers size={13} />,     count: 0 },
-    { key: 'queue',     label: '调度队列',      icon: <Clock size={13} />,      count: queue.length },
-    { key: 'reconcile', label: 'Reconcile 日志', icon: <RotateCcw size={13} />, count: reconcile.length },
+    { key: 'agents', label: 'Agent 状态', icon: <Server size={15} />, count: probes.length },
+    { key: 'queue', label: '调度队列', icon: <Clock size={15} />, count: queue.length },
+    { key: 'domains', label: '隔离域', icon: <Layers size={15} />, count: 0 },
+    { key: 'reconcile', label: '调和记录', icon: <RotateCcw size={15} />, count: reconcile.length },
+    { key: 'scheduler', label: '调度配置', icon: <Cpu size={15} />, count: 0 },
+    { key: 'improvement', label: '改进开关', icon: <Activity size={15} />, count: 0 },
+    { key: 'golden-sets', label: '金标集', icon: <BarChart3 size={15} />, count: 0 },
+    { key: 'maintenance', label: '维护作业', icon: <RefreshCw size={15} />, count: 0 },
   ];
 
   return (
-    <div style={{ padding: 24, height: '100%', overflow: 'auto', position: 'relative' }}>
+    <div className="agent-control-page" style={{ padding: 24, height: '100%', overflow: 'auto', position: 'relative' }}>
       {/* 页级工具栏：页名由壳层 `.app-top h1.crumb` 承担，页面内不写 h1/h2 */}
       <div className="toolbar" style={{ marginBottom: 16 }}>
-        <span className="chip">探针 / 队列 / 调和每 3 秒轮询</span>
-        <span className="chip mono">副本 {cluster ? cluster.instance_id : '未接入'}</span>
+        <span className="chip">自动刷新 · 3 秒</span>
+        {activeTab === 'agents' && <span className="chip mono">副本 {cluster ? cluster.instance_id : '未接入'}</span>}
         <span className="grow" />
         <button
           className="btn btn-ghost btn-sm"
@@ -1429,21 +1405,18 @@ export default function AgentControlPlane() {
         </button>
       </div>
 
-      {/* 概览卡片 */}
-      <OverviewCards probes={probes} queue={queue} />
-
-      {/* 副本与单例循环（P0-9：单副本事实写在界面上，不靠口头承诺） */}
-      <ClusterStrip cluster={cluster} />
-
-      {/* Tab 导航 */}
-      <div className="tab-bar">
+      <div className="tab-bar control-view-tabs" role="tablist" aria-label="Agent 管控页面" style={{ flexWrap: 'wrap', gap: 6, marginBottom: 14 }}>
         {tabs.map(function(t) {
           return (
             <button
               key={`tab-${t.key}`}
-              onClick={function() { setActiveTab(t.key); }}
+              role="tab"
+              id={`control-tab-${t.key}`}
+              aria-controls={`control-panel-${t.key}`}
+              aria-selected={activeTab === t.key}
+              onClick={function() { setActiveTab(t.key); if (t.key !== 'agents') setSelectedAgent(null); }}
               className={'tab' + (activeTab === t.key ? ' active' : '')}
-              style={{ display: 'flex', alignItems: 'center', gap: 5 }}
+              style={{ display: 'flex', alignItems: 'center', gap: 7, minHeight: 40, padding: '8px 12px' }}
             >
               {t.icon}
               <span>{t.label}</span>
@@ -1463,44 +1436,28 @@ export default function AgentControlPlane() {
         })}
       </div>
 
-      {/* Tab 内容 + 详情面板 */}
-      <div style={{ display: 'flex', position: 'relative' }}>
-        <div style={{
-          flex: 1, minWidth: 0,
-          transition: 'margin-right 0.25s var(--ease)',
-          marginRight: selectedAgentData ? 436 : 0,
-        }}>
-          {activeTab === 'agents' && (
+      <section role="tabpanel" id="control-panel-agents" aria-labelledby="control-tab-agents" hidden={activeTab !== 'agents'}>
+        <OverviewCards probes={probes} queue={queue} />
+        <ClusterStrip cluster={cluster} />
+        <div style={{ display: 'flex', position: 'relative' }}>
+          <div style={{ flex: 1, minWidth: 0, transition: 'margin-right 0.25s var(--ease)', marginRight: selectedAgentData ? 436 : 0 }}>
             <AgentListTab
               probes={probes}
               selectedAgent={selectedAgent}
               onSelectAgent={function(id) { setSelectedAgent(id); }}
             />
-          )}
-          {activeTab === 'domains' && <DomainTreeTab />}
-          {activeTab === 'queue' && <QueueTab queue={queue} />}
-          {activeTab === 'reconcile' && <ReconcileTab entries={reconcile} />}
+          </div>
+          {selectedAgentData && <DetailPanel agent={selectedAgentData} onClose={function() { setSelectedAgent(null); }} onAction={handleAction} actionLoading={actionLoading} />}
         </div>
+      </section>
+      <section role="tabpanel" id="control-panel-queue" aria-labelledby="control-tab-queue" hidden={activeTab !== 'queue'}><QueueTab queue={queue} /></section>
+      <section role="tabpanel" id="control-panel-domains" aria-labelledby="control-tab-domains" hidden={activeTab !== 'domains'}><DomainTreeTab /></section>
+      <section role="tabpanel" id="control-panel-reconcile" aria-labelledby="control-tab-reconcile" hidden={activeTab !== 'reconcile'}><ReconcileTab entries={reconcile} /></section>
+      <section role="tabpanel" id="control-panel-scheduler" aria-labelledby="control-tab-scheduler" hidden={activeTab !== 'scheduler'}><SchedulerBaseCard /></section>
+      <section role="tabpanel" id="control-panel-improvement" aria-labelledby="control-tab-improvement" hidden={activeTab !== 'improvement'}><RsiSwitchesCard /></section>
+      <section role="tabpanel" id="control-panel-golden-sets" aria-labelledby="control-tab-golden-sets" hidden={activeTab !== 'golden-sets'}><GoldenSetsCard /></section>
+      <section role="tabpanel" id="control-panel-maintenance" aria-labelledby="control-tab-maintenance" hidden={activeTab !== 'maintenance'}><MaintenanceJobsCard /></section>
 
-        {/* 右侧详情面板 */}
-        {selectedAgentData && (
-          <DetailPanel
-            agent={selectedAgentData}
-            onClose={function() { setSelectedAgent(null); }}
-            onAction={handleAction}
-            actionLoading={actionLoading}
-          />
-        )}
-      </div>
-
-      {/* 另挂三块（原型 6.3）：调度底座 / RSI 开关 / 维护作业。
-          顺序照原型：队列事实 → 调度底座 → 自动化改进 → 调和记录 → 维护作业。 */}
-      <div style={{ marginTop: 20, display: 'flex', flexDirection: 'column', gap: 12 }}>
-        <SchedulerBaseCard />
-        <RsiSwitchesCard />
-        <GoldenSetsCard />
-        <MaintenanceJobsCard />
-      </div>
     </div>
   );
 }

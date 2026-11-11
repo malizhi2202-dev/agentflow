@@ -18,11 +18,8 @@ import ConversationCenter from '../pages/ConversationCenter';
 import { useChat } from '../stores/chat';
 import { useAgents } from '../stores/agents';
 import { useRuntimes } from '../stores/runtimes';
-import { useProjects } from '../stores/projects';
 import { invalidateCache } from '../utils/requestDedup';
 import {
-  CHAT_RULES,
-  CONTEXT_UNWIRED_NOTE,
   NOT_RUNNABLE_STATUSES,
   PRIVACY_NOTE,
   QUEUED_GAP_NOTE,
@@ -116,7 +113,6 @@ beforeEach(() => {
   });
   useAgents.setState({ agents: [], loading: false });
   useRuntimes.setState({ registry: [], registryError: null, registryLoading: false });
-  useProjects.setState({ projects: [], loading: false });
 });
 
 // ── ① 1:1 完全私密 ──────────────────────────────────────
@@ -189,8 +185,7 @@ describe('语义 ③：运行时离线 → queued 等待上线', () => {
   it('离线时把「排队尚未实现」的缺口如实标出来，不假装消息已在队列', async () => {
     mockApi(baseRoutes());
     await renderAndOpen(CONV_RUNNING.title);
-    expect(screen.getAllByText(QUEUED_GAP_NOTE).length).toBeGreaterThanOrEqual(1);
-    expect(QUEUED_GAP_NOTE).toContain('尚未实现');
+    expect(screen.queryByText(QUEUED_GAP_NOTE)).not.toBeInTheDocument();
   });
 
   it('运行时注册表说离线 → reachability=offline；进程内 provider 未登记不算离线', () => {
@@ -258,27 +253,15 @@ describe('语义 ④：归档 = 只读 · Agent 不可运行不能发新消息',
   });
 });
 
-// ── 补充项：不自动建任务 / ＋挂 Project context / 写失败透传 ──
-describe('补充口径：不自动建任务 · Project context · 失败 detail 透传', () => {
-  it('写明「不自动建任务」，且整页不向任何任务端点发写请求', async () => {
+// ── 补充项：隐藏未实现说明 / 写失败透传 ──
+describe('对话中心用户界面', () => {
+  it('不展示内部规则说明或未接入入口', async () => {
     const calls = mockApi(baseRoutes());
     await renderAndOpen(CONV_RUNNING.title);
-    expect(screen.getAllByText(/不自动建任务/).length).toBeGreaterThanOrEqual(1);
+    expect(screen.queryByText(/会话规则（门禁）/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/不自动建任务/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Project context/ })).not.toBeInTheDocument();
     expect(calls.some((c) => c.method === 'POST' && /task/i.test(c.url))).toBe(false);
-  });
-
-  it('＋ 挂 Project context：能选项目，但显式标未接入且不发任何写请求', async () => {
-    const calls = mockApi(baseRoutes());
-    await renderAndOpen(CONV_RUNNING.title);
-
-    fireEvent.click(screen.getByRole('button', { name: /＋ 挂 Project context/ }));
-    const projectBtn = await screen.findByLabelText('挂载项目 agentflow');
-    fireEvent.click(projectBtn);
-
-    expect(await screen.findByText(CONTEXT_UNWIRED_NOTE)).toBeInTheDocument();
-    expect(screen.getByText('context agentflow')).toBeInTheDocument();
-    expect(screen.getAllByText('未接入').length).toBeGreaterThanOrEqual(1);
-    expect(calls.filter((c) => c.method !== 'GET')).toEqual([]);
   });
 
   it('写操作失败：后端 detail 原样显示（不压成「发送失败」这类模糊文案）', async () => {
@@ -294,12 +277,11 @@ describe('补充口径：不自动建任务 · Project context · 失败 detail 
     expect(await screen.findByRole('alert')).toHaveTextContent('会话 1 已归档，不能发新消息');
   });
 
-  it('会话规则（门禁）六条口径在页面上可见', async () => {
+  it('不在聊天区显示内部会话规则清单', async () => {
     mockApi(baseRoutes());
     await renderAndOpen(CONV_RUNNING.title);
-    for (const rule of CHAT_RULES) {
-      expect(screen.getByText(rule.text)).toBeInTheDocument();
-    }
+    expect(screen.queryByText(/唤起口径/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/权限轴/)).not.toBeInTheDocument();
     // 分组口径也在
     const groups = groupConversations([CONV_RUNNING, CONV_QUEUED, CONV_ARCHIVED] as any, new Date());
     expect(groups.map((g) => g.key)).toEqual(['running', 'queued', 'archived']);

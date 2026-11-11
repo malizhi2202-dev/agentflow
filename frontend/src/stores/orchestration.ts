@@ -44,7 +44,7 @@ interface OrchestrationState {
 
   fetchOrchestrations: () => Promise<void>;
   fetchDetail: (id: number) => Promise<OrchestrationDetail | null>;
-  applyYaml: (yaml: string, edgesConfig?: EdgeConfig[]) => Promise<any>;
+  applyYaml: (yaml: string, edgesConfig?: EdgeConfig[], instanceId?: number | null) => Promise<any>;
   validateYaml: (yaml: string) => Promise<any>;
   fetchQueue: () => Promise<void>;
   fetchTemplates: () => Promise<void>;
@@ -89,12 +89,13 @@ export const useOrchestration = create<OrchestrationState>((set, get) => ({
     return await res.json();
   },
 
-  applyYaml: async (yaml: string, edgesConfig?: EdgeConfig[]) => {
+  applyYaml: async (yaml: string, edgesConfig?: EdgeConfig[], instanceId?: number | null) => {
     const res = await fetch('/api/orchestration/apply', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ yaml_raw: yaml, edges_config: edgesConfig || [] }),
+      body: JSON.stringify({ yaml_raw: yaml, edges_config: edgesConfig || [], instance_id: instanceId || undefined }),
     });
-    return await res.json();
+    const data = await res.json().catch(() => ({}));
+    return res.ok ? data : { ...data, ok: false, detail: data?.detail || `请求失败 (${res.status})` };
   },
 
   validateYaml: async (yaml: string) => {

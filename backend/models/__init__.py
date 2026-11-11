@@ -59,6 +59,7 @@ from models.teams import (  # noqa: E402, F401
     SquadMember,
     Team,
     TeamMember,
+    TeamAgentMember,
 )
 from models.collab import (  # noqa: E402, F401
     InboxItem,

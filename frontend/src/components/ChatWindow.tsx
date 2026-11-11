@@ -14,17 +14,13 @@ import { useState, useRef, useEffect } from 'react';
 import { Send, RefreshCw, AlertCircle, Lock } from 'lucide-react';
 import type { AgentLite, Message } from './chat/types';
 import {
-  ONE_MESSAGE_ONE_RUN_NOTE,
   PRIVACY_CHIP,
   QUEUED_NOTE,
-  RUN_ID_NOTE,
   RUN_STATE_LABEL,
   RUN_STATE_TONE,
   composeBlockReason,
-  runLabel,
   runStateOf,
   type Reachability,
-  QUEUED_GAP_NOTE,
 } from './chat/chatSemantics';
 import RuntimeQueueNotice from './chat/RuntimeQueueNotice';
 
@@ -66,11 +62,15 @@ export default function ChatWindow({
   queuedCount = 0,
 }: ChatWindowProps) {
   const [input, setInput] = useState('');
-  const messagesEndRef = useRef<HTMLDivElement>(null);
+  const messagesContainerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView?.({ behavior: 'smooth' });
+    const container = messagesContainerRef.current;
+    if (container) {
+      // 只滚消息列表；scrollIntoView 会继续滚动外层页面，导致聊天区整体跑位。
+      container.scrollTop = container.scrollHeight;
+    }
   }, [messages]);
 
   // 发送门禁：只由 composeBlockReason 判定（归档优先，其次 Agent 不可运行）
@@ -99,32 +99,24 @@ export default function ChatWindow({
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 400, background: 'var(--bg-card)', borderRadius: 8, border: '1px solid var(--border)' }}>
-      {/* Header：Agent + 私密标（1:1 完全私密必须在详情里也能看见，不能只在列表底部说一句） */}
-      <div style={{ padding: '10px 14px', borderBottom: '1px solid var(--border)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-          <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--color-text)' }}>🤖 {agentName}</span>
-          <span style={{ fontSize: 10, color: 'var(--text-dim)', padding: '2px 8px', background: 'var(--bg-input)', borderRadius: 3 }}>对话测试</span>
-          <span className="chip" title={PRIVACY_CHIP}>
-            <Lock size={10} /> {PRIVACY_CHIP}
-          </span>
-          {blockedReason && <span className="chip warn">只读</span>}
+    <div className="chat-window" style={{ background: 'var(--bg-card)', borderRadius: 8, border: '1px solid var(--border)' }}>
+      <div style={{ minWidth: 0, borderBottom: '1px solid var(--border)' }}>
+        <div style={{ padding: '10px 14px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--color-text)' }}>🤖 {agentName}</span>
+            <span style={{ fontSize: 10, color: 'var(--text-dim)', padding: '2px 8px', background: 'var(--bg-input)', borderRadius: 3 }}>私密会话</span>
+            <span className="chip" title={PRIVACY_CHIP}><Lock size={10} /> {PRIVACY_CHIP}</span>
+            {blockedReason && <span className="chip warn">只读</span>}
+          </div>
+          {extraHeader}
         </div>
-        {extraHeader}
+        {reachability && <div style={{ padding: '0 14px 8px' }}>
+          <RuntimeQueueNotice reachability={reachability} queuedCount={queuedCount} />
+        </div>}
       </div>
 
-      {/* 一条消息 = 一个 run 的口径行 */}
-      <p className="page-note" style={{ margin: 0, padding: '6px 14px 0' }}>{ONE_MESSAGE_ONE_RUN_NOTE}</p>
-
-      {/* ③ 运行时离线 / 有排队消息时的提示条 */}
-      {reachability && (
-        <div style={{ padding: '6px 14px 0' }}>
-          <RuntimeQueueNotice reachability={reachability} queuedCount={queuedCount} />
-        </div>
-      )}
-
       {/* Messages */}
-      <div style={{ flex: 1, overflowY: 'auto', padding: '12px 14px' }}>
+      <div ref={messagesContainerRef} className="chat-messages" style={{ scrollBehavior: 'smooth', padding: '12px 14px' }}>
         {messages.length === 0 && !loading && (
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '100%', color: 'var(--text-dim)', gap: 8 }}>
             <span style={{ fontSize: 32 }}>💬</span>
@@ -158,7 +150,6 @@ export default function ChatWindow({
                 <span style={META}>
                   {msg.role === 'user' ? '你' : agentName} · {formatTime(msg.created_at)}
                 </span>
-                <span className="chip mono" title={RUN_ID_NOTE}>run {runLabel(msg)}</span>
                 <span className={`chip ${RUN_STATE_TONE[state]}`}>{state}</span>
                 <span style={{ ...META, color: state === 'failed' ? 'var(--red)' : 'var(--text-dim)' }}>
                   {RUN_STATE_LABEL[state]}
@@ -166,12 +157,10 @@ export default function ChatWindow({
                 {state === 'failed' && (
                   <span style={{ ...META, color: 'var(--red)' }}>原因：{failureReason}</span>
                 )}
-                {/* 前端对账 R 项收口：单条 chip 也要携带缺口口径（title），
-                    快看不至于误判「消息真的在队列里」 */}
                 {state === 'queued' && (
                   <span style={{ ...META, color: 'var(--orange, #c80)' }}
-                        title={QUEUED_GAP_NOTE} aria-label={QUEUED_GAP_NOTE}>
-                    运行时离线，消息等待上线（不丢、不算失败）
+                        aria-label="运行时离线，消息等待上线">
+                    运行时离线，等待处理
                   </span>
                 )}
               </div>
@@ -197,27 +186,23 @@ export default function ChatWindow({
             )}
           </div>
         )}
-
-        <div ref={messagesEndRef} />
       </div>
 
-      {/* ④ 门禁原因：禁用输入的同时必须写清为什么（只灰不说明等于让人猜） */}
+      <div className="chat-composer" style={{ minWidth: 0, borderTop: '1px solid var(--border)' }}>
       {blockedReason && (
-        <div style={{ padding: '8px 14px', borderTop: '1px solid var(--border)', display: 'flex', gap: 8, alignItems: 'flex-start', background: 'var(--bg-input)' }}>
+        <div style={{ padding: '8px 14px', display: 'flex', gap: 8, alignItems: 'flex-start', background: 'var(--bg-input)' }}>
           <span className="chip warn" style={{ flex: '0 0 auto' }}>不能发新消息</span>
           <span className="page-note" style={{ margin: 0 }}>{blockedReason}</span>
         </div>
       )}
 
-      {/* ③ 离线排队口径在输入区再钉一次（原型把这条写在会话规则里，输入区要有就近提示） */}
       {reachability?.state === 'offline' && !blockedReason && (
         <p className="page-note" style={{ margin: 0, padding: '6px 14px 0', color: 'var(--orange, #c80)' }}>
           {QUEUED_NOTE}
         </p>
       )}
 
-      {/* Input */}
-      <div style={{ padding: '10px 14px', borderTop: '1px solid var(--border)', display: 'flex', gap: 8, alignItems: 'flex-end' }}>
+      <div style={{ padding: '10px 14px', display: 'flex', gap: 8, alignItems: 'flex-end', flexShrink: 0 }}>
         <textarea
           ref={inputRef}
           value={input}
@@ -265,6 +250,7 @@ export default function ChatWindow({
         >
           <Send size={16} />
         </button>
+      </div>
       </div>
 
       {/* Spinner keyframe */}

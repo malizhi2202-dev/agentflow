@@ -15,16 +15,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Plus, Tag } from 'lucide-react';
 import ConfirmDialog from '../components/ConfirmDialog';
-import PermissionMatrix from '../components/knowledge/PermissionMatrix';
 import PublicKnowledgeSection from '../components/knowledge/PublicKnowledgeSection';
 import KnowledgeSpacesSection from '../components/knowledge/KnowledgeSpacesSection';
 import ExternalSourcesSection from '../components/knowledge/ExternalSourcesSection';
-import { SPACE_PROJECT_1TO1 } from '../components/knowledge/policy';
 import { useKnowledge, type KnowledgeSource } from '../stores/knowledge';
 import { useAgents } from '../stores/agents';
 import { useProjects } from '../stores/projects';
 
-type Scope = 'all' | 'public' | 'spaces' | 'external';
+type Scope = 'public' | 'spaces' | 'external';
 
 const SUPPORTED_EXT = ['.pdf', '.docx', '.txt', '.md', '.py', '.js', '.json'];
 
@@ -37,7 +35,7 @@ export default function KnowledgeBase() {
   } = useKnowledge();
 
   const [selectedAgentId, setSelectedAgentId] = useState<number | null>(null);
-  const [scope, setScope] = useState<Scope>('all');
+  const [scope, setScope] = useState<Scope>('external');
   const [search, setSearch] = useState('');
   const [selectedTag, setSelectedTag] = useState<string | null>(null);
 
@@ -69,12 +67,12 @@ export default function KnowledgeBase() {
     fetchAgents();
     fetchProjects();
     fetchTags();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+
   }, []);
 
   useEffect(() => {
     if (selectedAgentId) fetchKnowledgeSources(selectedAgentId, selectedTag || undefined);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+
   }, [selectedAgentId, selectedTag]);
 
   // 处理中的本地文件：3s 轮询状态（真端点 /knowledge-sources/<id>/status）
@@ -90,7 +88,7 @@ export default function KnowledgeBase() {
       fetchKnowledgeSources(selectedAgentId);
     }, 3000);
     return () => clearInterval(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+
   }, [selectedAgentId, sources]);
 
   const selectedAgent = agents.find((a) => a.id === selectedAgentId) || null;
@@ -191,84 +189,47 @@ export default function KnowledgeBase() {
     }
   };
 
-  const showPublic = scope === 'all' || scope === 'public';
-  const showSpaces = scope === 'all' || scope === 'spaces';
-  const showExternal = scope === 'all' || scope === 'external';
+  const showPublic = scope === 'public';
+  const showSpaces = scope === 'spaces';
+  const showExternal = scope === 'external';
 
   return (
     <div className="app-body">
       {/* ── 页级工具栏（页名在壳层 .crumb） ── */}
       <div className="panel">
         <div className="toolbar">
-          <span className="section-title" style={{ margin: 0 }}>知识库 · 公共知识 + 知识空间（与项目 1:1）</span>
-          <span className="chip">公共 4 类 · 全局只读</span>
-          <span className="chip mono">空间 {projects.length} · 与项目 1:1</span>
-          <span className="chip mono">外部源 {sources.length}</span>
+          <span className="section-title" style={{ margin: 0 }}>知识库</span>
+          <span className="chip mono">{scope === 'external' ? `${sources.length} 个外部源` : scope === 'spaces' ? `${projects.length} 个项目` : '公共知识分类'}</span>
           <span className="grow" />
-          <button className="btn btn-ghost btn-sm" disabled title={SPACE_PROJECT_1TO1}>
-            + 新建空间
-          </button>
-          <button className="btn btn-primary btn-sm" onClick={() => { setShowModal(true); setFormError(''); }}>
-            <Plus size={13} /> 添加外部源
-          </button>
-          <button className="btn btn-ghost btn-sm" onClick={() => { setShowTagModal(true); setTagError(''); }}>
-            <Tag size={13} /> 新建标签
-          </button>
+          {showExternal && <>
+            <button className="btn btn-primary btn-sm" onClick={() => { setShowModal(true); setFormError(''); }}><Plus size={13} /> 添加外部源</button>
+            <button className="btn btn-ghost btn-sm" onClick={() => { setShowTagModal(true); setTagError(''); }}><Tag size={13} /> 新建标签</button>
+          </>}
         </div>
 
         <div className="toolbar" style={{ marginTop: 6 }}>
-          <input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            aria-label="搜索知识"
-            placeholder="搜索空间 / 外部源名称…"
-            style={{
-              padding: '5px 10px', background: 'var(--bg-input)', color: 'var(--text-color)',
-              border: '1px solid var(--border)', borderRadius: 4, fontSize: 12, minWidth: 220,
-            }}
-          />
-          <label style={{ fontSize: 11.5, color: 'var(--text-muted)' }} htmlFor="kb-scope">范围</label>
-          <select
-            id="kb-scope"
-            value={scope}
-            onChange={(e) => setScope(e.target.value as Scope)}
-            style={{
-              padding: '5px 8px', background: 'var(--bg-input)', color: 'var(--text-color)',
-              border: '1px solid var(--border)', borderRadius: 4, fontSize: 12,
-            }}
-          >
-            <option value="all">全部（公共 + 空间 + 外部源）</option>
-            <option value="public">仅公共知识</option>
-            <option value="spaces">仅知识空间</option>
-            <option value="external">仅外部源</option>
-          </select>
-          <span className="grow" />
-          <label style={{ fontSize: 11.5, color: 'var(--text-muted)' }} htmlFor="kb-agent">外部源所属 Agent</label>
-          <select
-            id="kb-agent"
-            value={selectedAgentId ?? ''}
-            onChange={(e) => {
-              const id = e.target.value ? Number(e.target.value) : null;
-              setSelectedAgentId(id);
-              setTestResults({});
-              setActionError('');
-            }}
-            style={{
-              padding: '5px 8px', background: 'var(--bg-input)', color: 'var(--text-color)',
-              border: '1px solid var(--border)', borderRadius: 4, fontSize: 12, minWidth: 180,
-            }}
-          >
-            <option value="">-- 请选择 Agent --</option>
-            {agents.map((a) => (
-              <option key={a.id} value={a.id}>{a.name}</option>
+          <div className="type-filter" role="tablist" aria-label="知识类别">
+            {([
+              ['external', '外部知识源'], ['spaces', '项目空间'], ['public', '公共分类'],
+            ] as [Scope, string][]).map(([key, label]) => (
+              <button key={key} type="button" role="tab" aria-selected={scope === key} className={`btn btn-sm ${scope === key ? 'btn-primary' : 'btn-ghost'}`} onClick={() => { setScope(key); setSearch(''); }}>
+                {label}
+              </button>
             ))}
-          </select>
+          </div>
+          <label className="list-search"><input value={search} onChange={(e) => setSearch(e.target.value)} aria-label="搜索知识" placeholder={scope === 'spaces' ? '搜索项目' : '搜索名称'} /></label>
+          <span className="grow" />
+          {showExternal && <>
+            <label style={{ fontSize: 11.5, color: 'var(--text-muted)' }} htmlFor="kb-agent">Agent</label>
+            <select id="kb-agent" value={selectedAgentId ?? ''} onChange={(e) => {
+              const id = e.target.value ? Number(e.target.value) : null;
+              setSelectedAgentId(id); setTestResults({}); setActionError('');
+            }} style={{ padding: '5px 8px', background: 'var(--bg-input)', color: 'var(--text-color)', border: '1px solid var(--border)', borderRadius: 4, fontSize: 12, minWidth: 180 }}>
+              <option value="">选择 Agent</option>{agents.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+            </select>
+          </>}
         </div>
 
-        <p className="page-note" style={{ marginTop: 6 }}>
-          搜索 / 范围两个筛选跨节生效；但<b>写操作只在空间层出现</b> —— 公共知识行只有「查看 · 关联到空间」，
-          外部源行只有「测试连接 / 关联到空间 / 删除」。缺的端点如实标未接入，不造数据。
-        </p>
       </div>
 
       {actionError && (
@@ -277,7 +238,6 @@ export default function KnowledgeBase() {
         </div>
       )}
 
-      <PermissionMatrix />
       {showPublic && <PublicKnowledgeSection />}
       {showSpaces && (
         <KnowledgeSpacesSection projects={projects} loading={projectsLoading} search={search} />

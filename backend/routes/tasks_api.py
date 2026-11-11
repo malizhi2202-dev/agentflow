@@ -5,13 +5,16 @@
 - 非本人（非创建者 / 非 member 负责人 / 非管理员）一律 404——不泄露资源存在性。
 - 状态转移只走 `collab_service.change_status`（白名单在服务层，不在提示词里）。
 """
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request
 from sqlalchemy.orm import Session
 
 from auth import is_admin
 from database import get_db
 from models.collab import (ASSIGNEE_KINDS, STATUS_CATEGORY, TRIAGE_STATES,
                            WorkItem, WorkItemRun)
+from models.project import Project
+from models.agent import Agent
+from models.teams import Squad, Team, TeamMember
 from services import collab_service
 
 router = APIRouter(prefix="/api/tasks", tags=["tasks"])
@@ -33,9 +36,59 @@ def _visible(db: Session, user: dict, task_id: int) -> WorkItem:
     mine = item.creator_id == user["id"] or (
         item.assignee_kind == "member" and item.assignee_id == user["id"]
     )
+    if item.assignee_kind == "team" and item.assignee_id and item.assignee_id.isdigit():
+        mine = mine or db.query(TeamMember).filter(
+            TeamMember.team_id == int(item.assignee_id), TeamMember.user_id == user["id"]
+        ).first() is not None
+    if item.project_id:
+        project = db.query(Project).filter(Project.id == item.project_id).first()
+        mine = mine or bool(project and (
+            project.owner_id == user["id"] or
+            (project.lead_kind == "member" and project.lead_id == user["id"])
+        ))
     if not mine:
         raise HTTPException(status_code=404, detail="任务不存在")
     return item
+
+
+def _validate_assignee(db: Session, user: dict, kind: str | None, ref: str | None) -> None:
+    if not kind or not ref:
+        return
+    if kind == "member":
+        from auth import load_users
+        valid = any(u.get("id") == ref and u.get("active", True) for u in load_users().get("users", []))
+    elif kind == "agent":
+        try:
+            query = db.query(Agent).filter(Agent.id == int(ref))
+        except ValueError:
+            query = db.query(Agent).filter(Agent.id == -1)
+        if not is_admin(user):
+            query = query.filter(Agent.owner_id == user["id"])
+        valid = query.first() is not None
+    elif kind == "squad":
+        try:
+            query = db.query(Squad).filter(Squad.id == int(ref), Squad.status == "active")
+        except ValueError:
+            query = db.query(Squad).filter(Squad.id == -1)
+        if not is_admin(user):
+            query = query.filter(Squad.created_by == user["id"])
+        valid = query.first() is not None
+    elif kind == "team":
+        try:
+            query = db.query(Team).filter(Team.id == int(ref), Team.status == "active", Team.leader_agent_id.isnot(None))
+        except ValueError:
+            query = db.query(Team).filter(Team.id == -1)
+        team = query.first()
+        if team and not is_admin(user):
+            valid = team.owner_user_id == user["id"] or db.query(TeamMember).filter(
+                TeamMember.team_id == team.id, TeamMember.user_id == user["id"], TeamMember.role.in__(("owner", "admin", "member"))
+            ).first() is not None
+        else:
+            valid = team is not None
+    else:
+        raise HTTPException(status_code=400, detail="负责人类型无效")
+    if not valid:
+        raise HTTPException(status_code=400, detail="所选负责人不存在或当前用户无权指派")
 
 
 @router.get("")
@@ -46,12 +99,19 @@ def list_tasks(
     assignee_kind: str | None = Query(default=None),
     assignee_id: str | None = Query(default=None),
     mine: bool = Query(default=False, description="只看与我有关的（我建的 / 指派给我的）"),
+    project_id: int | None = Query(default=None),
     include_archived: bool = Query(default=False),
     limit: int = Query(default=100, le=500),
     db: Session = Depends(get_db),
 ):
     user = _user(request)
     q = db.query(WorkItem)
+    if project_id is not None:
+        project = db.query(Project).filter(Project.id == project_id).first()
+        if not project or (not is_admin(user) and project.owner_id != user["id"] and
+                           not (project.lead_kind == "member" and project.lead_id == user["id"])):
+            raise HTTPException(status_code=404, detail="项目不存在")
+        q = q.filter(WorkItem.project_id == project_id)
     if not include_archived:
         q = q.filter(WorkItem.archived_at.is_(None))
     if status:
@@ -69,7 +129,7 @@ def list_tasks(
             WorkItem.creator_id == user["id"],
             and_(WorkItem.assignee_kind == "member", WorkItem.assignee_id == user["id"]),
         ))
-    elif not is_admin(user):
+    elif not is_admin(user) and project_id is None:
         from sqlalchemy import and_, or_
 
         q = q.filter(or_(
@@ -81,8 +141,29 @@ def list_tasks(
 
 
 @router.post("")
-def create_task(payload: dict, request: Request, db: Session = Depends(get_db)):
+def create_task(payload: dict, request: Request, background_tasks: BackgroundTasks, db: Session = Depends(get_db)):
     user = _user(request)
+    project_id = payload.get("project_id")
+    project = None
+    if project_id is not None:
+        try:
+            project_id = int(project_id)
+        except (TypeError, ValueError):
+            raise HTTPException(status_code=400, detail="project_id 无效")
+        project = db.query(Project).filter(Project.id == project_id).first()
+        if not project or (not is_admin(user) and project.owner_id != user["id"] and
+                           not (project.lead_kind == "member" and project.lead_id == user["id"])):
+            raise HTTPException(status_code=404, detail="项目不存在")
+    assignee_kind = payload.get("assignee_kind")
+    assignee_id = str(payload.get("assignee_id") or "") or None
+    assignee_actor = ({**user, "id": project.owner_id} if project and not is_admin(user) else user)
+    _validate_assignee(db, assignee_actor, assignee_kind, assignee_id)
+    initial_status = str(payload.get("status") or "backlog")
+    initial_triage = str(payload.get("triage_state") or "needs_triage")
+    if initial_status not in STATUS_CATEGORY:
+        raise HTTPException(status_code=400, detail="任务初始状态无效")
+    if initial_triage not in TRIAGE_STATES:
+        raise HTTPException(status_code=400, detail="triage_state 无效")
     accountable_id = payload.get("accountable_id") or None
     # R8-2：accountable 是审计/成本主体，代他人记账需要管理员权限
     if accountable_id and accountable_id != user["id"] and not is_admin(user):
@@ -92,17 +173,39 @@ def create_task(payload: dict, request: Request, db: Session = Depends(get_db)):
             db, creator=user["id"],
             title=payload.get("title", ""),
             description=payload.get("description", ""),
-            assignee_kind=payload.get("assignee_kind"),
-            assignee_id=payload.get("assignee_id"),
+            assignee_kind=assignee_kind,
+            assignee_id=assignee_id,
             priority=int(payload.get("priority", 50)),
             due_date=payload.get("due_date"),
             parent_id=payload.get("parent_id"),
             team_id=payload.get("team_id"),
             accountable_id=accountable_id,
+            project_id=project_id,
+            status=initial_status,
+            triage_state=initial_triage,
         )
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
-    return {"ok": True, "task": item.to_dict()}
+    if item.assignee_kind == "squad":
+        from services import team_service as ts
+        try:
+            squad = ts._squad(db, item.assignee_id or "")
+            ts.assign_task_to_squad(db, squad, user["id"], item.id)
+        except (ts.TeamError, ts.NotFound) as e:
+            raise HTTPException(status_code=400, detail=str(e))
+    elif item.assignee_kind == "team":
+        from services import team_service as ts
+        try:
+            team = db.query(Team).filter(Team.id == int(item.assignee_id or "")).first()
+            if team is None:
+                raise ts.NotFound("团队不存在")
+            ts.assign_task_to_team(db, team, user["id"], item.id)
+        except (ValueError, ts.NotFound) as e:
+            raise HTTPException(status_code=400, detail=str(e))
+    run = collab_service.queue_auto_dispatch(db, item, user["id"])
+    if run:
+        background_tasks.add_task(collab_service.execute_queued_task_run, run.run_id, run.work_item_id, run.agent_id)
+    return {"ok": True, "task": item.to_dict(), "run": run.to_dict() if run else None}
 
 
 @router.get("/{task_id}")
@@ -137,10 +240,11 @@ def update_task(task_id: int, payload: dict, request: Request, db: Session = Dep
 
 
 @router.post("/{task_id}/status")
-def change_task_status(task_id: int, payload: dict, request: Request,
+def change_task_status(task_id: int, payload: dict, request: Request, background_tasks: BackgroundTasks,
                        db: Session = Depends(get_db)):
     user = _user(request)
     item = _visible(db, user, task_id)
+    previous_status = item.status
     try:
         result = collab_service.change_status(
             db, item, user["id"], payload.get("status", ""),
@@ -148,16 +252,20 @@ def change_task_status(task_id: int, payload: dict, request: Request,
         )
     except collab_service.TransitionError as e:
         raise HTTPException(status_code=400, detail=str(e))
-    return {"ok": True, "task": item.to_dict(), **result}
+    run = collab_service.queue_auto_dispatch(db, item, user["id"]) if previous_status == "backlog" else None
+    if run:
+        background_tasks.add_task(collab_service.execute_queued_task_run, run.run_id, run.work_item_id, run.agent_id)
+    return {"ok": True, "task": item.to_dict(), "run": run.to_dict() if run else None, **result}
 
 
 @router.post("/{task_id}/assign")
-def assign_task(task_id: int, payload: dict, request: Request,
+def assign_task(task_id: int, payload: dict, request: Request, background_tasks: BackgroundTasks,
                 db: Session = Depends(get_db)):
     user = _user(request)
     item = _visible(db, user, task_id)
     kind = (payload.get("assignee_kind") or "").strip()
     assignee_id = str(payload.get("assignee_id") or "").strip()
+    _validate_assignee(db, user, kind, assignee_id)
     if kind == "squad":
         # 指派小队不是「把负责人字段写成 squad」：必须给 leader 入队一条 leader 任务
         # （成员不抢单，见 team_service），否则任务落到小队就没人接。
@@ -170,6 +278,23 @@ def assign_task(task_id: int, payload: dict, request: Request,
         except ts.NotFound as e:
             raise HTTPException(status_code=404, detail=str(e))
         db.refresh(item)
+        run = collab_service.queue_auto_dispatch(db, item, user["id"])
+        if run:
+            background_tasks.add_task(collab_service.execute_queued_task_run, run.run_id, run.work_item_id, run.agent_id)
+        return {"ok": True, "task": item.to_dict(), **result}
+    if kind == "team":
+        from services import team_service as ts
+        try:
+            team = db.query(Team).filter(Team.id == int(assignee_id)).first()
+            if team is None:
+                raise ts.NotFound("团队不存在")
+            result = ts.assign_task_to_team(db, team, user["id"], item.id)
+        except (ValueError, ts.NotFound) as e:
+            raise HTTPException(status_code=400, detail=str(e))
+        db.refresh(item)
+        run = collab_service.queue_auto_dispatch(db, item, user["id"])
+        if run:
+            background_tasks.add_task(collab_service.execute_queued_task_run, run.run_id, run.work_item_id, run.agent_id)
         return {"ok": True, "task": item.to_dict(), **result}
     try:
         item = collab_service.assign(
@@ -182,24 +307,19 @@ def assign_task(task_id: int, payload: dict, request: Request,
     # 「先不开工」= 只走到这里的普通 assign（不传 start）。
     # 注：开跑失败时**指派本身已入账**（assign 先 commit）——回 400 说清半局，不假装回滚。
     if not bool(payload.get("start", False)):
-        return {"ok": True, "task": item.to_dict()}
-    if kind != "agent":
-        raise HTTPException(status_code=400,
-                            detail="「开始」只对 agent 轨：人轨不产生 run、小队轨走 leader 任务（R25-8）")
-    if STATUS_CATEGORY.get(item.status, "") == "unstarted":
-        raise HTTPException(status_code=400,
-                            detail="任务停在停车闸内（backlog/未开始）：「开始」不入队——先出闸或选「先不开工」")
-    try:
-        run = collab_service.run_from_assignment(
-            db, item, user["id"], is_admin=is_admin(user),
-        )
-    except ValueError as e:
-        raise HTTPException(status_code=400, detail=f"指派已入账，开跑被拒：{e}")
+        run = collab_service.queue_auto_dispatch(db, item, user["id"])
+        if run:
+            background_tasks.add_task(collab_service.execute_queued_task_run, run.run_id, run.work_item_id, run.agent_id)
+        return {"ok": True, "task": item.to_dict(), "run": run.to_dict() if run else None}
+    run = collab_service.queue_auto_dispatch(db, item, user["id"])
+    if not run:
+        raise HTTPException(status_code=400, detail="任务仍在 backlog/待受理，或负责人不可执行；先受理并将任务移出 backlog")
+    background_tasks.add_task(collab_service.execute_queued_task_run, run.run_id, run.work_item_id, run.agent_id)
     return {"ok": True, "task": item.to_dict(), "run": run.to_dict()}
 
 
 @router.post("/{task_id}/triage")
-def triage_task(task_id: int, payload: dict, request: Request,
+def triage_task(task_id: int, payload: dict, request: Request, background_tasks: BackgroundTasks,
                 db: Session = Depends(get_db)):
     user = _user(request)
     item = _visible(db, user, task_id)
@@ -208,7 +328,10 @@ def triage_task(task_id: int, payload: dict, request: Request,
         raise HTTPException(status_code=400, detail=f"triage_state 必须是 {sorted(TRIAGE_STATES)}")
     item.triage_state = state
     db.commit()
-    return {"ok": True, "task": item.to_dict()}
+    run = collab_service.queue_auto_dispatch(db, item, user["id"]) if state == "triaged" else None
+    if run:
+        background_tasks.add_task(collab_service.execute_queued_task_run, run.run_id, run.work_item_id, run.agent_id)
+    return {"ok": True, "task": item.to_dict(), "run": run.to_dict() if run else None}
 
 
 @router.post("/{task_id}/comment")

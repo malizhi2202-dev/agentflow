@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { BarChart, Bar, LineChart, Line, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
-import { BarChart3, X } from 'lucide-react';
+import { X } from 'lucide-react';
 
 const COLORS = ['#548cf0','#5cb878','#e8a450','#e05555','#b47cd8','#5dade2'];
 
@@ -88,7 +88,7 @@ export default function EntityMonitor({ entityType, entityId, entityName, onClos
                 { v: (avgMs / 1000).toFixed(2) + 's', l: '平均执行时间' },
               ].map((c, i) => (
                 <div key={i} style={{ background: 'var(--bg-card)', borderRadius: 6, padding: 10, border: '1px solid var(--border)', textAlign: 'center' }}>
-                  <div style={{ fontFamily: 'var(--font-mono)', fontSize: 16, fontWeight: 700, color: 'var(--color-primary)' }}>{c.v}</div>
+                  <div style={{ fontFamily: 'var(--font-mono)', fontSize: 16, fontWeight: 700, color: 'var(--blue)' }}>{c.v}</div>
                   <div style={{ fontSize: 9, color: 'var(--text-dim)', marginTop: 2 }}>{c.l}</div>
                 </div>
               ))}

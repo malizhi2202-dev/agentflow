@@ -15,13 +15,6 @@ import { useCollab } from '../stores/collab';
 import { useAuth } from '../stores/auth';
 import { invalidateCache } from '../utils/requestDedup';
 
-const AUTOMATION = (over: Partial<any> = {}) => ({
-  id: 1, agent_id: 7, agent_name: '巡检助手', agent_status: 'running',
-  name: '每日巡检', cron_expr: '0 9 * * 1', capability: 'daily-report',
-  enabled: true, last_run: null, owner_id: 'alice',
-  created_at: '2026-10-24T00:00:00', updated_at: '2026-10-24T00:00:00', ...over,
-});
-
 const TASK = (over: Partial<any> = {}) => ({
   id: 5, title: 'MySQL 任务 1', description: '', status: 'todo', status_category: 'unstarted',
   triage_state: 'triaged', assignee_kind: null, assignee_id: null, priority: 50,

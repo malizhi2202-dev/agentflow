@@ -3,7 +3,7 @@
  * 覆盖: ChatWindow 异常 / ConversationCenter 异常 / ChannelConfig 异常 / store 竞态
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import ChatWindow, { type Message } from '../components/ChatWindow';
 import ChannelConfigComponent from '../components/ChannelConfig';
 import { useChat } from '../stores/chat';
@@ -21,7 +21,7 @@ describe('ChatWindow — 异常操作', () => {
   // FT-26: 快速双击发送 → 只发一次（loading 时不能发）
   it('prevents double-send while loading', () => {
     const onSend = vi.fn();
-    const { rerender } = render(
+    render(
       <ChatWindow agentId={1} agentName="A" messages={[]} loading={true} error={null} onSend={onSend} />
     );
     const sendBtn = screen.getByRole('button');
@@ -84,7 +84,7 @@ describe('ChatWindow — 异常操作', () => {
   it('clears error and allows retry', () => {
     const onRetry = vi.fn();
     const onSend = vi.fn();
-    const { rerender } = render(
+    render(
       <ChatWindow agentId={1} agentName="A" messages={[]} loading={false}
         error="Agent 暂时无法回复" onSend={onSend} onRetry={onRetry} />
     );
@@ -154,7 +154,6 @@ describe('ChannelConfig — 异常操作', () => {
     render(<ChannelConfigComponent agentId={1} />);
     await waitFor(() => expect(screen.getByText('Telegram')).toBeInTheDocument());
     // Find and click delete button
-    const deleteBtns = screen.getAllByRole('button').filter(b => b.innerHTML.includes('trash') || b.querySelector('svg'));
     // The delete button is the one with Trash2 icon
   });
 

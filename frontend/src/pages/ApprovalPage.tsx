@@ -1,6 +1,8 @@
 import { useState, useEffect, useRef } from 'react';
 import { CheckCircle, XCircle, Clock, ShieldCheck, Loader2, MessageSquare } from 'lucide-react';
 import { safeFetch, invalidateCache } from '../utils/requestDedup';
+import Pagination from '../components/ui/Pagination';
+import { useClientPagination } from '../components/ui/useClientPagination';
 
 interface Approval {
   id: number;
@@ -22,6 +24,8 @@ export default function ApprovalPage() {
   const [responseStatus, setResponseStatus] = useState<'approved' | 'rejected'>('approved');
   const [submitting, setSubmitting] = useState(false);
   const [message, setMessage] = useState('');
+  const [statusFilter, setStatusFilter] = useState('pending');
+  const [search, setSearch] = useState('');
 
   const fetchApprovals = async () => {
     setLoading(true);
@@ -72,6 +76,14 @@ export default function ApprovalPage() {
   };
 
   const pendingCount = approvals.filter((a) => a.status === 'pending').length;
+  const filteredApprovals = approvals.filter((approval) => {
+    const matchesStatus = statusFilter === 'all' || approval.status === statusFilter;
+    const query = search.trim().toLowerCase();
+    const matchesSearch = !query || [approval.id, approval.agent_id, approval.owner_id, approval.task_id]
+      .some((value) => String(value || '').toLowerCase().includes(query));
+    return matchesStatus && matchesSearch;
+  }).sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
+  const pagination = useClientPagination(filteredApprovals, 20, `${statusFilter}:${search}`);
 
   return (
     <div style={{ padding: 24, height: '100%', overflow: 'auto' }}>
@@ -110,6 +122,15 @@ export default function ApprovalPage() {
           {message}
         </div>
       )}
+
+      <div className="list-toolbar" role="search" aria-label="筛选审批请求" style={{ marginBottom: 12 }}>
+        <select aria-label="审批状态" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
+          <option value="pending">待处理</option><option value="all">全部状态</option>
+          <option value="approved">已批准</option><option value="rejected">已拒绝</option>
+        </select>
+        <label className="list-search"><input aria-label="搜索审批请求" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="搜索 Agent、任务或编号" /></label>
+        <span className="list-result-count">{filteredApprovals.length} 条请求</span>
+      </div>
 
       {/* Approval detail modal */}
       {selectedApproval && (
@@ -227,15 +248,14 @@ export default function ApprovalPage() {
           <Loader2 size={24} style={{ animation: 'spin 1s linear infinite', marginBottom: 8 }} />
           <p>加载中...</p>
         </div>
-      ) : approvals.length === 0 ? (
+      ) : filteredApprovals.length === 0 ? (
         <div style={{ textAlign: 'center', padding: 60, color: 'var(--text-dim)' }}>
           <ShieldCheck size={40} style={{ opacity: 0.3, marginBottom: 12 }} />
-          <p style={{ fontSize: 14 }}>暂无审批请求</p>
-          <p style={{ fontSize: 12 }}>当 Agent 执行需要人工确认时，审批请求会出现在这里</p>
+          <p style={{ fontSize: 14 }}>{approvals.length === 0 ? '暂无审批请求' : '没有符合条件的审批请求'}</p>
         </div>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          {approvals.map((a) => (
+          {pagination.items.map((a) => (
             <div
               key={a.id}
               style={{
@@ -300,6 +320,7 @@ export default function ApprovalPage() {
           ))}
         </div>
       )}
+      <Pagination {...pagination} pageSize={20} onPageChange={pagination.setPage} />
     </div>
   );
 }

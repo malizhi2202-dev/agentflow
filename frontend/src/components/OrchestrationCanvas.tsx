@@ -26,20 +26,20 @@ const RUNTIME_LABELS: Record<string, string> = {
 
 function StartNodeComp({ data }: { data: any }) {
   return (
-    <div style={{ width: 48, height: 48, borderRadius: '50%', background: 'var(--bg-card)', border: '2px solid #5cb878', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 0 12px rgba(92,184,120,0.2)' }}>
+    <div style={{ width: 56, height: 56, borderRadius: '50%', background: '#ffffff', border: '2px solid #21936b', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 3px 14px rgba(30,50,80,0.15)' }}>
       <ArrowRight size={20} color="#5cb878" />
       <Handle type="source" position={Position.Right} style={{ width: 14, height: 14, background: '#5cb878', border: '3px solid var(--bg-card)', right: -7 }} />
-      <div style={{ position: 'absolute', bottom: -22, fontSize: 10, color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>{data.label || 'START'}</div>
+      <div style={{ position: 'absolute', bottom: -24, fontSize: 10, fontWeight: 600, color: '#334155', whiteSpace: 'nowrap' }}>{data.label || 'START'}</div>
     </div>
   );
 }
 
 function EndNodeComp({ data }: { data: any }) {
   return (
-    <div style={{ width: 48, height: 48, borderRadius: '50%', background: 'var(--bg-card)', border: '2px solid #e05555', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 0 12px rgba(224,85,85,0.2)' }}>
+    <div style={{ width: 56, height: 56, borderRadius: '50%', background: '#ffffff', border: '2px solid #dc5964', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 3px 14px rgba(30,50,80,0.15)' }}>
       <Circle size={20} color="#e05555" fill="#e05555" fillOpacity={0.2} />
       <Handle type="target" position={Position.Left} style={{ width: 14, height: 14, background: '#e05555', border: '3px solid var(--bg-card)', left: -7 }} />
-      <div style={{ position: 'absolute', bottom: -22, fontSize: 10, color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>{data.label || 'END'}</div>
+      <div style={{ position: 'absolute', bottom: -24, fontSize: 10, fontWeight: 600, color: '#334155', whiteSpace: 'nowrap' }}>{data.label || 'END · 返回调用方'}</div>
     </div>
   );
 }
@@ -83,9 +83,12 @@ const edgeTypes = { ...customEdgeTypes };
 interface Props {
   nodes: Node[];
   edges: Edge[];
+  edgeConfigs?: Map<string, any>;
   onNodesChange?: (nodes: Node[]) => void;
   onEdgesChange?: (edges: Edge[]) => void;
   onConnect?: (connection: Connection) => void;
+  onReconnect?: (edge: Edge, connection: Connection) => void;
+  isValidConnection?: (connection: Connection) => boolean;
   onNodeClick?: (nodeId: string) => void;
   onEdgeClick?: (edgeId: string) => void;
   onNodeDetailClick?: (nodeId: string) => void;
@@ -102,8 +105,8 @@ export default function OrchestrationCanvas(props: Props) {
 }
 
 function CanvasInner({
-  nodes: initialNodes, edges: initialEdges, onNodesChange, onEdgesChange,
-  onConnect, onNodeClick, onEdgeClick, onNodeDetailClick, onDrop, readOnly,
+  nodes: initialNodes, edges: initialEdges, edgeConfigs, onNodesChange, onEdgesChange,
+  onConnect, onReconnect, isValidConnection, onNodeClick, onEdgeClick, onNodeDetailClick, onDrop, readOnly,
 }: Props) {
   const { fitView } = useReactFlow();
   const initialFitDone = useRef(false);
@@ -131,12 +134,16 @@ function CanvasInner({
   const edges = useMemo(() =>
     initialEdges.map((e: any) => ({
       ...e,
-      type: e.type || 'sequential',
+      // `type` belongs to the scene semantics. React Flow type selects a renderer;
+      // keep those concerns separate so every semantic edge renders consistently.
+      data: { ...e.data, semanticType: e.type || 'sequential' },
+      type: 'smoothstep',
+      reconnectable: !readOnly,
       animated: e.type === 'pipeline',
-      markerEnd: e.markerEnd || { type: MarkerType.ArrowClosed, width: 16, height: 16, color: 'rgba(84,140,240,0.6)' },
-      style: e.style || { stroke: 'rgba(255,255,255,0.15)', strokeWidth: 2 },
+      markerEnd: { type: MarkerType.ArrowClosed, width: 16, height: 16, color: edgeConfigs?.get(e.id)?.color || '#273449' },
+      style: { stroke: edgeConfigs?.get(e.id)?.color || '#273449', strokeWidth: 2.5 },
     })),
-    [initialEdges]
+    [initialEdges, edgeConfigs, readOnly]
   );
 
   const handleDragOver = useCallback((e: React.DragEvent) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; }, []);
@@ -151,13 +158,38 @@ function CanvasInner({
   }, [onDrop]);
 
   return (
-    <div style={{ width: '100%', height: '100%' }} onDragOver={handleDragOver} onDrop={handleDrop}>
+    <div style={{ width: '100%', height: '100%', background: '#f4f6fa' }} onDragOver={handleDragOver} onDrop={handleDrop}>
+      <style>{`
+        .scene-flow .react-flow__edgeupdater {
+          fill: #fff !important;
+          stroke: #273449 !important;
+          stroke-width: 2px !important;
+          opacity: 0;
+          cursor: grab;
+          transition: opacity 120ms ease, fill 120ms ease, stroke 120ms ease;
+        }
+        .scene-flow .react-flow__edge:hover .react-flow__edgeupdater,
+        .scene-flow .react-flow__edge.selected .react-flow__edgeupdater,
+        .scene-flow .react-flow__edge.updating .react-flow__edgeupdater {
+          opacity: 1;
+        }
+        .scene-flow .react-flow__edgeupdater:hover {
+          fill: #dbeafe !important;
+          stroke: #2563eb !important;
+          cursor: grabbing;
+        }
+      `}</style>
       <ReactFlow
+        className="scene-flow"
         nodes={nodes}
         edges={edges}
         onNodesChange={(changes) => onNodesChange?.(applyNodeChanges(changes, nodes))}
         onEdgesChange={(changes) => onEdgesChange?.(applyEdgeChanges(changes, edges))}
         onConnect={(c) => onConnect?.(c)}
+        isValidConnection={isValidConnection}
+        edgesReconnectable={!readOnly}
+        reconnectRadius={28}
+        onReconnect={(edge, connection) => onReconnect?.(edge, connection)}
         onNodeClick={(_, node) => onNodeClick?.(node.id)}
         onEdgeClick={(_, edge) => onEdgeClick?.(edge.id)}
         nodeTypes={nodeTypes}
@@ -167,13 +199,18 @@ function CanvasInner({
         nodesConnectable={!readOnly}
         elementsSelectable={!readOnly}
         deleteKeyCode={readOnly ? null : 'Delete'}
-        connectionLineStyle={{ stroke: '#548cf0', strokeWidth: 2 }}
+        connectionLineStyle={{ stroke: '#273449', strokeWidth: 2.5 }}
         defaultEdgeOptions={{ type: 'sequential', animated: false }}
         proOptions={{ hideAttribution: true }}
       >
-        <Background color="rgba(255,255,255,0.04)" gap={24} size={2} />
+        <Background color="#d8dee8" gap={24} size={1} />
         <Controls style={{ background: 'var(--bg-card)', border: '1px solid var(--border)', borderRadius: 'var(--r-sm)' }} />
-        <MiniMap style={{ background: 'var(--bg-card)', border: '1px solid var(--border)' }} nodeColor={(n) => STATUS_COLORS[(n.data as any)?.status] || '#5d6068'} maskColor="rgba(0,0,0,0.6)" />
+        <MiniMap
+          nodeBorderRadius={4}
+          style={{ width: 160, height: 90, background: '#f5f7fb', border: '1px solid #b9c5d6', borderRadius: 8, boxShadow: '0 4px 18px rgba(17,32,55,0.18)' }}
+          nodeColor={(n) => n.type === 'startNode' ? '#28a36a' : n.type === 'endNode' ? '#e05f63' : '#3987f5'}
+          nodeStrokeColor="#ffffff" nodeStrokeWidth={2} maskColor="rgba(65,94,132,0.16)"
+        />
       </ReactFlow>
     </div>
   );

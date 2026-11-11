@@ -120,6 +120,7 @@ export function useAgentDraft(agent: any): AgentDraft {
       token_soft_limit: data.token_soft_limit,
       token_hard_limit: data.token_hard_limit,
       domain_id: (data.domain_id === undefined || data.domain_id === '') ? null : data.domain_id,
+      scene_id: data.scene_id || null,
       avatar_url: data.avatar_url || '',
       thinking_level: data.thinking_level || '',
       service_tier: data.service_tier || '',

@@ -13,7 +13,7 @@ from sqlalchemy.pool import StaticPool
 from models import Base
 from models.agent import Agent
 from models.collab import WorkItem
-from models.teams import Team, TeamMember
+from models.teams import Team, TeamMember, TeamAgentMember
 from services import collab_service as cs
 from services import team_service as ts
 
@@ -128,6 +128,7 @@ class TestAssets(_Base):
         result = ts.claim_asset(self.db, team, "alice", "agents", agent.id)
         self.assertEqual(result["team_id"], team.id)
         self.assertEqual(result["owner_kind"], "team")
+        self.assertEqual(ts.list_agent_members(self.db, team)[0]["agent_id"], agent.id)
         self.db.refresh(agent)
         self.assertEqual(agent.owner_id, "alice")   # owner_id 不动（零回填）
         # 再 claim 幂等
@@ -173,6 +174,164 @@ class TestAssets(_Base):
         self.assertEqual(len(assets["tools"]), 0)
         self.assertEqual(ts.asset_counts(self.db, team)["agents"], 1)
         self.assertEqual(set(assets), {"agents", "workflows", "tools", "knowledge_sources", "domains"})
+
+
+class TestUnifiedTeam(_Base):
+    def test_team_routes_enforce_member_and_admin_permissions(self):
+        from fastapi import HTTPException, Request
+        from routes.teams_api import add_team_agent, delete_team, get_team
+        team = self._team()
+        agent = self._agent()
+
+        def request(user):
+            return Request({"type": "http", "method": "GET", "path": "/api/teams", "headers": [],
+                            "state": {"user": user}})
+
+        with self.assertRaises(HTTPException) as ctx:
+            get_team(team.slug, request(BOB), self.db)
+        self.assertEqual(ctx.exception.status_code, 404)
+        with self.assertRaises(HTTPException) as ctx:
+            delete_team(team.slug, request(ALICE), self.db)
+        self.assertEqual(ctx.exception.status_code, 403)
+        row = add_team_agent(team.slug, {"agent_id": agent.id}, request(ALICE), self.db)
+        self.assertEqual(row["member"]["agent_id"], agent.id)
+        self.assertEqual(len(get_team(team.slug, request(ALICE), self.db)["agent_members"]), 1)
+
+    def test_deleting_non_leader_agent_clears_team_roster(self):
+        from fastapi import Request
+        from unittest.mock import patch
+        from routes.agents_api import api_delete_agent
+        team = self._team()
+        agent = self._agent()
+        agent_id = agent.id
+        ts.add_agent_member(self.db, team, agent_id, "alice")
+        request = Request({"type": "http", "method": "DELETE", "path": f"/api/agents/{agent_id}",
+                           "headers": [], "state": {"user": ALICE}, "client": ("127.0.0.1", 1)})
+        with patch("routes.agents_api.log_audit"):
+            self.assertEqual(api_delete_agent(agent_id, request, self.db)["status"], "deleted")
+        self.assertEqual(self.db.query(TeamAgentMember).filter_by(agent_id=agent_id).count(), 0)
+
+    def test_known_empty_test_team_cleanup_preserves_real_team(self):
+        from migrations import m044_remove_known_mysql_test_teams
+        test_team = ts.create_team(self.db, ALICE, "mysql-888987", "MySQL 团队 888987")
+        ts.set_status(self.db, test_team, "paused")
+        real_team = self._team()
+        test_id, real_id = test_team.id, real_team.id
+        connection = self.engine.raw_connection()
+        try:
+            m044_remove_known_mysql_test_teams(connection, "sqlite")
+            connection.commit()
+        finally:
+            connection.close()
+        self.db.expire_all()
+        self.assertIsNone(self.db.query(Team).filter_by(id=test_id).first())
+        self.assertIsNotNone(self.db.query(Team).filter_by(id=real_id).first())
+
+    def test_full_squad_to_team_migration_and_test_cleanup(self):
+        from migrations import (m041_migrate_squads_into_teams,
+                                m043_unified_team_agent_roster,
+                                m044_remove_known_mysql_test_teams)
+        leader = self._agent()
+        reviewer = self._agent(name="评审 Agent")
+        squad = ts.create_squad(self.db, "delivery-squad", "研发交付小队", leader.id,
+                                instructions="负责交付", created_by="alice")
+        member = ts.add_squad_member(self.db, squad, "agent", str(reviewer.id))
+        member.role = "expert-reviewer"
+        self.db.commit()
+        stale = ts.create_team(self.db, ALICE, "mysql-888987", "MySQL 团队 888987")
+        stale_id = stale.id
+        ts.set_status(self.db, stale, "paused")
+        connection = self.engine.raw_connection()
+        try:
+            for migration in (m041_migrate_squads_into_teams,
+                              m043_unified_team_agent_roster,
+                              m044_remove_known_mysql_test_teams):
+                migration(connection, "sqlite")
+            connection.commit()
+        finally:
+            connection.close()
+        self.db.expire_all()
+        team = self.db.query(Team).filter_by(slug="delivery-squad").one()
+        self.assertEqual(team.instructions, "负责交付")
+        self.assertEqual(team.leader_agent_id, leader.id)
+        self.assertEqual({r.agent_id: r.role for r in self.db.query(TeamAgentMember).filter_by(team_id=team.id)},
+                         {leader.id: "leader", reviewer.id: "expert-reviewer"})
+        self.assertIsNone(self.db.query(Team).filter_by(id=stale_id).first())
+
+    def test_legacy_squad_uses_unified_team_permissions(self):
+        leader = self._agent()
+        team = self._team()
+        ts.update_execution_profile(self.db, team, leader.id, "")
+        squad = ts.create_squad(self.db, team.slug, team.name, leader.id, created_by="alice")
+        ts.add_member(self.db, team, "bob", "viewer")
+        ts.assert_can_read_squad(self.db, squad, BOB)
+        with self.assertRaises(ts.SquadForbidden):
+            ts.assert_can_manage_squad(self.db, squad, BOB)
+        with self.assertRaises(ts.NotFound):
+            ts.assert_can_read_squad(self.db, squad, CAROL)
+        self.assertEqual(ts.list_squads(self.db, CAROL), [])
+
+    def test_only_empty_team_can_be_deleted(self):
+        team = self._team()
+        agent = self._agent()
+        ts.add_agent_member(self.db, team, agent.id, "alice")
+        with self.assertRaises(ts.TeamConflict):
+            ts.delete_empty_team(self.db, team)
+        ts.remove_agent_member(self.db, team, agent.id)
+        ts.delete_empty_team(self.db, team)
+        self.assertIsNone(self.db.query(Team).filter_by(id=team.id).first())
+        self.assertEqual(self.db.query(TeamMember).filter_by(team_id=team.id).count(), 0)
+
+    def test_agent_roster_is_independent_of_asset_ownership(self):
+        team = self._team()
+        agent = self._agent()
+        row = ts.add_agent_member(self.db, team, agent.id, "alice")
+        self.assertEqual(row.role, "member")
+        self.assertIsNone(agent.team_id)
+        self.assertEqual(ts.list_agent_members(self.db, team)[0]["name"], agent.name)
+        with self.assertRaises(ts.TeamError):
+            ts.add_agent_member(self.db, team, agent.id, "alice")
+        ts.update_execution_profile(self.db, team, agent.id, "负责架构设计")
+        self.assertEqual(self.db.query(TeamAgentMember).filter_by(team_id=team.id, agent_id=agent.id).one().role, "leader")
+        with self.assertRaises(ts.TeamError):
+            ts.remove_agent_member(self.db, team, agent.id)
+        ts.update_execution_profile(self.db, team, None, "")
+        self.assertEqual(self.db.query(TeamAgentMember).filter_by(team_id=team.id, agent_id=agent.id).one().role, "member")
+        self.assertTrue(ts.remove_agent_member(self.db, team, agent.id))
+
+    def test_team_dispatch_uses_leader_and_dedupes(self):
+        team = self._team()
+        agent = self._agent()
+        ts.update_execution_profile(self.db, team, agent.id, "测试")
+        task = cs.create_item(self.db, creator="alice", title="修复任务")
+        first = ts.assign_task_to_team(self.db, team, "alice", task.id)
+        self.assertFalse(first["deduped"])
+        self.assertEqual(first["leader_task"]["assignee_id"], str(agent.id))
+        self.assertTrue(ts.assign_task_to_team(self.db, team, "alice", task.id)["deduped"])
+
+    def test_old_squad_agent_members_migrate_even_if_asset_belongs_elsewhere(self):
+        from migrations import m043_unified_team_agent_roster
+        leader = self._agent()
+        other = self._agent(name="协作者")
+        team = self._team()
+        ts.update_execution_profile(self.db, team, leader.id, "")
+        squad = ts.create_squad(self.db, slug=team.slug, name=team.name,
+                                leader_agent_id=leader.id, created_by="alice")
+        reviewer = ts.add_squad_member(self.db, squad, "agent", str(other.id))
+        reviewer.role = "expert-reviewer"
+        self.db.commit()
+        connection = self.engine.raw_connection()
+        try:
+            m043_unified_team_agent_roster(connection, "sqlite")
+            connection.commit()
+        finally:
+            connection.close()
+        self.db.expire_all()
+        self.assertEqual({m.agent_id for m in self.db.query(TeamAgentMember).filter_by(team_id=team.id).all()},
+                         {leader.id, other.id})
+        self.assertEqual(self.db.query(TeamAgentMember).filter_by(team_id=team.id, agent_id=other.id).one().role,
+                         "expert-reviewer")
+        self.assertIsNone(other.team_id)
 
 
 class TestSquad(_Base):

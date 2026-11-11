@@ -74,10 +74,6 @@ export default function OverviewPane({ agent, goto }: {
             <span className="chip mono">{sessions === null ? '读取中…' : sessions.length + ' 条'}</span>
             <span className="grow" />
           </div>
-          <p className="page-note" style={{ margin: '0 0 8px' }}>
-            代替口径（未接入）：原型此表是 run 一等实体（活跃/排队/取消/等待位）——本仓无 per-agent runs 端点，
-            这里显的是模型会话（/api/metrics/sessions）；来源徽标与 Cost($) 无数据列，不造。
-          </p>
           <table className="tbl compact">
             <thead><tr><th>时间</th><th>模型</th><th>tokens</th><th>耗时</th><th>状态</th></tr></thead>
             <tbody>

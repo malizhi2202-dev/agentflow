@@ -43,6 +43,7 @@ export interface EdgeConfig {
   target: string;
   // 路由
   type: EdgeType;
+  color: string;
   description: string;
   // 触发
   trigger_type: TriggerType;
@@ -77,6 +78,7 @@ export function defaultEdgeConfig(id: string, source: string, target: string): E
   return {
     id, source, target,
     type: 'sequential',
+    color: '#273449',
     description: '',
     trigger_type: 'auto',
     trigger_condition: '',
@@ -115,6 +117,8 @@ interface YamlAgent {
   spec?: {
     runtime?: string;
     model?: { provider?: string; name?: string };
+    agent_id?: number;
+    /** Legacy scene files stored Agent ids in this field. */
     workflow_id?: number;
   };
   position?: { x: number; y: number };
@@ -150,12 +154,17 @@ export function yamlToTopology(yamlText: string): {
 
   const agents: YamlAgent[] = doc.spec.agents || [];
   const routes: YamlRoute[] = doc.spec.routes || [];
+  const explicitEntrypoints: string[] = Array.isArray(doc.spec.entrypoints) ? doc.spec.entrypoints : [];
+  const explicitOutputs: string[] = Array.isArray(doc.spec.outputs) ? doc.spec.outputs : [];
 
   // 构建 name→id 映射，确保稳定性
   const nameToId = new Map<string, string>();
   agents.forEach((agent) => {
     nameToId.set(agent.name, agentNameToId(agent.name));
   });
+
+  const maxX = Math.max(80, ...agents.map((agent) => agent.position?.x || 0));
+  nodes.push({ id: 'scene-start', type: 'startNode', position: { x: 40, y: 250 }, data: { label: '开始 · 输入' } });
 
   agents.forEach((agent, i) => {
     const nid = agentNameToId(agent.name);
@@ -169,14 +178,18 @@ export function yamlToTopology(yamlText: string): {
         runtime: agent.spec?.runtime || 'custom',
         status: 'not_started',
         badge: agent.spec?.runtime || 'custom',
-        agentId: agent.spec?.workflow_id,
+        agentId: agent.spec?.agent_id ?? agent.spec?.workflow_id,
       },
     });
   });
 
+  nodes.push({ id: 'scene-end', type: 'endNode', position: { x: maxX + 360, y: 250 }, data: { label: '结束 · 输出' } });
+  nameToId.set('START', 'scene-start');
+  nameToId.set('END', 'scene-end');
+
   // 边 ID 去重计数
   const edgeIdCount = new Map<string, number>();
-  routes.forEach((route, i) => {
+  routes.forEach((route) => {
     const sourceId = nameToId.get(route.from);
     const targetId = nameToId.get(route.to);
 
@@ -205,6 +218,23 @@ export function yamlToTopology(yamlText: string): {
     });
   });
 
+  // New format keeps reserved START/END out of routes so older servers that
+  // treat every route endpoint as an Agent name can still validate the scene.
+  // Continue reading legacy START/END routes from already saved scenes.
+  const hasLegacyReservedRoutes = routes.some((route) => route.from === 'START' || route.to === 'END');
+  if (!hasLegacyReservedRoutes) {
+    const addPseudoEdge = (from: string, to: string, label: string) => {
+      const fromId = nameToId.get(from);
+      const toId = nameToId.get(to);
+      if (!fromId || !toId) return;
+      const id = `edge-${from === 'START' ? 'scene-start' : fromId}-${to === 'END' ? 'scene-end' : toId}`;
+      edges.push({ id, source: fromId, target: toId, type: 'sequential', label });
+      edgeConfigs.set(id, defaultEdgeConfig(id, from, to));
+    };
+    explicitEntrypoints.forEach((name) => addPseudoEdge('START', name, '输入'));
+    explicitOutputs.forEach((name) => addPseudoEdge(name, 'END', '输出'));
+  }
+
   return { nodes, edges, edgeConfigs };
 }
 
@@ -219,42 +249,71 @@ export function topologyToYaml(
   name: string = 'my-orchestration',
 ): string {
   const agents = nodes
-    .filter((node) => node.id !== 'start' && node.id !== 'end' && node.type !== 'startNode' && node.type !== 'endNode')
-    .map((node) => ({
-    name: node.data.label || 'agent',
-    kind: 'Agent',
-    spec: {
-      runtime: node.data.runtime || 'custom',
-      model: {
-        provider: 'openai',
-        name: node.data.model || 'gpt-4o',
-      },
-      workflow_id: node.data.agentId || 1,
-    },
-    position: node.position,
-  }));
+    .filter((node) => node.type !== 'startNode' && node.type !== 'endNode')
+    .map((node) => {
+      const agentId = Number(node.data.agentId);
+      if (!Number.isInteger(agentId) || agentId <= 0) {
+        throw new Error(`Agent「${node.data.label || '未命名'}」没有有效的 Agent ID，请从左侧 Agent 节点池添加`);
+      }
+      return {
+        name: node.data.label || 'agent',
+        kind: 'Agent',
+        spec: {
+          runtime: node.data.runtime || 'custom',
+          model: {
+            provider: 'openai',
+            name: node.data.model || 'gpt-4o',
+          },
+          agent_id: agentId,
+          // Backward compatibility: older server/schema versions still require
+          // workflow_id, which historically carried the Agent id in scenes.
+          workflow_id: agentId,
+        },
+        position: node.position,
+      };
+    });
 
-  const routes = edges
-	    .filter((edge) => edge.source !== 'start' && edge.source !== 'end' && edge.target !== 'start' && edge.target !== 'end')
-	    .map((edge) => {
+  const routeName = (node: Node | undefined, fallback: string): string => {
+    if (node?.id === 'scene-start') return 'START';
+    if (node?.id === 'scene-end') return 'END';
+    return String(node?.data?.label || fallback);
+  };
+  const routes: Record<string, unknown>[] = [];
+  const entrypoints: string[] = [];
+  const outputs: string[] = [];
+  const agentNames = new Set<string>(agents.map((agent) => String(agent.name)));
+  edges.forEach((edge) => {
     const fromNode = nodes.find((n) => n.id === edge.source);
     const toNode = nodes.find((n) => n.id === edge.target);
     const config = edgeConfigs.get(edge.id);
-    return {
-      from: fromNode?.data?.label || edge.source,
-      to: toNode?.data?.label || edge.target,
+    const from = routeName(fromNode, edge.source);
+    const to = routeName(toNode, edge.target);
+    if (from === 'START' && agentNames.has(to)) {
+      if (!entrypoints.includes(to)) entrypoints.push(to);
+      return;
+    }
+    if (to === 'END' && agentNames.has(from)) {
+      if (!outputs.includes(from)) outputs.push(from);
+      return;
+    }
+    if (from === 'END' || to === 'START' || from === 'START' || to === 'END') {
+      throw new Error('开始节点只能指向 Agent，Agent 输出只能连到结束节点');
+    }
+    routes.push({
+      from,
+      to,
       type: config?.type || 'sequential',
       trigger_condition: config?.trigger_condition || undefined,
       trigger_type: config?.trigger_type || undefined,
       description: config?.description || undefined,
-    };
+    });
   });
 
   const doc = {
     apiVersion: 'ai-platform/v1',
     kind: 'AgentOrchestration',
     metadata: { name },
-    spec: { agents, routes },
+      spec: { agents, routes, entrypoints, outputs },
   };
 
   return dumpYamlSafe(doc);

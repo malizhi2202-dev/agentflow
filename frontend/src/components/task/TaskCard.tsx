@@ -17,22 +17,22 @@ import { NEXT_STATUS, STATUS_LABEL, useCollab, type Task } from '../../stores/co
 import AssigneePicker, { type AssigneeKind } from './AssigneePicker';
 import MarkDoneForm from './MarkDoneForm';
 import {
-  ASSIGNEE_KIND_LABEL, EVIDENCE_ADVISORY, LIFECYCLE_LABEL, TRIAGE_LABEL, evidenceLabel,
-  hasEvidence, isMissingEvidence, statusNote,
+  ASSIGNEE_KIND_LABEL, EVIDENCE_ADVISORY, TRIAGE_LABEL, evidenceLabel,
+  isMissingEvidence,
 } from './axis';
 
 function AssigneeChip({ task }: { task: Task }) {
   if (!task.assignee_kind || !task.assignee_id) {
-    return <span className="chip" title="负责人可空；未指派不等于不受理">未指派</span>;
+    return <span className="chip">未指派</span>;
   }
   return (
-    <span className="chip" title={`负责人轨：${ASSIGNEE_KIND_LABEL[task.assignee_kind]}`}>
+    <span className="chip">
       {ASSIGNEE_KIND_LABEL[task.assignee_kind]} · {task.assignee_id}
     </span>
   );
 }
 
-export default function TaskCard({ task }: { task: Task }) {
+export default function TaskCard({ task, onOpen }: { task: Task; onOpen?: (task: Task) => void }) {
   const moveStatus = useCollab((s) => s.moveStatus);
   const triage = useCollab((s) => s.triage);
   const assign = useCollab((s) => s.assign);
@@ -84,30 +84,29 @@ export default function TaskCard({ task }: { task: Task }) {
   return (
     <article className="panel" style={{ marginBottom: 8, padding: '8px 10px' }} aria-label={`任务 ${task.title}`}>
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
-        <span style={{ fontWeight: 600, lineHeight: 1.35 }}>{task.title}</span>
-        <span className="chip mono" style={{ flexShrink: 0 }} title="优先级不授予任何行为">
-          P{task.priority}
+        <button type="button" onClick={() => onOpen?.(task)}
+          style={{ fontWeight: 600, lineHeight: 1.35, padding: 0, textAlign: 'left', whiteSpace: 'normal', border: 0, background: 'transparent', color: 'var(--text)', cursor: 'pointer', font: 'inherit' }}
+          aria-label={`查看任务详情：${task.title}`}>{task.title}</button>
+        <span className={`chip priority-chip priority-${task.priority >= 70 ? 'high' : task.priority >= 30 ? 'normal' : 'low'}`} style={{ flexShrink: 0 }}>
+          {task.priority >= 70 ? '高' : task.priority >= 30 ? '普通' : '低'}
         </span>
       </div>
 
       <div className="toolbar" style={{ marginTop: 6 }}>
         <span
           className="chip info"
-          title={`状态（到哪一步）· 生命周期：${LIFECYCLE_LABEL[task.status_category]} · ${statusNote(task.status)}`}
         >
-          状态 · {STATUS_LABEL[task.status]}
-          <span className="mono" style={{ marginLeft: 4 }}>({task.status_category})</span>
+          {STATUS_LABEL[task.status]}
         </span>
         <span
           className={`chip ${task.triage_state === 'triaged' ? 'ok' : 'warn'}`}
-          title="受理（这算不算活）：与状态正交，改状态不动这一轴"
         >
-          受理 · {TRIAGE_LABEL[task.triage_state]}
+          {TRIAGE_LABEL[task.triage_state]}
         </span>
         <AssigneeChip task={task} />
         {task.is_leader_task && (
-          <span className="chip warn" title="小队指派产生的 leader 任务：只给 leader 入队，成员不抢单">
-            leader 任务
+          <span className="chip warn">
+            小队任务
           </span>
         )}
         {task.triage_state === 'needs_triage' && (
@@ -119,9 +118,9 @@ export default function TaskCard({ task }: { task: Task }) {
               const out = await triage(task.id);
               if (!out.ok) setErr(out.error || '操作失败');
             }}
-            title="标记为已分诊（triage 与 status 正交）"
+            title="确认受理"
           >
-            待分诊
+            确认受理
           </button>
         )}
       </div>
@@ -129,16 +128,16 @@ export default function TaskCard({ task }: { task: Task }) {
       {task.status === 'done' && (
         <div className="toolbar" style={{ marginTop: 6 }}>
           {evidenceChips.length > 0 && evidenceChips.map((e, i) => (
-            <span key={i} className="chip ok" title="done 证据（label · ref）">
+            <span key={i} className="chip ok">
               证据 · {evidenceLabel(e)}
             </span>
           ))}
           {missingEvidence && (
             <>
-              <span className="chip warn" title="done 缺证据：建议层，不阻断——补证据 + 请同伴复核">
-                缺证据
+              <span className="chip warn">
+                缺少完成记录
               </span>
-              <span className="page-note">可疑完成：{EVIDENCE_ADVISORY}</span>
+              <span className="page-note">{EVIDENCE_ADVISORY}</span>
             </>
           )}
         </div>
@@ -146,7 +145,7 @@ export default function TaskCard({ task }: { task: Task }) {
 
       {warn && (
         <div role="alert" className="chip warn" style={{ marginTop: 6, height: 'auto' }}>
-          {warn} · {EVIDENCE_ADVISORY}
+          {warn}
         </div>
       )}
 
@@ -157,18 +156,18 @@ export default function TaskCard({ task }: { task: Task }) {
               key={next}
               className="btn btn-ghost btn-sm"
               onClick={() => setDoneOpen(true)}
-              title="完成需证据（建议层）：空证据也能完成，但会记成可疑完成并给补证据提醒"
+              title="添加完成记录（可选）"
             >
-              → 完成（需证据）
+              完成
             </button>
           ) : (
             <button
               key={next}
               className="btn btn-ghost btn-sm"
               onClick={() => move(next)}
-              title={`把状态改为 ${STATUS_LABEL[next]}（合法性由后端判定；不会启动任何 Agent）`}
+              title={`改为${STATUS_LABEL[next]}`}
             >
-              → {STATUS_LABEL[next]}
+              {STATUS_LABEL[next]}
             </button>
           )
         ))}
@@ -176,7 +175,7 @@ export default function TaskCard({ task }: { task: Task }) {
           className="btn btn-ghost btn-sm"
           onClick={() => setAssigning((v) => !v)}
           aria-expanded={assigning}
-          title="指派（三轨）：人 / Agent / 小队——指派 ≠ 开工"
+          title="指派负责人"
         >
           指派
         </button>

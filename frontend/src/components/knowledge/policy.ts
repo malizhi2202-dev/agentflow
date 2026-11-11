@@ -90,8 +90,7 @@ export const PUBLIC_CATEGORIES: PublicCategory[] = [
 ];
 
 export const PUBLIC_READONLY_NOTE =
-  '公共知识全局可用、只读：所有项目与所有 Agent 可读，只有平台管理员维护；' +
-  '写不进去是设计而不是缺能 —— 公共知识没有「编辑 / 重建索引 / 删除」行操作。';
+  '所有项目与 Agent 均可查看公共知识，内容由平台管理员维护。';
 
 export const PUBLIC_UNWIRED =
   '公共知识后端未接入（没有公共知识表 / 端点）：本页只列四分类口径与写入路径，不摆示例文档行；' +
@@ -116,11 +115,10 @@ export const SPACE_UNWIRED =
 // ── §3 外部源 ─────────────────────────────────────────────────────
 
 export const EXTERNAL_READONLY_NOTE =
-  '关联进空间后只读：外部源被关联进哪个空间，就只有那个空间的成员能读到那份只读快照；' +
-  '源级授权（谁能测连接 / 谁维护凭据）由源自身系统与平台管理员决定，写回由源系统负责，平台侧只同步索引。';
+  '管理当前 Agent 绑定的外部知识源。';
 
 export const CREDENTIAL_WRITE_ONLY_NOTE =
-  '凭据只写不读：凭据提交后即密文保存，界面无回显（读取方向只在「写入时的提交」这一侧）。';
+  '已保存的凭据不会显示。';
 
 export const CREDENTIAL_GAP_NOTE =
   '缺口：后端 `KnowledgeSource.to_dict(mask_secrets=True)` 只对 password / api_key 两键回显 ***，' +

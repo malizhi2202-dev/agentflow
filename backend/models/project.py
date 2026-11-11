@@ -10,6 +10,9 @@ class Project(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     owner_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    # 协作负责人不参与数据所有权/鉴权；owner_id 仍是权限边界。
+    lead_kind: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    lead_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     name: Mapped[str] = mapped_column(String(128), nullable=False)
     requirement_raw: Mapped[str] = mapped_column(Text, default="")
     requirement_type: Mapped[str] = mapped_column(String(16), default="text")  # text | api_doc | markdown | legacy
@@ -24,7 +27,8 @@ class Project(Base):
 
     def to_dict(self) -> dict:
         return {
-            "id": self.id, "owner_id": self.owner_id, "name": self.name,
+            "id": self.id, "owner_id": self.owner_id, "lead_kind": self.lead_kind,
+            "lead_id": self.lead_id, "name": self.name,
             "requirement_raw": self.requirement_raw, "requirement_type": self.requirement_type,
             "parsed_summary": self.parsed_summary,
             "agent_id": self.agent_id, "workflow_id": self.workflow_id,

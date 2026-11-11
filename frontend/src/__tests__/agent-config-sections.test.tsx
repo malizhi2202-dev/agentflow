@@ -255,19 +255,19 @@ describe('Agent 详情 tab 化 · 分区渲染', () => {
     expect(calls.some((c) => c.method === 'PUT')).toBe(false);
   });
 
-  // CFG-09：未接入项必须显式标注（tab 化后分布在各子栏——逐栏累计计数，缺口一个不许伪造）
-  it('CFG-09 未接入项显式标注（跨子栏累计）', async () => {
+  // CFG-09：暂不支持的项必须显式标注（tab 化后分布在各子栏——逐栏累计计数，缺口一个不许伪造）
+  it('CFG-09 暂不支持项显式标注（跨子栏累计）', async () => {
     mockApi(ROUTES);
     render(<AgentDetail agent={AGENT()} onBack={() => {}} onSave={() => {}} />);
     let unwired = 0;
     for (const pane of ['通用', 'Access', '闸门', '探活']) {
       gotoSet(pane);
       await screen.findByText(pane === '通用' ? '1 · 标识' : /\d+ · /);
-      unwired += screen.getAllByText('未接入').length;
+      unwired += screen.getAllByText('暂不支持').length;
     }
     gotoCap('指令');
     await screen.findByText('3 · 指令与开场白');
-    unwired += screen.getAllByText('未接入').length;
+    unwired += screen.getAllByText('暂不支持').length;
     expect(unwired).toBeGreaterThanOrEqual(5);
     expect(screen.getByText(/会话开场白/)).toBeInTheDocument();
     // 「别名」在未接入说明里出现（标识区）

@@ -1,10 +1,4 @@
-"""团队与小队 API（R5-3 / R5-4）— 成员四档 / 五类资产归属 / 可指派小队。
-
-口径（服务层实现，路由只做映射）：
-- 非成员一律 404（`services.team_service.NotFound`）；
-- Team 不可被指派；Squad 不拥有资产；
-- 指派小队 = 给 leader 入队一条 leader 任务（去重）。
-"""
+"""团队 API：统一人员、Agent、Leader、资产与任务派发；旧小队路由兼容历史引用。"""
 from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 
@@ -27,6 +21,8 @@ def _map_error(exc: Exception):
         raise HTTPException(status_code=404, detail=str(exc))
     if isinstance(exc, ts.TeamConflict):
         raise HTTPException(status_code=409, detail=str(exc))
+    if isinstance(exc, ts.Rejection):
+        raise HTTPException(status_code=exc.status_code, detail=str(exc))
     if isinstance(exc, ts.SquadForbidden):
         raise HTTPException(status_code=403, detail=str(exc))
     if isinstance(exc, ts.TeamError):
@@ -82,7 +78,61 @@ def get_team(ref: str, request: Request, db: Session = Depends(get_db)):
             ).order_by(ts.TeamMember.id.asc()).all()
         ],
         "assets": ts.list_assets(db, team),
+        "agent_members": ts.list_agent_members(db, team),
     }
+
+
+@router.delete("/teams/{ref}")
+def delete_team(ref: str, request: Request, db: Session = Depends(get_db)):
+    user = _user(request)
+    if not is_admin(user):
+        raise HTTPException(status_code=403, detail="只有平台管理员可以删除空团队")
+    try:
+        team = ts.get_for_member(db, user, ref)
+        ts.delete_empty_team(db, team)
+    except Exception as e:  # noqa: BLE001
+        _map_error(e)
+    return {"ok": True}
+
+
+@router.post("/teams/{ref}/agents")
+def add_team_agent(ref: str, payload: dict, request: Request, db: Session = Depends(get_db)):
+    user = _user(request)
+    try:
+        team = ts.get_for_member(db, user, ref)
+        _require_team_admin(db, user, team)
+        row = ts.add_agent_member(db, team, int(payload.get("agent_id") or 0), user["id"])
+    except Exception as e:  # noqa: BLE001
+        _map_error(e)
+    return {"ok": True, "member": row.to_dict()}
+
+
+@router.delete("/teams/{ref}/agents/{agent_id}")
+def remove_team_agent(ref: str, agent_id: int, request: Request, db: Session = Depends(get_db)):
+    user = _user(request)
+    try:
+        team = ts.get_for_member(db, user, ref)
+        _require_team_admin(db, user, team)
+        ok = ts.remove_agent_member(db, team, agent_id)
+    except Exception as e:  # noqa: BLE001
+        _map_error(e)
+    if not ok:
+        raise HTTPException(status_code=404, detail="Agent 不在团队中")
+    return {"ok": True}
+
+
+@router.post("/teams/{ref}/assign")
+def assign_team(ref: str, payload: dict, request: Request, db: Session = Depends(get_db)):
+    user = _user(request)
+    try:
+        team = ts.get_for_member(db, user, ref)
+        if ts.member_role(db, team, user["id"]) not in ("owner", "admin", "member") and not is_admin(user):
+            raise HTTPException(status_code=403, detail="需要团队成员权限")
+        return ts.assign_task_to_team(db, team, user["id"], int(payload.get("task_id") or 0))
+    except HTTPException:
+        raise
+    except Exception as e:  # noqa: BLE001
+        _map_error(e)
 
 
 @router.post("/teams/{ref}/members")
@@ -95,6 +145,22 @@ def add_member(ref: str, payload: dict, request: Request, db: Session = Depends(
     except Exception as e:  # noqa: BLE001
         _map_error(e)
     return {"ok": True, "member": row.to_dict()}
+
+
+@router.put("/teams/{ref}/execution")
+def update_team_execution(ref: str, payload: dict, request: Request, db: Session = Depends(get_db)):
+    user = _user(request)
+    try:
+        team = ts.get_for_member(db, user, ref)
+        _require_team_admin(db, user, team)
+        raw_leader = payload.get("leader_agent_id")
+        team = ts.update_execution_profile(
+            db, team, int(raw_leader) if raw_leader not in (None, "") else None,
+            str(payload.get("instructions") or ""),
+        )
+    except Exception as e:  # noqa: BLE001
+        _map_error(e)
+    return {"ok": True, "team": ts._team_dict(db, team)}
 
 
 @router.delete("/teams/{ref}/members/{user_id}")
@@ -180,8 +246,7 @@ def release_asset(ref: str, kind: str, asset_id: int, request: Request,
 
 @router.get("/squads")
 def list_squads(request: Request, db: Session = Depends(get_db)):
-    _user(request)
-    return {"squads": ts.list_squads(db)}
+    return {"squads": ts.list_squads(db, _user(request))}
 
 
 @router.post("/squads")
@@ -201,9 +266,10 @@ def create_squad(payload: dict, request: Request, db: Session = Depends(get_db))
 
 @router.get("/squads/{ref}")
 def get_squad(ref: str, request: Request, db: Session = Depends(get_db)):
-    _user(request)
+    user = _user(request)
     try:
         squad = ts._squad(db, ref)
+        ts.assert_can_read_squad(db, squad, user)
     except Exception as e:  # noqa: BLE001
         _map_error(e)
     return {"squad": ts._squad_dict(db, squad)}

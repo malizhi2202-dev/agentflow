@@ -1,11 +1,6 @@
-"""团队（Team）与小队（Squad）ORM 模型 —— R5-3 / R5-4 / R5-6。
+"""统一团队模型：人员权限、Agent 编组、Leader 派发和资产归属。
 
-两词两义（禁止混用）：
-- **Team 团队** = 组织层资源容器：成员四档 + 五类资产（`team_id` + `owner_kind`）+ 配额 + 审计边界；
-  **不可被指派**。
-- **Squad 协作小队** = 执行层可指派编组：1 个 leader Agent + 人/Agent 混编 + 自由指令；
-  **不拥有任何资产、不是成本主体**。
-- 两者**没有外键关系**（「拥有」与「一起干活」是两件事）。
+Squad/SquadMember 仅保留为历史任务与自动化引用的兼容表；新界面使用 Team。
 """
 
 import datetime
@@ -40,6 +35,11 @@ class Team(Base):
     description: Mapped[str] = mapped_column(Text, default="")
     owner_user_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
     status: Mapped[str] = mapped_column(String(16), default="active", index=True)
+    # 团队可选拥有执行入口；未设置 leader 的团队仍可只作为协作/资产空间。
+    leader_agent_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("agents.id", ondelete="RESTRICT"), nullable=True, index=True
+    )
+    instructions: Mapped[str] = mapped_column(Text, default="")
     # 配额：token 近 30 天（软=告警不拦 / 硬=拦并说明）+ 对象计数上限
     token_soft_limit: Mapped[int] = mapped_column(Integer, default=80000)
     token_hard_limit: Mapped[int] = mapped_column(Integer, default=100000)
@@ -61,6 +61,8 @@ class Team(Base):
             "description": self.description,
             "owner_user_id": self.owner_user_id,
             "status": self.status,
+            "leader_agent_id": self.leader_agent_id,
+            "instructions": self.instructions or "",
             "quota": {
                 "token_soft_limit": self.token_soft_limit,
                 "token_hard_limit": self.token_hard_limit,
@@ -93,6 +95,23 @@ class TeamMember(Base):
             "role": self.role,
             "created_at": self.created_at.isoformat() if self.created_at else None,
         }
+
+
+class TeamAgentMember(Base):
+    """Agent 的团队协作成员关系，与资产归属独立。"""
+
+    __tablename__ = "team_agent_members"
+    __table_args__ = (UniqueConstraint("team_id", "agent_id", name="ux_team_agent_member"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    team_id: Mapped[int] = mapped_column(Integer, ForeignKey("teams.id"), nullable=False, index=True)
+    agent_id: Mapped[int] = mapped_column(Integer, ForeignKey("agents.id"), nullable=False, index=True)
+    role: Mapped[str] = mapped_column(String(32), default="member")
+    created_at: Mapped[datetime.datetime] = mapped_column(DateTime, default=datetime.datetime.utcnow)
+
+    def to_dict(self) -> dict:
+        return {"id": self.id, "team_id": self.team_id, "agent_id": self.agent_id,
+                "role": self.role, "created_at": self.created_at.isoformat() if self.created_at else None}
 
 
 class Squad(Base):

@@ -27,7 +27,7 @@ interface AgentsState {
   stopAgent: (id: number) => Promise<any>;
 }
 
-export const useAgents = create<AgentsState>((set, get) => ({
+export const useAgents = create<AgentsState>((set) => ({
   agents: [], loading: false,
   fetchAgents: async () => {
     set({ loading: true });
@@ -49,7 +49,10 @@ export const useAgents = create<AgentsState>((set, get) => ({
   },
   deleteAgent: async (id) => {
     const res = await fetch(`/api/agents/${id}`, { method: 'DELETE' });
-    if (!res.ok) return false;
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      throw new Error(data.detail || `删除 Agent 失败 (${res.status})`);
+    }
     set((s) => ({ agents: s.agents.filter((a) => a.id !== id) }));
     return true;
   },

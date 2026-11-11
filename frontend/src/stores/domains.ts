@@ -63,7 +63,7 @@ interface DomainsState {
   toggleAutoRoute: (domainId: string) => void;
 }
 
-export const useDomains = create<DomainsState>((set, get) => ({
+export const useDomains = create<DomainsState>((set) => ({
   domains: [],
   loading: false,
   autoRoute: {},

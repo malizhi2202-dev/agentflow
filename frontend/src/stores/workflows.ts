@@ -21,7 +21,7 @@ interface WorkflowsState {
   executeWorkflow: (id: number) => Promise<any>;
 }
 
-export const useWorkflows = create<WorkflowsState>((set, get) => ({
+export const useWorkflows = create<WorkflowsState>((set) => ({
   workflows: [], loading: false,
   fetchWorkflows: async () => {
     set({ loading: true });

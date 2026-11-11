@@ -12,7 +12,7 @@ export default function TraceViewer({ instanceId }: Props) {
 
   useEffect(() => {
     fetchTrace(instanceId);
-  }, [instanceId]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [instanceId]);
 
   if (traceSpans.length === 0) {
     return <p style={{ fontSize: 12, color: 'var(--text-muted)', padding: 16, textAlign: 'center' }}>暂无调用链数据</p>;

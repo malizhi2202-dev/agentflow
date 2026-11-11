@@ -30,7 +30,7 @@ export function IdentitySection({ data, patch, isNew }: SectProps) {
   return (
     <Section
       id="sec1" no={1} title="标识"
-      note="名称/ID/状态/归属人与创建时间来自后端；「别名」后端无该列，如实标未接入（不塞一个存不进去的输入框）。"
+      note="名称、ID、状态、归属人与创建时间由系统记录；别名暂不支持。"
       extra={<span className="chip">{isNew ? '新建 · 未落库' : 'ID ' + showValue(data.id)}</span>}
     >
       <div style={F.grid2}>
@@ -60,7 +60,7 @@ export function IdentitySection({ data, patch, isNew }: SectProps) {
         <ReadRow label="更新时间" value={fmtTime(data.updated_at)} />
       </div>
 
-      <Unwired>别名（≤16 字符的列表短显名）：Agent 表无该列，后端也不收，故不渲染输入框。</Unwired>
+      <Unwired>别名（列表中的短显示名）暂不支持。</Unwired>
     </Section>
   );
 }
@@ -74,7 +74,7 @@ export function DomainSection({ data, patch }: SectProps) {
   return (
     <Section
       id="sec2" no={2} title="域归属"
-      note="Domain 只是逻辑分组与共享边界，不是安全边界（PRODUCT-DESIGN 口径）；不选即 daemon 侧按「未分类」处理。"
+      note="Domain 只是逻辑分组，不是安全边界；不选则归入「未分类」。"
       extra={<span className="chip info">可选 · 可空</span>}
     >
       <div style={F.grid2}>
@@ -128,8 +128,7 @@ export function AccessSection({ data }: SectProps) {
         </div>
       </div>
       <Unwired>
-        visibility / team_id：后端 PUT 白名单未收录这两项（只读回显来自 to_dict），
-        故本区不做可编辑入口 —— 可见性变更目前只能走列表页的动作，团队转移需专门的转移端点（后端未实现）。
+        可见性与团队归属暂不支持在本页修改；团队转移请到「团队与小队」页操作。
       </Unwired>
     </Section>
   );

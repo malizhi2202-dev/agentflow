@@ -9,7 +9,7 @@ import { AlertCircle, Plus, RefreshCw } from 'lucide-react';
 import { dedupedFetch, invalidateCache } from '../utils/requestDedup';
 
 interface Model {
-  id: number; name: string; track: string; kind: string; health: string;
+  id: number; name: string; track: string; kind: string; base_url: string | null; health: string;
   latency_p95_ms: number | null; threshold: number; escalated: number; fallback: number;
   bindings: string[]; enabled: boolean;
 }
@@ -26,7 +26,7 @@ export default function DecisionModels() {
   const [err, setErr] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  const [form, setForm] = useState({ name: '', track: 'local', kind: '' });
+  const [form, setForm] = useState({ name: '', track: 'local', kind: '', base_url: '' });
 
   const load = useCallback(async () => {
     setLoading(true); setErr(null);
@@ -51,8 +51,11 @@ export default function DecisionModels() {
 
   const register = async () => {
     if (!form.name.trim()) { setErr('模型名称不能为空'); return; }
-    const data = await write('/api/decision-models', { name: form.name.trim(), track: form.track, kind: form.kind });
-    if (data) { setForm({ name: '', track: 'local', kind: '' }); setNote('已登记（默认未绑定、未探测）'); }
+    if (form.track === 'cloud' && !form.base_url.trim()) { setErr('云端模型必须填写调用地址'); return; }
+    const data = await write('/api/decision-models', {
+      name: form.name.trim(), track: form.track, kind: form.kind, base_url: form.base_url.trim() || null,
+    });
+    if (data) { setForm({ name: '', track: 'local', kind: '', base_url: '' }); setNote('已登记（默认未绑定、未探测）'); }
   };
 
   const toggleBinding = async (m: Model, binding: string) => {
@@ -88,18 +91,21 @@ export default function DecisionModels() {
         </select>
         <input aria-label="类型/量化" className="input" placeholder="类型/量化（如 Q4_K_M · 1.3GB）"
                value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value })} />
+        <input aria-label="调用地址" className="input" placeholder={form.track === 'cloud' ? '调用地址（必填，https://…）' : '调用地址（本地可留空）'}
+               value={form.base_url} onChange={(e) => setForm({ ...form, base_url: e.target.value })} />
         <button className="btn btn-primary btn-sm" onClick={register}><Plus size={13} /> 登记模型</button>
       </div>
 
       <table className="tbl compact" aria-label="决策模型目录">
         <thead>
-          <tr><th>模型 / 轨道</th><th>类型</th><th>健康态</th><th>延迟 P95</th><th>用途绑定（独立开关 · 默认全关）</th><th>阈值 · 统计</th><th>操作</th></tr>
+          <tr><th>模型 / 轨道</th><th>类型</th><th>调用地址</th><th>健康态</th><th>延迟 P95</th><th>用途绑定（独立开关 · 默认全关）</th><th>阈值 · 统计</th><th>操作</th></tr>
         </thead>
         <tbody>
           {models.map((m) => (
             <tr key={m.id}>
               <td><div style={{ fontWeight: 600 }}>{m.name}</div><div className="chip mono" style={{ marginTop: 2 }}>{m.track}</div></td>
               <td style={{ fontFamily: 'var(--font-mono)', fontSize: 11 }}>{m.kind || '—'}</td>
+              <td style={{ fontFamily: 'var(--font-mono)', fontSize: 11 }}>{m.base_url || <span className="dim">—</span>}</td>
               <td><span className={`chip ${m.health === 'healthy' ? 'ok' : m.health === 'unprobed' ? 'warn' : 'bad'}`}>{HEALTH_LABEL[m.health] || m.health}</span></td>
               <td style={{ fontFamily: 'var(--font-mono)' }}>{m.latency_p95_ms == null ? '—' : `${m.latency_p95_ms}ms`}</td>
               <td>
@@ -115,7 +121,7 @@ export default function DecisionModels() {
             </tr>
           ))}
           {models.length === 0 && !loading && !err && (
-            <tr><td colSpan={7} style={{ color: 'var(--text-muted)' }}>还没有登记模型。登记后先保持「未绑定」，绑定开关决定它是否真的参与路由。</td></tr>
+            <tr><td colSpan={8} style={{ color: 'var(--text-muted)' }}>还没有登记模型。登记后先保持「未绑定」，绑定开关决定它是否真的参与路由。</td></tr>
           )}
         </tbody>
       </table>

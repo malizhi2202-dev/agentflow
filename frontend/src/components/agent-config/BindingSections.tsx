@@ -11,7 +11,6 @@ import { useEffect, useState } from 'react';
 import { Plus, X, Wifi, WifiOff, ExternalLink, Loader2, Upload, Database } from 'lucide-react';
 import { Section, Unwired } from './Section';
 import { F } from './fields';
-import { showValue } from './model';
 import ChannelConfigComponent from '../ChannelConfig';
 
 /* ───────────────────────── 9 · 对外集成（9A IM 通道） ───────────────────────── */
@@ -43,7 +42,7 @@ export function IntegrationsSection({ agentId, isNew }: { agentId?: number; isNe
 
       <Unwired>
         出站连接（GitHub issue 跟踪 / CI / Notion / Slack 的「连接 + 凭据主体 + 本 Agent 用途」表）：
-        后端无 connections 端点（只有 `channels`，用于入站 IM），本区不渲染示例连接行。
+        对外连接（GitHub / CI / 通知）暂不支持配置。
       </Unwired>
     </Section>
   );
@@ -145,8 +144,7 @@ export function SkillsSection({ agentId, isNew }: { agentId?: number; isNew: boo
         ) : null}
       </div>
       <p style={F.hint}>
-        本区的绑定/解绑是**即时请求**（专用端点 `POST|DELETE /api/agents/{'{id}'}/tools`），不进页底「保存全部」；
-        全字段保存里没有技能字段，因此不存在「保存技能」这一步。
+        技能绑定即点即生效，不属于「保存全部」；没有单独的「保存技能」步骤。
       </p>
     </Section>
   );
@@ -346,48 +344,35 @@ export function KnowledgeSection({ agentId, isNew }: { agentId?: number; isNew: 
   );
 }
 
-/* ───────────────────────────── 12 · 编排引用 ───────────────────────────── */
-
-/**
- * 编排引用（谁在用我）：只读。
- * 原型同口径「本表不可在此编辑：引用关系由编排持有」；本仓后端也确实没有写路径
- * （`workflow_ids` 只在 metrics_api 被读取，`GET /api/agents/{id}` 的 to_dict 未返回它，
- * `PUT` 白名单也不收）——所以**不显示「未引用」这种会被误读成事实的空态**。
- */
-export function OrchestrationSection({ data, workflows }: { data: any; workflows: any[] }) {
-  const ids: number[] = Array.isArray(data.workflow_ids) ? data.workflow_ids : [];
+/* ───────────────────────────── 12 · 场景调用 ───────────────────────────── */
+export function SceneBindingSection({ data, patch, isNew }: { data: any; patch: (p: any) => void; isNew: boolean }) {
+  const [scenes, setScenes] = useState<any[]>([]);
+  const [error, setError] = useState('');
+  useEffect(function () {
+    let live = true;
+    fetch('/api/orchestration').then(function (r) {
+      if (!r.ok) throw new Error('场景列表加载失败');
+      return r.json();
+    }).then(function (rows) {
+      if (live) setScenes(Array.isArray(rows) ? rows : []);
+    }).catch(function (e) { if (live) setError(e.message || '场景列表加载失败'); });
+    return function () { live = false; };
+  }, []);
   return (
-    <Section
-      id="sec12" no={12} title="编排引用"
-      note="只回答「改我会影响谁」：节点级超时 / Token 预算在边上覆盖（边优先于本页的 Agent 级默认值）。"
-      extra={<span className="chip warn">只读</span>}
-    >
-      {ids.length === 0 ? (
-        <Unwired>
-          本接口未返回 `workflow_ids`，`PUT /api/agents/{'{id}'}` 也不收录 —— 本区无法列出真实引用，
-          因此不渲染「未引用」空态（那会被读成事实）。引用清单需后端补「按 Agent 反查编排」端点。
-        </Unwired>
-      ) : (
-        <table className="tbl compact" aria-label="编排引用">
-          <thead>
-            <tr><th>工作流</th><th>节点数</th><th>状态</th><th>引用</th></tr>
-          </thead>
-          <tbody>
-            {ids.map(function (id: number) {
-              const wf = workflows.find(function (w: any) { return w.id === id; });
-              return (
-                <tr key={id}>
-                  <td>{wf ? wf.name : '工作流 #' + id}</td>
-                  <td style={{ fontFamily: 'var(--font-mono)' }}>{wf ? ((wf.spec_json && wf.spec_json.nodes) || []).length : '—'}</td>
-                  <td>{showValue(wf && wf.status)}</td>
-                  <td><span className="chip">只读引用</span></td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+    <Section id="sec12" no={12} title="场景调用"
+      note="可选绑定一个场景，供外部 Agent runtime 通过调用接口复用；场景结束节点的输出会返回给调用方。绑定不会在保存 Agent 时自动运行。">
+      {isNew ? <p className="page-note">先保存 Agent，再回来绑定场景。</p> : (
+        <label className="field">
+          <span className="field-label">绑定场景</span>
+          <select className="input" value={data.scene_id || ''}
+            onChange={function (e) { patch({ scene_id: e.target.value ? Number(e.target.value) : null }); }}>
+            <option value="">不绑定</option>
+            {scenes.map(function (scene: any) { return <option key={scene.id} value={scene.id}>{scene.name} · {scene.agent_count || 0} 个 Agent</option>; })}
+          </select>
+        </label>
       )}
-      <p style={F.hint}>删除前置检查复用同一份引用清单（本区只读，不提供解绑入口）。</p>
+      {error ? <p role="alert" className="page-note">{error}</p> : null}
+      <p className="page-note">运行入口：<code>POST /api/agents/{'{agent_id}'}/invoke-scene</code>，请求体传入 <code>{'{ "input": ... }'}</code>。</p>
     </Section>
   );
 }

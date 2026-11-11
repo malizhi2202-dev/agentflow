@@ -5,7 +5,6 @@ import {
   RefreshCw,
   AlertTriangle,
   CheckCircle2,
-  AlertCircle,
   Clock,
   Search,
   ChevronDown,
@@ -79,7 +78,6 @@ export default function ReconcileConsole() {
   const [searchQuery, setSearchQuery] = useState('');
   const [sortOrder, setSortOrder] = useState<'desc' | 'asc'>('desc');
   const [expandedIds, setExpandedIds] = useState<Set<number>>(new Set());
-  const [expanded, setExpanded] = useState(true);
 
   useEffect(() => {
     fetchReconcile();

@@ -21,11 +21,12 @@ import {
   type Runbook,
   type RuleVersion,
 } from '../stores/automations';
+import Pagination from '../components/ui/Pagination';
+import { useClientPagination } from '../components/ui/useClientPagination';
 
-const STATUS_LABEL: Record<string, string> = { enabled: '启用', paused: '暂停', archived: '已归档' };
 const EXEC_MODE_LABEL: Record<string, string> = {
-  create_issue: 'create_issue · 建任务',
-  run_only: 'run_only · 只运行',
+  create_issue: '创建任务',
+  run_only: '仅运行',
 };
 const TZ_OPTIONS = ['Asia/Shanghai', 'America/New_York', 'Europe/Berlin'];
 const MONO: React.CSSProperties = { fontFamily: 'var(--font-mono)', fontSize: 11 };
@@ -37,6 +38,14 @@ const INPUT: React.CSSProperties = {
 const TEXTAREA: React.CSSProperties = { ...INPUT, width: '100%', minHeight: 46, resize: 'vertical' };
 
 const EMPTY_RUNBOOK: Runbook = { goal: '', background: '', constraints: '', steps: '' };
+const PAGE_TABS = [
+  { id: 'list', label: '清单' },
+  { id: 'configuration', label: '配置' },
+  { id: 'triggers', label: '触发器' },
+  { id: 'execution', label: '执行方式' },
+  { id: 'records', label: '运行与投递' },
+  { id: 'governance', label: '治理与权限' },
+] as const;
 
 /** ISO（含偏移）→ `MM-DD HH:mm`：按服务端给的墙钟切，不在浏览器时区里重算。 */
 function fmtNextRun(iso: string): string {
@@ -79,7 +88,7 @@ function RuleVersionSection({ versions, current, readError }:
   return (
     <div style={{ marginTop: 10 }}>
       <div className="toolbar">
-        <span className="section-title">规则版本账（v1…vN · 只读 diff）—— 每次改规格留一行快照，可指回「当时按哪版跑」</span>
+        <span className="section-title">规则版本</span>
         <span className="chip mono">版本 {list.length}</span>
         <span className="chip">当前 v{current}</span>
       </div>
@@ -118,7 +127,7 @@ function RuleVersionSection({ versions, current, readError }:
             <select id="rv-to" aria-label="对比目标版本" style={INPUT} value={to} onChange={(e) => setToSel(e.target.value)}>
               {list.map((v) => <option key={v.id} value={String(v.version)}>v{v.version}</option>)}
             </select>
-            <span className="chip warn">只读 diff · 回滚未接入（后端是只读账，原型的「回滚到 v1」不作实现承诺）</span>
+            <span className="chip">仅查看差异</span>
           </div>
           {from === to ? (
             <p className="page-note" style={{ marginTop: 4 }}>选的是同一版，无差异。</p>
@@ -184,6 +193,9 @@ export default function Automations() {
   } = store;
 
   const [actionError, setActionError] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<(typeof PAGE_TABS)[number]['id']>('list');
+  const [listSearch, setListSearch] = useState('');
+  const [listStatus, setListStatus] = useState('all');
   const [showCreate, setShowCreate] = useState(false);
   const [confirmArchive, setConfirmArchive] = useState(false);
   const [selectedRunId, setSelectedRunId] = useState<number | null>(null);
@@ -215,7 +227,7 @@ export default function Automations() {
     setExecDraft(detail.exec_mode);
     setConfirmArchive(false);
     setSelectedRunId(null);
-  }, [detail?.id, detail?.updated_at]);  // eslint-disable-line react-hooks/exhaustive-deps
+  }, [detail?.id, detail?.updated_at]);
 
   // 预览结果只对当前 cron/tz 有效：改任一段就作废（「不预览不给保存」）
   useEffect(() => { setSchedPreview(null); }, [sched.cron, sched.timezone]);
@@ -231,6 +243,21 @@ export default function Automations() {
   const webhookTriggers = useMemo(() => triggers.filter((t) => t.kind === 'webhook'), [triggers]);
   const selectedRun: AutomationRun | null = useMemo(
     () => runs.find((r) => r.id === selectedRunId) || null, [runs, selectedRunId]);
+  const filteredItems = useMemo(() => items.filter((item) => {
+    const query = listSearch.trim().toLowerCase();
+    const matchesQuery = !query || [item.name, item.owner_ref_name, item.owner_id_ref, item.trigger_summary]
+      .some((value) => String(value || '').toLowerCase().includes(query));
+    const matchesStatus = listStatus === 'all'
+      || (listStatus === 'enabled' && item.enabled && item.status !== 'archived' && !item.breaker_open)
+      || (listStatus === 'paused' && !item.enabled && item.status !== 'archived' && !item.breaker_open)
+      || (listStatus === 'breaker' && item.breaker_open)
+      || (listStatus === 'archived' && item.status === 'archived');
+    return matchesQuery && matchesStatus;
+  }), [items, listSearch, listStatus]);
+  const itemPagination = useClientPagination(filteredItems, 20, `${listSearch}:${listStatus}`);
+  const runPagination = useClientPagination(runs, 20, String(selectedId ?? ''));
+  const deliveryPagination = useClientPagination(deliveries, 20, String(selectedId ?? ''));
+  const changeTab = (index: number) => setActiveTab(PAGE_TABS[index].id);
 
   // ── 写操作 ──────────────────────────────────────────────
   const submitRunbook = () => run(() => saveSections(detail!.id, { runbook: runbookDraft }));
@@ -277,10 +304,45 @@ export default function Automations() {
 
   return (
     <div>
-      {/* 页级工具栏：只读元信息 + 页面级动作（页名在壳层 crumb 里） */}
+      <div className="toolbar" role="tablist" aria-label="自动化中心分区" style={{ marginBottom: 10, overflowX: 'auto' }}>
+        {PAGE_TABS.map((tab, index) => (
+          <button key={tab.id} id={`automations-tab-${tab.id}`} role="tab"
+                  aria-selected={activeTab === tab.id} aria-controls={`automations-panel-${tab.id}`}
+                  disabled={tab.id !== 'list' && !detail}
+                  tabIndex={activeTab === tab.id ? 0 : -1}
+                  className={`btn btn-ghost btn-sm${activeTab === tab.id ? ' active' : ''}`}
+                  style={{ color: activeTab === tab.id ? 'var(--blue)' : 'var(--text-secondary)',
+                    fontWeight: activeTab === tab.id ? 600 : 400, borderBottom: activeTab === tab.id ? '2px solid var(--blue)' : '2px solid transparent', borderRadius: 0 }}
+                  onClick={() => setActiveTab(tab.id)}
+                  onKeyDown={(event) => {
+                    let next: number | null = null;
+                    if (event.key === 'ArrowRight') next = (index + 1) % PAGE_TABS.length;
+                    else if (event.key === 'ArrowLeft') next = (index + PAGE_TABS.length - 1) % PAGE_TABS.length;
+                    else if (event.key === 'Home') next = 0;
+                    else if (event.key === 'End') next = PAGE_TABS.length - 1;
+                    if (next === null || (PAGE_TABS[next].id !== 'list' && !detail)) return;
+                    event.preventDefault();
+                    changeTab(next);
+                    document.getElementById(`automations-tab-${PAGE_TABS[next].id}`)?.focus();
+                  }}>
+            {tab.label}
+          </button>
+        ))}
+      </div>
+      {(actionError || error) && <div role="alert" className="page-note" style={{ color: 'var(--red)' }}>
+        <AlertCircle size={14} /> {actionError || error}
+      </div>}
+      {notice && <p className="page-note" role="status">{notice}</p>}
+      {secretOnce && <div className="page-note" role="status" style={{ ...MONO, wordBreak: 'break-all' }}>
+        webhook URL（写-only · 只此一次）：{secretOnce.webhook_url}<br />{secretOnce.note}
+      </div>}
+
+      {/* 页级清单与新建入口（页名由壳层 crumb 承担） */}
+      <div id="automations-panel-list" role="tabpanel" aria-labelledby="automations-tab-list"
+           hidden={activeTab !== 'list'}>
       <section className="panel" aria-label="自动化清单（①）">
         <div className="toolbar">
-          <span className="section-title">① 自动化清单 —— 名称 / 负责人轨 / 触发器摘要 / 执行模式 / 状态 / 近 7d 失败率 / 操作</span>
+          <span className="section-title">自动化规则</span>
           <span className="chip mono">规则 {meta.total}</span>
           <span className="chip ok">启用 {meta.enabled}</span>
           <span className="chip warn">暂停 {meta.paused}</span>
@@ -297,11 +359,17 @@ export default function Automations() {
           </button>
         </div>
 
-        <p className="page-note">
-          一条自动化 = <b>Runbook</b>（目标 / 背景 / 约束 / 步骤）＋<b>负责人</b>（Agent 或 Squad 二轨，不可混指）＋
-          <b> N 个触发器</b>（schedule / webhook）。三件事分账：Runbook 说清要干什么，负责人决定谁去干，
-          触发器决定什么时候被叫醒。删除 = 归档：停未来触发，运行史与投递记录全部保留只读可查。
-        </p>
+        <p className="page-note">查看规则和运行状态；归档后停止后续触发，历史记录仍可查看。</p>
+
+        <div className="list-toolbar" role="search" aria-label="筛选自动化规则">
+          <label className="list-search">
+            <input aria-label="搜索自动化规则" value={listSearch} onChange={(event) => setListSearch(event.target.value)} placeholder="搜索名称、负责人或触发器" />
+          </label>
+          <select aria-label="按状态筛选自动化规则" value={listStatus} onChange={(event) => setListStatus(event.target.value)}>
+            <option value="all">全部状态</option><option value="enabled">启用</option><option value="paused">已暂停</option><option value="breaker">熔断</option><option value="archived">已归档</option>
+          </select>
+          <span className="list-result-count">{filteredItems.length} 条规则</span>
+        </div>
 
         <div style={{ overflowX: 'auto' }}>
           <table className="tbl compact" aria-label="自动化规则清单">
@@ -317,13 +385,13 @@ export default function Automations() {
               </tr>
             </thead>
             <tbody>
-              {items.map((a) => (
+              {itemPagination.items.map((a) => (
                 <tr key={a.id}
                     style={{ background: selectedId === a.id ? 'var(--bg-selected)' : undefined }}>
                   <td>
                     <div style={{ fontWeight: 600 }}>{a.name}</div>
                     <div style={MUTED}>
-                      #{a.id} · v{a.spec_version} · owner {a.owner_id}
+                      #{a.id} · v{a.spec_version} · 创建者 {a.owner_id}
                     </div>
                   </td>
                   <td>
@@ -338,7 +406,7 @@ export default function Automations() {
                     </div>
                     <div style={MUTED}>
                       {a.next_runs.length > 0
-                        ? `Next runs: ${a.next_runs.map(fmtNextRun).join(' · ')}`
+                        ? `下次触发：${a.next_runs.map(fmtNextRun).join(' · ')}`
                         : '无未来触发'}
                     </div>
                   </td>
@@ -356,12 +424,8 @@ export default function Automations() {
                   <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
                     <button className="btn btn-ghost btn-sm" aria-pressed={selectedId === a.id}
                             aria-label={`选中 ${a.name}`}
-                            onClick={() => run(async () => { await select(a.id); return { ok: true }; })}>
+                            onClick={() => run(async () => { await select(a.id); setActiveTab('configuration'); return { ok: true }; })}>
                       详情
-                    </button>
-                    <button className="btn btn-ghost btn-sm" disabled
-                            title="执行器未接入：Run now 会走同一 Runbook/负责人/执行模式，但本轮不派生成运行">
-                      ▶ Run now
                     </button>
                     {a.enabled
                       ? <button className="btn btn-ghost btn-sm" onClick={() => run(() => pause(a.id, '人工暂停'))}>暂停</button>
@@ -371,25 +435,14 @@ export default function Automations() {
                   </td>
                 </tr>
               ))}
-              {items.length === 0 && !loading && emptyRow(7,
-                '还没有自动化。点「新建自动化」把 Runbook + 负责人 + 触发器填进去（0 个触发器也能建，只用 Run now）。')}
+              {filteredItems.length === 0 && !loading && emptyRow(7,
+                listSearch || listStatus !== 'all' ? '没有符合条件的规则。' : '还没有规则，选择「新建自动化」开始配置。')}
               {loading && emptyRow(7, '读取中…')}
             </tbody>
           </table>
         </div>
+        <Pagination {...itemPagination} pageSize={20} onPageChange={itemPagination.setPage} />
 
-        {(actionError || error) && (
-          <div role="alert" style={{ color: 'var(--red)', fontSize: 12, marginTop: 8, display: 'flex', gap: 6 }}>
-            <AlertCircle size={14} /> {actionError || error}
-          </div>
-        )}
-        {notice && <p className="page-note" role="status">{notice}</p>}
-        {secretOnce && (
-          <div className="page-note" role="status" style={{ ...MONO, wordBreak: 'break-all' }}>
-            webhook URL（写-only · 只此一次）：{secretOnce.webhook_url}
-            <br />{secretOnce.note}
-          </div>
-        )}
       </section>
 
       {/* 新建自动化（局部表单：三段仍各存各的账） */}
@@ -427,23 +480,25 @@ export default function Automations() {
             ))}
           </div>
           <div className="toolbar" style={{ marginTop: 6 }}>
-            <button className="btn btn-primary btn-sm" onClick={submitCreate}>保存（即 v1 快照）</button>
-            <span style={MUTED}>0 个触发器也可以建（只用 Run now）；建完就是创建者，可编辑 / 启停 / 归档</span>
+            <button className="btn btn-primary btn-sm" onClick={submitCreate}>创建自动化</button>
+            <span style={MUTED}>创建后可添加定时或 webhook 触发器。</span>
           </div>
         </section>
       )}
+      </div>
 
-      {!detail && (
+      {!detail && activeTab === 'list' && (
         <section className="panel" aria-label="未选中自动化">
           <p className="page-note">
-            从上面清单选一条自动化，右侧显示它的<b>三段构成</b>、<b>触发器</b>、<b>两级账本</b>、
-            <b>失败治理</b>、<b>权限两本账</b>与<b>基线对照</b>。
+            从上方清单选择一条自动化，查看配置与运行记录。
           </p>
         </section>
       )}
 
       {detail && (
         <>
+          <div id="automations-panel-configuration" role="tabpanel" aria-labelledby="automations-tab-configuration"
+               hidden={activeTab !== 'configuration'}>
           {/* ② 三段构成 */}
           <section className="panel" aria-label="三段构成（②）">
             <div className="toolbar">
@@ -492,7 +547,7 @@ export default function Automations() {
                 <span className="section-title">触发器（N 个 · 见 ③④，各存各的账）</span>
                 <p className="page-note">
                   当前 {detail.trigger_count} 个：{detail.trigger_summary}。
-                  「手动 Run now」是第三入口、不算触发器（不进触发器摘要列、不计触发器数）。
+                  触发器控制自动化的启动时机。
                 </p>
               </div>
             </div>
@@ -501,6 +556,10 @@ export default function Automations() {
             <RuleVersionSection versions={ruleVersions} current={detail.spec_version} readError={ruleVersionsError} />
           </section>
 
+          </div>
+
+          <div id="automations-panel-triggers" role="tabpanel" aria-labelledby="automations-tab-triggers"
+               hidden={activeTab !== 'triggers'}>
           {/* ③ schedule */}
           <section className="panel" aria-label="schedule 触发器（③）">
             <div className="toolbar">
@@ -572,7 +631,7 @@ export default function Automations() {
                   </tr>
                 ))}
                 {scheduleTriggers.length === 0 && emptyRow(5,
-                  '还没有 schedule 触发器：这条规则不会被定时触发（只能 Run now 或靠 webhook）。')}
+                  '还没有定时触发器。')}
               </tbody>
             </table>
           </section>
@@ -680,6 +739,9 @@ export default function Automations() {
             </div>
           </section>
 
+          </div>
+          <div id="automations-panel-execution" role="tabpanel" aria-labelledby="automations-tab-execution"
+               hidden={activeTab !== 'execution'}>
           {/* ⑤ 执行模式 */}
           <section className="panel" aria-label="执行模式（⑤）">
             <div className="toolbar">
@@ -717,16 +779,20 @@ export default function Automations() {
             </div>
           </section>
 
+          </div>
+
+          <div id="automations-panel-records" role="tabpanel" aria-labelledby="automations-tab-records"
+               hidden={activeTab !== 'records'}>
           {/* ⑥ 两级账本 + Replay */}
           <section className="panel" aria-label="两级账本（⑥）">
             <div className="toolbar">
-              <span className="section-title">⑥ 两级账本 + Replay —— 运行史是「跑了什么」，投递记录是「外面投了什么」</span>
+              <span className="section-title">运行与投递记录</span>
               <span className="grow" />
               <span className="chip mono">运行 {runs.length}</span>
               <span className="chip mono">投递 {deliveries.length}</span>
             </div>
 
-            <span className="section-title">第一级 · 自动化运行史（每条触发一行，含 skipped）</span>
+            <span className="section-title">运行记录</span>
             <table className="tbl compact" aria-label="自动化运行史">
               <thead>
                 <tr>
@@ -735,11 +801,11 @@ export default function Automations() {
                   <th scope="col">状态</th>
                   <th scope="col">汇总 / 失败原因</th>
                   <th scope="col">规则版本</th>
-                  <th scope="col" style={{ textAlign: 'right' }}>Replay</th>
+                  <th scope="col" style={{ textAlign: 'right' }}>详情</th>
                 </tr>
               </thead>
               <tbody>
-                {runs.map((r: AutomationRun) => (
+                {runPagination.items.map((r: AutomationRun) => (
                   <tr key={r.id} style={{ background: selectedRunId === r.id ? 'var(--bg-selected)' : undefined }}>
                     <td>{r.trigger_label}</td>
                     <td style={MONO}>{fmtTime(r.started_at)}</td>
@@ -758,17 +824,18 @@ export default function Automations() {
                     </td>
                     <td style={MONO}>v{r.spec_version}</td>
                     <td style={{ textAlign: 'right' }}>
-                      <button className="btn btn-ghost btn-sm" aria-label={`查看回放 run ${r.id}`}
-                              onClick={() => setSelectedRunId(r.id)}>回放</button>
+                  <button className="btn btn-ghost btn-sm" aria-label={`查看运行详情 ${r.id}`}
+                          onClick={() => setSelectedRunId(r.id)}>详情</button>
                     </td>
                   </tr>
                 ))}
-                {runs.length === 0 && emptyRow(6, '这条规则还没有运行记录（空态：一次都没被触发过）。')}
+                {runs.length === 0 && emptyRow(6, '这条规则还没有运行记录。')}
               </tbody>
             </table>
+            <Pagination {...runPagination} pageSize={20} onPageChange={runPagination.setPage} />
 
             <span className="section-title" style={{ display: 'block', marginTop: 8 }}>
-              第二级 · webhook 投递记录（每个到达一行，跑没跑都记）
+              投递记录
             </span>
             <table className="tbl compact" aria-label="webhook 投递记录">
               <thead>
@@ -782,7 +849,7 @@ export default function Automations() {
                 </tr>
               </thead>
               <tbody>
-                {deliveries.map((d: AutomationDelivery) => (
+                {deliveryPagination.items.map((d: AutomationDelivery) => (
                   <tr key={d.id}>
                     <td style={MONO}>d-{d.id}</td>
                     <td>{d.event || '—'}</td>
@@ -796,9 +863,6 @@ export default function Automations() {
                     <td>
                       <span style={MONO}>{fmtTime(d.received_at)}</span>
                       {d.error && <div style={{ color: 'var(--red)', fontSize: 11 }}>{d.error}</div>}
-                      {!d.replayable && d.replay_block_reason && (
-                        <div style={MUTED}>不可重放：{d.replay_block_reason}</div>
-                      )}
                     </td>
                   </tr>
                 ))}
@@ -806,24 +870,25 @@ export default function Automations() {
                   '没有投递记录（这条规则没有 webhook 触发器，或还没人投过；空态不放 0 条假数据）。')}
               </tbody>
             </table>
+            <Pagination {...deliveryPagination} pageSize={20} onPageChange={deliveryPagination.setPage} />
 
-            <span className="section-title" style={{ display: 'block', marginTop: 8 }}>Replay（只读视图）</span>
+            <span className="section-title" style={{ display: 'block', marginTop: 8 }}>运行详情</span>
             {selectedRun ? (
               <div className="page-note" style={{ borderLeft: '2px solid var(--border)', paddingLeft: 8 }}>
                 <div style={MONO}>run #{selectedRun.id} · {selectedRun.trigger_label} · {selectedRun.status} · v{selectedRun.spec_version}</div>
                 <div>开始 {fmtTime(selectedRun.started_at)} / 结束 {fmtTime(selectedRun.finished_at)}</div>
                 <div>汇总：{selectedRun.summary || '—'}</div>
                 {selectedRun.error && <div style={{ color: 'var(--red)' }}>失败原因：{selectedRun.error}</div>}
-                <div style={MUTED}>
-                  只读回放：账本字段照原样摊开（重放永远新增不改旧、不参与去重）；
-                  <b>执行器未接入</b>，这里不重跑、也不伪造运行事件。
-                </div>
               </div>
             ) : (
-              <p className="page-note">在运行史里点「回放」，看那一次运行的只读快照。</p>
+              <p className="page-note">选择一条运行记录查看详情。</p>
             )}
           </section>
 
+          </div>
+
+          <div id="automations-panel-governance" role="tabpanel" aria-labelledby="automations-tab-governance"
+               hidden={activeTab !== 'governance'}>
           {/* ⑦ 失败治理 */}
           <section className="panel" aria-label="失败治理（⑦）">
             <div className="toolbar">
@@ -845,8 +910,8 @@ export default function Automations() {
                 <tr>
                   <td>失败率熔断（自动）</td>
                   <td style={MUTED}>{breakerRule}</td>
-                  <td>整条规则：schedule + webhook + Run now 全停{detail.breaker_reason ? `（原因：${detail.breaker_reason}）` : ''}</td>
-                  <td>修复后<b>人工恢复</b>——止损非自愈，界面不放「自动重试恢复」</td>
+                  <td>暂停后不再启动新的运行{detail.breaker_reason ? `（原因：${detail.breaker_reason}）` : ''}</td>
+                  <td>问题处理后需人工恢复。</td>
                   <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
                     {detail.breaker_open
                       ? <button className="btn btn-ghost btn-sm"
@@ -858,7 +923,7 @@ export default function Automations() {
                 <tr>
                   <td>手动暂停（人）</td>
                   <td style={MUTED}>人点「暂停」；或负责人离线太久、人在收线箱升级后主动停</td>
-                  <td>同上三件事一起停（<b>含 Run now</b>，别留一个能跑的口子）；在途 run 跑完为止、不撤回</td>
+                  <td>暂停后不再启动新的运行；已开始的运行会继续完成。</td>
                   <td>人点恢复，立即重新接三个入口{detail.paused_reason && !detail.breaker_open ? `（暂停原因：${detail.paused_reason}）` : ''}</td>
                   <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
                     {detail.enabled
@@ -870,8 +935,8 @@ export default function Automations() {
                 <tr>
                   <td>删除 = 归档（破坏性）</td>
                   <td style={MUTED}>人点「归档」（二次确认；原因随快照保留）</td>
-                  <td>停未来全部触发；<b>历史保留</b>（运行史与投递记录只读可查，可在审计里按本规则过滤）</td>
-                  <td><b>没有「恢复触发」</b>：要再跑得新建一条规则（新 id、新 v1 快照）</td>
+                  <td>停止后续触发，历史运行与投递记录仍可查看。</td>
+                  <td>归档后不可恢复；需要时请新建规则。</td>
                   <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
                     {detail.status === 'archived'
                       ? <span className="chip">已归档</span>
@@ -896,103 +961,40 @@ export default function Automations() {
           {/* ⑧ 权限两本账 */}
           <section className="panel" aria-label="权限两本账（⑧）">
             <div className="toolbar">
-              <span className="section-title">⑧ 权限两本账 —— 「谁能管这条」与「这条能不能真跑」分开算</span>
+              <span className="section-title">权限</span>
               <span className="grow" />
-              <span style={MUTED}>后端一次算好，界面只展示（不复制判定）</span>
+              <span style={MUTED}>管理权限与运行权限分别显示。</span>
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 10 }}>
               <div style={{ border: '1px solid var(--border)', borderRadius: 'var(--r-sm)', padding: 8 }}>
-                <span className="section-title">这本账：谁能管这条（编辑 / 启停 / 归档 / Rotate）</span>
+                <span className="section-title">规则管理</span>
                 <div style={{ marginTop: 4 }}>
                   <span className={`chip ${detail.permissions.manage.allowed ? 'ok' : 'bad'}`}>
                     {detail.permissions.manage.allowed ? 'allowed' : detail.permissions.manage.reason}
                   </span>
                   <div style={MUTED}>{detail.permissions.manage.detail}</div>
-                  <div style={MONO}>owner_id = {detail.owner_id} · 当前用户见 /api/auth/me</div>
+                  <div style={MONO}>创建者：{detail.owner_id}</div>
                 </div>
                 <p className="page-note">
-                  任何成员可建（建完自己就是创建者）；创建者 + 平台管理员可编辑 / 启停 / 归档 / Rotate。
-                  协作者可管理但不可转授权。他人资源一律 404（不用状态码探测），Viewer 只读、写按钮不渲染。
+                  管理权限控制规则编辑、启停和归档；只读成员无法执行这些操作。
                 </p>
               </div>
               <div style={{ border: '1px solid var(--border)', borderRadius: 'var(--r-sm)', padding: 8 }}>
-                <span className="section-title">那本账：这条能不能真跑（enabled + breaker）</span>
+                <span className="section-title">运行状态</span>
                 <div style={{ marginTop: 4 }}>
                   <span className={`chip ${detail.permissions.run.allowed ? 'ok' : 'bad'}`}>
-                    {detail.permissions.run.allowed ? 'can_run' : `不能真跑 · ${detail.permissions.run.reason}`}
+                    {detail.permissions.run.allowed ? '可运行' : `暂不可运行 · ${detail.permissions.run.reason}`}
                   </span>
                   <div style={MUTED}>{detail.permissions.run.detail}</div>
-                  <div style={MONO}>
-                    enabled={String(detail.enabled)} · breaker_open={String(detail.breaker_open)} · status={detail.status}
-                  </div>
                 </div>
                 <p className="page-note">
-                  能管自动化 ≠ 能跑它的 Agent：编辑权决定你能不能改这条规则；能不能真跑由每次触发时按链顶人类重过的
-                  <b>可调用目标判定</b>说了算。所以「改对了规则仍然 <code>403 not_callable</code>」是合法结果，
-                  两种「不行」（<code>permission_denied_editor</code> ⟂ <code>not_callable</code>）分开显示。
-                  自动化不是后门：triage 受理门、配额硬限、人批门一律照过。
+                  自动化运行仍受负责人状态和运行权限限制。
                 </p>
               </div>
             </div>
           </section>
 
-          {/* ⑨ 基线对照 */}
-          <section className="panel" aria-label="基线对照（⑨）">
-            <div className="toolbar">
-              <span className="section-title">⑨ multica 文档基线 ⟂ agentflow 自扩展 —— 借来的口径与自己加的件分行写</span>
-            </div>
-            <table className="tbl compact" aria-label="基线对照表">
-              <thead>
-                <tr>
-                  <th scope="col">条款</th>
-                  <th scope="col">multica 文档基线</th>
-                  <th scope="col">本页做法 / 定性</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr>
-                  <td>触发器类型</td>
-                  <td>只有 schedule 与 webhook 两类；API 路径 = webhook URL / CLI，不单列</td>
-                  <td>两类为基线；v14 的 <code>api</code> 型是 agentflow 自扩展，不假装是对方口径（本轮未落库，见遗留风险）</td>
-                </tr>
-                <tr>
-                  <td>单触发器启停</td>
-                  <td>整条规则可启停；单个触发器启停只有 CLI（已知缺口）</td>
-                  <td><b>agentflow 自扩展</b>：触发器行直接给「开 / 关」开关</td>
-                </tr>
-                <tr>
-                  <td>spec_version 版本账本</td>
-                  <td>docs 未写版本账本，但<b>代码实证有</b>（只在实质发布追加不可变行，改名写描述不追加）</td>
-                  <td>照读当前值，同时每次运行记规则版本快照（本页 v{detail.spec_version}）——快照是为回归/熔断能指回触发当时那份规则</td>
-                </tr>
-                <tr>
-                  <td>手动 Run now</td>
-                  <td>第三入口，不算触发器</td>
-                  <td>同：不进触发器摘要列、不计触发器数，走同一 Runbook 与执行模式</td>
-                </tr>
-                <tr>
-                  <td>执行模式两档</td>
-                  <td>create_issue（讨论/状态/运行挂任务）⟂ run_only（只进运行史；离线即 skipped）</td>
-                  <td>基线；本页补「订阅者字段在 run_only 下灰显」的界面后果</td>
-                </tr>
-                <tr>
-                  <td>两级账本 + Replay</td>
-                  <td>运行史 + webhook 投递记录；Replay 永远新增不改旧、不参与去重</td>
-                  <td>基线；不可重放仅 rejected / 无 body 两类（queued 可重放）。<b>本轮 Replay 只读呈现</b>（执行器未接入）</td>
-                </tr>
-                <tr>
-                  <td>失败率熔断</td>
-                  <td>近 7 天 ≥50 次完结且失败率 ≥90% → 自动暂停并通知创建者，修复后人工恢复</td>
-                  <td>同（阈值数值与小队页 ⑥ 注一致）</td>
-                </tr>
-                <tr>
-                  <td>并发三态 / Quick Action / triage 门</td>
-                  <td>并发三态 / Quick Action 仍未实证；triage_state 其代码已落地</td>
-                  <td><b>agentflow 侧纪律</b>：skip / queue / replace 与禁 mention 出自本仓口径，不挂到基线上</td>
-                </tr>
-              </tbody>
-            </table>
-          </section>
+          </div>
         </>
       )}
     </div>

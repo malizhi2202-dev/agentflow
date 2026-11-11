@@ -9,6 +9,8 @@
 import { useEffect, useState } from 'react';
 import { AlertCircle, RefreshCw, RotateCcw } from 'lucide-react';
 import { useRuntimes, type RuntimeRegistryRow } from '../stores/runtimes';
+import Pagination from '../components/ui/Pagination';
+import { useClientPagination } from '../components/ui/useClientPagination';
 
 const panel: React.CSSProperties = {
   background: 'var(--bg-panel)', border: '1px solid var(--border)',
@@ -60,11 +62,23 @@ export default function Runtimes() {
     registry, registryError, registryLoading, fetchRegistry, setVisibility,
   } = useRuntimes();
   const [actionError, setActionError] = useState<string | null>(null);
+  const [registrySearch, setRegistrySearch] = useState('');
+  const [sessionSearch, setSessionSearch] = useState('');
 
   useEffect(() => { fetchAll(); fetchRegistry(); }, [fetchAll, fetchRegistry]);
 
   const failed = sessions.filter((s) => s.status === 'failed' || s.error);
   const summaryRows = Object.entries(summary || {}).filter(([, v]) => typeof v !== 'object');
+  const filteredRegistry = registry.filter((row) =>
+    [row.machine_name, row.machine_id, row.cli, row.protocol_family, row.status]
+      .some((value) => String(value || '').toLowerCase().includes(registrySearch.trim().toLowerCase())),
+  );
+  const filteredSessions = sessions.filter((session) =>
+    [session.session_id, session.runtime, session.status, session.error]
+      .some((value) => String(value || '').toLowerCase().includes(sessionSearch.trim().toLowerCase())),
+  );
+  const registryPagination = useClientPagination(filteredRegistry, 20, registrySearch);
+  const sessionPagination = useClientPagination(filteredSessions, 20, sessionSearch);
 
   return (
     <div style={{ padding: 16 }}>
@@ -109,14 +123,18 @@ export default function Runtimes() {
           <div role="alert" style={{ color: 'var(--red)', fontSize: 12, marginBottom: 6 }}>{registryError}</div>
         )}
 
-        {!registryLoading && registry.length === 0 && !registryError && (
+        <div className="list-toolbar" role="search" aria-label="筛选运行环境">
+          <label className="list-search"><input aria-label="搜索机器或运行时" value={registrySearch} onChange={(event) => setRegistrySearch(event.target.value)} placeholder="搜索机器、CLI 或状态" /></label>
+          <span className="list-result-count">{filteredRegistry.length} 个运行环境</span>
+        </div>
+
+        {!registryLoading && filteredRegistry.length === 0 && !registryError && (
           <p style={{ color: 'var(--text-muted)', fontSize: 12.5 }}>
-            还没有运行时上报。在要接入的机器上启动 daemon（<code>scripts/runtime-daemon.py</code>），
-            它每 15s 自动上报本机 PATH / 已知位置上的 AI 编码 CLI（只报路径与版本，凭据留在本机）。
+            {registrySearch ? '没有匹配的运行环境。' : '还没有运行环境上报。'}
           </p>
         )}
 
-        {registry.length > 0 && (
+        {filteredRegistry.length > 0 && (
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
             <thead>
               <tr style={{ color: 'var(--text-muted)', fontSize: 11, textAlign: 'left' }}>
@@ -130,7 +148,7 @@ export default function Runtimes() {
               </tr>
             </thead>
             <tbody>
-              {registry.map((row) => (
+              {registryPagination.items.map((row) => (
                 <tr key={row.id} style={{ borderTop: '1px solid var(--border)' }}>
                   <td style={{ padding: '6px' }}>
                     <div style={{ fontFamily: 'var(--font-mono)', fontSize: 11.5 }}>{row.machine_name || row.machine_id} · {row.cli}</div>
@@ -167,15 +185,20 @@ export default function Runtimes() {
             </tbody>
           </table>
         )}
+        <Pagination {...registryPagination} pageSize={20} onPageChange={registryPagination.setPage} />
       </section>
 
       <section aria-label="运行时会话">
-        <h3 style={{ fontSize: 12.5, margin: '0 0 6px', color: 'var(--text-secondary)' }}>会话</h3>
-        {!loading && sessions.length === 0 && (
-          <p style={{ color: 'var(--text-muted)', fontSize: 12.5 }}>暂无运行时会话。</p>
+        <div className="list-toolbar" role="search" aria-label="筛选运行时会话">
+          <h3 style={{ fontSize: 12.5, margin: 0, color: 'var(--text-secondary)' }}>会话</h3>
+          <label className="list-search"><input aria-label="搜索会话" value={sessionSearch} onChange={(event) => setSessionSearch(event.target.value)} placeholder="搜索会话、运行时或状态" /></label>
+          <span className="list-result-count">{filteredSessions.length} 条会话</span>
+        </div>
+        {!loading && filteredSessions.length === 0 && (
+          <p style={{ color: 'var(--text-muted)', fontSize: 12.5 }}>{sessionSearch ? '没有匹配的会话。' : '暂无运行时会话。'}</p>
         )}
         <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
-          {sessions.length > 0 && (
+          {filteredSessions.length > 0 && (
             <thead>
               <tr style={{ color: 'var(--text-muted)', fontSize: 11, textAlign: 'left' }}>
                 <th style={{ padding: '4px 6px' }}>会话</th>
@@ -187,7 +210,7 @@ export default function Runtimes() {
             </thead>
           )}
           <tbody>
-            {sessions.map((s) => (
+            {sessionPagination.items.map((s) => (
               <tr key={s.session_id} style={{ borderTop: '1px solid var(--border)' }}>
                 <td style={{ padding: '6px', fontFamily: 'var(--font-mono)', fontSize: 11 }}>{s.session_id}</td>
                 <td style={{ padding: '6px' }}>{s.runtime || '—'}</td>
@@ -207,6 +230,7 @@ export default function Runtimes() {
             ))}
           </tbody>
         </table>
+        <Pagination {...sessionPagination} pageSize={20} onPageChange={sessionPagination.setPage} />
       </section>
     </div>
   );

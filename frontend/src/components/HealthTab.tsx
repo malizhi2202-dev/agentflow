@@ -41,7 +41,7 @@ export default function HealthTab({ changeId: _changeId }: { changeId: string })
         return (
           <div key={i} style={{ background: 'var(--color-surface)', borderLeft: '3px solid var(--color-warning)', borderRadius: 'var(--radius-md)', padding: 12, marginBottom: 8, display: 'flex', alignItems: 'center', gap: 8 }}>
             <AlertTriangle size={14} color="var(--color-warning)" />
-            <span style={{ fontFamily: 'var(--font-display)', fontSize: 12, color: 'var(--color-primary)', cursor: 'pointer' }} onClick={() => window.open(`/api/changes/${issue.change_id}`, '_blank')}>{issue.change_id}</span>
+            <span style={{ fontFamily: 'var(--font-display)', fontSize: 12, color: 'var(--blue)', cursor: 'pointer' }} onClick={() => window.open(`/api/changes/${issue.change_id}`, '_blank')}>{issue.change_id}</span>
             <span style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>{icon} {issue.type}: {issue.detail}</span>
           </div>
         );

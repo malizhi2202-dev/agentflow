@@ -1,21 +1,12 @@
 import { useState, useEffect } from 'react';
-import { Activity, GitBranch, Users, ChevronLeft, PanelLeft, Shield, FileSearch, User as UserIcon, AlertCircle, Wrench, Bot, Network, FolderKanban, BarChart3, Link2, MessageSquare, Radio, Bell, BookOpen, ListTodo, Inbox as InboxIcon, Brain, Timer, Boxes, RotateCcw } from 'lucide-react';
-import Home from './pages/Home';
-import Detail from './pages/Detail';
-import Roles from './pages/Roles';
-import WorkflowEditor from './pages/WorkflowEditor';
-import DocEditor from './pages/DocEditor';
-import SpecsEditor from './pages/SpecsEditor';
-import Runtime from './pages/Runtime';
+import { Users, ChevronLeft, PanelLeft, Shield, FileSearch, AlertCircle, Wrench, Bot, Network, FolderKanban, BarChart3, MessageSquare, Radio, Bell, BookOpen, ListTodo, Inbox as InboxIcon, Brain, Timer, Boxes, LayoutDashboard } from 'lucide-react';
 import UserManagement from './pages/UserManagement';
+import Workbench from './pages/Workbench';
 import AuditLog from './pages/AuditLog';
 import LoginPage from './pages/LoginPage';
 import UserCenter from './pages/UserCenter';
 import ToolMarket from './pages/ToolMarket';
 import ToolDetail from './pages/ToolDetail';
-import WorkflowList from './pages/WorkflowList';
-import WorkflowDetail from './pages/WorkflowDetail';
-import WorkflowCreate from './pages/WorkflowCreate';
 import RoleMarket from './pages/RoleMarket';
 import RoleDetail from './pages/RoleDetail';
 import AgentBuilder from './pages/AgentBuilder';
@@ -24,7 +15,6 @@ import OrchestrationPage from './pages/OrchestrationPage';
 import OrchestrationListPage from './pages/OrchestrationListPage';
 import AgentControlPlane from './pages/AgentControlPlane';
 import OrchDocPage from './pages/OrchDocPage';
-import TemplateMarket from './pages/TemplateMarket';
 import MonitoringDashboard from './pages/MonitoringDashboard';
 import ConversationCenter from './pages/ConversationCenter';
 import ProjectManager from './pages/ProjectManager';
@@ -36,7 +26,6 @@ import Tasks from './pages/Tasks';
 import Inbox from './pages/Inbox';
 import Teams from './pages/Teams';
 import Memory from './pages/Memory';
-import StageModel from './pages/StageModel';
 import DecisionModels from './pages/DecisionModels';
 import Finetune from './pages/Finetune';
 import Isolation from './pages/Isolation';
@@ -44,7 +33,7 @@ import Integration from './pages/Integration';
 import EnvAdvisor from './pages/EnvAdvisor';
 import Automations from './pages/Automations';
 import Runtimes from './pages/Runtimes';
-import Replay from './pages/Replay';
+import TaskDetail from './pages/TaskDetail';
 import UserArea from './components/UserSelect';
 import ForcePasswordChange from './components/ForcePasswordChange';
 import ErrorBoundary from './components/ErrorBoundary';
@@ -52,6 +41,9 @@ import { useAuth } from './stores/auth';
 import { useStageConfig } from './stores/stageConfig';
 import { safeFetch } from './utils/requestDedup';
 import AppTopBar from './components/ui/AppTopBar';
+import { useChat } from './stores/chat';
+import { useTeams } from './stores/teams';
+import { useAgents } from './stores/agents';
 
 function EmptyPerm() {
   return (
@@ -69,40 +61,39 @@ type NavGroup = { key: string; title: string; items: NavItem[] };
 /**
  * 侧栏信息架构（v22-nav-groups）：父级标题 = 业务链的一段，组内顺序即使用顺序。
  * 阅读顺序：造（构建）→ 跑（运行）→ 一起干（协作）→ 沉淀（知识）→ 看（观测）→ 管（治理）。
- * `id` 与 `View` 值一一对应：分组只改变呈现，不改路由、不改权限语义
+ * `id` 与下方视图分发分支对应：分组只改变呈现，不改权限语义
  * （治理组两项仍由 `user:manage` / `audit:view` 过滤，`perm` 不填 = 登录即可见）。
  */
 const NAV_GROUPS: NavGroup[] = [
   {
+    key: 'workspace', title: '工作区', items: [
+      { id: 'home', label: '工作台', icon: <LayoutDashboard size={16} /> },
+      { id: 'projects', label: '项目', icon: <FolderKanban size={16} /> },
+      { id: 'tasks', label: '任务', icon: <ListTodo size={16} /> },
+      { id: 'inbox', label: '收件箱', icon: <InboxIcon size={16} /> },
+      { id: 'teams', label: '团队', icon: <Users size={16} /> },
+      { id: 'chat', label: '💬 对话中心', icon: <MessageSquare size={16} /> },
+    ],
+  },
+  {
     key: 'build', title: '构建', items: [
-      { id: 'tools', label: '工具库', icon: <Wrench size={16} /> },
-      { id: 'workflows', label: '工作流', icon: <GitBranch size={16} /> },
-      { id: 'roles-page', label: '角色', icon: <Users size={16} /> },
       { id: 'agents', label: 'Agent', icon: <Bot size={16} /> },
-      { id: 'stage-model', label: '阶段模型配置', icon: <ListTodo size={16} /> },
-      { id: 'decision-models', label: '决策模型目录', icon: <Brain size={16} /> },
-      { id: 'finetune', label: '微调工厂', icon: <Wrench size={16} /> },
+      { id: 'tools', label: '工具库', icon: <Wrench size={16} /> },
+      { id: 'roles-page', label: '角色', icon: <Users size={16} /> },
     ],
   },
   {
     key: 'run', title: '运行', items: [
-      { id: 'orchestration', label: '编排', icon: <Network size={16} /> },
+      { id: 'orchestration', label: '场景', icon: <Network size={16} /> },
       { id: 'control-plane', label: 'Agent 管控', icon: <Radio size={16} /> },
-      { id: 'runtimes', label: '运行时', icon: <Boxes size={16} /> },
-      { id: 'replay', label: '回放', icon: <RotateCcw size={16} /> },
       { id: 'automations', label: '自动化', icon: <Timer size={16} /> },
-      { id: 'isolation', label: '执行隔离', icon: <Shield size={16} /> },
-      { id: 'integration', label: '对外集成', icon: <Link2 size={16} /> },
-      { id: 'env-advisor', label: '环境参谋', icon: <Network size={16} /> },
+      { id: 'runtimes', label: '运行时', icon: <Boxes size={16} /> },
     ],
   },
   {
-    key: 'collab', title: '协作', items: [
-      { id: 'projects', label: '项目', icon: <FolderKanban size={16} /> },
-      { id: 'tasks', label: '任务', icon: <ListTodo size={16} /> },
-      { id: 'inbox', label: '收件箱', icon: <InboxIcon size={16} /> },
-      { id: 'teams', label: '团队与小队', icon: <Users size={16} /> },
-      { id: 'chat', label: '💬 对话中心', icon: <MessageSquare size={16} /> },
+    key: 'observe', title: '观测', items: [
+      { id: 'monitor', label: '监控', icon: <BarChart3 size={16} /> },
+      { id: 'alerts', label: '告警中心', icon: <Bell size={16} />, badge: 'alerts' },
     ],
   },
   {
@@ -112,9 +103,11 @@ const NAV_GROUPS: NavGroup[] = [
     ],
   },
   {
-    key: 'observe', title: '观测', items: [
-      { id: 'monitor', label: '监控', icon: <BarChart3 size={16} /> },
-      { id: 'alerts', label: '告警中心', icon: <Bell size={16} />, badge: 'alerts' },
+    key: 'settings', title: '平台配置', items: [
+      { id: 'decision-models', label: '决策模型目录', icon: <Brain size={16} /> },
+      { id: 'finetune', label: '微调工厂', icon: <Wrench size={16} /> },
+      { id: 'isolation', label: '执行隔离', icon: <Shield size={16} /> },
+      { id: 'env-advisor', label: '环境参谋', icon: <Network size={16} /> },
     ],
   },
   {
@@ -128,65 +121,32 @@ const NAV_GROUPS: NavGroup[] = [
 
 /** 壳层面包屑文案（v22-ui-align W1）：页面名只在这里出现一次，页面内不再写大字标题。 */
 const PAGE_LABELS: Record<string, string> = {
-  home: '工作台', detail: '变更详情', specs: '规格', runtime: '运行时数据', workflow: '工作流画布',
-  roles: '角色', docs: '文档', profile: '用户中心',
+  profile: '用户中心',
 };
-
-type View =
-  | { page: 'home' }
-  | { page: 'detail'; changeId: string }
-  | { page: 'specs' }
-  | { page: 'runtime' }
-  | { page: 'workflow' }
-  | { page: 'roles' }
-  | { page: 'docs' }
-  | { page: 'tools' }
-  | { page: 'workflows' }
-  | { page: 'roles-page' }
-  | { page: 'agents' }
-  | { page: 'orchestration' }
-  | { page: 'control-plane' }
-  | { page: 'monitor' }
-  | { page: 'projects' }
-  | { page: 'users' }
-  | { page: 'audit' }
-  | { page: 'templates' }
-  | { page: 'profile' }
-  | { page: 'alerts' }
-  | { page: 'knowledge' }
-  | { page: 'approvals' }
-  | { page: 'tasks' }
-  | { page: 'inbox' }
-  | { page: 'teams' }
-  | { page: 'memory' }
-  | { page: 'stage-model' }
-  | { page: 'decision-models' }
-  | { page: 'finetune' }
-  | { page: 'isolation' }
-  | { page: 'integration' }
-  | { page: 'env-advisor' };
 
 export default function App() {
   const getInitialNav = () => {
     const path = window.location.pathname;
     if (path.startsWith('/orchestration')) return 'orchestration';
     if (path.startsWith('/agents')) return 'agents';
-    if (path.startsWith('/workflows')) return 'workflows';
     if (path.startsWith('/tasks')) return 'tasks';
     if (path.startsWith('/inbox')) return 'inbox';
     if (path.startsWith('/teams')) return 'teams';
     if (path.startsWith('/memory')) return 'memory';
+    if (path.startsWith('/projects')) return 'projects';
+    // 原型口径：登录后默认首页 = 工作台；已知旧路径仍回落到项目页
+    if (path === '/' || path === '') return 'home';
     return 'projects';
   };
   const [nav, setNav] = useState(getInitialNav);
-  const [detailId, setDetailId] = useState<string | null>(null);
   const [projectDetailId, setProjectDetailId] = useState<number | null>(null);
-  const [workflowDetailId, setWorkflowDetailId] = useState<number | null>(null);
-  const [showWorkflowCreate, setShowWorkflowCreate] = useState(false);
+  const [taskDetailId, setTaskDetailId] = useState<number | null>(null);
   const [roleDetail, setRoleDetail] = useState<any>(null);
   const [toolDetail, setToolDetail] = useState<any>(null);
   const [agentDetail, setAgentDetail] = useState<any>(null);
   const [agentSaveError, setAgentSaveError] = useState<string | null>(null);
+  const [agentAttachment, setAgentAttachment] = useState<{ kind: 'team' | 'squad'; ref: string } | null>(null);
+  const [teamFocus, setTeamFocus] = useState<{ kind: 'team' | 'squad'; ref: string } | null>(null);
   const [collapsed, setCollapsed] = useState(false);
   const { isAdmin, rolePermissions, fetchMe, fetchUsers, loaded, currentUser, mustChangePassword } = useAuth();
   const [alertCount, setAlertCount] = useState(0);
@@ -232,13 +192,30 @@ export default function App() {
   const perm = (p: string) => isAdmin || rolePermissions.includes(p);
 
   const navigate = (id: string) => {
+    if (id !== 'teams') setTeamFocus(null);
+    // 页面级详情覆盖主导航渲染；切换侧栏时必须先清掉旧详情态，否则旧页面会盖住新 nav。
+    setTaskDetailId(null);
+    setProjectDetailId(null);
+    setRoleDetail(null);
+    setToolDetail(null);
+    setAgentDetail(null);
+    setAgentSaveError(null);
+    setAgentAttachment(null);
     setNav(id);
-    setDetailId(null);
   };
 
-  const openDetail = (changeId: string) => setDetailId(changeId);
-
   const renderContent = () => {
+    if (taskDetailId !== null) return <TaskDetail taskId={taskDetailId} onBack={() => setTaskDetailId(null)} onContinueChat={async (agentId) => {
+      const chat = useChat.getState();
+      await chat.loadConversations();
+      const existing = useChat.getState().conversations
+        .filter((conversation) => conversation.agent_id === agentId && !conversation.archived_at)
+        .sort((a, b) => new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime())[0];
+      if (existing) useChat.getState().selectConversation(existing);
+      else await useChat.getState().createConversation(agentId);
+      setTaskDetailId(null);
+      setNav('chat');
+    }} />;
     if (agentDetail) {
       var handleSaveAgent = async function(data: any) {
         setAgentSaveError(null);
@@ -250,12 +227,35 @@ export default function App() {
           setAgentSaveError(err.detail || '保存失败');
           return;
         }
+        var savedAgent = await res.json().catch(function() { return data; });
+        if (savedAgent?.id) {
+          useAgents.setState(function(state) {
+            return { agents: [savedAgent, ...state.agents.filter(function(agent) { return agent.id !== savedAgent.id; })] };
+          });
+        }
+        if (agentAttachment) {
+          var membership = agentAttachment.kind === 'team'
+            ? await useTeams.getState().claimAsset(agentAttachment.ref, 'agents', Number(savedAgent.id))
+            : await useTeams.getState().addSquadMember(agentAttachment.ref, 'agent', String(savedAgent.id));
+          if (!membership.ok) {
+            setAgentDetail(savedAgent);
+            setAgentSaveError('Agent 已保存，但加入目标失败：' + (membership.error || '请重试保存'));
+            return;
+          }
+          setTeamFocus(agentAttachment);
+          setAgentAttachment(null);
+        }
         setAgentDetail(null);
       };
-      var handleDeleteAgent = function() {
-        if (agentDetail.id) { fetch('/api/agents/' + agentDetail.id, { method: 'DELETE' }).then(function() { setAgentDetail(null); }); }
+      var handleDeleteAgent = async function() {
+        if (!agentDetail.id) throw new Error('Agent 编号无效');
+        const response = await fetch('/api/agents/' + agentDetail.id, { method: 'DELETE' });
+        const result = await response.json().catch(function() { return {}; });
+        if (!response.ok) throw new Error(result.detail || '删除 Agent 失败 (' + response.status + ')');
+        useAgents.setState((state) => ({ agents: state.agents.filter((agent) => agent.id !== agentDetail.id) }));
+        setAgentDetail(null);
       };
-      return <AgentDetail key={agentDetail?.id || 'new-agent'} agent={agentDetail} onBack={() => { setAgentDetail(null); setAgentSaveError(null); }} onSave={handleSaveAgent} onDelete={agentDetail.id ? handleDeleteAgent : undefined} saveError={agentSaveError} onOpenBoard={() => { setAgentDetail(null); navigate('tasks'); }} />;
+      return <AgentDetail key={agentDetail?.id || 'new-agent'} agent={agentDetail} onBack={() => { setAgentDetail(null); setAgentSaveError(null); setAgentAttachment(null); }} onSave={handleSaveAgent} onDelete={agentDetail.id ? handleDeleteAgent : undefined} saveError={agentSaveError} onOpenBoard={() => { setAgentDetail(null); setAgentAttachment(null); navigate('tasks'); }} />;
     }
     if (toolDetail) {
       var handleSaveTool = function(data: any) {
@@ -293,23 +293,13 @@ export default function App() {
       };
       return <RoleDetail role={roleDetail} templates={builtinTemplates} onBack={() => setRoleDetail(null)} onSave={handleSaveRole} onDelete={roleDetail.id ? handleDeleteRole : undefined} />;
     }
-    if (showWorkflowCreate) return <WorkflowCreate onBack={() => setShowWorkflowCreate(false)} onCreated={(id) => { setShowWorkflowCreate(false); setWorkflowDetailId(id); }} />;
-    if (workflowDetailId) return <WorkflowDetail workflowId={workflowDetailId} onBack={() => setWorkflowDetailId(null)} />;
-    if (projectDetailId) return <ProjectDetail projectId={projectDetailId} onBack={() => setProjectDetailId(null)} onNavigateAgent={(agent) => {
+    if (projectDetailId) return <ProjectDetail projectId={projectDetailId} onBack={() => setProjectDetailId(null)} onSelectTask={(id) => setTaskDetailId(id)} onNavigateAgent={(agent) => {
       setProjectDetailId(null); setNav('agents'); setAgentDetail(agent);
     }} />;
-    if (detailId) return <Detail changeId={detailId} onBack={() => setDetailId(null)} />;
     switch (nav) {
-      case 'home': return <Home onSelect={openDetail} />;
-      case 'workflow': return perm('project:write') ? <WorkflowEditor /> : <EmptyPerm />;
-      case 'roles': return perm('project:write') ? <Roles /> : <EmptyPerm />;
-      case 'specs': return perm('project:read') ? <SpecsEditor onSelect={(id) => setDetailId(id)} /> : <EmptyPerm />;
-      case 'runtime': return perm('project:read') ? <Runtime /> : <EmptyPerm />;
-      case 'docs': return perm('project:write') ? <DocEditor /> : <EmptyPerm />;
       case 'users': return perm('user:manage') ? <UserManagement /> : <EmptyPerm />;
       case 'audit': return perm('audit:view') ? <AuditLog /> : <EmptyPerm />;
       case 'tools': return perm('project:read') ? <ToolMarket onSelect={(t) => setToolDetail(t)} /> : <EmptyPerm />;
-      case 'workflows': return perm('project:write') ? <WorkflowList onSelect={function(id) { setWorkflowDetailId(id); }} onCreate={() => setShowWorkflowCreate(true)} /> : <EmptyPerm />;
       case 'roles-page': return perm('project:read') ? <RoleMarket onSelectRole={(r) => setRoleDetail(r)} /> : <EmptyPerm />;
       case 'agents': return perm('project:read') ? <AgentBuilder onSelect={(a) => setAgentDetail(a)} /> : <EmptyPerm />;
       case 'chat': return perm('project:read') ? <ConversationCenter /> : <EmptyPerm />;
@@ -325,21 +315,27 @@ export default function App() {
         }
         return <OrchestrationListPage />;
       }
-      case 'templates': return perm('project:read') ? <TemplateMarket /> : <EmptyPerm />;
       case 'monitor': return perm('project:read') ? <MonitoringDashboard /> : <EmptyPerm />;
+      case 'home': return <Workbench onNavigate={navigate} />;
       case 'projects': return perm('project:read') ? <ProjectManager onSelect={(id) => setProjectDetailId(id)} /> : <EmptyPerm />;
       case 'profile': return <UserCenter onBack={() => navigate('projects')} />;
       case 'alerts': return <AlertsPage />;
       case 'knowledge': return perm('project:read') ? <KnowledgeBase /> : <EmptyPerm />;
       case 'approvals': return perm('project:read') ? <ApprovalPage /> : <EmptyPerm />;
-      case 'tasks': return perm('project:read') ? <Tasks /> : <EmptyPerm />;
+      case 'tasks': return perm('project:read') ? <Tasks onOpenTask={(id) => setTaskDetailId(id)} /> : <EmptyPerm />;
       case 'inbox': return <Inbox />;
       case 'automations': return perm('project:read') ? <Automations /> : <EmptyPerm />;
       case 'runtimes': return perm('project:read') ? <Runtimes /> : <EmptyPerm />;
-      case 'replay': return perm('project:read') ? <Replay /> : <EmptyPerm />;
-      case 'teams': return perm('project:read') ? <Teams /> : <EmptyPerm />;
+      case 'teams': return perm('project:read') ? <Teams
+        initialFocus={teamFocus}
+        onCreateAgent={(target) => {
+          setAgentAttachment(target);
+          if (target) setTeamFocus(target);
+          setAgentSaveError(null);
+          setAgentDetail({ name: '', description: '' });
+        }}
+      /> : <EmptyPerm />;
       case 'memory': return perm('project:read') ? <Memory /> : <EmptyPerm />;
-      case 'stage-model': return perm('project:write') ? <StageModel /> : <EmptyPerm />;
       case 'decision-models': return perm('project:read') ? <DecisionModels /> : <EmptyPerm />;
       case 'finetune': return perm('project:read') ? <Finetune /> : <EmptyPerm />;
       case 'isolation': return perm('project:read') ? <Isolation /> : <EmptyPerm />;
@@ -350,9 +346,9 @@ export default function App() {
   };
 
   return (
-    <div style={{ display: 'flex', height: '100vh', width: '100vw' }}>
+    <div className="app-shell" style={{ display: 'flex', height: '100vh', width: '100vw' }}>
       {/* ── 左侧边栏 ── */}
-      <aside style={{
+      <aside className="app-sidebar" style={{
         width: collapsed ? 48 : 200,
         background: 'var(--bg-sidebar)',
         borderRight: '1px solid var(--border)',
@@ -361,28 +357,9 @@ export default function App() {
         flexShrink: 0, overflow: 'hidden' }}>
         {/* Logo */}
         <div style={{ padding: collapsed ? '12px 10px' : '12px 16px', borderBottom: '1px solid var(--border)', display: 'flex', alignItems: 'center', gap: 8 }}>
-          <span style={{ color: 'var(--blue)', fontWeight: 800, fontSize: 16, flexShrink: 0 }}>◈</span>
+          <span className="brand-mark" style={{ fontWeight: 800, fontSize: 16, flexShrink: 0 }}>◈</span>
           {!collapsed && <span style={{ fontWeight: 600, fontSize: 14, whiteSpace: 'nowrap' }}>AI 开发平台</span>}
         </div>
-
-        {/* 文档资料入口 → 产品文档与交互原型（静态资源，见 .specs/product-design/prototype → public 软链）。
-            仅平台管理员可见：原型里含内部设计口径与未实现面，对普通成员/业务使用者是误导源。 */}
-        {isAdmin && (
-          <a
-            href="/prototype/index.html"
-            target="_blank"
-            rel="noreferrer"
-            title="产品文档与交互原型（新标签打开）"
-            style={{
-              display: 'flex', alignItems: 'center', gap: 8,
-              padding: collapsed ? '8px 14px' : '8px 16px',
-              borderBottom: '1px solid var(--border)',
-              color: 'var(--text-secondary)', fontSize: 12.5, textDecoration: 'none', whiteSpace: 'nowrap', flexShrink: 0 }}
-          >
-            <span style={{ flexShrink: 0 }}>📄</span>
-            {!collapsed && <span>文档资料 · 原型</span>}
-          </a>
-        )}
 
         {/* 导航：条目多于视口高度时必须可滚动——aside 是 overflow:hidden，
             不在这里给滚动容器，底部分组会被裁掉看不见。 */}
@@ -392,9 +369,9 @@ export default function App() {
             const items = group.items.filter(item => !item.perm || perm(item.perm));
             if (items.length === 0) return null;
             return (
-              <div key={group.key} role="group" aria-label={group.title} style={{ marginBottom: 8 }}>
+                  <div key={group.key} role="group" aria-label={group.title} className="app-nav-group" style={{ marginBottom: 8 }}>
                 {!collapsed && (
-                  <div style={{
+                  <div className="app-nav-heading" style={{
                     padding: '4px 10px', marginBottom: 2, fontSize: 9.5, color: 'var(--text-muted)',
                     fontWeight: 700, letterSpacing: 0.06 }}>
                     {group.title}
@@ -403,17 +380,19 @@ export default function App() {
                 {items.map(item => (
                   <button
                     key={item.id}
+                    className="app-nav-link"
                     onClick={() => navigate(item.id)}
                     aria-label={item.label}
+                    aria-current={nav === item.id ? 'page' : undefined}
                     style={{
                       display: 'flex', alignItems: 'center', gap: 8,
                       width: '100%', padding: collapsed ? '8px 0' : '7px 10px',
                       marginBottom: 2, borderRadius: 'var(--r-sm)',
-                      background: nav === item.id && !detailId ? 'var(--bg-selected)' : 'transparent',
+                      background: nav === item.id ? 'var(--bg-selected)' : 'transparent',
                       border: 'none',
-                      color: nav === item.id && !detailId ? 'var(--blue)'
+                      color: nav === item.id ? 'var(--blue)'
                         : item.badge === 'alerts' && alertCount > 0 ? 'var(--red)' : 'var(--text-secondary)',
-                      cursor: 'pointer', fontSize: 13, fontWeight: nav === item.id && !detailId ? 600 : 400,
+                      cursor: 'pointer', fontSize: 13, fontWeight: nav === item.id ? 600 : 400,
                       transition: 'all var(--fast)',
                       justifyContent: collapsed ? 'center' : 'flex-start',
                       position: 'relative' as const }}
@@ -450,14 +429,16 @@ export default function App() {
       </aside>
 
       {/* ── 右侧内容区 ── */}
-      <main style={{ flex: 1, overflow: 'auto', background: 'var(--bg-main)' }}>
+      <main className="app-workspace" style={{ flex: 1, minWidth: 0, minHeight: 0, height: '100vh', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
         {/* 壳层顶栏（原型 .app-top）：页面名 + 上下文 + 右侧 chip/动作。页面自己的动作留在页面工具栏。 */}
         <AppTopBar
           crumb={PAGE_LABELS[nav] || (NAV_GROUPS.flatMap(g => g.items).find(i => i.id === nav)?.label ?? nav)}
-          context={detailId || projectDetailId || workflowDetailId || agentDetail || toolDetail || roleDetail
+          context={projectDetailId || agentDetail || toolDetail || roleDetail
             ? '详情' : undefined}
         />
-        <ErrorBoundary>{renderContent()}</ErrorBoundary>
+        <div style={{ flex: 1, minHeight: 0, overflow: nav === 'chat' ? 'hidden' : 'auto', display: 'flex', flexDirection: 'column' }}>
+          <ErrorBoundary>{renderContent()}</ErrorBoundary>
+        </div>
       </main>
     </div>
   );

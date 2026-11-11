@@ -5,42 +5,72 @@
 
 :root {
   /* 背景 */
-  --bg-app:         #0d0e12;
-  --bg-sidebar:     #0f1015;
-  --bg-main:        #13141a;
-  --bg-card:        #181a1f;
-  --bg-card-hover:  #1e2028;
-  --bg-input:       #0b0c10;
-  --bg-tooltip:     #22242a;
-  --bg-selected:    rgba(84,140,240,0.1);
+  --bg-app:         #edf2fb;
+  --bg-sidebar:     #f7f8ff;
+  --bg-main:        #f3f6fc;
+  --bg-card:        #ffffff;
+  --bg-card-hover:  #f0f4ff;
+  --bg-input:       #ffffff;
+  --bg-tooltip:     #ffffff;
+  --bg-selected:    #eceeff;
+  --bg-panel:       #ffffff;
+  --bg:             var(--bg-main);
+  --bg-elevated:    var(--bg-card);
+  --color-bg:       var(--bg-main);
+  --color-elevated: var(--bg-card);
+  --surface:        var(--bg-card);
 
   /* 主色 */
-  --blue:           #548cf0;
-  --blue-hover:     #6a9df4;
-  --blue-bg:        rgba(84,140,240,0.08);
-  --blue-border:    rgba(84,140,240,0.2);
+  --blue:           #4f46e5;
+  --blue-hover:     #4338ca;
+  --blue-bg:        rgba(79,70,229,0.11);
+  --blue-border:    rgba(79,70,229,0.34);
+  --color-primary:  #4f46e5;
+  --color-primary-hover: #4338ca;
+  --color-info:     var(--blue);
 
   /* 语义 */
-  --green:          #5cb878;
-  --green-bg:       rgba(92,184,120,0.08);
-  --red:            #e05555;
-  --red-bg:         rgba(224,85,85,0.08);
-  --orange:         #e8a450;
-  --orange-bg:      rgba(232,164,80,0.08);
-  --purple:         #b47cd8;
-  --purple-bg:      rgba(180,124,216,0.08);
+  --green:          #087f68;
+  --green-bg:       rgba(8,127,104,0.10);
+  --red:            #cf3f57;
+  --red-bg:         rgba(207,63,87,0.10);
+  --color-danger:   var(--red);
+  --orange:         #a65a00;
+  --orange-bg:      rgba(206,128,24,0.13);
+  --color-warning:  var(--orange);
+  --color-success:  var(--green);
+  --purple:         #7c3aed;
+  --purple-bg:      rgba(124,58,237,0.10);
+  --teal:           #078b9a;
+  --teal-bg:        rgba(7,139,154,0.10);
+  --coral:          #e45d78;
+  --coral-bg:       rgba(228,93,120,0.11);
 
   /* 文字 */
-  --text:           #e1e2e5;
-  --text-secondary: #9699a0;
-  --text-muted:     #5d6068;
+  --text:           #172334;
+  --text-secondary: #35465c;
+  --text-muted:     #53647a;
+  --text-dim:       #5b6b80;
+  --text-primary:   var(--text);
+  --text-color:     var(--text);
+  --text-weak:      var(--text-secondary);
+  --color-text:     var(--text);
 
   /* 边框 */
-  --border:         rgba(255,255,255,0.06);
-  --border-strong:  rgba(255,255,255,0.10);
+  --border:         #dbe2ef;
+  --border-strong:  #bdc9dc;
+  --border-weak:    var(--border);
+  --color-grid:     var(--border);
+  --border-normal:  var(--border-strong);
+  --color-border:   var(--border);
+  --color-surface:  var(--bg-card);
+  --color-text-secondary: var(--text-secondary);
+  --color-text-dim: var(--text-muted);
 
   /* 字体 */
   --font:           -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-body:      var(--font);
+  --font-display:   var(--font);
   --font-mono:      'JetBrains Mono', 'Fira Code', monospace;
 
   /* 间距 */
@@ -48,20 +78,23 @@
 
   /* 圆角 */
   --r-sm: 4px; --r-md: 8px; --r-lg: 12px;
+  --radius-sm: var(--r-sm);
+  --radius-md: var(--r-md);
 
   /* 阴影 */
-  --shadow-sm: 0 1px 2px rgba(0,0,0,0.3);
-  --shadow-md: 0 4px 12px rgba(0,0,0,0.4);
+  --shadow-sm: 0 2px 8px rgba(35,48,86,0.055);
+  --shadow-md: 0 16px 40px rgba(35,48,86,0.14);
 
   /* 动效 */
   --ease: cubic-bezier(0.16, 0, 0.2, 1);
   --fast: 100ms; --normal: 200ms;
+  --duration-micro: var(--fast);
 
   /* 拓扑画布 */
-  --bg-canvas: #0b0c10;
+  --bg-canvas: #e8edfa;
   --node-glow-healthy: 0 0 6px rgba(92,184,120,0.3);
   --node-glow-failed: 0 0 8px rgba(224,85,85,0.4);
-  --grid-dot: rgba(255,255,255,0.03);
+  --grid-dot: rgba(79,70,229,0.11);
 
   /* ── Agent 管控面 (Control Plane) ── */
   /* 状态指示灯 */
@@ -86,7 +119,7 @@
 
   /* 详情面板 */
   --cp-detail-width: 420px;
-  --cp-detail-bg: oklch(0.16 0.01 260);
+  --cp-detail-bg: #f7f8ff;
 }
 
 /* ── 全局 ── */
@@ -144,8 +177,8 @@ select { cursor: pointer; }
   transition: all var(--fast); white-space: nowrap; line-height: 1.4;
 }
 .btn:hover { background: var(--bg-card-hover); color: var(--text); }
-.btn-primary { background: var(--blue); color: #fff; border-color: var(--blue); }
-.btn-primary:hover { background: var(--blue-hover); }
+.btn-primary { background: var(--color-primary); color: #fff; border-color: var(--color-primary); }
+.btn-primary:hover { background: var(--color-primary-hover); border-color: var(--color-primary-hover); }
 .btn-ghost { background: transparent; border-color: transparent; }
 .btn-ghost:hover { background: var(--bg-card); }
 .btn-sm { padding: 3px 8px; font-size: 11px; }

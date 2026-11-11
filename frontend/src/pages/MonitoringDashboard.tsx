@@ -1,5 +1,5 @@
 import { useEffect, useState, useRef } from 'react';
-import { BarChart3, RefreshCw } from 'lucide-react';
+import { RefreshCw } from 'lucide-react';
 import { safeFetch } from '../utils/requestDedup';
 
 interface EntityItem { name: string; tokens: number; calls: number; total_ms: number; }
@@ -56,47 +56,6 @@ function EntityTable({ title, items, color }: { title: string; items?: EntityIte
   );
 }
 
-// ── B8: 主机指标卡片 ──
-function HostMetricsCard({ host }: { host: any }) {
-  if (!host) return null;
-  var m = host.metrics || {};
-  var bars = [
-    { label: 'CPU', pct: m.cpu_percent || 0, color: '#548cf0' },
-    { label: '内存', pct: m.memory_percent || 0, color: '#5cb878' },
-    { label: '磁盘', pct: m.disk_percent || 0, color: '#e8a450' },
-  ];
-  return (
-    <div style={{ background: 'var(--bg-card)', borderRadius: 8, padding: 20, border: '1px solid var(--border)', marginBottom: 16 }}>
-      <h3 style={{ fontSize: 14, fontWeight: 600, margin: '0 0 12px 0', color: 'var(--blue)' }}>🖥 主机资源</h3>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 16 }}>
-        {bars.map(function(b) {
-          return (
-            <div key={b.label}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
-                <span style={{ fontSize: 11, color: 'var(--text-dim)' }}>{b.label}</span>
-                <span style={{ fontSize: 11, fontFamily: 'var(--font-mono)', color: b.color, fontWeight: 600 }}>{b.pct}%</span>
-              </div>
-              <div style={{ height: 8, background: 'var(--bg-input)', borderRadius: 4, overflow: 'hidden' }}>
-                <div style={{ height: '100%', width: b.pct + '%', background: b.color, borderRadius: 4, transition: 'width 0.5s' }} />
-              </div>
-              {b.label === '内存' && m.memory_used_gb !== undefined && (
-                <div style={{ fontSize: 9, color: 'var(--text-dim)', marginTop: 2 }}>
-                  {m.memory_used_gb} / {m.memory_total_gb} GB
-                </div>
-              )}
-              {b.label === '磁盘' && m.disk_used_gb !== undefined && (
-                <div style={{ fontSize: 9, color: 'var(--text-dim)', marginTop: 2 }}>
-                  {m.disk_used_gb} / {m.disk_total_gb} GB
-                </div>
-              )}
-            </div>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
 // ── 延迟百分位卡片 ──
 function LatencyCard({ latency }: { latency: any }) {
   if (!latency) return null;
@@ -140,7 +99,7 @@ function LatencyCard({ latency }: { latency: any }) {
 }
 
 export default function MonitoringDashboard() {
-  const [breakdown, setBreakdown] = useState<{ tools: EntityItem[]; workflows: EntityItem[]; agents: EntityItem[]; projects: EntityItem[] } | null>(null);
+  const [breakdown, setBreakdown] = useState<{ tools: EntityItem[]; agents: EntityItem[]; projects: EntityItem[] } | null>(null);
   const [sessions, setSessions] = useState<any[]>([]);
   const [live, setLive] = useState<any>({});
   const [rankings, setRankings] = useState<any[]>([]);
@@ -177,7 +136,7 @@ export default function MonitoringDashboard() {
   }, [statusFilter]);  // rankDim 变化不重新 fetchAll（tab 切换 0 次调用）
 
   // 汇总计算
-  var allItems = (breakdown?.tools || []).concat(breakdown?.workflows || []).concat(breakdown?.agents || []).concat(breakdown?.projects || []);
+  var allItems = (breakdown?.tools || []).concat(breakdown?.agents || []).concat(breakdown?.projects || []);
   var totalTokens = allItems.reduce(function(s, i) { return s + i.tokens; }, 0);
   var totalCalls = allItems.reduce(function(s, i) { return s + i.calls; }, 0);
   var totalMs = allItems.reduce(function(s, i) { return s + i.total_ms; }, 0);
@@ -256,7 +215,6 @@ export default function MonitoringDashboard() {
       <LatencyCard latency={latency} />
 
       <EntityTable title="🔧 工具消耗排行" items={breakdown?.tools} color="#548cf0" />
-      <EntityTable title="🔀 工作流消耗排行" items={breakdown?.workflows} color="#5cb878" />
       <EntityTable title="🤖 Agent 消耗排行" items={breakdown?.agents} color="#e8a450" />
       <EntityTable title="🎯 模型消耗统计" items={modelItems} color="#b47cd8" />
       <EntityTable title="📈 命中率统计（成功次数/总调用）" items={hitItems} color="#5dade2" />
@@ -309,12 +267,12 @@ export default function MonitoringDashboard() {
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
           <h2 style={{ fontSize: 16, fontWeight: 600, margin: 0 }}>🔥 消耗排行榜（24h）</h2>
           <div style={{ display: 'flex', gap: 2, background: 'var(--bg-input)', borderRadius: 4, padding: 2 }}>
-            {['agent','workflow','tool','project'].map(d => (
+            {['agent','tool','project'].map(d => (
               <button key={d} onClick={() => setRankDim(d)} style={{
                 padding: '3px 10px', fontSize: 11, border: 'none', borderRadius: 3, cursor: 'pointer',
                 background: rankDim === d ? 'var(--color-primary)' : 'transparent',
                 color: rankDim === d ? '#fff' : 'var(--text-secondary)',
-              }}>{d === 'agent' ? '🤖 Agent' : d === 'workflow' ? '🔀 工作流' : d === 'tool' ? '🔧 工具' : '📁 项目'}</button>
+              }}>{d === 'agent' ? '🤖 Agent' : d === 'tool' ? '🔧 工具' : '📁 项目'}</button>
             ))}
           </div>
         </div>

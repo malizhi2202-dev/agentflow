@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { gateDisplay } from '../hooks/useFileNames';
 
 const ALL_GATES = ['G1 需求方向门', '需求质量门', 'G2 方案门', 'G2a UI设计门', 'Task 门', 'G3 代码门', '测试门', 'G4 审查门'];

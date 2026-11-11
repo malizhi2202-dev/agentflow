@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { ArrowLeft, Save, Plus, Trash2, Download, Upload, ShieldAlert, ChevronDown, ChevronRight, ArrowRight, GitFork } from 'lucide-react';
+import { ArrowLeft, Save, Trash2, Download, Upload, ShieldAlert, ChevronDown, ChevronRight, ArrowRight, GitFork } from 'lucide-react';
 import { useWorkflows } from '../stores/workflows';
 
 var lbl: React.CSSProperties = { fontSize: 11, fontWeight: 500, color: 'var(--text-dim)', display: 'block', marginBottom: 4 };
@@ -124,13 +124,13 @@ export default function WorkflowCreate({ onBack, onCreated }: { onBack: () => vo
                 <Upload size={24} color="var(--text-dim)" />
                 <p style={{ fontSize: 13, marginTop: 8 }}>上传 Markdown 工作流定义文件</p>
                 <input type="file" accept=".md,.markdown" onChange={handleUpload} style={{ marginTop: 8 }} />
-                <p style={{ fontSize: 10, color: 'var(--text-dim)', marginTop: 8 }}>或先下载 Demo 模板：<button onClick={downloadDemo} style={{ background: 'none', border: 'none', color: 'var(--color-primary)', cursor: 'pointer', textDecoration: 'underline', fontSize: 10 }}>workflow-template.md</button></p>
+                <p style={{ fontSize: 10, color: 'var(--text-dim)', marginTop: 8 }}>或先下载 Demo 模板：<button onClick={downloadDemo} style={{ background: 'none', border: 'none', color: 'var(--blue)', cursor: 'pointer', textDecoration: 'underline', fontSize: 10 }}>workflow-template.md</button></p>
               </div>
             )}
             <div style={{ border: '1px solid var(--border)', borderRadius: 6, overflow: 'hidden' }}>
               <div style={{ padding: '8px 12px', background: 'var(--bg-input)', borderBottom: '1px solid var(--border)', fontSize: 11, fontWeight: 600, display: 'flex', justifyContent: 'space-between' }}>
                 <span>📝 Markdown 编辑器</span>
-                <button onClick={function() { parseMd(md); }} style={{ padding: '2px 8px', background: 'var(--bg-card)', color: 'var(--color-primary)', border: '1px solid var(--border)', borderRadius: 3, cursor: 'pointer', fontSize: 10 }}>解析 →</button>
+                <button onClick={function() { parseMd(md); }} style={{ padding: '2px 8px', background: 'var(--bg-card)', color: 'var(--blue)', border: '1px solid var(--border)', borderRadius: 3, cursor: 'pointer', fontSize: 10 }}>解析 →</button>
               </div>
               <div style={{ display: 'flex' }}>
                 <div style={{ width: 36, background: 'var(--bg-card)', borderRight: '1px solid var(--border)', paddingTop: 10, fontFamily: 'var(--font-mono)', fontSize: 10, color: 'var(--text-dim)', textAlign: 'right', userSelect: 'none', flexShrink: 0 }}>

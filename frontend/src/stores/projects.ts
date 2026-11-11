@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { safeFetch } from '../utils/requestDedup';
 
 export interface Project {
-  id: number; owner_id: string; name: string;
+  id: number; owner_id: string; lead_kind?: 'member' | 'agent' | 'team' | 'squad' | null; lead_id?: string | null; lead_name?: string; name: string;
   requirement_raw: string; requirement_type: string;
   parsed_summary: string; agent_id: number | null;
   workflow_id: number | null; status: string;
@@ -15,11 +15,9 @@ interface ProjectsState {
   fetchProjects: () => Promise<void>;
   createProject: (data: any) => Promise<Project | null>;
   deleteProject: (id: number) => Promise<boolean>;
-  executeProject: (id: number) => Promise<any>;
-  stopProject: (id: number) => Promise<any>;
 }
 
-export const useProjects = create<ProjectsState>((set, get) => ({
+export const useProjects = create<ProjectsState>((set) => ({
   projects: [], loading: false,
   fetchProjects: async () => {
     set({ loading: true });
@@ -38,18 +36,5 @@ export const useProjects = create<ProjectsState>((set, get) => ({
     if (!res.ok) return false;
     set((s) => ({ projects: s.projects.filter((p) => p.id !== id) }));
     return true;
-  },
-  executeProject: async (id) => {
-    const res = await fetch(`/api/projects/${id}/execute`, { method: 'POST' });
-    if (!res.ok) return null;
-    const r = await res.json();
-    set((s) => ({ projects: s.projects.map((p) => p.id === id ? { ...p, status: 'running' } : p) }));
-    return r;
-  },
-  stopProject: async (id) => {
-    const res = await fetch(`/api/projects/${id}/stop`, { method: 'POST' });
-    if (!res.ok) return null;
-    set((s) => ({ projects: s.projects.map((p) => p.id === id ? { ...p, status: 'stopped' } : p) }));
-    return await res.json();
   },
 }));

@@ -84,7 +84,7 @@ def _build_markdown(inst) -> str:
 
 @router.post("/apply")
 def api_apply(payload: dict, request: Request, db: Session = Depends(get_db)):
-    """提交 YAML → 校验 → 创建/更新编排实例 + 拓扑快照 → 入调度队列."""
+    """提交 YAML → 校验 → 创建/更新场景定义 + 拓扑快照；不触发运行。"""
     yaml_raw = payload.get("yaml_raw", "")
     edges_config = payload.get("edges_config", [])
     owner_id = _uid(request)
@@ -100,13 +100,30 @@ def api_apply(payload: dict, request: Request, db: Session = Depends(get_db)):
     agents = spec.get("agents", [])
 
     strategy = spec.get("strategy", {})
-    agent_ids = [a.get("spec", {}).get("workflow_id", 0) for a in agents]
+    # Old scenes wrote Agent ids into workflow_id. Continue reading that legacy
+    # field, while all new scene files use agent_id.
+    agent_ids = [a.get("spec", {}).get("agent_id", a.get("spec", {}).get("workflow_id", 0)) for a in agents]
 
-    # 检查 name 是否已存在 → 更新
-    existing = db.query(OrchestrationInstance).filter(
-        OrchestrationInstance.owner_id == owner_id,
-        OrchestrationInstance.name == name,
-    ).first()
+    from models.agent import Agent
+    missing_agents = [agent_id for agent_id in agent_ids if not db.query(Agent.id).filter(Agent.id == agent_id).first()]
+    if missing_agents:
+        raise HTTPException(status_code=400, detail=f"场景引用的 Agent 不存在：{missing_agents}")
+
+    # 编辑按 ID 更新；新建才按名称防重复。重命名不能意外复制出另一个场景。
+    requested_id = payload.get("instance_id") or payload.get("scene_id")
+    existing = None
+    if requested_id:
+        existing = db.query(OrchestrationInstance).filter(
+            OrchestrationInstance.id == int(requested_id),
+            OrchestrationInstance.owner_id == owner_id,
+        ).first()
+        if existing is None:
+            raise HTTPException(status_code=404, detail="场景不存在")
+    else:
+        existing = db.query(OrchestrationInstance).filter(
+            OrchestrationInstance.owner_id == owner_id,
+            OrchestrationInstance.name == name,
+        ).first()
 
     if existing:
         existing.yaml_raw = yaml_raw
@@ -118,8 +135,9 @@ def api_apply(payload: dict, request: Request, db: Session = Depends(get_db)):
         existing.max_retries = strategy.get("max_retries", 3)
         existing.retry_backoff = strategy.get("retry_backoff", "exponential")
         existing.on_failure = strategy.get("on_failure", "degrade")
-        existing.status = "converging"
-        existing.transition_status = "updating"
+        existing.name = name
+        existing.status = "draft"
+        existing.transition_status = "saved"
         existing.updated_at = datetime.datetime.utcnow()
         instance = existing
     else:
@@ -135,7 +153,7 @@ def api_apply(payload: dict, request: Request, db: Session = Depends(get_db)):
             max_retries=strategy.get("max_retries", 3),
             retry_backoff=strategy.get("retry_backoff", "exponential"),
             on_failure=strategy.get("on_failure", "degrade"),
-            status="pending",
+            status="draft",
         )
         db.add(instance)
         db.flush()
@@ -149,24 +167,12 @@ def api_apply(payload: dict, request: Request, db: Session = Depends(get_db)):
     )
     db.add(snapshot)
 
-    # 入统一调度队列（P1-16：agent 任务与编排实例同一张表，kind 区分）
-    from models.scheduler_queue import SchedulerQueue
-
-    queue_entry = SchedulerQueue(
-        task_id=f"instance-{instance.id}",
-        kind="orchestration_instance",
-        instance_id=instance.id,
-        priority=strategy.get("priority", 50),
-        status="queued",
-        enqueued_at=datetime.datetime.utcnow(),
-    )
-    db.add(queue_entry)
     db.commit()
     db.refresh(instance)
 
     log_audit(owner_id, _user(request).get("name", ""), "orchestration.apply", str(instance.id), "orchestration", f"apply '{name}'", "127.0.0.1")
 
-    return {"ok": True, "orchestration_id": instance.id, "status": instance.status}
+    return {"ok": True, "scene_id": instance.id, "orchestration_id": instance.id, "status": instance.status}
 
 
 @router.post("/validate")
@@ -174,6 +180,24 @@ def api_validate(payload: dict, request: Request = None):
     """YAML 校验（dry-run 不创建实例）."""
     yaml_raw = payload.get("yaml_raw", "")
     return validate_yaml(yaml_raw)
+
+
+@router.post("/{instance_id}/invoke")
+def api_invoke_scene(instance_id: int, payload: dict, request: Request,
+                     db: Session = Depends(get_db)):
+    """同步调用一个场景；END 输出直接作为 HTTP 响应返回调用方。"""
+    from services.orchestration_executor import SceneExecutionError, execute_scene
+    owner_id = _uid(request)
+    scene = db.query(OrchestrationInstance).filter(
+        OrchestrationInstance.id == instance_id,
+        OrchestrationInstance.owner_id == owner_id,
+    ).first()
+    if scene is None:
+        raise HTTPException(status_code=404, detail="场景不存在")
+    try:
+        return {"ok": True, **execute_scene(db, scene, owner_id, payload.get("input", {}))}
+    except SceneExecutionError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
 
 
 # ── CRUD ──

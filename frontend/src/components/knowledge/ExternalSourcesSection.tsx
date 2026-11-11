@@ -9,13 +9,12 @@
  */
 import { Loader2, RefreshCw, Trash2, Upload } from 'lucide-react';
 import type { KnowledgeSource, KnowledgeTag } from '../../stores/knowledge';
-import { Section, Unwired } from '../agent-config/Section';
+import { Section } from '../agent-config/Section';
+import Pagination from '../ui/Pagination';
+import { useClientPagination } from '../ui/useClientPagination';
 import {
-  CREDENTIAL_GAP_NOTE,
   CREDENTIAL_WRITE_ONLY_NOTE,
   EXTERNAL_READONLY_NOTE,
-  EXTERNAL_UNLINKED_NOTE,
-  EXTERNAL_UNWIRED,
 } from './policy';
 
 const SOURCE_TYPE_LABEL: Record<string, string> = {
@@ -82,17 +81,18 @@ export default function ExternalSourcesSection(props: ExternalSourcesSectionProp
 
   const q = search.trim().toLowerCase();
   const rows = sources.filter((s) => !q || s.name.toLowerCase().includes(q));
+  const pagination = useClientPagination(rows, 20, search);
 
   return (
     <Section
       id="sec3"
       no={3}
-      title="§3 外部源 —— 关联进空间后只读 · 源级授权 · 凭据只写不读"
+      title="外部知识源"
       extra={<span className="chip">{agentName ? `当前 Agent：${agentName}` : '未选 Agent'}</span>}
       note={EXTERNAL_READONLY_NOTE}
     >
       <div className="toolbar" style={{ marginBottom: 6 }}>
-        <span className="chip">{CREDENTIAL_WRITE_ONLY_NOTE}</span>
+          <span className="page-note" style={{ margin: 0 }}>{CREDENTIAL_WRITE_ONLY_NOTE}</span>
         <span className="grow" />
         <button className="btn btn-ghost btn-sm" onClick={onPickFile} disabled={!agentId || uploading}>
           {uploading ? <Loader2 size={13} style={{ animation: 'spin 1s linear infinite' }} /> : <Upload size={13} />} 上传文件
@@ -134,10 +134,7 @@ export default function ExternalSourcesSection(props: ExternalSourcesSectionProp
         }}
       >
         <p className="page-note" style={{ margin: 0 }}>
-          拖拽文件到此处上传（写入本 Agent 的资料源）· 支持 .pdf .docx .txt .md .py .js .json，单文件 ≤ 10MB
-        </p>
-        <p className="page-note" style={{ margin: '2px 0 0', color: 'var(--text-dim)' }}>
-          不支持的类型 / 超过上限时，后端 400 的 detail 会原样显示在下方（不改写成「上传失败」）。
+          拖拽文件到此处上传 · 支持 PDF、DOCX、TXT、MD、PY、JS、JSON · 单文件不超过 10 MB
         </p>
       </div>
 
@@ -154,7 +151,6 @@ export default function ExternalSourcesSection(props: ExternalSourcesSectionProp
               <th scope="col">源名称</th>
               <th scope="col">来源类型</th>
               <th scope="col">状态</th>
-              <th scope="col">关联空间（只读）</th>
               <th scope="col">凭据</th>
               <th scope="col">标签</th>
               <th scope="col">最近测试</th>
@@ -163,19 +159,19 @@ export default function ExternalSourcesSection(props: ExternalSourcesSectionProp
           </thead>
           <tbody>
             {!agentId && (
-              <tr><td colSpan={8} style={{ color: 'var(--text-muted)' }}>先在上方选择 Agent：资料源按 Agent 绑定（真实端点 `/api/agents/&lt;id&gt;/knowledge-sources`）。</td></tr>
+              <tr><td colSpan={7} style={{ color: 'var(--text-muted)' }}>先选择 Agent 查看它的知识源。</td></tr>
             )}
             {agentId && loading && (
-              <tr><td colSpan={8} style={{ color: 'var(--text-muted)' }}>读取资料源…</td></tr>
+              <tr><td colSpan={7} style={{ color: 'var(--text-muted)' }}>正在读取知识源…</td></tr>
             )}
             {agentId && !loading && rows.length === 0 && (
               <tr>
-                <td colSpan={8} style={{ color: 'var(--text-muted)' }}>
-                  {sources.length === 0 ? '该 Agent 暂无外部源（空就是空，不放示例行）。' : '搜索没有命中任何外部源。'}
+                <td colSpan={7} style={{ color: 'var(--text-muted)' }}>
+                  {sources.length === 0 ? '该 Agent 还没有知识源。' : '没有匹配的知识源。'}
                 </td>
               </tr>
             )}
-            {agentId && !loading && rows.map((src) => {
+            {agentId && !loading && pagination.items.map((src) => {
               const tr = testResults[src.id];
               return (
                 <tr key={src.id}>
@@ -189,7 +185,6 @@ export default function ExternalSourcesSection(props: ExternalSourcesSectionProp
                   </td>
                   <td>{SOURCE_TYPE_LABEL[src.source_type] || src.source_type}</td>
                   <td>{statusChip(src)}</td>
-                  <td><span className="chip warn">未接入</span></td>
                   <td>
                     <span className="chip mono">{src.config_json && Object.keys(src.config_json).length > 0 ? '已配置（只写不读）' : '未配置'}</span>
                   </td>
@@ -248,9 +243,6 @@ export default function ExternalSourcesSection(props: ExternalSourcesSectionProp
                         ? <Loader2 size={12} style={{ animation: 'spin 1s linear infinite' }} />
                         : <RefreshCw size={12} />} 测试连接
                     </button>
-                    <button className="btn btn-ghost btn-sm" disabled title="源 ↔ 空间关联表未接入：没有「关联到空间」端点">
-                      关联到空间
-                    </button>
                     <button className="btn btn-ghost btn-sm" onClick={() => onDelete(src.id)} aria-label={`删除外部源 ${src.name}`}>
                       <Trash2 size={12} /> 删除
                     </button>
@@ -261,10 +253,7 @@ export default function ExternalSourcesSection(props: ExternalSourcesSectionProp
           </tbody>
         </table>
       </div>
-
-      <p className="page-note" style={{ marginTop: 6 }}>{CREDENTIAL_GAP_NOTE}</p>
-      <p className="page-note" style={{ marginTop: 2 }}>{EXTERNAL_UNLINKED_NOTE}</p>
-      <Unwired>{EXTERNAL_UNWIRED}</Unwired>
+      {agentId && !loading && <Pagination {...pagination} pageSize={20} onPageChange={pagination.setPage} />}
     </Section>
   );
 }

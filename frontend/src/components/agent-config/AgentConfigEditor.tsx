@@ -20,7 +20,7 @@ import { IdentitySection, DomainSection, AccessSection } from './BasicsSections'
 import { PromptSection } from './PromptSections';
 import { RuntimeSection, ExecutionSection, GateSection } from './RuntimeSections';
 import { EnvVarsSection, CliArgsSection, McpSection } from './ConfigSections';
-import { IntegrationsSection, SkillsSection, KnowledgeSection, OrchestrationSection } from './BindingSections';
+import { IntegrationsSection, SkillsSection, KnowledgeSection, SceneBindingSection } from './BindingSections';
 import { ProbeSection, DangerSection } from './OpsSections';
 import { CAP_PANES, SET_PANES, SET_PANES_CREATE, type PaneId } from '../agent-detail/panes';
 
@@ -30,9 +30,8 @@ export interface AgentConfigEditorProps {
   data: any;
   patch: (p: any) => void;
   onSave: (payload: any) => void;
-  onDelete?: () => void;
+  onDelete?: () => void | Promise<void>;
   saveError?: string | null;
-  workflows: any[];
   /** 草稿容器（壳层 useAgentDraft 的结果）——切栏切组都不重新挂载状态 */
   draft: AgentDraft;
   /** 顶层栏归属：cap=能力 5 子栏 / set=设置 7 子栏 */
@@ -42,7 +41,7 @@ export interface AgentConfigEditorProps {
 }
 
 export default function AgentConfigEditor({
-  agent, data, patch, onSave, onDelete, saveError, workflows,
+  agent, data, patch, onSave, onDelete, saveError,
   draft, group, paneId, onSelectPane,
 }: AgentConfigEditorProps) {
   const isNew = !agent || !agent.id;
@@ -74,7 +73,7 @@ export default function AgentConfigEditor({
         return (
           <>
             <KnowledgeSection agentId={agentId} isNew={isNew} />
-            <OrchestrationSection data={data} workflows={workflows} />
+            <SceneBindingSection data={data} patch={patch} isNew={isNew} />
           </>
         );
       // ── 设置（7 子栏；创建态裁掉探活与危险区）──
@@ -122,8 +121,8 @@ export default function AgentConfigEditor({
 
       {group === 'cap' ? (
         <div className="page-note" style={{ margin: 0 }}>
-          保存语义分级：<span className="chip ok">低敏即存</span> 技能绑定 · 知识源 · IM 通道（行级即时落库，不受保存条影响）｜
-          <span className="chip warn">高敏草稿</span> 指令 · 环境变量 · CLI · MCP · 常规字段——切栏不丢，走底部「保存全部」一次落库。
+          <span className="chip ok">即时生效</span> 技能绑定 · 知识源 · IM 通道｜
+          <span className="chip warn">待保存</span> 指令 · 环境变量 · CLI · MCP · 常规字段（切栏不丢，点「保存全部」后生效）。
         </div>
       ) : null}
 
@@ -149,12 +148,11 @@ export default function AgentConfigEditor({
           {draft.savedAt ? <span className="chip ok" role="status">{'已存 · ' + draft.savedAt}</span> : null}
           {!draft.savedAt && draft.dirty ? <span className="chip warn">有未保存改动</span> : null}
           <span className="grow" />
-          <span className="chip mono">{isNew ? '新建 · 未落库' : 'PUT /api/agents/' + agentId}</span>
+          <span className="chip mono">{isNew ? '新建 · 未保存' : 'Agent #' + agentId}</span>
         </div>
         <p className="page-note" style={{ margin: 0 }}>
-          一次提交把常规字段与 model_config_json 的 env_vars / cli_args / mcp_servers 一起 PUT 到
-          {' '}/api/agents/{'{id}'}；失败时后端 detail 原样显示在按钮上方（不吞成「保存失败」）。
-          技能绑定、知识源、IM 通道是即时请求（各自专用端点），不受本按钮与「放弃改动」影响。
+          保存会把本页常规字段与模型配置一起提交；失败原因显示在保存按钮上方。
+          技能绑定、知识源、IM 通道即时生效，不受「保存全部」与「放弃改动」影响。
         </p>
       </div>
     </div>

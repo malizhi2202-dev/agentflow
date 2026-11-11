@@ -27,14 +27,14 @@ import {
 } from '../components/agent-detail/panes';
 
 export default function AgentDetail({ agent, onBack, onSave, onDelete, saveError, onOpenBoard }: {
-  agent: any; onBack: () => void; onSave: (data: any) => void; onDelete?: () => void;
+  agent: any; onBack: () => void; onSave: (data: any) => void; onDelete?: () => void | Promise<void>;
   saveError?: string | null; onOpenBoard?: () => void;
 }) {
   var isNew = !agent || !agent.id;
   // 常规字段的期望态（壳层持有）：能力/设置两栏的分区通过 patch 改它，保存时由草稿容器组装
   var [data, setData] = useState<any>(Object.assign({
     name: '', description: '', runtime: '', model_name: '',
-    workflow_ids: [], token_soft_limit: 800000, token_hard_limit: 1000000,
+    token_soft_limit: 800000, token_hard_limit: 1000000,
     io_filter: 'none', system_prompt: '', role_def: '', sop: '',
   }, agent || {}));
   var draft = useAgentDraft(agent);
@@ -42,7 +42,6 @@ export default function AgentDetail({ agent, onBack, onSave, onDelete, saveError
   var [tab, setTab] = useState<TopTabId>(isNew ? DEFAULT_TOP_CREATE : DEFAULT_TOP_DETAIL);
   var [capPane, setCapPane] = useState<CapPaneId>(DEFAULT_CAP_PANE);
   var [setPane, setSetPane] = useState<SetPaneId>(DEFAULT_SET_PANE);
-  var [workflows, setWorkflows] = useState<any[]>([]);
   // 对话（一条消息 = 一个 run，回复写回同一会话；messages 留壳层——切栏不丢会话显示）
   var [chatMessages, setChatMessages] = useState<any[]>([]);
   var [chatLoading, setChatLoading] = useState(false);
@@ -62,9 +61,6 @@ export default function AgentDetail({ agent, onBack, onSave, onDelete, saveError
     else setSetPane(pane as SetPaneId);
   };
 
-  useEffect(function () {
-    fetch('/api/workflows').then(function (r) { return r.json(); }).then(function (d) { setWorkflows(d.workflows || []); });
-  }, []);
 
   var sendChatMessage = function (content: string) {
     setChatLoading(true); setChatError(null);
@@ -127,7 +123,6 @@ export default function AgentDetail({ agent, onBack, onSave, onDelete, saveError
           onSave={onSave}
           onDelete={onDelete}
           saveError={saveError}
-          workflows={workflows}
           draft={draft}
           group={tab}
           paneId={tab === 'cap' ? capPane : setPane}

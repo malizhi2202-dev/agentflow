@@ -142,6 +142,41 @@ async def _cron_scheduler_loop():
             print(f"[cron] 调度器错误: {e}")
 
 
+async def _task_dispatch_loop():
+    """恢复并消费持久化的任务运行队列；API 后台任务负责即时启动，此处负责重启恢复。"""
+    from database import SessionLocal
+    from models.collab import WorkItemRun
+    from services.collab_service import execute_queued_task_run
+
+    inflight: set[asyncio.Task] = set()
+    while True:
+        try:
+            inflight = {task for task in inflight if not task.done()}
+            capacity = max(0, 4 - len(inflight))
+            if capacity:
+                db = SessionLocal()
+                try:
+                    queued = db.query(WorkItemRun).filter(
+                        WorkItemRun.status == "queued", WorkItemRun.agent_id.is_not(None),
+                    ).order_by(WorkItemRun.created_at.asc()).limit(capacity).all()
+                    pending = [(run.run_id, run.work_item_id, int(run.agent_id)) for run in queued]
+                finally:
+                    db.close()
+                for run_id, work_item_id, agent_id in pending:
+                    inflight.add(asyncio.create_task(asyncio.to_thread(
+                        execute_queued_task_run, run_id, work_item_id, agent_id,
+                    )))
+            await asyncio.sleep(2)
+        except asyncio.CancelledError:
+            for task in inflight:
+                task.cancel()
+            await asyncio.gather(*inflight, return_exceptions=True)
+            raise
+        except Exception as exc:  # noqa: BLE001 — worker 查询故障不影响 API 与其他调度器
+            print(f"[tasks] 队列轮询失败: {exc}")
+            await asyncio.sleep(5)
+
+
 def _cron_matches(cron_expr: str, now, last_run) -> bool:
     """简单 cron 表达式匹配（5 字段：分 时 日 月 周）.
     返回 True 表示当前时间匹配且距离上次运行超过 60 秒."""
@@ -244,6 +279,7 @@ async def lifespan(app: FastAPI):
         print("[monitor] 📊 演示数据生成器已启动（每 5min）")
     # 启动定时任务 cron 调度器
     _cron_task = asyncio.create_task(_cron_scheduler_loop())
+    _task_task = asyncio.create_task(_task_dispatch_loop())
     _l0_task = None
     if int(config.L0_EXTRACT_INTERVAL_SECONDS or 0) > 0:
         _l0_task = asyncio.create_task(_l0_extract_loop())
@@ -251,6 +287,11 @@ async def lifespan(app: FastAPI):
     _cron_task.cancel()
     try:
         await _cron_task
+    except asyncio.CancelledError:
+        pass
+    _task_task.cancel()
+    try:
+        await _task_task
     except asyncio.CancelledError:
         pass
     if _l0_task is not None:
@@ -350,7 +391,18 @@ async def auth_middleware(request: Request, call_next):
 
     # 3) 匿名入口（登录/用户列表/权限表）：不需要身份，来源闸门仍然生效
     if path in _ANON_AUTH_PATHS:
-        request.state.user = None
+        if path == "/api/auth/list":
+            # 登录页在 localhost 可匿名读取目录；已登录后的协作页也需要目录，
+            # 非 localhost 下由 auth_api 根据 request.state.user 决定是否返回。
+            user, session_info, source = _resolve_identity(request)
+            if user and not user.get("active", True):
+                return JSONResponse({"detail": "用户已被禁用"}, status_code=403)
+            request.state.user = user
+            if user:
+                request.state.session = session_info
+                request.state.auth_source = source
+        else:
+            request.state.user = None
         return await call_next(request)
 
     # 4) 凭证解析（cookie 会话 / Bearer PAT / debug 头）

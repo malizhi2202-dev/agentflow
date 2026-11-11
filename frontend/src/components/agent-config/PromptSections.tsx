@@ -41,8 +41,7 @@ export function PromptSection({ data, patch }: { data: any; patch: (p: any) => v
       </div>
 
       <Unwired>
-        会话开场白（prompts[]，≤3 条 · 每条第 label + prompt 必填）与「平台维护层」（随部署拼接在指令之前的只读段）：
-        Agent 表无对应列，`PUT /api/agents/{'{id}'}` 也不收 —— 本区只占位标注，不造示例开场白。
+        会话开场白与平台维护指令暂不支持配置。
       </Unwired>
     </Section>
   );

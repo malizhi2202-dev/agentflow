@@ -13,8 +13,10 @@ class TestDecisionModels(AuthHarness, unittest.TestCase):
     users = [("root", "admin"), ("alice", "member"), ("bob", "member")]
 
     def _register(self, uid, name="Jev-Style-Qwen3.5-2B", track="local"):
-        r = self.client(uid).post("/api/decision-models",
-                                  json={"name": name, "track": track, "kind": "Q4_K_M"})
+        body = {"name": name, "track": track, "kind": "Q4_K_M"}
+        if track == "cloud":
+            body["base_url"] = "https://models.example.com/v1"
+        r = self.client(uid).post("/api/decision-models", json=body)
         self.assertEqual(r.status_code, 200, r.text)
         return r.json()["model"]
 
@@ -28,6 +30,18 @@ class TestDecisionModels(AuthHarness, unittest.TestCase):
         self._register("alice")
         r = self.client("alice").post("/api/decision-models", json={"name": "Jev-Style-Qwen3.5-2B"})
         self.assertEqual(r.status_code, 400, r.text)
+
+    def test_cloud_model_requires_base_url(self):
+        r = self.client("alice").post("/api/decision-models", json={"name": "cloud-x", "track": "cloud"})
+        self.assertEqual(r.status_code, 400, r.text)
+        self.assertIn("base_url", r.text)
+        bad = self.client("alice").post("/api/decision-models",
+                                        json={"name": "cloud-y", "track": "cloud", "base_url": "models.example.com"})
+        self.assertEqual(bad.status_code, 400, bad.text)
+        ok = self.client("alice").post("/api/decision-models",
+                                       json={"name": "cloud-z", "track": "cloud", "base_url": "https://m.example.com/v1"})
+        self.assertEqual(ok.status_code, 200, ok.text)
+        self.assertEqual(ok.json()["model"]["base_url"], "https://m.example.com/v1")
 
     def test_bad_track_rejected(self):
         r = self.client("alice").post("/api/decision-models", json={"name": "x", "track": "quantum"})

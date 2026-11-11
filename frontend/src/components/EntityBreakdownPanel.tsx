@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts';
-import { Bot, GitBranch, Wrench, ChevronDown, ChevronRight } from 'lucide-react';
+import { Bot, GitBranch, ChevronDown, ChevronRight } from 'lucide-react';
 
 interface Props {
   entityType: string;

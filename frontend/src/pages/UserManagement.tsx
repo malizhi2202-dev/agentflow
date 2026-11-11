@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Plus, Trash2, Edit3, X, Save, Shield, User, AlertTriangle } from 'lucide-react';
+import { Plus, Trash2, Edit3, X, Save, Shield, User } from 'lucide-react';
 import { useAuth, UserInfo, authHeaders } from '../stores/auth';
 import ConfirmDialog from '../components/ConfirmDialog';
+import Pagination from '../components/ui/Pagination';
+import { useClientPagination } from '../components/ui/useClientPagination';
 
 interface Project { name: string; root: string; has_specs: boolean; is_current: boolean; }
 
@@ -27,6 +29,7 @@ export default function UserManagement() {
     custom_permissions: [] as string[],
   });
   const [deleteTarget, setDeleteTarget] = useState<UserInfo | null>(null);
+  const userPagination = useClientPagination(userList, 20, 'users');
 
   useEffect(() => {
     fetchUsers();
@@ -176,7 +179,7 @@ export default function UserManagement() {
 
       {/* ── 用户列表 ── */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(380px, 1fr))', gap: 12 }}>
-        {userList.map(u => {
+        {userPagination.items.map(u => {
           const isEditing = editing === u.id;
           const customPerms = (u as any).custom_permissions || [];
           return (
@@ -322,6 +325,7 @@ export default function UserManagement() {
           );
         })}
       </div>
+      <Pagination {...userPagination} pageSize={20} onPageChange={userPagination.setPage} />
 
       {userList.length === 0 && (
         <div style={{ textAlign: 'center', paddingTop: 80, color: 'var(--text-muted)' }}>

@@ -1,14 +1,13 @@
 /**
- * ui-parity 新增页族用例（阶段 1）：阶段模型配置 / 执行隔离 / 对外集成 + 3 个规划原型页。
+ * ui-parity 新增页族用例：执行隔离 / 对外集成 + 3 个规划原型页。
  *
  * 纪律：
- * - 有后端的页（stage-model / isolation / integration）断言「真打端点 + 读真字段 + 错误文案透传」；
+ * - 有后端的页（isolation / integration）断言「真打端点 + 读真字段 + 错误文案透传」；
  * - 没后端的页（decision-models / finetune / env-advisor）必须显示「规划原型 · 后端未接入」，
  *   否则就是把示例数据伪装成真实状态。
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import StageModel from '../pages/StageModel';
 import Isolation from '../pages/Isolation';
 import Integration from '../pages/Integration';
 import DecisionModels from '../pages/DecisionModels';
@@ -37,58 +36,6 @@ function mockApi(routes: Record<string, { status?: number; body: any; headers?: 
 }
 
 beforeEach(() => { invalidateCache(); vi.clearAllMocks(); });
-
-const STAGES = {
-  workflow: {
-    stages: [
-      { id: '0-change', name: '变更提案', gate: 'G1', prompt: 'prompts/0-change.md', order: 0 },
-      { id: '4-dev', name: '开发执行', gate: 'G3', prompt: 'prompts/4-dev.md', order: 5 },
-    ],
-  },
-  status: {},
-};
-
-describe('阶段模型配置（真数据）', () => {
-  it('渲染阶段表（id/名称/门禁/提示词）', async () => {
-    mockApi({ 'GET /api/admin/workflow': { body: STAGES, headers: { ETag: 'W/"abc"' } } });
-    render(<StageModel />);
-    await waitFor(() => expect(screen.getByText('0-change')).toBeInTheDocument());
-    // 名称在可编辑 input 的 value 里（不是文本节点）
-    expect((screen.getByLabelText('阶段名称 0-change') as HTMLInputElement).value).toBe('变更提案');
-    expect(screen.getByText('G1')).toBeInTheDocument();
-    expect(screen.getByText('prompts/4-dev.md')).toBeInTheDocument();
-    expect(screen.getByText(/2 个阶段/)).toBeInTheDocument();
-  });
-
-  it('改名字后保存：PUT 带 If-Match，只改名称', async () => {
-    const calls = mockApi({
-      'GET /api/admin/workflow': { body: STAGES, headers: { ETag: 'W/"abc"' } },
-      'PUT /api/admin/workflow': { body: { ok: true } },
-    });
-    render(<StageModel />);
-    await waitFor(() => expect(screen.getByLabelText('阶段名称 0-change')).toBeInTheDocument());
-    fireEvent.change(screen.getByLabelText('阶段名称 0-change'), { target: { value: '提案（改名）' } });
-    fireEvent.click(screen.getByText('保存'));
-    await waitFor(() => {
-      const put = calls.find((c) => c.method === 'PUT');
-      expect(put?.body?.spec?.stages?.[0]?.name).toBe('提案（改名）');
-      expect(put?.body?.kind).toBe('WorkflowConfig');
-    });
-  });
-
-  it('412/400 的后端文案原样透传（不谎报保存成功）', async () => {
-    mockApi({
-      'GET /api/admin/workflow': { body: STAGES, headers: { ETag: 'W/"abc"' } },
-      'PUT /api/admin/workflow': { status: 412, body: { detail: '资源已被修改（If-Match 不匹配）' } },
-    });
-    render(<StageModel />);
-    await waitFor(() => expect(screen.getByLabelText('阶段名称 0-change')).toBeInTheDocument());
-    fireEvent.change(screen.getByLabelText('阶段名称 0-change'), { target: { value: 'x' } });
-    fireEvent.click(screen.getByText('保存'));
-    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(/If-Match 不匹配/));
-    expect(screen.queryByRole('status')).toBeNull();
-  });
-});
 
 describe('执行隔离（真数据）', () => {
   const CONTRACT = {

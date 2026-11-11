@@ -57,7 +57,7 @@ const IS_DEV = typeof window !== 'undefined' && window.location.hostname === 'lo
 
 function canonicalUrl(url: string): string {
   // 移除尾部斜杠
-  let u = url.replace(/\/+$/, '');
+  const u = url.replace(/\/+$/, '');
   // 解析 query params 并排序
   const qIdx = u.indexOf('?');
   if (qIdx === -1 || qIdx === u.length - 1) return u;

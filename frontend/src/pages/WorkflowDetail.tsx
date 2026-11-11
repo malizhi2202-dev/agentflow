@@ -1,10 +1,8 @@
 import { useEffect, useState } from 'react';
-import { ArrowLeft, Save, Plus, Trash2, ChevronUp, ChevronDown, BarChart3, GitMerge, ArrowRight, GitFork } from 'lucide-react';
+import { ArrowLeft, Save, Plus, Trash2, ChevronUp, ChevronDown, GitMerge, ArrowRight, GitFork } from 'lucide-react';
 import { useWorkflows } from '../stores/workflows';
 import EntityBreakdownPanel from '../components/EntityBreakdownPanel';
 
-const th: React.CSSProperties = { padding: '6px 8px', textAlign: 'left', color: 'var(--text-dim)', fontWeight: 500, fontSize: 10 };
-const td: React.CSSProperties = { padding: '4px 8px', fontSize: 11, color: 'var(--color-text)' };
 const inp: React.CSSProperties = { width: '100%', padding: '8px', background: 'var(--bg-input)', color: 'var(--color-text)', border: '1px solid var(--border)', borderRadius: 4, fontSize: 12, boxSizing: 'border-box' };
 
 export default function WorkflowDetail({ workflowId, onBack }: { workflowId: number; onBack: () => void }) {
@@ -138,6 +136,14 @@ export default function WorkflowDetail({ workflowId, onBack }: { workflowId: num
         <span style={{ fontSize: 11, padding: '3px 8px', borderRadius: 3, background: wf.status === 'published' ? 'var(--green-bg)' : 'var(--bg-input)', color: wf.status === 'published' ? 'var(--green)' : 'var(--text-dim)' }}>{wf.status === 'published' ? '已发布' : wf.status}</span>
       </div>
 
+      {monitorData !== null && (
+        <section className="grid g3" aria-label="工作流运行概况">
+          <div className="stat"><div className="stat-label">运行次数</div><div className="stat-value">{totalCalls}</div></div>
+          <div className="stat"><div className="stat-label">累计 Token</div><div className="stat-value">{totalTokens.toLocaleString()}</div></div>
+          <div className="stat"><div className="stat-label">平均耗时</div><div className="stat-value">{totalCalls ? `${(avgMs / 1000).toFixed(2)} 秒` : '—'}</div></div>
+        </section>
+      )}
+
       <div style={{ display: 'flex', gap: 0, marginBottom: 20, borderBottom: '1px solid var(--border)' }}>
         {['nodes', 'roles', 'monitor'].map(function(t) {
           return <button key={t} onClick={function() { setTab(t); }} style={{ padding: '8px 16px', background: 'none', border: 'none', borderBottom: tab === t ? '2px solid var(--color-primary)' : '2px solid transparent', color: tab === t ? 'var(--color-primary)' : 'var(--text-secondary)', cursor: 'pointer', fontSize: 13 }}>{t === 'nodes' ? '🔀 节点编辑' : t === 'roles' ? '👥 角色绑定' : '📊 监控'}</button>;
@@ -173,7 +179,7 @@ export default function WorkflowDetail({ workflowId, onBack }: { workflowId: num
                 )}
                 {!isEditing && (
                   <div style={{ display: 'flex', gap: 4, alignItems: 'center' }} onClick={function(e) { e.stopPropagation(); }}>
-                    <button onClick={function() { openNodeDetail(node); }} style={{ padding: '4px 8px', color: 'var(--color-primary)', background: 'none', border: '1px solid var(--color-primary)', borderRadius: 4, cursor: 'pointer', fontSize: 11, whiteSpace: 'nowrap' }}>详情</button>
+                    <button onClick={function() { openNodeDetail(node); }} style={{ padding: '4px 8px', color: 'var(--blue)', background: 'none', border: '1px solid var(--blue)', borderRadius: 4, cursor: 'pointer', fontSize: 11, whiteSpace: 'nowrap' }}>详情</button>
                     <button onClick={function() { setEditingNode(node.id); setEditLabel(node.label || node.id); setEditToolId(node.tool_id || 0); }} style={{ padding: '4px 8px', background: 'var(--bg-input)', color: 'var(--text-secondary)', border: '1px solid var(--border)', borderRadius: 4, cursor: 'pointer', fontSize: 11 }}>编辑</button>
                     <button onClick={function() { saveNodes(nodes.filter(function(n) { return n.id !== node.id; }), edges.filter(function(e) { return e.from !== node.id && e.to !== node.id; })); }} style={{ padding: 4, background: 'none', border: 'none', cursor: 'pointer', color: 'var(--color-danger)' }}><Trash2 size={14} /></button>
                   </div>

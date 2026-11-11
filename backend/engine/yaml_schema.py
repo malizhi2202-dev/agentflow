@@ -39,7 +39,7 @@ ORCHESTRATION_SCHEMA = {
                 },
                 "agents": {
                     "type": "array",
-                    "minItems": 1,
+                    "minItems": 0,
                     "items": {
                         "type": "object",
                         "required": ["name", "kind", "spec"],
@@ -48,7 +48,8 @@ ORCHESTRATION_SCHEMA = {
                             "kind": {"type": "string", "enum": ["Agent"]},
                             "spec": {
                                 "type": "object",
-                                "required": ["runtime", "model", "workflow_id"],
+                                "required": ["runtime", "model"],
+                                "anyOf": [{"required": ["agent_id"]}, {"required": ["workflow_id"]}],
                                 "properties": {
                                     "runtime": {"type": "string"},
                                     "model": {
@@ -60,6 +61,7 @@ ORCHESTRATION_SCHEMA = {
                                             "api_key_ref": {"type": "string"},
                                         },
                                     },
+                                    "agent_id": {"type": "integer", "minimum": 1},
                                     "workflow_id": {"type": "integer"},
                                     "token_soft_limit": {"type": "integer"},
                                     "token_hard_limit": {"type": "integer"},
@@ -71,6 +73,9 @@ ORCHESTRATION_SCHEMA = {
                         },
                     },
                 },
+                # Reserved canvas nodes are metadata, not Agent route endpoints.
+                "entrypoints": {"type": "array", "items": {"type": "string", "minLength": 1}},
+                "outputs": {"type": "array", "items": {"type": "string", "minLength": 1}},
                 "routes": {
                     "type": "array",
                     "items": {
@@ -104,24 +109,49 @@ def _check_nesting(obj: Any, depth: int = 0) -> int:
     return depth
 
 
-def _check_dag(agents: list[dict], routes: list[dict]) -> list[dict]:
+def _check_dag(agents: list[dict], routes: list[dict],
+               entrypoints: list[str] | None = None,
+               outputs: list[str] | None = None) -> list[dict]:
     """检测 DAG 合法性：无孤立节点、无自环、无循环引用."""
     agent_names = {a["name"] for a in agents}
     errors: list[dict] = []
 
+    if "START" in agent_names or "END" in agent_names:
+        errors.append({"line": 0, "field": "spec.agents", "message": "START 和 END 是保留节点名，请重命名对应 Agent"})
+
+    explicit_entries = set(entrypoints or [])
+    explicit_outputs = set(outputs or [])
+    legacy_entries = {r.get("to") for r in routes if r.get("from") == "START"}
+    legacy_outputs = {r.get("from") for r in routes if r.get("to") == "END"}
+    start_nodes = explicit_entries or legacy_entries
+    end_nodes = explicit_outputs or legacy_outputs
+
+    # Route records connect Agents only. Convert old START/END route syntax to
+    # equivalent metadata for validation while accepting both formats.
+    normalized_routes = [r for r in routes if r.get("from") not in ("START", "END")
+                         and r.get("to") not in ("START", "END")]
     for i, route in enumerate(routes):
         frm = route.get("from", "")
         to = route.get("to", "")
-        if frm not in agent_names:
+        if frm not in agent_names and frm not in ("START", "END"):
             errors.append({"line": 0, "field": f"routes[{i}].from", "message": f"引用不存在的 agent: '{frm}'"})
-        if to not in agent_names:
+        if to not in agent_names and to not in ("START", "END"):
             errors.append({"line": 0, "field": f"routes[{i}].to", "message": f"引用不存在的 agent: '{to}'"})
+        if frm == "END" or to == "START":
+            errors.append({"line": 0, "field": f"routes[{i}]", "message": "连线方向无效：START 只能出边，END 只能入边"})
         if frm == to and route.get("type") != "fork":
             errors.append({"line": 0, "field": f"routes[{i}]", "message": f"自环连线仅在 fork 类型中允许: {frm} → {to}"})
 
     # 检测循环引用 (BFS)
+    for i, name in enumerate(sorted(start_nodes)):
+        if name not in agent_names:
+            errors.append({"line": 0, "field": f"spec.entrypoints[{i}]", "message": f"开始入口引用不存在的 agent: '{name}'"})
+    for i, name in enumerate(sorted(end_nodes)):
+        if name not in agent_names:
+            errors.append({"line": 0, "field": f"spec.outputs[{i}]", "message": f"结束输出引用不存在的 agent: '{name}'"})
+
     adj: dict[str, list[str]] = {n: [] for n in agent_names}
-    for route in routes:
+    for route in normalized_routes:
         frm = route.get("from", "")
         to = route.get("to", "")
         if frm in adj and to in adj:
@@ -147,11 +177,51 @@ def _check_dag(agents: list[dict], routes: list[dict]) -> list[dict]:
                 errors.append({"line": 0, "field": "spec.routes", "message": "拓扑存在循环引用，必须为 DAG"})
                 break
 
+    # 调用时从 entrypoints 输入开始执行，并从 outputs 收集输出。
+    if agent_names:
+        graph: dict[str, list[str]] = {name: [] for name in agent_names}
+        reverse: dict[str, list[str]] = {name: [] for name in agent_names}
+        for route in normalized_routes:
+            frm, to = route.get("from", ""), route.get("to", "")
+            if frm in graph and to in graph:
+                graph[frm].append(to)
+                reverse[to].append(frm)
+        if not start_nodes:
+            errors.append({"line": 0, "field": "spec.entrypoints", "message": "至少需要一个开始入口"})
+        if not end_nodes:
+            errors.append({"line": 0, "field": "spec.outputs", "message": "至少需要一个结束输出"})
+        reachable = set(start_nodes) & agent_names
+        pending = list(reachable)
+        while pending:
+            current = pending.pop()
+            for target in graph.get(current, []):
+                if target not in reachable:
+                    reachable.add(target)
+                    pending.append(target)
+        unreachable = sorted(agent_names - reachable)
+        if unreachable:
+            errors.append({"line": 0, "field": "spec.routes", "message": f"这些 Agent 无法从开始入口到达: {', '.join(unreachable)}"})
+        reaches_output = set(end_nodes) & agent_names
+        pending = list(reaches_output)
+        while pending:
+            current = pending.pop()
+            for source in reverse.get(current, []):
+                if source not in reaches_output:
+                    reaches_output.add(source)
+                    pending.append(source)
+        without_output = sorted(agent_names - reaches_output)
+        if without_output:
+            errors.append({"line": 0, "field": "spec.outputs", "message": f"这些 Agent 无法到达结束输出: {', '.join(without_output)}"})
+
     # 检测孤立节点（单节点允许无路由）
     referenced = set()
+    referenced.update(start_nodes)
+    referenced.update(end_nodes)
     for route in routes:
-        referenced.add(route.get("from", ""))
-        referenced.add(route.get("to", ""))
+        if route.get("from") in agent_names:
+            referenced.add(route.get("from"))
+        if route.get("to") in agent_names:
+            referenced.add(route.get("to"))
     if len(agent_names) > 1:
         for n in agent_names:
             if n not in referenced:
@@ -184,6 +254,20 @@ def validate_yaml(yaml_str: str, strict: bool = True) -> dict:
     if not isinstance(doc, dict):
         return {"valid": False, "errors": [{"line": 0, "field": "", "message": f"YAML 顶层必须是对象，实际为: {type(doc).__name__}"}]}
 
+    # Scenes used to store Agent ids in workflow_id. Mirror the canonical
+    # agent_id for validation and legacy consumers, so rolling deployments and
+    # saved YAML from either generation use the same Agent identity.
+    spec = doc.get("spec")
+    if isinstance(spec, dict) and isinstance(spec.get("agents"), list):
+        for item in spec["agents"]:
+            if not isinstance(item, dict) or not isinstance(item.get("spec"), dict):
+                continue
+            agent_spec = item["spec"]
+            if agent_spec.get("agent_id") is not None and agent_spec.get("workflow_id") is None:
+                agent_spec["workflow_id"] = agent_spec["agent_id"]
+            elif agent_spec.get("workflow_id") is not None and agent_spec.get("agent_id") is None:
+                agent_spec["agent_id"] = agent_spec["workflow_id"]
+
     # 3. 嵌套深度
     depth = _check_nesting(doc)
     if depth > MAX_NESTING_DEPTH:
@@ -209,7 +293,8 @@ def validate_yaml(yaml_str: str, strict: bool = True) -> dict:
 
     # 6. 拓扑 DAG 校验
     routes = doc.get("spec", {}).get("routes", [])
-    dag_errors = _check_dag(agents, routes)
+    spec = doc.get("spec", {})
+    dag_errors = _check_dag(agents, routes, spec.get("entrypoints"), spec.get("outputs"))
     errors.extend(dag_errors)
 
     if errors:

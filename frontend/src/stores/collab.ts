@@ -20,10 +20,11 @@ export interface Task {
   id: number;
   title: string;
   description: string;
+  project_id: number | null;
   status: TaskStatus;
   status_category: 'unstarted' | 'started' | 'done' | 'closed';
   triage_state: 'needs_triage' | 'triaged';
-  assignee_kind: 'member' | 'agent' | 'squad' | null;
+  assignee_kind: 'member' | 'agent' | 'team' | 'squad' | null;
   assignee_id: string | null;
   priority: number;
   due_date: string | null;
@@ -112,19 +113,19 @@ interface CollabState {
     mine?: boolean;
     status?: string;
     triageState?: 'needs_triage' | 'triaged';
-    assigneeKind?: 'member' | 'agent' | 'squad';
+    assigneeKind?: 'member' | 'agent' | 'team' | 'squad';
     assigneeId?: string;
   }) => Promise<void>;
   // v26：Agent 详情「工作」栏——按本 Agent 过滤，**不污染看板的全局 tasks 态**（只返回不 set）
   fetchTasksForAgent: (agentId: number) => Promise<{ tasks: Task[]; error: string | null }>;
   createTask: (payload: {
     title: string; description?: string;
-    assignee_kind?: 'member' | 'agent' | 'squad' | null; assignee_id?: string | null;
+    assignee_kind?: 'member' | 'agent' | 'team' | 'squad' | null; assignee_id?: string | null;
     priority?: number;
   }) => Promise<WriteResult>;
   moveStatus: (id: number, status: TaskStatus, evidence?: object[]) => Promise<WriteResult>;
   // v25 R25-8：`start=true` = 确认层「开始」（当场建 run）；缺省 = 「先不开工」只登记
-  assign: (id: number, kind: 'member' | 'agent' | 'squad', assigneeId: string,
+  assign: (id: number, kind: 'member' | 'agent' | 'team' | 'squad', assigneeId: string,
            start?: boolean) => Promise<WriteResult>;
   triage: (id: number) => Promise<WriteResult>;
 

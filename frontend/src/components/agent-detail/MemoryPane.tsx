@@ -36,7 +36,7 @@ export default function MemoryPane({ agentId }: { agentId: number }) {
   var saveMemory = function () {
     fetch('/api/agents/' + agentId + '/memory', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(Object.assign({}, memForm, { value: (function () { try { return JSON.parse(memForm.value); } catch (e) { return memForm.value; } })() })),
+      body: JSON.stringify(Object.assign({}, memForm, { value: (function () { try { return JSON.parse(memForm.value); } catch { return memForm.value; } })() })),
     }).then(function (r) { return r.json(); }).then(function (d) {
       if (d.ok) { setShowMemForm(false); setMemForm({ channel: 'web', key: '', value: '', memory_type: 'fact', priority: 5 }); loadMemories(); loadMemoryStats(); }
     });
@@ -55,7 +55,7 @@ export default function MemoryPane({ agentId }: { agentId: number }) {
           return (
             <div key={ch} style={{ background: 'var(--bg-card)', borderRadius: 8, padding: 12, border: '1px solid var(--border)', textAlign: 'center' }}>
               <div style={{ fontSize: 18 }}>{chIcon(ch)}</div>
-              <div style={{ fontSize: 20, fontWeight: 700, fontFamily: 'var(--font-mono)', color: 'var(--color-primary)' }}>{s.total}</div>
+              <div style={{ fontSize: 20, fontWeight: 700, fontFamily: 'var(--font-mono)', color: 'var(--blue)' }}>{s.total}</div>
               <div style={{ fontSize: 10, color: 'var(--text-dim)' }}>{ch}</div>
               <div style={{ fontSize: 9, color: 'var(--text-dim)' }}>{Object.keys(s.types || {}).join(', ')}</div>
             </div>

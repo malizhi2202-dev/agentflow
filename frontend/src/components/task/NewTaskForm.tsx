@@ -114,7 +114,7 @@ export default function NewTaskForm({
       />
 
       <p className="page-note">
-        负责人可空（空 = 未指派）。创建后若负责人 = Agent / 小队，弹「即将开跑谁」确认层——
+        负责人可空（空 = 未指派）。创建后若负责人 = Agent / 团队，弹「即将开跑谁」确认层——
         本项停在停车闸内，「开始」灰置、只登记（深链复用 board.html#md-assign-confirm，不复制第二套弹层）。
         复核人 / 证据要求（done 需证据 + 同伴复核）后端未接入字段，本页只作提示。
       </p>

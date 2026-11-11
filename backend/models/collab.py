@@ -2,7 +2,7 @@
 
 设计口径（PRODUCT-DESIGN v20 §1.6.2 P1-4 · §6.0 ⑫）：
 - **任务 = 上下文容器**：`status`（四类状态 + blocked）与 `triage_state` 是**正交**两维；
-  状态标签不授予行为，进入状态也不启动 Agent。
+  离开 backlog 的状态要同时满足已受理、已指派给 Agent/小队才会自动派发。
 - **负责人三轨**：`assignee_kind ∈ {member, agent, squad}` + `assignee_id`（波 4 再与外键对齐）。
 - **任务 ↔ 运行**：`work_item_runs` 连接表，一次运行一条；失败/成功都可回放。
 - **收件箱 = 指针，不是副本**：只记「哪儿、动了什么、为什么值得你看」，全文在任务上。
@@ -29,7 +29,7 @@ STATUS_CATEGORY: dict[str, str] = {
 # 「交还给人」的状态：任务进入这些状态后，其历史运行失败通知自愈归档（blocked 显式例外）
 HANDED_BACK_TO_HUMAN: frozenset[str] = frozenset({"in_review", "done", "cancelled"})
 
-ASSIGNEE_KINDS: frozenset[str] = frozenset({"member", "agent", "squad"})
+ASSIGNEE_KINDS: frozenset[str] = frozenset({"member", "agent", "team", "squad"})
 TRIAGE_STATES: frozenset[str] = frozenset({"needs_triage", "triaged"})
 
 
@@ -41,6 +41,7 @@ class WorkItem(Base):
     description: Mapped[str] = mapped_column(Text, default="")
     # 任务归属（波 4 建 Team 后回填；现在可空 = 未归属）
     team_id: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
+    project_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
     creator_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
     status: Mapped[str] = mapped_column(String(24), default="backlog", index=True)
     triage_state: Mapped[str] = mapped_column(String(16), default="needs_triage", index=True)
@@ -78,6 +79,7 @@ class WorkItem(Base):
             "title": self.title,
             "description": self.description,
             "team_id": self.team_id,
+            "project_id": self.project_id,
             "creator_id": self.creator_id,
             "status": self.status,
             "status_category": self.status_category,

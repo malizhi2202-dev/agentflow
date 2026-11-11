@@ -83,10 +83,11 @@ class TestServiceGate(_Base):
             ts.assert_can_manage_squad(self.db, row, ALICE)
         ts.assert_can_manage_squad(self.db, row, ADMIN)   # 管理员仍然可以
 
-    def test_read_paths_are_not_gated(self):
-        # 读不做授权：任何登录用户都能列表/详情（列表本就是组织公开信息）
-        self.assertTrue(ts.list_squads(self.db))
-        self.assertIsNotNone(ts._squad(self.db, "code-review"))
+    def test_read_uses_team_visibility(self):
+        self.assertEqual(len(ts.list_squads(self.db, ALICE)), 1)
+        self.assertEqual(ts.list_squads(self.db, BOB), [])
+        with self.assertRaises(ts.NotFound):
+            ts.assert_can_read_squad(self.db, self.squad, BOB)
 
 
 class TestRouteGate(_Base):
@@ -166,11 +167,12 @@ class TestRouteGate(_Base):
                                       json={"member_kind": "agent", "member_id": "9"})
         self.assertEqual(r.status_code, 200, r.text)
 
-    def test_read_still_public(self):
+    def test_read_requires_membership(self):
         self._carol_squad()
         c = self._client("bob")
         self.assertEqual(c.get("/api/squads").status_code, 200)
-        self.assertEqual(c.get("/api/squads/carol-squad").status_code, 200)
+        self.assertEqual(c.get("/api/squads").json()["squads"], [])
+        self.assertEqual(c.get("/api/squads/carol-squad").status_code, 404)
 
     def test_archive_and_assign_are_gated(self):
         self._carol_squad()

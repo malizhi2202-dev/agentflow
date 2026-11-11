@@ -4,30 +4,19 @@ import YamlEditor from '../components/YamlEditor';
 import OrchestrationCanvas from '../components/OrchestrationCanvas';
 import EdgeEditor from '../components/EdgeEditor';
 import AgentNodePool from '../components/AgentNodePool';
-import TopologyMonitor from '../components/TopologyMonitor';
 import { useOrchestration, AgentPoolItem } from '../stores/orchestration';
 import { yamlToTopology, topologyToYaml, defaultEdgeConfig, EdgeConfig, agentNameToId } from '../lib/orchestration-sync';
-import { Save, RotateCcw, Eye, FileText, FileCode } from 'lucide-react';
+import { Save, Eye, FileCode } from 'lucide-react';
 import type { Connection } from '@xyflow/react';
+import type { Edge } from '@xyflow/react';
 
 const DEFAULT_YAML = `apiVersion: ai-platform/v1
 kind: AgentOrchestration
 metadata:
-  name: my-orchestration
+  name: 新建场景
 spec:
-  agents:
-    - name: reviewer
-      kind: Agent
-      spec:
-        runtime: hermes
-        model:
-          provider: cli
-          name: runtime-default
-        workflow_id: 1
-  routes:
-    - from: reviewer
-      to: reviewer
-      type: sequential
+  agents: []
+  routes: []
 `;
 
 export default function OrchestrationPage() {
@@ -43,8 +32,8 @@ export default function OrchestrationPage() {
   const [applyResult, setApplyResult] = useState<any>(null);
   const [validateResult, setValidateResult] = useState<any>(null);
   const [loading, setLoading] = useState(false);
-  const [activeOrchId, setActiveOrchId] = useState<number | null>(null);
-  const [orchName, setOrchName] = useState('my-orchestration');
+  const [orchName, setOrchName] = useState('新建场景');
+  const [sceneId, setSceneId] = useState<number | null>(null);
   const [syncMsg, setSyncMsg] = useState(''); // 同步/保存反馈
 
   const canvasDirtyRef = useRef(false);
@@ -60,18 +49,20 @@ export default function OrchestrationPage() {
     const match = path.match(/\/orchestration\/(\d+)\/edit/);
     if (match) {
       const id = parseInt(match[1]);
+      setSceneId(id);
       fetch(`/api/orchestration/${id}`)
         .then((r) => r.json())
         .then((d) => {
           setYamlContent(d.yaml_raw || '');
-          setActiveOrchId(id);
           setOrchName(d.name || 'my-orchestration');
           if (d.edges_json) {
             d.edges_json.forEach((ec: EdgeConfig) => setEdgeConfig(ec.id, ec));
           }
         });
-    } else if (!yamlContent) {
-      setYamlContent(DEFAULT_YAML);
+    } else {
+      const generatedName = `场景-${new Date().toISOString().slice(0, 16).replace(/[T:]/g, '-')}`;
+      setOrchName(generatedName);
+      setYamlContent(DEFAULT_YAML.replace('新建场景', generatedName));
     }
     fetchNodePool();
   }, []);
@@ -85,15 +76,7 @@ export default function OrchestrationPage() {
       const text = showYaml ? yamlContent : '';
       if (!text) return;
       const { nodes: agentNodes, edges, edgeConfigs: ecs } = yamlToTopology(text);
-      // Prepend Start + append End（跳过yaml里已经叫start/end的）
-      const hasStart = agentNodes.some((n: any) => n.id === 'start');
-      const hasEnd = agentNodes.some((n: any) => n.id === 'end');
-      const allNodes = [
-        ...(hasStart ? [] : [{ id: 'start', type: 'startNode', position: { x: 80, y: 250 }, data: { label: 'START' } }]),
-        ...agentNodes.filter((n: any) => n.id !== 'start' && n.id !== 'end'),
-        ...(hasEnd ? [] : [{ id: 'end', type: 'endNode', position: { x: 80 + agentNodes.length * 260 + 200, y: 250 }, data: { label: 'END' } }]),
-      ];
-      setTopologyState({ nodes: allNodes as any, edges });
+      setTopologyState({ nodes: agentNodes, edges });
       ecs.forEach((ec, id) => setEdgeConfig(id, ec));
       yamlDirtyRef.current = false;
     }, 300);
@@ -138,24 +121,66 @@ export default function OrchestrationPage() {
     if (!connection.source || !connection.target) return;
     const sourceNode = topologyState.nodes.find((n: any) => n.id === connection.source);
     const targetNode = topologyState.nodes.find((n: any) => n.id === connection.target);
+    if (!sourceNode || !targetNode || sourceNode.type === 'endNode' || targetNode.type === 'startNode') {
+      setSyncMsg('连线方向无效：开始节点只能出边，结束节点只能入边');
+      setTimeout(() => setSyncMsg(''), 2500);
+      return;
+    }
     const sourceName = sourceNode?.data?.label || connection.source;
     const targetName = targetNode?.data?.label || connection.target;
 
     // 稳定 edge ID：基于源/目标名称
-    const baseEdgeId = `edge-${sourceName}-${targetName}`;
-    const existingCount = topologyState.edges.filter((e: any) => e.id.startsWith(baseEdgeId)).length;
+    const baseEdgeId = `edge-${connection.source}-${connection.target}`;
+    const existingCount = topologyState.edges.filter((e: any) => e.source === connection.source && e.target === connection.target).length;
     const edgeId = existingCount === 0 ? baseEdgeId : `${baseEdgeId}-${existingCount + 1}`;
 
     const newEdge = {
       id: edgeId, source: connection.source, target: connection.target,
       type: 'sequential', label: '顺序',
-      markerEnd: { type: 'arrowclosed' as const, width: 14, height: 14, color: 'rgba(84,140,240,0.5)' },
-      style: { stroke: 'rgba(255,255,255,0.15)', strokeWidth: 1.5 },
+      markerEnd: { type: 'arrowclosed' as const, width: 16, height: 16, color: '#273449' },
+      style: { stroke: '#273449', strokeWidth: 2.5 },
     };
     setTopologyState({ nodes: topologyState.nodes, edges: [...topologyState.edges, newEdge] });
     setEdgeConfig(edgeId, defaultEdgeConfig(edgeId, sourceName, targetName));
     setSelectedEdge(edgeId);
   }, [topologyState.nodes, topologyState.edges]);
+
+  const isValidConnection = useCallback((connection: Connection) => {
+    const sourceNode = topologyState.nodes.find((n: any) => n.id === connection.source);
+    const targetNode = topologyState.nodes.find((n: any) => n.id === connection.target);
+    return !!sourceNode && !!targetNode && sourceNode.type !== 'endNode' && targetNode.type !== 'startNode';
+  }, [topologyState.nodes]);
+
+  // 拖动已有连线的端点，更新图数据与旁路连线配置，保存时会一并写入 YAML。
+  const handleReconnect = useCallback((edge: Edge, connection: Connection) => {
+    if (!connection.source || !connection.target) return;
+    const fromNode = topologyState.nodes.find((n: any) => n.id === connection.source);
+    const toNode = topologyState.nodes.find((n: any) => n.id === connection.target);
+    if (!fromNode || !toNode) return;
+    if (fromNode.type === 'endNode' || toNode.type === 'startNode') {
+      setSyncMsg('连线方向无效：开始节点只能出边，结束节点只能入边');
+      setTimeout(() => setSyncMsg(''), 2500);
+      return;
+    }
+    const routeName = (node: any) => node.id === 'scene-start' ? 'START'
+      : node.id === 'scene-end' ? 'END' : (node.data?.label || node.id);
+    const source = routeName(fromNode);
+    const target = routeName(toNode);
+    setTopologyState({
+      nodes: topologyState.nodes,
+      edges: topologyState.edges.map((item: any) => item.id === edge.id ? {
+        ...item,
+        source: connection.source!,
+        target: connection.target!,
+        sourceHandle: connection.sourceHandle,
+        targetHandle: connection.targetHandle,
+      } : item),
+    });
+    const previous = edgeConfigs.get(edge.id) || defaultEdgeConfig(edge.id, source, target);
+    setEdgeConfig(edge.id, { ...previous, source, target });
+    setSyncMsg('连线目标已更新，请保存场景');
+    setTimeout(() => setSyncMsg(''), 2500);
+  }, [topologyState, edgeConfigs, setTopologyState, setEdgeConfig]);
 
   const handleEdgeClick = useCallback((edgeId: string) => {
     setSelectedEdge(edgeId);
@@ -193,21 +218,36 @@ export default function OrchestrationPage() {
       data: { label: agent.name, model: agent.model_name, runtime: agent.runtime, badge: agent.runtime, status: 'not_started', agentId: agent.id },
     };
     const newNodes = [...topologyState.nodes, newNode];
-    setTopologyState({ nodes: newNodes, edges: topologyState.edges });
+    const agentNodes = topologyState.nodes.filter((node: any) => node.type === 'orchestrationNode');
+    if (agentNodes.length === 0) {
+      const startEdgeId = `edge-scene-start-${nodeId}`;
+      const endEdgeId = `edge-${nodeId}-scene-end`;
+      const startEdge = { id: startEdgeId, source: 'scene-start', target: nodeId, type: 'sequential', label: '输入', markerEnd: { type: 'arrowclosed' as const, color: '#273449' }, style: { stroke: '#273449', strokeWidth: 2.5 } };
+      const endEdge = { id: endEdgeId, source: nodeId, target: 'scene-end', type: 'sequential', label: '输出', markerEnd: { type: 'arrowclosed' as const, color: '#273449' }, style: { stroke: '#273449', strokeWidth: 2.5 } };
+      setTopologyState({ nodes: newNodes, edges: [...topologyState.edges, startEdge, endEdge] });
+      setEdgeConfig(startEdgeId, defaultEdgeConfig(startEdgeId, 'START', agent.name));
+      setEdgeConfig(endEdgeId, defaultEdgeConfig(endEdgeId, agent.name, 'END'));
+    } else {
+      setTopologyState({ nodes: newNodes, edges: topologyState.edges });
+    }
   }, [topologyState, edgeConfigs, orchName]);
 
   const handleApply = async () => {
     setLoading(true);
-    // 先同步画布 → YAML 确保提交最新状态，设置脏标记阻止反向覆盖
-    const yaml = topologyToYaml(topologyState.nodes, topologyState.edges, edgeConfigs, orchName);
-    canvasDirtyRef.current = true;
-    setYamlContent(yaml);
-    const ecArr: EdgeConfig[] = [];
-    edgeConfigs.forEach((v) => ecArr.push(v));
-    const result = await applyYaml(yaml, ecArr);
-    setApplyResult(result);
-    setLoading(false);
-    if (result?.orchestration_id) setActiveOrchId(result.orchestration_id);
+    setApplyResult(null);
+    try {
+      const yaml = topologyToYaml(topologyState.nodes, topologyState.edges, edgeConfigs, orchName);
+      canvasDirtyRef.current = true;
+      setYamlContent(yaml);
+      const ecArr: EdgeConfig[] = Array.from(edgeConfigs.values());
+      const result = await applyYaml(yaml, ecArr, sceneId);
+      setApplyResult(result);
+      if (result.ok && result.scene_id) setSceneId(result.scene_id);
+    } catch (error: any) {
+      setApplyResult({ ok: false, detail: error?.message || '保存场景失败' });
+    } finally {
+      setLoading(false);
+    }
   };
 
   const handleValidate = async () => {
@@ -257,13 +297,14 @@ export default function OrchestrationPage() {
         display: 'flex', alignItems: 'center', gap: 10, padding: '10px 16px',
         borderBottom: '1px solid var(--border)', background: 'var(--bg-card)',
       }}>
-        <a href="/orchestration" style={{ fontSize: 11, color: 'var(--text-secondary)', textDecoration: 'none' }}>← 列表</a>
-        <span style={{ fontFamily: "'JetBrains Mono', monospace", fontWeight: 600, fontSize: 14 }}>Agent 编排</span>
+        <a href="/orchestration" style={{ fontSize: 11, color: 'var(--text-secondary)', textDecoration: 'none' }}>← 场景列表</a>
+        <span style={{ fontFamily: "'JetBrains Mono', monospace", fontWeight: 600, fontSize: 14 }}>场景画布</span>
+        <span title="将鼠标移到连线端点，出现圆形拖动手柄后拖到新目标节点" style={{ fontSize: 10, color: 'var(--text-muted)' }}>重连：悬停端点后拖动圆点</span>
         <input
           style={{ width: 180, padding: '4px 10px', background: 'var(--bg-input)', border: '1px solid var(--border)', borderRadius: 'var(--r-sm)', color: 'var(--text)', fontSize: 12 }}
           value={orchName}
           onChange={(e) => setOrchName(e.target.value)}
-          placeholder="编排名称"
+          placeholder="场景名称"
         />
         <div style={{ flex: 1 }} />
         {syncMsg && <span style={{ fontSize: 11, color: syncMsg.startsWith('✅') ? '#5cb878' : '#e05555', fontWeight: 500 }}>{syncMsg}</span>}
@@ -277,7 +318,7 @@ export default function OrchestrationPage() {
           <Eye size={12} /> Validate
         </button>
         <button className="btn btn-primary" onClick={handleApply} disabled={loading} style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '6px 14px', background: 'var(--color-primary)', color: '#fff', border: 'none', borderRadius: 'var(--r-sm)', cursor: 'pointer', fontSize: 11 }}>
-          {loading ? 'Deploying...' : <><RotateCcw size={12} /> Apply</>}
+          {loading ? '保存中…' : <><Save size={12} /> 保存场景</>}
         </button>
       </div>
 
@@ -293,18 +334,21 @@ export default function OrchestrationPage() {
 
         {/* Canvas — 占满剩余宽度 */}
         <div style={{ flex: 1, position: 'relative', overflow: 'hidden' }}>
-          {topologyState.nodes.length === 0 && (
+          {topologyState.nodes.filter((node: any) => node.type === 'orchestrationNode').length === 0 && (
             <div style={{ position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%,-50%)', zIndex: 10, color: 'var(--text-muted)', textAlign: 'center' }}>
-              <p style={{ fontSize: 14 }}>⏳ 正在加载编排拓扑...</p>
-              <p style={{ fontSize: 10 }}>如果持续显示，请检查 YAML 中是否有 agents 定义</p>
+              <p style={{ fontSize: 14 }}>从左侧拖入 Agent，或点击 Agent 加入场景</p>
+              <p style={{ fontSize: 10 }}>开始接收调用输入；结束节点把末端结果返回给调用方</p>
             </div>
           )}
           <OrchestrationCanvas
             nodes={topologyState.nodes}
             edges={topologyState.edges}
+            edgeConfigs={edgeConfigs}
             onNodesChange={handleNodesChange}
             onEdgesChange={handleEdgesChange}
             onConnect={handleConnect}
+            onReconnect={handleReconnect}
+            isValidConnection={isValidConnection}
             onEdgeClick={handleEdgeClick}
             onNodeDetailClick={handleNodeDetailClick}
             onDrop={handleDrop}
@@ -332,7 +376,7 @@ export default function OrchestrationPage() {
               )}
               {applyResult && (
                 <div style={{ padding: '6px 12px', borderRadius: 'var(--r-sm)', background: applyResult.ok ? 'var(--green-bg)' : 'var(--red-bg)', border: `1px solid ${applyResult.ok ? '#5cb878' : '#e05555'}`, fontSize: 10, color: applyResult.ok ? '#5cb878' : '#e05555' }}>
-                  {applyResult.ok ? `✅ 部署成功 — ID: ${applyResult.orchestration_id}` : `❌ ${applyResult.detail || '部署失败'}`}
+                  {applyResult.ok ? `✅ 场景已保存 — ID: ${applyResult.scene_id || applyResult.orchestration_id}` : `❌ ${Array.isArray(applyResult.detail) ? applyResult.detail[0]?.message : applyResult.detail || '保存失败'}`}
                 </div>
               )}
             </div>

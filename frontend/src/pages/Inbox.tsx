@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
-import { AlertCircle, Archive, Check, Inbox as InboxIcon, RefreshCw } from 'lucide-react';
+import { AlertCircle, Archive, Check, RefreshCw } from 'lucide-react';
 import { useCollab, type InboxEntry } from '../stores/collab';
+import Pagination from '../components/ui/Pagination';
+import { useClientPagination } from '../components/ui/useClientPagination';
 
 const EVENT_LABEL: Record<string, string> = {
   assigned: '指派给我', unassigned: '取消指派', mentioned: '被提及', comment: '新评论',
@@ -70,6 +72,8 @@ export default function Inbox() {
     fetchInbox, readAll, archiveRead,
   } = useCollab();
   const [notice, setNotice] = useState<string | null>(null);
+  const actionPagination = useClientPagination(actionRequired, 20, 'inbox-action');
+  const mutedPagination = useClientPagination(muted, 20, 'inbox-muted');
 
   useEffect(() => { fetchInbox(); }, [fetchInbox]);
 
@@ -107,8 +111,9 @@ export default function Inbox() {
         <div style={{ background: 'var(--bg-panel)', border: '1px solid var(--border)', borderRadius: 'var(--r-sm)', overflow: 'hidden' }}>
           {actionRequired.length === 0
             ? <div style={{ padding: 12, color: 'var(--text-muted)', fontSize: 12 }}>没有需要你处理的事。</div>
-            : actionRequired.map((e) => <Row key={e.id} entry={e} />)}
+            : actionPagination.items.map((e) => <Row key={e.id} entry={e} />)}
         </div>
+        <Pagination {...actionPagination} pageSize={20} onPageChange={actionPagination.setPage} />
       </section>
 
       <section aria-label="其余">
@@ -118,8 +123,9 @@ export default function Inbox() {
         <div style={{ background: 'var(--bg-panel)', border: '1px solid var(--border)', borderRadius: 'var(--r-sm)', overflow: 'hidden' }}>
           {muted.length === 0
             ? <div style={{ padding: 12, color: 'var(--text-muted)', fontSize: 12 }}>暂无其它通知。</div>
-            : muted.map((e) => <Row key={e.id} entry={e} />)}
+            : mutedPagination.items.map((e) => <Row key={e.id} entry={e} />)}
         </div>
+        <Pagination {...mutedPagination} pageSize={20} onPageChange={mutedPagination.setPage} />
       </section>
     </div>
   );

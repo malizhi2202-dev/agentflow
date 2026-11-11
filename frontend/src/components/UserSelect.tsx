@@ -9,7 +9,6 @@ interface Props {
 export default function UserArea({ collapsed, onNavigateProfile }: Props) {
   const { currentUser, isAdmin, logout } = useAuth();
   const curName = currentUser?.name || '...';
-  const curRole = currentUser?.role || 'user';
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>

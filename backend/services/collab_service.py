@@ -69,7 +69,9 @@ def create_item(db: Session, creator: str, title: str, description: str = "",
                 assignee_kind: str | None = None, assignee_id: str | None = None,
                 priority: int = 50, due_date: str | None = None,
                 parent_id: int | None = None, team_id: str | None = None,
-                accountable_id: str | None = None) -> WorkItem:
+                accountable_id: str | None = None,
+                project_id: int | None = None, status: str = "backlog",
+                triage_state: str = "needs_triage") -> WorkItem:
     if not title.strip():
         raise ValueError("title 不能为空")
     if not (creator or "").strip():
@@ -81,8 +83,10 @@ def create_item(db: Session, creator: str, title: str, description: str = "",
         raise ValueError("给了 assignee_id 就必须给 assignee_kind")
     item = WorkItem(
         title=title.strip(), description=description or "", creator_id=creator,
+        status=status, triage_state=triage_state,
         assignee_kind=assignee_kind, assignee_id=assignee_id,
         priority=priority, due_date=due_date, parent_id=parent_id, team_id=team_id,
+        project_id=project_id,
         # R8-2：创建者（人类）即 originator；accountable 缺省同源
         originator_id=creator, accountable_id=accountable_id or creator,
     )
@@ -258,6 +262,138 @@ def run_from_assignment(db: Session, item: WorkItem, actor: str,
     run_id = f"assign-{datetime.datetime.utcnow().strftime('%Y%m%d%H%M%S')}-{agent_id}"
     return record_run(db, item, run_id, status="queued", agent_id=agent_id,
                       summary=f"指派开跑（触发源=指派 · actor={actor} · 执行={result.get('agent_name', agent_id)}）")
+
+
+def queue_auto_dispatch(db: Session, item: WorkItem, actor: str) -> WorkItemRun | None:
+    """Multica 式触发：已受理、离开 backlog 的 Agent/小队任务自动入队。"""
+    if item.status in ("backlog", "done", "cancelled") or item.triage_state != "triaged":
+        return None
+    dispatch_item = item
+    agent_id: int | None = None
+    if item.assignee_kind == "agent":
+        try:
+            agent_id = int(item.assignee_id or "")
+        except ValueError:
+            return None
+    elif item.assignee_kind == "squad":
+        from models.teams import Squad
+        # 小队实际由 leader 子任务承接。仅当父任务离开 backlog 后才唤醒 leader。
+        try:
+            squad = db.query(Squad).filter(Squad.id == int(item.assignee_id or ""), Squad.status == "active").first()
+        except ValueError:
+            squad = None
+        if squad:
+            agent_id = squad.leader_agent_id
+            dispatch_item = db.query(WorkItem).filter(
+                WorkItem.parent_id == item.id, WorkItem.squad_id == squad.id,
+                WorkItem.is_leader_task == 1,
+            ).order_by(WorkItem.id.desc()).first() or item
+            if dispatch_item is not item:
+                dispatch_item.status = "todo"
+                dispatch_item.triage_state = "triaged"
+                db.commit()
+    elif item.assignee_kind == "team":
+        from models.teams import Team
+        try:
+            team = db.query(Team).filter(Team.id == int(item.assignee_id or ""), Team.status == "active").first()
+        except ValueError:
+            team = None
+        if team and team.leader_agent_id:
+            agent_id = team.leader_agent_id
+            dispatch_item = db.query(WorkItem).filter(
+                WorkItem.parent_id == item.id,
+                WorkItem.is_leader_task == 1,
+                WorkItem.assignee_id == str(agent_id),
+                WorkItem.description.contains(f"[team:{team.id}]"),
+            ).order_by(WorkItem.id.desc()).first() or item
+            if dispatch_item is not item:
+                dispatch_item.status = "todo"
+                dispatch_item.triage_state = "triaged"
+                db.commit()
+    if not agent_id:
+        return None
+    # 同一任务只有一个未完成的 Agent run；避免重复状态保存造成重复调用。
+    active = db.query(WorkItemRun).filter(
+        WorkItemRun.work_item_id == dispatch_item.id,
+        WorkItemRun.agent_id == agent_id,
+        WorkItemRun.status.in_(("queued", "running")),
+    ).first()
+    if active:
+        return None
+    run_id = f"task-{dispatch_item.id}-{datetime.datetime.utcnow().strftime('%Y%m%d%H%M%S%f')}"
+    return record_run(db, dispatch_item, run_id, status="queued", agent_id=agent_id,
+                      summary=f"自动派发 · {item.assignee_kind} · 触发人 {actor}")
+
+
+def execute_queued_task_run(run_id: str, task_id: int, agent_id: int) -> None:
+    """后台执行一条已持久化的任务 run，并把模型结果写回 run 记录。"""
+    from database import SessionLocal
+    from models.agent import Agent
+
+    db = SessionLocal()
+    run = None
+    try:
+        run = db.query(WorkItemRun).filter(WorkItemRun.run_id == run_id).first()
+        if not run or run.status != "queued":
+            return
+        claimed = db.query(WorkItemRun).filter(
+            WorkItemRun.id == run.id, WorkItemRun.status == "queued",
+        ).update({"status": "running", "started_at": _now()}, synchronize_session=False)
+        db.commit()
+        if not claimed:
+            return
+        run = db.query(WorkItemRun).filter(WorkItemRun.id == run.id).first()
+        item = db.query(WorkItem).filter(WorkItem.id == task_id).first()
+        agent = db.query(Agent).filter(Agent.id == agent_id).first()
+        if not run or not item or not agent:
+            if run:
+                run.status = "failed"
+                run.summary = "自动派发失败：任务或 Agent 已不存在"
+                run.finished_at = _now()
+                db.commit()
+            return
+        if agent.status in ("archived", "disabled"):
+            raise RuntimeError(f"Agent 当前不可执行：{agent.status}")
+        if agent.total_tokens_used >= agent.token_hard_limit:
+            raise RuntimeError(f"Agent 已达到 token 硬限制（{agent.token_hard_limit}）")
+        from services.llm_providers import get_provider
+        get_provider(agent.model_provider, getattr(agent, "runtime", None))
+        if item.status == "todo":
+            item.status = "in_progress"
+            item.updated_at = _now()
+        if item.parent_id:
+            parent = db.query(WorkItem).filter(WorkItem.id == item.parent_id).first()
+            if parent and parent.status == "todo":
+                parent.status = "in_progress"
+                parent.updated_at = _now()
+        db.commit()
+        from services.chat_service import ChatService
+        project_context = ""
+        if item.project_id:
+            from models.project import Project
+            project = db.query(Project).filter(Project.id == item.project_id).first()
+            if project:
+                project_context = f"\n\n所属项目：{project.name}\n项目目标：{project.parsed_summary or project.requirement_raw or '（未填写）'}"
+        prompt = f"请执行以下任务，并在回复中说明完成情况、结果和仍需人工处理的事项。{project_context}\n\n任务：{item.title}\n\n任务说明：\n{item.description or '（无补充说明）'}"
+        response = ChatService().send_message(
+            agent_id=agent.id, content=prompt, owner_id=agent.owner_id,
+            db=db, channel_type="task",
+        )
+        message = response.get("agent_message") or {}
+        run.summary = str(message.get("content") or response.get("error") or "")[:20000]
+        run.status = "failed" if message.get("status") == "error" or response.get("error") else "succeeded"
+        run.finished_at = _now()
+        db.commit()
+    except Exception as exc:  # noqa: BLE001 — run 失败要落账，不能让队列状态悬空
+        db.rollback()
+        run = db.query(WorkItemRun).filter(WorkItemRun.run_id == run_id).first()
+        if run:
+            run.status = "failed"
+            run.summary = f"自动派发失败：{str(exc)[:1000]}"
+            run.finished_at = _now()
+            db.commit()
+    finally:
+        db.close()
 
 
 def add_comment(db: Session, item: WorkItem, actor: str, body: str,

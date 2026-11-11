@@ -21,3 +21,13 @@ lcov.info
 
 # 本地隔离工作树
 .worktrees/
+# web-delivery-acceptance 私有运行证据（目录 0700 / 文件 0600，不入库）
+.specs/web-delivery-acceptance/evidence/T01/raw/
+.specs/web-delivery-acceptance/evidence/T01/local-runtime/
+.specs/web-delivery-acceptance/.venv-t01/
+.specs/web-delivery-acceptance/evidence/T02-1/raw/
+.specs/web-delivery-acceptance/evidence/T02/raw/
+.specs/web-delivery-acceptance/evidence/T0[3-9]/raw/
+.specs/web-delivery-acceptance/evidence/T0[3-9]/local-runtime/
+.specs/web-delivery-acceptance/evidence/T1[01]/raw/
+.specs/web-delivery-acceptance/evidence/T1[01]/local-runtime/

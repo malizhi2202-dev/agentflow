@@ -176,7 +176,6 @@ export default function RsiSwitchesCard() {
             {categoryRows.map((row) => {
               const label = rsiCategoryLabel(row.category);
               const key = `rsi-${row.category}`;
-              const confirming = confirmOff === row.category;
               return (
                 <tr key={key}>
                   <td style={{ fontWeight: 500 }}>
@@ -275,11 +274,7 @@ export default function RsiSwitchesCard() {
         <span className="chip mono">声明 {rsiSurfaces.length}</span>
       </div>
       <p className="page-note">
-        四类产物各自登记 <b>可写路径模式 + 体量上限 + 结构规则 + 显式排除</b>，门禁引擎按声明判定
-        「这次提案碰没碰禁改面」——「不碰代码」是<b>路径白名单问题</b>，不是措辞问题；声明与双入口校验
-        同一真源（界面与门禁各读同一份）。<b>v25（R25-2）：四结构列已落库并被 `assert_editable` 消费</b>
-        （path_pattern 命中制 · exclusions 命中即拒 · structure_rules 逐条合取 · cap_bytes 有正文时判）；
-        未配置的项显示「—（未配置）」，属声明可选，<b>不是</b>后端缺列。
+        为每类产物配置允许修改的路径、大小上限和内容规则。系统会按这些设置检查提案；留空的规则不参与限制。
       </p>
       <div style={{ overflowX: 'auto' }}>
         <table className="tbl compact" aria-label="可改面声明（SurfaceSpec 四列）">

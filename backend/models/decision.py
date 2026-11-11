@@ -24,6 +24,7 @@ class DecisionModel(Base):
     name: Mapped[str] = mapped_column(String(128), nullable=False)
     track: Mapped[str] = mapped_column(String(16), default="local")
     kind: Mapped[str] = mapped_column(String(64), default="")
+    base_url: Mapped[str | None] = mapped_column(String(255), nullable=True)
     health: Mapped[str] = mapped_column(String(16), default="unprobed")
     latency_p95_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
     threshold: Mapped[float] = mapped_column(Float, default=0.6)
@@ -37,6 +38,7 @@ class DecisionModel(Base):
     def to_dict(self) -> dict:
         return {
             "id": self.id, "name": self.name, "track": self.track, "kind": self.kind,
+            "base_url": self.base_url,
             "health": self.health, "latency_p95_ms": self.latency_p95_ms,
             "threshold": self.threshold, "escalated": self.escalated, "fallback": self.fallback,
             "bindings": list(self.bindings or []), "enabled": bool(self.enabled),

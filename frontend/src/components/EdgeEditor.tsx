@@ -86,6 +86,15 @@ export default function EdgeEditor({ edgeId, source, target, config: initialConf
       {/* Strategy */}
       <div style={section}>
         <div style={sectionHdr}>策略</div>
+        <div style={{ marginBottom: 8 }}>
+          <div style={lbl}>连线颜色</div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <input aria-label="连线颜色" type="color" value={config.color || '#273449'}
+              onChange={(e) => update({ color: e.target.value })}
+              style={{ width: 42, height: 30, padding: 2, border: '1px solid var(--border)', borderRadius: 4, background: 'var(--bg-card)', cursor: 'pointer' }} />
+            <code style={{ fontSize: 11, color: 'var(--text-secondary)' }}>{config.color || '#273449'}</code>
+          </div>
+        </div>
         <div style={{ marginBottom: 6 }}>
           <div style={lbl}>策略类型</div>
           <select value={config.type} onChange={(e) => update({ type: e.target.value as EdgeType })} style={sel}>

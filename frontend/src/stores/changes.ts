@@ -19,19 +19,24 @@ export interface ChangeItem {
 }
 
 interface ChangeState {
-  changes: ChangeItem[]; summary: ChangeSummary | null; loading: boolean;
+  changes: ChangeItem[]; summary: ChangeSummary | null; loading: boolean; error: string | null;
   filter: { q: string; status: string; phase: string };
   fetchChanges: () => Promise<void>;
   setFilter: (f: Partial<ChangeState['filter']>) => void;
 }
 
-export const useChanges = create<ChangeState>((set, get) => ({
-  changes: [], summary: null, loading: false,
+export const useChanges = create<ChangeState>((set) => ({
+  changes: [], summary: null, loading: false, error: null,
   filter: { q: '', status: 'all', phase: 'all' },
   fetchChanges: async () => {
-    set({ loading: true });
+    set({ loading: true, error: null });
     const result = await safeFetch('/api/changes');
-    set({ changes: (result.ok && result.data ? result.data.changes : []) || [], summary: (result.ok && result.data ? result.data.summary : null) || null, loading: false });
+    set({
+      changes: (result.ok && result.data ? result.data.changes : []) || [],
+      summary: (result.ok && result.data ? result.data.summary : null) || null,
+      loading: false,
+      error: result.ok ? null : (result.error || `请求失败（HTTP ${result.status}）`),
+    });
   },
   setFilter: (f) => set((s) => ({ filter: { ...s.filter, ...f } })),
 }));

@@ -31,7 +31,6 @@ export default function OrchDocPage() {
   }, [id, mode]);
 
   const handleSave = async () => {
-    const mdContent = mode === 'md' ? content : '';
     await fetch(`/api/orchestration/${id}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
@@ -67,7 +66,7 @@ export default function OrchDocPage() {
             <FileCode size={12} /> 查看 YAML
           </a>
         )}
-        <a href={`/orchestration/${id}/edit`} style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '6px 12px', background: 'var(--bg-card)', border: '1px solid var(--color-primary)', borderRadius: 'var(--r-sm)', color: 'var(--color-primary)', textDecoration: 'none', fontSize: 11 }}>
+        <a href={`/orchestration/${id}/edit`} style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '6px 12px', background: 'var(--bg-card)', border: '1px solid var(--blue)', borderRadius: 'var(--r-sm)', color: 'var(--blue)', textDecoration: 'none', fontSize: 11 }}>
           <RotateCcw size={12} /> 编辑画布
         </a>
         <button onClick={handleSave} style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '6px 14px', background: saved ? 'var(--green)' : 'var(--color-primary)', color: '#fff', border: 'none', borderRadius: 'var(--r-sm)', cursor: 'pointer', fontSize: 11, transition: 'background var(--fast)' }}>
