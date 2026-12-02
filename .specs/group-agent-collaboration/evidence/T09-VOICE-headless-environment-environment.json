@@ -1,0 +1,52 @@
+{
+  "passed": false,
+  "schema": "af_test_1865198_332c230cad",
+  "production_database_selected": false,
+  "backend": "http://127.0.0.1:56169",
+  "frontend": "http://127.0.0.1:48531",
+  "redis": "redis://127.0.0.1:55531/0",
+  "browser_exit_code": 1,
+  "isolated_mysql_processes": [
+    {
+      "Id": 290267,
+      "db": "af_test_1865198_332c230cad",
+      "Command": "Sleep",
+      "Time": 0,
+      "State": "",
+      "Info": null
+    },
+    {
+      "Id": 290287,
+      "db": "af_test_1865198_332c230cad",
+      "Command": "Sleep",
+      "Time": 0,
+      "State": "",
+      "Info": null
+    },
+    {
+      "Id": 290297,
+      "db": "af_test_1865198_332c230cad",
+      "Command": "Sleep",
+      "Time": 0,
+      "State": "",
+      "Info": null
+    },
+    {
+      "Id": 290304,
+      "db": "af_test_1865198_332c230cad",
+      "Command": "Sleep",
+      "Time": 0,
+      "State": "",
+      "Info": null
+    },
+    {
+      "Id": 290305,
+      "db": "af_test_1865198_332c230cad",
+      "Command": "Sleep",
+      "Time": 0,
+      "State": "",
+      "Info": null
+    }
+  ],
+  "isolated_schema_dropped": true
+}

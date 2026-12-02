@@ -1,20 +1,18 @@
 /**
- * 3 · 指令与开场白
+ * 3 · 运行指令
  *
  * 人设三件（system_prompt / role_def / sop）是 T-05 落库字段，也是 `PUT /api/agents/{id}`
  * 真收录的三个键 —— 这里保留原页的三块文本域，只是搬进编号分区。
  *
- * 开场白（prompts[]，label + prompt，≤3 条）与「平台维护层」在后端都没有字段：
- * 前者 Agent 表无列，后者随部署版本拼在指令之前（不走接口）。两者都**只标未接入**，
- * 不做一个「填了也存不进去」的表单。
+ * 这里只呈现可保存的运行指令字段。
  */
-import { Section, Unwired } from './Section';
+import { Section } from './Section';
 import { F } from './fields';
 
 export function PromptSection({ data, patch }: { data: any; patch: (p: any) => void; isNew: boolean }) {
   return (
     <Section
-      id="sec3" no={3} title="指令与开场白"
+      id="sec3" no={3} title="运行指令"
       note="进执行 prompt 的只有本区三项；改了名字/描述不影响 run 行为。凭据不写进指令，一律走 6 区环境变量。"
       extra={<span className="chip info">用户层 · 可编辑</span>}
     >
@@ -39,10 +37,6 @@ export function PromptSection({ data, patch }: { data: any; patch: (p: any) => v
           style={Object.assign({}, F.mono, { minHeight: 60 })}
           placeholder={'触发: on_project_create\n输入: requirement_doc\n输出: review_report'} />
       </div>
-
-      <Unwired>
-        会话开场白与平台维护指令暂不支持配置。
-      </Unwired>
     </Section>
   );
 }

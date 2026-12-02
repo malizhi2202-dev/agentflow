@@ -11,7 +11,7 @@
  * 保存必须一次提交；分区组件零改动、pane 组件不许再持有可写草稿态。
  * 页面名归壳层 .crumb，页内不写 h1/h2。
  */
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import AgentConfigEditor from '../components/agent-config/AgentConfigEditor';
 import { useAgentDraft } from '../components/agent-config/useAgentDraft';
@@ -19,6 +19,7 @@ import OverviewPane from '../components/agent-detail/OverviewPane';
 import WorkPane from '../components/agent-detail/WorkPane';
 import MemoryPane from '../components/agent-detail/MemoryPane';
 import ChatPane from '../components/agent-detail/ChatPane';
+import { subscribeToChatEvents } from '../utils/chatEvents';
 import {
   TOP_TABS_DETAIL, TOP_TABS_CREATE,
   DEFAULT_TOP_DETAIL, DEFAULT_TOP_CREATE,
@@ -47,6 +48,48 @@ export default function AgentDetail({ agent, onBack, onSave, onDelete, saveError
   var [chatLoading, setChatLoading] = useState(false);
   var [chatError, setChatError] = useState<string | null>(null);
   var [chatConversationId, setChatConversationId] = useState<number | null>(null);
+  var [chatArchived, setChatArchived] = useState(false);
+  const chatAgentId = agent?.id;
+  const activeChatAgentId = useRef(chatAgentId);
+  activeChatAgentId.current = chatAgentId;
+
+  useEffect(() => {
+    if (!chatAgentId) return;
+    let cancelled = false;
+    setChatMessages([]); setChatConversationId(null); setChatArchived(false); setChatError(null); setChatLoading(false);
+    fetch(`/api/chat/conversations?agent_id=${chatAgentId}`)
+      .then(async response => {
+        if (!response.ok) throw new Error('会话读取失败');
+        const sessions = await response.json();
+        const latest = (Array.isArray(sessions) ? sessions : []).find((session: any) =>
+          session.channel_type === 'web' && session.project_id == null);
+        if (!latest || cancelled) return;
+        const history = await fetch(`/api/chat/${latest.id}/messages`);
+        if (!history.ok) throw new Error('历史消息读取失败');
+        const rows = await history.json();
+        if (!cancelled) { setChatConversationId(latest.id); setChatArchived(Boolean(latest.archived_at));
+          setChatMessages(Array.isArray(rows) ? rows.filter((message: any) => message.status !== 'cancelled') : []); }
+      }).catch(error => { if (!cancelled) setChatError(error.message || '会话读取失败'); });
+    return () => { cancelled = true; };
+  }, [chatAgentId]);
+
+  useEffect(() => {
+    if (tab !== 'chat' || !chatConversationId || chatLoading) return;
+    const currentAgentId = chatAgentId;
+    const refreshMessages = async () => {
+      try {
+        const response = await fetch(`/api/chat/${chatConversationId}/messages?limit=100`);
+        if (!response.ok) return;
+        const rows = await response.json();
+        if (activeChatAgentId.current === currentAgentId && Array.isArray(rows)) {
+          setChatMessages(rows.filter((message: any) => message.status !== 'cancelled'));
+        }
+      } catch { /* 下一轮继续读取 */ }
+    };
+    const interval = setInterval(() => { void refreshMessages(); }, 2000);
+    const unsubscribe = subscribeToChatEvents(chatConversationId, () => { void refreshMessages(); });
+    return () => { clearInterval(interval); unsubscribe(); };
+  }, [tab, chatConversationId, chatLoading, chatAgentId]);
 
   /** 分区 → 期望态：函数式更新，避免多个分区在同一 tick 内互相覆盖；顺手标脏 */
   var patch = function (p: any) {
@@ -55,7 +98,11 @@ export default function AgentDetail({ agent, onBack, onSave, onDelete, saveError
   };
 
   /** 概览/对话卡的「去编辑 ▸」：跳到目标栏+目标子栏 */
-  var goto = function (top: 'cap' | 'set', pane: string) {
+  var goto = function (top: 'cap' | 'set' | 'memory', pane?: string) {
+    if (top === 'memory') {
+      setTab('memory');
+      return;
+    }
     setTab(top);
     if (top === 'cap') setCapPane(pane as CapPaneId);
     else setSetPane(pane as SetPaneId);
@@ -63,23 +110,46 @@ export default function AgentDetail({ agent, onBack, onSave, onDelete, saveError
 
 
   var sendChatMessage = function (content: string) {
+    const currentAgentId = chatAgentId;
     setChatLoading(true); setChatError(null);
-    var tempMsg = { id: Date.now(), role: 'user', content: content, status: 'done', created_at: new Date().toISOString() };
+    var tempMsg = { id: -Date.now(), role: 'user', content: content, status: 'done', created_at: new Date().toISOString() };
     setChatMessages(function (prev: any[]) { return prev.concat([tempMsg]); });
     fetch('/api/agents/' + agent.id + '/chat', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ content: content, conversation_id: chatConversationId }),
-    }).then(function (r) { return r.json(); }).then(function (d) {
-      if (d.ok) {
+      body: JSON.stringify({ content: content, conversation_id: chatConversationId, async: true }),
+    }).then(async function (r) { return { ok: r.ok, data: await r.json() }; }).then(function ({ ok, data: d }) {
+      if (activeChatAgentId.current !== currentAgentId) return;
+      if (ok && d.ok) {
         setChatMessages(function (prev: any[]) { return prev.filter(function (m) { return m.id !== tempMsg.id; }).concat([d.user_message, d.agent_message]); });
         setChatConversationId(d.conversation_id);
         if (d.agent_message && d.agent_message.status === 'error') setChatError(d.agent_message.content);
       } else {
+        setChatMessages(function (prev: any[]) { return prev.filter(function (m) { return m.id !== tempMsg.id; }); });
         setChatError(d.detail || '发送失败');
       }
       setChatLoading(false);
-    }).catch(function () { setChatLoading(false); setChatError('网络错误'); });
+    }).catch(function () { if (activeChatAgentId.current === currentAgentId) {
+      setChatMessages(function (prev: any[]) { return prev.filter(function (m) { return m.id !== tempMsg.id; }); });
+      setChatLoading(false); setChatError('网络错误'); } });
+  };
+
+  const stopAgentChatRun = async (agentMessageId: number) => {
+    const currentAgentId = chatAgentId;
+    try {
+      const response = await fetch(`/api/chat/runs/${agentMessageId}/stop`, { method: 'POST' });
+      const data = await response.json();
+      if (activeChatAgentId.current !== currentAgentId) return null;
+      if (!response.ok) { setChatError(data.detail || '停止运行失败'); return null; }
+      if (data.restore_to_input) {
+        const removed = new Set<number>(data.removed_message_ids || []);
+        setChatMessages(prev => prev.filter(message => !removed.has(message.id)));
+      }
+      return { restore_to_input: data.restore_to_input === true, content: String(data.content || '') };
+    } catch (error: any) {
+      if (activeChatAgentId.current === currentAgentId) setChatError(error.message || '停止运行失败');
+      return null;
+    }
   };
 
   var topTabs = isNew ? TOP_TABS_CREATE : TOP_TABS_DETAIL;
@@ -132,7 +202,7 @@ export default function AgentDetail({ agent, onBack, onSave, onDelete, saveError
 
       {tab === 'memory' && !isNew && <MemoryPane agentId={agent.id} />}
 
-      {tab === 'chat' && !isNew && agent && agent.id && (
+      {!isNew && agent && agent.id && <div key={agent.id} hidden={tab !== 'chat'}>
         <ChatPane
           agentId={agent.id}
           agentName={agent.name}
@@ -140,10 +210,13 @@ export default function AgentDetail({ agent, onBack, onSave, onDelete, saveError
           loading={chatLoading}
           error={chatError}
           onSend={sendChatMessage}
+          onStop={stopAgentChatRun}
+          readOnly={chatArchived}
+          agent={agent}
           onRetry={function () { setChatError(null); }}
           onGoChannel={function () { goto('cap', 'int'); }}
         />
-      )}
+      </div>}
     </div>
   );
 }

@@ -1,0 +1,11 @@
+
+ RUN  v2.1.9 /home/malizhi/ai/agentflow/frontend
+
+ ✓ src/__tests__/group-attachments.test.tsx (11 tests | 10 skipped) 619ms
+   ✓ 群文件发送 > 图片预览失败保留下载；PDF/MD不嵌活动内容，音视频仅原生播放器 618ms
+
+ Test Files  1 passed (1)
+      Tests  1 passed | 10 skipped (11)
+   Start at  14:41:45
+   Duration  5.46s (transform 1.13s, setup 76ms, collect 1.51s, tests 619ms, environment 1.29s, prepare 366ms)
+

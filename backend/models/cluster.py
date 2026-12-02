@@ -6,6 +6,7 @@
 - 退避：按实例 id 存一行，副本切换后不丢失；
 - 租约：单例后台循环（cron / reconcile / runtime watcher）只有持租约的副本在跑。
 """
+from time_utils import utcnow
 
 import datetime
 
@@ -24,7 +25,7 @@ class RateLimitWindow(Base):
     window_start: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     updated_at: Mapped[datetime.datetime] = mapped_column(
-        DateTime, default=datetime.datetime.utcnow
+        DateTime, default=utcnow
     )
 
 
@@ -38,7 +39,7 @@ class ReconcileState(Base):
     next_retry_at: Mapped[datetime.datetime | None] = mapped_column(DateTime, nullable=True)
     paused: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     updated_at: Mapped[datetime.datetime] = mapped_column(
-        DateTime, default=datetime.datetime.utcnow
+        DateTime, default=utcnow
     )
 
 
@@ -51,7 +52,7 @@ class ClusterLease(Base):
     owner: Mapped[str] = mapped_column(String(128), nullable=False)
     expires_at: Mapped[datetime.datetime] = mapped_column(DateTime, nullable=False)
     heartbeat_at: Mapped[datetime.datetime] = mapped_column(
-        DateTime, default=datetime.datetime.utcnow
+        DateTime, default=utcnow
     )
 
 
@@ -63,5 +64,5 @@ class WatcherOffset(Base):
     file_path: Mapped[str] = mapped_column(String(512), primary_key=True)
     line_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     updated_at: Mapped[datetime.datetime] = mapped_column(
-        DateTime, default=datetime.datetime.utcnow
+        DateTime, default=utcnow
     )

@@ -1,14 +1,14 @@
 /** 编排画布编辑页 — 三栏布局 + YAML/MD↔画布 双向同步. */
-import { useState, useEffect, useCallback, useRef } from 'react';
-import YamlEditor from '../components/YamlEditor';
-import OrchestrationCanvas from '../components/OrchestrationCanvas';
+import { lazy, Suspense, useState, useEffect, useCallback, useRef } from 'react';
+const YamlEditor = lazy(() => import('../components/YamlEditor'));
+const OrchestrationCanvas = lazy(() => import('../components/OrchestrationCanvas'));
 import EdgeEditor from '../components/EdgeEditor';
 import AgentNodePool from '../components/AgentNodePool';
 import { useOrchestration, AgentPoolItem } from '../stores/orchestration';
 import { yamlToTopology, topologyToYaml, defaultEdgeConfig, EdgeConfig, agentNameToId } from '../lib/orchestration-sync';
 import { Save, Eye, FileCode } from 'lucide-react';
-import type { Connection } from '@xyflow/react';
-import type { Edge } from '@xyflow/react';
+import { applyEdgeChanges, applyNodeChanges } from '@xyflow/react';
+import type { Connection, Edge, EdgeChange, NodeChange } from '@xyflow/react';
 
 const DEFAULT_YAML = `apiVersion: ai-platform/v1
 kind: AgentOrchestration
@@ -39,6 +39,12 @@ export default function OrchestrationPage() {
   const canvasDirtyRef = useRef(false);
   const yamlDirtyRef = useRef(false);
   const debounceRef = useRef<ReturnType<typeof setTimeout>>();
+  const cancelPendingYamlSync = useCallback(() => {
+    if (debounceRef.current) {
+      clearTimeout(debounceRef.current);
+      debounceRef.current = undefined;
+    }
+  }, []);
   const splitDragging = useRef(false);
   const splitStartY = useRef(0);
   const splitStartH = useRef(0);
@@ -93,12 +99,20 @@ export default function OrchestrationPage() {
   };
 
   // Canvas handlers — 仅本地更新状态，不自动回写YAML（避免死循环）
-  const handleNodesChange = useCallback((nodes: any[]) => {
-    setTopologyState({ nodes, edges: topologyState.edges });
-  }, [topologyState.edges]);
-  const handleEdgesChange = useCallback((edges: any[]) => {
-    setTopologyState({ nodes: topologyState.nodes, edges });
-  }, [topologyState.nodes]);
+  const handleNodesChange = useCallback((changes: NodeChange[]) => {
+    const latest = useOrchestration.getState().topologyState;
+    setTopologyState({
+      nodes: applyNodeChanges(changes, latest.nodes),
+      edges: latest.edges,
+    });
+  }, [setTopologyState]);
+  const handleEdgesChange = useCallback((changes: EdgeChange[]) => {
+    const latest = useOrchestration.getState().topologyState;
+    setTopologyState({
+      nodes: latest.nodes,
+      edges: applyEdgeChanges(changes, latest.edges),
+    });
+  }, [setTopologyState]);
 
   // 手动同步：画布 → YAML（设置脏标记阻止反向覆盖）
   const syncToYaml = () => {
@@ -205,6 +219,8 @@ export default function OrchestrationPage() {
   }, [topologyState]);
 
   const handleDrop = useCallback((agent: AgentPoolItem, position: { x: number; y: number }) => {
+    // A mount-time YAML parse must not overwrite a node the user just dropped.
+    cancelPendingYamlSync();
     let nodeId = agentNameToId(agent.name);
     // 同名节点去重
     const exists = topologyState.nodes.some((n: any) => n.id === nodeId);
@@ -230,12 +246,14 @@ export default function OrchestrationPage() {
     } else {
       setTopologyState({ nodes: newNodes, edges: topologyState.edges });
     }
-  }, [topologyState, edgeConfigs, orchName]);
+  }, [topologyState, edgeConfigs, orchName, cancelPendingYamlSync]);
 
   const handleApply = async () => {
     setLoading(true);
     setApplyResult(null);
     try {
+      // Saving always serializes the latest canvas state. The YAML editor may
+      // still be showing an older snapshot while the canvas is being edited.
       const yaml = topologyToYaml(topologyState.nodes, topologyState.edges, edgeConfigs, orchName);
       canvasDirtyRef.current = true;
       setYamlContent(yaml);
@@ -340,6 +358,7 @@ export default function OrchestrationPage() {
               <p style={{ fontSize: 10 }}>开始接收调用输入；结束节点把末端结果返回给调用方</p>
             </div>
           )}
+          <Suspense fallback={<div role="status" style={{ padding: 16, color: 'var(--text-muted)' }}>正在加载画布…</div>}>
           <OrchestrationCanvas
             nodes={topologyState.nodes}
             edges={topologyState.edges}
@@ -353,6 +372,7 @@ export default function OrchestrationPage() {
             onNodeDetailClick={handleNodeDetailClick}
             onDrop={handleDrop}
           />
+          </Suspense>
           {/* EdgeEditor 右侧滑出 */}
           {selectedEdgeId && selectedEdgeObj && (
             <EdgeEditor
@@ -420,7 +440,9 @@ export default function OrchestrationPage() {
         </div>
         <div style={{ height: 200, padding: 8 }}>
           {showYaml ? (
-            <YamlEditor value={yamlContent} onChange={setYamlContent} minHeight="100%" />
+            <Suspense fallback={<div role="status" style={{ padding: 12, color: 'var(--text-muted)' }}>正在加载 YAML 编辑器…</div>}>
+              <YamlEditor value={yamlContent} onChange={setYamlContent} minHeight="100%" />
+            </Suspense>
           ) : (
             <textarea value={yamlContent} onChange={(e) => setYamlContent(e.target.value)}
               style={{ width: '100%', height: '100%', background: 'var(--bg-input)', color: 'var(--text)', border: '1px solid var(--border)', borderRadius: 'var(--r-sm)', padding: 8, fontSize: 11, fontFamily: "'JetBrains Mono', monospace", resize: 'none', boxSizing: 'border-box' }} />

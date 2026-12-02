@@ -15,15 +15,18 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import AgentDetail from '../pages/AgentDetail';
+import { flushImmediateEffects } from './flush-immediate-effects';
 import { useRuntimes } from '../stores/runtimes';
+import { useDomains } from '../stores/domains';
 import { invalidateCache } from '../utils/requestDedup';
+import { setActiveWorkspaceId } from '../lib/workspaceContext';
 
 /** mockApi 形态照抄 `ui-parity-pages.test.tsx`：按「方法 + 去 query 的路径」命中路由，并记录每次调用 */
 function mockApi(routes: Record<string, { status?: number; body: any }>) {
   const calls: { url: string; method: string; body?: any }[] = [];
   const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
     const method = (init?.method || 'GET').toUpperCase();
-    const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+    const body = init?.body instanceof FormData ? init.body : init?.body ? JSON.parse(String(init.body)) : undefined;
     calls.push({ url: String(url), method, body });
     const pathed = `${method} ${String(url).split('?')[0]}`;
     const hit = routes[pathed] ?? { status: 404, body: { detail: `no mock ${pathed}` } };
@@ -75,7 +78,17 @@ const ROUTES = {
   'GET /api/metrics/entity/agent/7/breakdown': { body: { total_tokens: 0, total_calls: 0 } },
 };
 
+async function waitForGeneralSectionRequests(calls: { url: string }[]) {
+  await waitFor(() => expect(calls.some((call) => call.url === '/api/domains')).toBe(true));
+  await waitFor(() => expect(useDomains.getState().loading).toBe(false));
+  await waitFor(() => expect(calls.some((call) => call.url === '/api/runtimes')).toBe(true));
+  await waitFor(() => expect(useRuntimes.getState().registryLoading).toBe(false));
+  await screen.findByRole('option', { name: /dsh/ });
+  await flushImmediateEffects(globalThis.fetch as any);
+}
+
 beforeEach(() => {
+  setActiveWorkspaceId(null);
   invalidateCache();
   vi.clearAllMocks();
   useRuntimes.setState({ registry: [], registryLoading: false, registryError: null });
@@ -98,11 +111,11 @@ function gotoSet(pane: string) {
 
 /** 子栏 → 分区标题（映射与 panes.ts 同源；这里逐字写死，表漂了测试就红） */
 const CAP_PANE_TITLES: Record<string, string[]> = {
-  '指令': ['3 · 指令与开场白'],
+  '指令': ['3 · 运行指令'],
   '技能': ['10 · 技能'],
   'MCP': ['8 · MCP 服务绑定'],
-  '集成': ['9 · 对外集成'],
-  '知识源与编排': ['11 · 知识源', '12 · 编排引用'],
+  '集成': ['9 · 消息通道'],
+  '知识源与编排': ['11 · 知识源', '12 · 场景调用'],
 };
 const SET_PANE_TITLES: Record<string, string[]> = {
   '通用': ['1 · 标识', '2 · 域归属', '4 · 运行时与模型', '5 · 执行设置'],
@@ -115,6 +128,43 @@ const SET_PANE_TITLES: Record<string, string[]> = {
 };
 
 describe('Agent 详情 tab 化 · 分区渲染', () => {
+  it('概览记忆卡不展示后端实现缺口，并能直达记忆页', async () => {
+    mockApi({ ...ROUTES,
+      'GET /api/agents/7/memory': { body: [] },
+      'GET /api/agents/7/memory-spaces': { body: [] },
+      'GET /api/agents/7/mounted-memories': { body: [] },
+      'GET /api/rsi/memories': { body: [] },
+      'GET /api/projects': { body: { projects: [] } },
+    });
+    render(<AgentDetail agent={AGENT()} onBack={() => {}} onSave={() => {}} />);
+    expect(await screen.findByRole('button', { name: '查看记忆与挂载资料 ▸' })).toBeInTheDocument();
+    expect(screen.queryByText(/聚合端点未接入/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '查看记忆与挂载资料 ▸' }));
+    expect(screen.getByRole('button', { name: '记忆' })).toHaveAttribute('aria-current', 'page');
+    await flushImmediateEffects(globalThis.fetch as any);
+    expect(screen.getAllByText('暂无记忆数据').length).toBeGreaterThan(0);
+  });
+
+  it('stale 知识源明确停用旧索引，并允许上传替换原源', async () => {
+    const stale = { id: 91, agent_id: 7, owner_id: 'u-1', name: '旧手册', source_type: 'http_api',
+      url: 'https://docs.example/old', config_json: {}, enabled: true, description: '', status: 'stale',
+      file_path: null, refreshable: false };
+    const calls = mockApi({ ...ROUTES, 'GET /api/agents/7/knowledge-sources': { body: [stale] },
+      'POST /api/agents/7/knowledge-sources/upload': { body: { ok: true, source: { ...stale,
+        source_type: 'local_file', status: 'uploading', refreshable: true } } } });
+    render(<AgentDetail agent={AGENT()} onBack={() => {}} onSave={() => {}} />);
+    gotoCap('知识源与编排');
+    expect(await screen.findByText(/旧索引已停用.*上传替换文件/)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('上传替换文件 旧手册'), { target: {
+      files: [new File(['new content'], 'manual.md', { type: 'text/markdown' })],
+    } });
+    await waitFor(() => expect(calls.some((call) => call.method === 'POST'
+      && call.url === '/api/agents/7/knowledge-sources/upload')).toBe(true));
+    const upload = calls.find((call) => call.method === 'POST'
+      && call.url === '/api/agents/7/knowledge-sources/upload');
+    expect((upload?.body as FormData).get('replace_source_id')).toBe('91');
+  });
+
   // CFG-01：16 个分区标题全在——逐个落在其所属子栏（少一个=漏分区）
   it('CFG-01 十六个分区标题按子栏全部渲染', async () => {
     mockApi(ROUTES);
@@ -139,6 +189,7 @@ describe('Agent 详情 tab 化 · 分区渲染', () => {
   it('CFG-02 顶层六栏与 5/7 子栏结构正确，分区直达锚点条不再存在', async () => {
     mockApi(ROUTES);
     const { container } = render(<AgentDetail agent={AGENT()} onBack={() => {}} onSave={() => {}} />);
+    await flushImmediateEffects(globalThis.fetch as any);
     const bar = await screen.findByLabelText('Agent 详情标签');
     expect(within(bar).getAllByRole('button').map((b) => b.textContent))
       .toEqual(['概览', '工作', '能力', '设置', '记忆', '对话']);
@@ -149,6 +200,7 @@ describe('Agent 详情 tab 化 · 分区渲染', () => {
       .toEqual(['指令', '技能', 'MCP', '集成', '知识源与编排']);
 
     gotoSet('通用');
+    await waitForGeneralSectionRequests((globalThis.fetch as any).mock.calls.map(([url]: [string]) => ({ url })));
     expect(within(screen.getByLabelText('设置子栏')).getAllByRole('button').map((b) => b.textContent))
       .toEqual(['通用', 'Access', '环境', 'CLI 参数', '闸门', '探活', '危险区']);
     // 分区锚点 id 保留（与升格原型 secN 可对照深链）
@@ -160,6 +212,7 @@ describe('Agent 详情 tab 化 · 分区渲染', () => {
   it('CFG-03 环境变量值显示掩码，明文不出现在页面', async () => {
     mockApi(ROUTES);
     render(<AgentDetail agent={AGENT()} onBack={() => {}} onSave={() => {}} />);
+    await flushImmediateEffects();
     gotoSet('环境');
     await waitFor(() => expect(screen.getByLabelText('环境变量名 1')).toHaveValue('FOO'));
     expect(screen.getByLabelText('环境变量值 1')).toHaveValue('****');
@@ -227,6 +280,28 @@ describe('Agent 详情 tab 化 · 分区渲染', () => {
     expect(onSave).toHaveBeenCalled();
   });
 
+  it('MCP 服务可从工具库绑定并单独启停', async () => {
+    const calls = mockApi({
+      ...ROUTES,
+      'GET /api/tools/catalog': { body: { tools: [{ id: 31, name: '团队 MCP', type: 'mcp' }, { id: 32, name: '新增 MCP', type: 'mcp' }] } },
+      'GET /api/agents/7/tools': { body: { tools: [{ id: 31, name: '团队 MCP', type: 'mcp', enabled: true, available: true }] } },
+      'PUT /api/agents/7/tools/31/enabled': { body: { ok: true, enabled: false } },
+      'POST /api/agents/7/tools': { body: { ok: true, tool_id: 32 } },
+    });
+    render(<AgentDetail agent={AGENT()} onBack={() => {}} onSave={() => {}} />);
+    gotoCap('MCP');
+
+    const enabled = await screen.findByRole('checkbox', { name: '启用 MCP 团队 MCP' });
+    expect(screen.getByRole('button', { name: '清空 JSON 配置（不解绑工具库）' })).toBeInTheDocument();
+    expect(screen.getByText('工具库 1')).toBeInTheDocument();
+    fireEvent.click(enabled);
+    await waitFor(() => expect(calls.some((call) => call.method === 'PUT' && call.url === '/api/agents/7/tools/31/enabled' && call.body.enabled === false)).toBe(true));
+
+    fireEvent.change(screen.getByLabelText('选择要绑定的 MCP 服务'), { target: { value: '32' } });
+    fireEvent.click(screen.getByRole('button', { name: '绑定' }));
+    await waitFor(() => expect(calls.some((call) => call.method === 'POST' && call.url === '/api/agents/7/tools' && call.body.tool_id === 32)).toBe(true));
+  });
+
   // CFG-07：后端 400 的 detail 原样透传，且失败时不算保存成功
   it('CFG-07 后端 400 文案透传，失败不调用 onSave', async () => {
     const calls = mockApi({
@@ -255,24 +330,27 @@ describe('Agent 详情 tab 化 · 分区渲染', () => {
     expect(calls.some((c) => c.method === 'PUT')).toBe(false);
   });
 
-  // CFG-09：暂不支持的项必须显式标注（tab 化后分布在各子栏——逐栏累计计数，缺口一个不许伪造）
-  it('CFG-09 暂不支持项显式标注（跨子栏累计）', async () => {
+  // CFG-09：表单只展示可操作项，不出现无效的“暂不可用”入口。
+  it('CFG-09 不显示无效占位项', async () => {
     mockApi(ROUTES);
     render(<AgentDetail agent={AGENT()} onBack={() => {}} onSave={() => {}} />);
-    let unwired = 0;
     for (const pane of ['通用', 'Access', '闸门', '探活']) {
       gotoSet(pane);
+      if (pane === '通用') {
+        await waitForGeneralSectionRequests((globalThis.fetch as any).mock.calls.map(([url]: [string]) => ({ url })));
+      } else {
+        await flushImmediateEffects(globalThis.fetch as any);
+      }
       await screen.findByText(pane === '通用' ? '1 · 标识' : /\d+ · /);
-      unwired += screen.getAllByText('暂不支持').length;
+      expect(screen.queryByText('暂不可用')).not.toBeInTheDocument();
     }
     gotoCap('指令');
-    await screen.findByText('3 · 指令与开场白');
-    unwired += screen.getAllByText('暂不支持').length;
-    expect(unwired).toBeGreaterThanOrEqual(5);
-    expect(screen.getByText(/会话开场白/)).toBeInTheDocument();
-    // 「别名」在未接入说明里出现（标识区）
+    await screen.findByText('3 · 运行指令');
+    expect(screen.queryByText('暂不可用')).not.toBeInTheDocument();
+    // 标识区不再把不存在的别名能力标成“暂不支持”。
     gotoSet('通用');
-    expect(screen.getAllByText(/别名/).length).toBeGreaterThanOrEqual(1);
+    await waitForGeneralSectionRequests((globalThis.fetch as any).mock.calls.map(([url]: [string]) => ({ url })));
+    expect(screen.queryByText(/别名暂不支持/)).not.toBeInTheDocument();
   });
 
   // CFG-10：创建态——两栏（能力/设置）、设置只有 5 子栏（**探活与危险区不进创建页**，主档 §6.4）
@@ -287,5 +365,47 @@ describe('Agent 详情 tab 化 · 分区渲染', () => {
       .toEqual(['通用', 'Access', '环境', 'CLI 参数', '闸门']);
     // 概览/工作/记忆/对话不进创建态
     expect(screen.queryByLabelText('概览')).toBeNull();
+  });
+
+  it('远程执行器绑定随 Agent 配置一起保存', async () => {
+    const executorRuntime = RT({ id: 31, cli: 'codex', machine_name: '开发机 Codex', executor_id: 'executor-1',
+      task_execution_ready: true, capabilities: ['task_execute_v1'] });
+    mockApi({ ...ROUTES,
+      'GET /api/runtimes': { body: { runtimes: [executorRuntime] } },
+      'GET /api/agent-runtime-options': { body: { runtimes: [executorRuntime] } },
+    });
+    const onSave = vi.fn();
+    render(<AgentDetail agent={{ name: '', description: '' }} onBack={() => {}} onSave={onSave} />);
+    await screen.findByLabelText('运行时');
+    fireEvent.change(screen.getByLabelText('运行时'), { target: { value: 'codex' } });
+    const executorSelect = await screen.findByLabelText('任务执行器');
+    await waitFor(() => expect(within(executorSelect).getByRole('option', { name: /开发机 Codex/ })).toBeInTheDocument());
+    fireEvent.change(executorSelect, { target: { value: '31' } });
+    fireEvent.click(screen.getByRole('button', { name: '保存全部' }));
+    await waitFor(() => expect(onSave).toHaveBeenCalled());
+    expect(onSave.mock.calls[0][0].runtime_registry_id).toBe(31);
+  });
+
+  it('工作区运行时配置可以绑定到 Agent 并随配置保存', async () => {
+    setActiveWorkspaceId(9);
+    const profile = { id: 'profile-codex-team', display_name: '团队 Codex', runtime_type: 'codex',
+      enabled: true, command_name: 'codex-team', fixed_args: ['--profile', 'team'], description: '' };
+    const onSave = vi.fn();
+    mockApi({ ...ROUTES,
+      'GET /api/workspaces/9/runtime-profiles': { body: [profile] },
+      'GET /api/agent-runtime-options': { body: { runtimes: [RT({ cli: 'codex', models: [] })] } },
+    });
+    render(<AgentDetail agent={{ name: '', description: '' }} onBack={() => {}} onSave={onSave} />);
+    fireEvent.click(screen.getByRole('button', { name: '设置' }));
+    fireEvent.click(within(screen.getByLabelText('设置子栏')).getByRole('button', { name: '通用' }));
+    const selector = await screen.findByLabelText('工作区运行时配置');
+    await screen.findByRole('option', { name: /团队 Codex/ });
+    fireEvent.change(selector, { target: { value: profile.id } });
+    fireEvent.click(screen.getByRole('button', { name: '保存全部' }));
+    await waitFor(() => expect(onSave).toHaveBeenCalled());
+    expect(onSave.mock.calls[0][0]).toMatchObject({
+      runtime: 'codex', runtime_registry_id: null,
+      runtime_profile_id: profile.id, workspace_id: 9,
+    });
   });
 });

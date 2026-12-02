@@ -12,7 +12,6 @@ import { filteredChanges, useChanges, type ChangeItem } from '../stores/changes'
 import { safeFetch } from '../utils/requestDedup';
 import { useProjects } from '../stores/projects';
 import { useAgents } from '../stores/agents';
-import { useWorkflows } from '../stores/workflows';
 import { STATUS_LABEL as TASK_STATUS_LABEL, useCollab } from '../stores/collab';
 
 const STATUS_LABEL: Record<string, string> = {
@@ -210,24 +209,21 @@ function ChangeOverview() {
 export default function Workbench({ onNavigate }: { onNavigate?: (id: string) => void }) {
   const { projects, fetchProjects, loading: projectsLoading } = useProjects();
   const { agents, fetchAgents, loading: agentsLoading } = useAgents();
-  const { workflows, fetchWorkflows, loading: workflowsLoading } = useWorkflows();
   const { tasks, fetchTasks, tasksLoading } = useCollab();
   const [showChanges, setShowChanges] = useState(false);
 
   useEffect(() => {
     fetchProjects();
     fetchAgents();
-    fetchWorkflows();
     fetchTasks();
-  }, [fetchProjects, fetchAgents, fetchWorkflows, fetchTasks]);
+  }, [fetchProjects, fetchAgents, fetchTasks]);
 
   const actionableTasks = tasks
     .filter((task) => task.status !== 'done' && task.status !== 'cancelled')
     .slice()
     .sort((a, b) => b.priority - a.priority || b.updated_at.localeCompare(a.updated_at));
   const runningAgents = agents.filter((agent) => agent.status === 'running').length;
-  const runningWorkflows = workflows.filter((workflow) => workflow.status === 'running').length;
-  const busy = projectsLoading || agentsLoading || workflowsLoading || tasksLoading;
+  const busy = projectsLoading || agentsLoading || tasksLoading;
 
   if (showChanges) {
     return (
@@ -247,7 +243,7 @@ export default function Workbench({ onNavigate }: { onNavigate?: (id: string) =>
       <div className="workbench-welcome">
         <div>
           <h2>工作台</h2>
-          <p>从待处理任务继续，或进入项目、Agent 和工作流。</p>
+          <p>从待处理任务继续，或进入项目、Agent 和场景。</p>
         </div>
         <div className="workbench-actions">
           <button type="button" className="btn" onClick={() => onNavigate?.('projects')}><FolderKanban size={15} /> 项目</button>
@@ -259,7 +255,7 @@ export default function Workbench({ onNavigate }: { onNavigate?: (id: string) =>
         <button type="button" onClick={() => onNavigate?.('projects')}><span>项目</span><strong>{projects.length}</strong></button>
         <button type="button" onClick={() => onNavigate?.('tasks')}><span>待处理任务</span><strong>{actionableTasks.length}</strong></button>
         <button type="button" onClick={() => onNavigate?.('agents')}><span>运行中的 Agent</span><strong>{runningAgents}</strong></button>
-        <button type="button" onClick={() => onNavigate?.('workflows')}><span>运行中的工作流</span><strong>{runningWorkflows}</strong></button>
+        <button type="button" onClick={() => onNavigate?.('orchestration')}><span>场景</span><strong>查看</strong></button>
       </div>
 
       <div className="workbench-columns">
@@ -289,18 +285,15 @@ export default function Workbench({ onNavigate }: { onNavigate?: (id: string) =>
             <h3 id="workbench-projects-title">最近更新的项目</h3>
             <button type="button" className="btn btn-ghost btn-sm" onClick={() => onNavigate?.('projects')}>查看全部 <ArrowRight size={13} /></button>
           </div>
-          {projects.length === 0 ? <p className="page-note">还没有项目。创建项目后，关联的 Agent 和工作流会显示在这里。</p> : (
+          {projects.length === 0 ? <p className="page-note">还没有项目。创建项目后，可以在项目里组织任务和成员。</p> : (
             <div className="workbench-list">
               {projects.slice(0, 5).map((project) => {
                 const agent = agents.find((item) => item.id === project.agent_id);
-                const workflow = workflows.find((item) => item.id === project.workflow_id);
                 return (
                   <button type="button" className="workbench-project-row" key={project.id} onClick={() => onNavigate?.('projects')}>
                     <span className="project-row-title">{project.name}</span>
                     <span className="project-row-relations">
-                      {agent ? <><Bot size={13} /> {agent.name}</> : <span className="page-note">未关联 Agent</span>}
-                      <span className="relation-arrow">→</span>
-                      {workflow ? <><GitBranch size={13} /> {workflow.name}</> : <span className="page-note">未关联工作流</span>}
+                      {agent ? <><Bot size={13} /> {agent.name}</> : <span className="page-note">按需选择 Agent</span>}
                     </span>
                     <span className="chip">{project.status}</span>
                   </button>
@@ -316,8 +309,8 @@ export default function Workbench({ onNavigate }: { onNavigate?: (id: string) =>
         <div className="workbench-flow-steps">
           {[
             { id: 'agents', label: '配置 Agent', icon: <Bot size={16} /> },
-            { id: 'workflows', label: '组装工作流', icon: <GitBranch size={16} /> },
-            { id: 'orchestration', label: '编排运行', icon: <Activity size={16} /> },
+            { id: 'orchestration', label: '创建场景', icon: <GitBranch size={16} /> },
+            { id: 'tasks', label: '处理任务', icon: <Activity size={16} /> },
             { id: 'monitor', label: '查看运行', icon: <ArrowRight size={16} /> },
           ].map((step, index) => (
             <div className="workbench-flow-item" key={step.id}>

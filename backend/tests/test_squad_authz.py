@@ -13,9 +13,7 @@ from unittest.mock import patch
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 os.environ.setdefault("ENCRYPTION_KEY", "test-key-for-ci-32bytes!!")
 
-from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
-from sqlalchemy.pool import StaticPool
 
 import auth
 import config
@@ -24,7 +22,8 @@ from models import Base
 from models.agent import Agent
 from models.collab import WorkItem
 from passwords import hash_password
-from services import cluster_store, session_service, team_service as ts
+from services import cluster_store, session_service, team_service as ts, user_store
+from tests._mysql_harness import reset_mysql_test_engine
 
 PW = "correct-horse-battery-staple"
 ADMIN = {"id": "root", "role": "admin"}
@@ -40,10 +39,7 @@ def _user_row(uid, role="member"):
 
 class _Base(unittest.TestCase):
     def setUp(self):
-        self.engine = create_engine(
-            "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
-        )
-        Base.metadata.create_all(self.engine)
+        self.engine = reset_mysql_test_engine()
         self.Session = sessionmaker(bind=self.engine, autocommit=False, autoflush=False)
         self.db = self.Session()
         leader = Agent(owner_id="alice", name="审查助手", model_provider="deepseek",
@@ -56,7 +52,6 @@ class _Base(unittest.TestCase):
 
     def tearDown(self):
         self.db.close()
-        self.engine.dispose()
 
 
 class TestServiceGate(_Base):
@@ -69,15 +64,17 @@ class TestServiceGate(_Base):
     def test_other_member_is_rejected(self):
         with self.assertRaises(ts.SquadForbidden) as ctx:
             ts.assert_can_manage_squad(self.db, self.squad, BOB)
-        self.assertIn("创建者或平台管理员", str(ctx.exception))
+        self.assertIn("团队拥有者", str(ctx.exception))
 
     def test_create_records_creator(self):
-        # created_by 必须由创建路径落下，否则授权来源永远是空的
-        self.assertEqual(ts._squad(self.db, "code-review").created_by, "alice")
+        # The old endpoint adapts the canonical Team owner into its response.
+        self.assertEqual(ts._squad(self.db, "code-review").owner_user_id, "alice")
 
     def test_empty_creator_only_admin(self):
         row = ts._squad(self.db, "code-review")
-        row.created_by = ""
+        row.owner_user_id = ""
+        from models.teams import TeamMember
+        self.db.query(TeamMember).filter_by(team_id=row.id).delete()
         self.db.commit()
         with self.assertRaises(ts.SquadForbidden):
             ts.assert_can_manage_squad(self.db, row, ALICE)
@@ -101,6 +98,7 @@ class TestRouteGate(_Base):
             patch.object(auth, "_audit_file", return_value=self.audit_file),
             patch.object(session_service, "SessionLocal", self.Session),
             patch.object(cluster_store, "SessionLocal", self.Session),
+            patch.object(user_store, "SessionLocal", self.Session),
             patch.object(database, "SessionLocal", self.Session),
             patch.object(config, "DEPLOY_MODE", "localhost"),
             patch.object(config, "AUTH_DEBUG_HEADER_ENABLED", False),
@@ -141,9 +139,21 @@ class TestRouteGate(_Base):
         return c
 
     def _carol_squad(self):
-        """carol（普通成员）通过 API 建队 → created_by=carol。"""
+        """carol 建立只引用公开 Agent 的 canonical Team。"""
+        agent = Agent(owner_id="carol", name="Carol Leader", model_provider="deepseek",
+                      model_name="deepseek-flash", api_key_encrypted="x", status="standby",
+                      visibility="public")
+        self.db.add(agent)
+        member_agent = Agent(owner_id="carol", name="Carol Worker", model_provider="deepseek",
+                             model_name="deepseek-flash", api_key_encrypted="x", status="standby",
+                             visibility="public")
+        self.db.add(member_agent)
+        self.db.commit()
+        self.db.refresh(agent)
+        self.db.refresh(member_agent)
+        self.carol_agent_id = member_agent.id
         r = self._client("carol").post("/api/squads", json={
-            "slug": "carol-squad", "name": "carol 的队", "leader_agent_id": self.leader_id,
+            "slug": "carol-squad", "name": "carol 的队", "leader_agent_id": agent.id,
         })
         self.assertEqual(r.status_code, 200, r.text)
         return r.json()["squad"]
@@ -151,20 +161,20 @@ class TestRouteGate(_Base):
     def test_non_creator_gets_403_with_detail(self):
         self._carol_squad()
         r = self._client("bob").post("/api/squads/carol-squad/members",
-                                     json={"member_kind": "agent", "member_id": "9"})
+                                     json={"member_kind": "agent", "member_id": str(self.carol_agent_id)})
         self.assertEqual(r.status_code, 403, r.text)
-        self.assertIn("创建者或平台管理员", r.json()["detail"])
+        self.assertIn("团队拥有者", r.json()["detail"])
 
     def test_creator_can_add_member(self):
         self._carol_squad()
         r = self._client("carol").post("/api/squads/carol-squad/members",
-                                       json={"member_kind": "agent", "member_id": "9"})
+                                       json={"member_kind": "agent", "member_id": str(self.carol_agent_id)})
         self.assertEqual(r.status_code, 200, r.text)
 
     def test_admin_can_manage_someone_elses_squad(self):
         self._carol_squad()
         r = self._client("root").post("/api/squads/carol-squad/members",
-                                      json={"member_kind": "agent", "member_id": "9"})
+                                      json={"member_kind": "agent", "member_id": str(self.carol_agent_id)})
         self.assertEqual(r.status_code, 200, r.text)
 
     def test_read_requires_membership(self):
@@ -181,6 +191,13 @@ class TestRouteGate(_Base):
         self.assertEqual(
             c.post("/api/squads/carol-squad/assign", json={"task_id": 1}).status_code, 403,
         )
+
+    def test_assign_checks_team_write_permission_before_task_visibility(self):
+        self._carol_squad()
+        response = self._client("bob").post(
+            "/api/squads/carol-squad/assign", json={"task_id": 1},
+        )
+        self.assertEqual(response.status_code, 403, response.text)
 
 
 if __name__ == "__main__":

@@ -47,6 +47,10 @@ class ChannelAdapter:
         """返回渠道元数据."""
         raise NotImplementedError
 
+    def check_connection(self, credentials: dict) -> None:
+        """Return only after a real read-only remote credential check succeeds."""
+        raise NotImplementedError("该渠道暂不支持自动连接检测")
+
 
 # ═══════════════════════════════════════════
 # Nonce LRU 缓存（Webhook 防重放）

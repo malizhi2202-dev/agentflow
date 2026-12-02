@@ -1,0 +1,11 @@
+
+ RUN  v2.1.9 /home/malizhi/ai/agentflow/frontend
+
+ ✓ src/__tests__/group-attachments.test.tsx (11 tests) 767ms
+   ✓ 群文件发送 > 引用纯附件消息时显示文件名，避免只有空作者标签 378ms
+
+ Test Files  1 passed (1)
+      Tests  11 passed (11)
+   Start at  13:23:20
+   Duration  4.68s (transform 456ms, setup 141ms, collect 694ms, tests 767ms, environment 1.10s, prepare 322ms)
+

@@ -1,17 +1,13 @@
 """v24-doc-refresh D5/D6/D7：三张治理账表 + 投递两键分开记账 + api 型触发器 + 小队归档级联。"""
 import itertools
 import os
-import sqlite3
 import sys
-import tempfile
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 os.environ.setdefault("ENCRYPTION_KEY", "test-key-for-ci-32bytes!!")
 
-from sqlalchemy import create_engine, event
 from sqlalchemy.orm import sessionmaker
-from sqlalchemy.pool import StaticPool
 
 import migrations
 from models import Base
@@ -25,6 +21,8 @@ from models.rsi import ExecLedger, ProbeEvidence, Proposal
 from models.teams import Squad
 from services import automation_service as svc
 from services import team_service
+from tests._mysql_harness import reset_mysql_test_engine, disposable_mysql_database
+from tests.test_migrations import MySQLConnection
 
 ADMIN = {"id": "admin", "role": "admin", "name": "admin"}
 _SEQ = itertools.count(1)
@@ -32,13 +30,7 @@ _SEQ = itertools.count(1)
 
 class _Base(unittest.TestCase):
     def setUp(self):
-        self.engine = create_engine(
-            "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
-        )
-        @event.listens_for(self.engine, "connect")
-        def _fk_on(dbapi_connection, connection_record):
-            dbapi_connection.cursor().execute("PRAGMA foreign_keys=ON")
-        Base.metadata.create_all(self.engine)
+        self.engine = reset_mysql_test_engine()
         self.Session = sessionmaker(bind=self.engine, autocommit=False, autoflush=False)
         self.db = self.Session()
 
@@ -55,15 +47,18 @@ class _Base(unittest.TestCase):
 
 class TestMigration028(_Base):
     def test_three_ledger_tables_created(self):
-        conn = sqlite3.connect(tempfile.mktemp(suffix=".db"))
-        applied = migrations.apply_migrations(conn, "sqlite")
-        self.assertIn("028_governance_ledgers", applied)
-        tables = {r[0] for r in conn.execute(
-            "SELECT name FROM sqlite_master WHERE type='table'")}
+        with disposable_mysql_database() as engine:
+            Base.metadata.create_all(bind=engine)
+            conn = MySQLConnection(engine.raw_connection())
+            applied = migrations.apply_migrations(conn, "mysql")
+            self.assertIn("028_governance_ledgers", applied)
+            tables = {r[0] for r in conn.execute(
+                "SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE()"
+            ).fetchall()}
+            conn.close()
         self.assertIn("probe_evidence", tables)
         self.assertIn("exec_ledgers", tables)
         self.assertIn("rule_versions", tables)
-        conn.close()
 
     def test_probe_evidence_has_no_scoring_field(self):
         """设计硬口径：全表无打分级字段（代码不写打分器）。"""
@@ -223,10 +218,10 @@ class TestApiTrigger(_Base):
 
     def test_invoke_disabled_when_squad_archived(self):
         """D6×D7：负责人是 squad → 归档后 api 投递记 skipped（disabled 语义贯通）。"""
-        squad = self._squad()
+        team, squad = self._squad()
         auto = self._auto(name="api5", owner_track="squad", owner_id_ref=str(squad.id))
         _trigger, token = svc.add_trigger(self.db, auto, {"kind": "api"})
-        team_service.archive_squad(self.db, squad)
+        team_service.set_status(self.db, team, "archived")
         code, body = svc.invoke_api_trigger(self.db, token, {}, b'{"x":1}')
         self.assertEqual(code, 200)
         self.assertEqual(body["semantics"], "skipped")
@@ -239,11 +234,15 @@ class TestApiTrigger(_Base):
                        model_provider="cli", model_name="m", api_key_encrypted="")
         self.db.add(leader)
         self.db.commit()
+        team = team_service.create_team(self.db, ADMIN, f"sq{n}", f"sq{n}")
+        team_service.update_execution_profile(self.db, team, leader.id, "")
         squad = Squad(slug=f"sq{n}", name=f"sq{n}", leader_agent_id=leader.id, created_by="admin")
         self.db.add(squad)
+        self.db.flush()
+        team.legacy_squad_id = squad.id
         self.db.commit()
         self.db.refresh(squad)
-        return squad
+        return team, squad
 
 
 class TestSquadArchiveCascade(_Base):
@@ -256,42 +255,46 @@ class TestSquadArchiveCascade(_Base):
                        model_provider="cli", model_name="m", api_key_encrypted="")
         self.db.add(leader)
         self.db.commit()
+        team = team_service.create_team(self.db, ADMIN, f"sq{n}", f"sq{n}")
+        team_service.update_execution_profile(self.db, team, leader.id, "")
         squad = Squad(slug=f"sq{n}", name=f"sq{n}", leader_agent_id=leader.id, created_by="admin")
         self.db.add(squad)
+        self.db.flush()
+        team.legacy_squad_id = squad.id
         self.db.commit()
         self.db.refresh(squad)
-        return squad
+        return team, squad
 
     def test_archived_squad_disables_referring_automations(self):
-        squad = self._squad()
+        team, squad = self._squad()
         auto = self._auto(name="casc", owner_track="squad", owner_id_ref=str(squad.id))
-        team_service.archive_squad(self.db, squad)
+        team_service.set_status(self.db, team, "archived")
         self.db.refresh(auto)
         self.assertEqual(auto.status, "disabled")
         self.assertFalse(auto.enabled)
-        self.assertIn("小队已归档", auto.paused_reason)
+        self.assertIn("团队已归档", auto.paused_reason)
 
     def test_archived_automations_not_touched(self):
         """已归档的规则不动——它本来就没有未来触发。"""
-        squad = self._squad()
+        team, squad = self._squad()
         auto = self._auto(name="casc2", owner_track="squad", owner_id_ref=str(squad.id))
         svc.archive(self.db, auto, reason="先归档")
-        team_service.archive_squad(self.db, squad)
+        team_service.set_status(self.db, team, "archived")
         self.db.refresh(auto)
         self.assertEqual(auto.status, "archived")
 
     def test_other_squads_untouched(self):
-        squad = self._squad()
-        other = self._squad()
+        team, _squad = self._squad()
+        _other_team, other = self._squad()
         auto = self._auto(name="casc3", owner_track="squad", owner_id_ref=str(other.id))
-        team_service.archive_squad(self.db, squad)
+        team_service.set_status(self.db, team, "archived")
         self.db.refresh(auto)
         self.assertEqual(auto.status, "enabled")
 
     def test_disabled_blocks_run_gate_and_resume_is_manual(self):
-        squad = self._squad()
+        team, squad = self._squad()
         auto = self._auto(name="casc4", owner_track="squad", owner_id_ref=str(squad.id))
-        team_service.archive_squad(self.db, squad)
+        team_service.set_status(self.db, team, "archived")
         allowed, reason, _ = svc.run_gate(auto)
         self.assertFalse(allowed)
         self.assertEqual(reason, "disabled")

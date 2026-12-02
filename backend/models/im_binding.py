@@ -8,6 +8,7 @@
 写入位点：入站消息的身份解析处——若无真实入站解析位点则**表先行挂账**
 （同 exec_ledgers 模式，宁挂账不伪造绑定）。
 """
+from time_utils import utcnow
 
 import datetime
 
@@ -37,10 +38,10 @@ class ImBinding(Base):
     user_id: Mapped[str] = mapped_column(String(64), default="", index=True)
     status: Mapped[str] = mapped_column(String(16), default="pending", index=True)
     created_at: Mapped[datetime.datetime] = mapped_column(
-        DateTime, default=datetime.datetime.utcnow
+        DateTime, default=utcnow
     )
     updated_at: Mapped[datetime.datetime] = mapped_column(
-        DateTime, default=datetime.datetime.utcnow
+        DateTime, default=utcnow
     )
 
     def to_dict(self) -> dict:

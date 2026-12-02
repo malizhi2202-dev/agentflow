@@ -7,7 +7,8 @@
  * 修法：缓存代际（invalidateCache 自增，旧代际响应不写缓存、不被复用）。
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { dedupedFetch, invalidateCache } from '../utils/requestDedup';
+import { dedupedFetch, invalidateCache, safeFetch } from '../utils/requestDedup';
+import { setActiveWorkspaceId } from '../lib/workspaceContext';
 
 const jsonResponse = (body: unknown) =>
   new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
@@ -18,6 +19,7 @@ describe('requestDedup', () => {
   beforeEach(() => {
     fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
+    setActiveWorkspaceId(null);
     invalidateCache(); // 每个用例从干净代际开始
   });
 
@@ -25,11 +27,30 @@ describe('requestDedup', () => {
     vi.unstubAllGlobals();
   });
 
+  it('非成功响应保留后端可操作错误说明', async () => {
+    fetchMock.mockResolvedValue(new Response(JSON.stringify({ detail: '团队任务不可访问' }), { status: 403 }));
+    expect(await safeFetch('/api/team/tasks')).toMatchObject({ ok: false, status: 403, error: '团队任务不可访问' });
+  });
+
+  it('非JSON错误保持状态码而不抛解析异常', async () => {
+    fetchMock.mockResolvedValue(new Response('Bad Gateway', { status: 502 }));
+    expect(await safeFetch('/api/team/tasks')).toMatchObject({ ok: false, status: 502, error: 'Server error: 502' });
+  });
+
   it('GET 在 TTL 内命中缓存，不重复打网络', async () => {
     fetchMock.mockResolvedValue(jsonResponse({ n: 1 }));
     await dedupedFetch('/api/x');
     await dedupedFetch('/api/x');
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('切换 workspace 后相同 URL 不复用旧 workspace 的 GET 缓存', async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ projects: [] }));
+    setActiveWorkspaceId(41);
+    await dedupedFetch('/api/projects');
+    setActiveWorkspaceId(42);
+    await dedupedFetch('/api/projects');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
   it('POST 后 GET 必须拿到新结果（缓存被写操作失效）', async () => {
@@ -72,5 +93,36 @@ describe('requestDedup', () => {
     expect(await a.json()).toEqual({ n: 1 });
     expect(await b.json()).toEqual({ n: 1 });
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['POST', 'PUT', 'PATCH', 'DELETE'])('并发%s写操作各自发送、各自返回结果', async (method) => {
+    let finish!: (response: Response) => void;
+    fetchMock.mockReturnValueOnce(new Promise<Response>(resolve => { finish = resolve; }))
+      .mockResolvedValueOnce(jsonResponse({ id: 2 }));
+    const first = dedupedFetch('/api/tasks', { method, body: JSON.stringify({ title: '任务一' }) });
+    const second = dedupedFetch('/api/tasks', { method, body: JSON.stringify({ title: '任务二' }) });
+    finish(jsonResponse({ id: 1 }));
+    const results = await Promise.all([first, second]);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(await results[0].json()).toEqual({ id: 1 });
+    expect(await results[1].json()).toEqual({ id: 2 });
+  });
+
+  it('相同内容的两个创建动作也不能被请求层静默合并', async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse({ id: 1 })).mockResolvedValueOnce(jsonResponse({ id: 2 }));
+    const requests = await Promise.all([
+      dedupedFetch('/api/tasks', { method: 'POST', body: '{}' }),
+      dedupedFetch('/api/tasks', { method: 'POST', body: '{}' }),
+    ]);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(await requests[1].json()).toEqual({ id: 2 });
+  });
+
+  it('HTTP错误不缓存，重试能请求服务端恢复后的结果', async () => {
+    fetchMock.mockResolvedValueOnce(new Response('Unavailable', { status: 503 }))
+      .mockResolvedValueOnce(jsonResponse({ tasks: [] }));
+    expect((await dedupedFetch('/api/tasks')).status).toBe(503);
+    expect((await dedupedFetch('/api/tasks')).status).toBe(200);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 });

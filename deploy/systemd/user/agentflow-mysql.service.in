@@ -4,6 +4,7 @@
 [Unit]
 Description=AgentFlow MySQL (private, 127.0.0.1:3307)
 After=network.target
+PartOf=agentflow.target
 
 [Service]
 Type=simple

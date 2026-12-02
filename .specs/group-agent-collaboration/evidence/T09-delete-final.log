@@ -1,0 +1,11 @@
+
+ RUN  v2.1.9 /home/malizhi/ai/agentflow/frontend
+
+ ✓ src/__tests__/group-attachment-deletion.test.tsx (7 tests) 764ms
+   ✓ 纯轮询发现新事件水位后回读已加载旧页的附件消息，移除预览和下载 665ms
+
+ Test Files  1 passed (1)
+      Tests  7 passed (7)
+   Start at  13:38:30
+   Duration  4.21s (transform 337ms, setup 166ms, collect 648ms, tests 764ms, environment 1.17s, prepare 175ms)
+

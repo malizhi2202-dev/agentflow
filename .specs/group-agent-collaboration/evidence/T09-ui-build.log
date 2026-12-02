@@ -1,0 +1,152 @@
+vite v5.4.21 building for production...
+
+(!) outDir /tmp/agentflow-t09-frontend-build is not inside project root and will not be emptied.
+Use --emptyOutDir to override.
+
+transforming...
+✓ 2915 modules transformed.
+rendering chunks...
+computing gzip size...
+../../../../../tmp/agentflow-t09-frontend-build/index.html                                                     0.40 kB │ gzip:   0.28 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/jetbrains-mono-greek-400-normal-C190GLew.woff2          4.23 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/jetbrains-mono-greek-600-normal-H7WoG9Et.woff2          4.31 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/jetbrains-mono-cyrillic-400-normal-BEIGL1Tu.woff2       5.33 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/jetbrains-mono-vietnamese-400-normal-CqNFfHCs.woff      5.37 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/jetbrains-mono-cyrillic-600-normal-EVf6-Yzo.woff2       5.38 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/jetbrains-mono-vietnamese-600-normal-OWROknRo.woff      5.48 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/jetbrains-mono-greek-400-normal-B9oWc5Lo.woff           5.66 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/jetbrains-mono-greek-600-normal-mc2nkWzM.woff           5.70 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/ibm-plex-sans-vietnamese-400-normal-fK1oJ5dG.woff       6.39 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/ibm-plex-sans-vietnamese-600-normal-DgdngZtN.woff       6.58 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/ibm-plex-sans-vietnamese-500-normal-BEb3_waV.woff       6.59 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/jetbrains-mono-cyrillic-400-normal-ugxPyKxw.woff        6.98 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/jetbrains-mono-cyrillic-600-normal-8K4wrrwR.woff        7.02 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/jetbrains-mono-latin-ext-400-normal-Bc8Ftmh3.woff2      7.34 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/jetbrains-mono-latin-ext-600-normal-BfB_LPfz.woff2      7.51 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/ibm-plex-sans-vietnamese-400-normal-DG4YqDda.woff2      8.20 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/ibm-plex-sans-vietnamese-500-normal-e4dixQRQ.woff2      8.42 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/ibm-plex-sans-vietnamese-600-normal-DpPYBSTl.woff2      8.46 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/ibm-plex-sans-greek-400-normal-D9ESIMu3.woff            8.76 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/ibm-plex-sans-greek-500-normal-CuWXN6rf.woff            9.15 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/ibm-plex-sans-greek-600-normal-D-CqTdkO.woff            9.22 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/ibm-plex-sans-greek-400-normal-_efipK4i.woff2           9.94 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/jetbrains-mono-latin-ext-400-normal-fXTG6kC5.woff      10.13 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/ibm-plex-sans-cyrillic-ext-400-normal-Dsrv2Tcn.woff    10.29 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/jetbrains-mono-latin-ext-600-normal-DObL3zCW.woff      10.32 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/ibm-plex-sans-greek-600-normal-DzTrcv_p.woff2          10.37 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/ibm-plex-sans-greek-500-normal-JMMifIXV.woff2          10.38 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/ibm-plex-sans-cyrillic-ext-500-normal-DB5PtV2g.woff    10.59 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/ibm-plex-sans-cyrillic-ext-600-normal-Bz0x94Yp.woff    10.62 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/ibm-plex-sans-cyrillic-ext-400-normal-g30qAdWV.woff2   12.15 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/ibm-plex-sans-cyrillic-ext-600-normal-DUMzJB7m.woff2   12.30 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/ibm-plex-sans-cyrillic-ext-500-normal-Cs5J6C77.woff2   12.31 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/ibm-plex-sans-cyrillic-400-normal-BTotfTJu.woff        13.51 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/ibm-plex-sans-cyrillic-500-normal-ByOcLdNv.woff        13.86 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/ibm-plex-sans-cyrillic-600-normal-BGq0mW3O.woff        13.89 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/ibm-plex-sans-latin-ext-400-normal-RBey6euL.woff       14.36 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/ibm-plex-sans-latin-ext-500-normal-D0aIdm-b.woff       14.74 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/ibm-plex-sans-latin-ext-600-normal-DIrixKbi.woff       14.77 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/ibm-plex-sans-cyrillic-400-normal-DZqxrq2p.woff2       14.80 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/ibm-plex-sans-cyrillic-500-normal-CocWQlwt.woff2       15.00 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/ibm-plex-sans-cyrillic-600-normal-71GNu3SW.woff2       15.04 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/ibm-plex-sans-latin-ext-400-normal-C5H60-Va.woff2      15.98 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/ibm-plex-sans-latin-ext-600-normal-DOrvGEcy.woff2      16.45 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/ibm-plex-sans-latin-ext-500-normal-DakdToA3.woff2      16.46 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/jetbrains-mono-latin-400-normal-V6pRDFza.woff2         21.17 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/jetbrains-mono-latin-600-normal-C8RAYTDA.woff2         21.86 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/ibm-plex-sans-latin-400-normal-CYLoc0-x.woff           22.10 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/ibm-plex-sans-latin-400-normal-CDDApCn2.woff2          22.59 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/ibm-plex-sans-latin-600-normal-Cu4Hd6ag.woff           23.88 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/ibm-plex-sans-latin-500-normal-BgVn5rGT.woff           23.92 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/ibm-plex-sans-latin-500-normal-6ng42L7E.woff2          24.18 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/ibm-plex-sans-latin-600-normal-CuJfVYMP.woff2          24.25 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/jetbrains-mono-latin-400-normal-6-qcROiO.woff          27.50 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/jetbrains-mono-latin-600-normal-BfsvjouI.woff          28.18 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/ProjectDetail-CIoW4JHS.css                              1.52 kB │ gzip:   0.57 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/WorkspaceShareJoinPage-Ct9vCVwE.css                     1.95 kB │ gzip:   0.70 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/Runtimes-BqGBPEI-.css                                   2.61 kB │ gzip:   0.83 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/Onboarding-DRWVlXjq.css                                 2.67 kB │ gzip:   0.89 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/TaskStatuses-B6bJEKRL.css                               5.75 kB │ gzip:   1.44 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/TaskDetail-B__iPD4i.css                                 6.38 kB │ gzip:   1.52 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/ConversationCenter-BB4WryyR.css                         9.16 kB │ gzip:   2.06 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/OrchestrationCanvas-C5ap-Sga.css                       15.87 kB │ gzip:   2.67 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/index-cDyB9_Ca.css                                    137.12 kB │ gzip:  34.93 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/circle-CTUEeTQ0.js                                      0.30 kB │ gzip:   0.24 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/useClientPagination-Az5gWtMo.js                         0.30 kB │ gzip:   0.24 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/chevron-down-DT_0XJjQ.js                                0.30 kB │ gzip:   0.25 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/chevron-right-CN9ChgQx.js                               0.30 kB │ gzip:   0.25 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/loader-circle-NZ4kj7dT.js                               0.31 kB │ gzip:   0.26 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/arrow-up-8ay8KBdQ.js                                    0.33 kB │ gzip:   0.26 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/clock-bCyN2-pA.js                                       0.34 kB │ gzip:   0.27 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/arrow-left-DTMFQjLk.js                                  0.34 kB │ gzip:   0.27 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/search-O2DtPnoT.js                                      0.34 kB │ gzip:   0.27 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/circle-check-BfuD3moW.js                                0.35 kB │ gzip:   0.27 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/user-round-wt9PK-He.js                                  0.35 kB │ gzip:   0.28 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/circle-x-DugFrUUL.js                                    0.37 kB │ gzip:   0.28 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/git-branch-CopqEucX.js                                  0.40 kB │ gzip:   0.29 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/download-CBxMfsxL.js                                    0.40 kB │ gzip:   0.30 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/activity-oCdnq166.js                                    0.41 kB │ gzip:   0.30 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/external-link-BV-OWwBk.js                               0.42 kB │ gzip:   0.30 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/zap-Cqaw4npZ.js                                         0.43 kB │ gzip:   0.31 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/pencil-DZrPyaL7.js                                      0.45 kB │ gzip:   0.33 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/tag-BUpFqgbV.js                                         0.49 kB │ gzip:   0.35 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/save-Bjqg6Gr3.js                                        0.50 kB │ gzip:   0.33 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/shield-alert-CcUJBwHi.js                                0.53 kB │ gzip:   0.37 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/file-code-BX4IHRgg.js                                   0.54 kB │ gzip:   0.36 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/file-text-_vUZwwKm.js                                   0.56 kB │ gzip:   0.35 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/sparkles-Bi_yAIRU.js                                    0.67 kB │ gzip:   0.39 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/paperclip-U_aLk3TD.js                                   0.69 kB │ gzip:   0.37 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/projects-Ba978NLN.js                                    0.80 kB │ gzip:   0.50 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/Pagination-Dwq7qqyn.js                                  0.85 kB │ gzip:   0.47 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/axis-DfJ4PfKn.js                                        0.85 kB │ gzip:   0.64 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/Section-XwC4c5-4.js                                     0.90 kB │ gzip:   0.48 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/flag-DuyXNFQ1.js                                        1.04 kB │ gzip:   0.48 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/ConfirmDialog-p_KrhHxH.js                               1.06 kB │ gzip:   0.63 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/projectEvents-DEPXYVKC.js                               1.43 kB │ gzip:   0.69 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/WorkspaceShareJoinPage-BaUzwRBb.js                      2.52 kB │ gzip:   1.27 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/orchestration-DssJODd6.js                               2.68 kB │ gzip:   1.05 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/runtimes-K1PnmubV.js                                    3.31 kB │ gzip:   1.11 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/OrchDocPage-Bca6Yfug.js                                 3.39 kB │ gzip:   1.30 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/Integration-QDodQ8Pu.js                                 4.01 kB │ gzip:   1.88 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/KnowledgeSourceMounts-CqVE-sxu.js                       4.91 kB │ gzip:   2.31 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/AlertsPage-CgGtMIrB.js                                  4.96 kB │ gzip:   2.08 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/rsi-QR0RSksh.js                                         5.11 kB │ gzip:   1.81 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/AgentBuilder-Dm-y-RpU.js                                5.49 kB │ gzip:   2.43 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/TaskStatuses-D7aEFo37.js                                6.02 kB │ gzip:   2.65 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/Onboarding-CjYUTqV7.js                                  6.19 kB │ gzip:   2.71 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/controlPlane--U73n3gw.js                                6.28 kB │ gzip:   2.34 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/ToolMarket-i__Eutuo.js                                  6.45 kB │ gzip:   2.86 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/AuditLog-CrOlvAX0.js                                    6.54 kB │ gzip:   2.41 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/SecurityPage-ImZl3z0p.js                                6.66 kB │ gzip:   2.69 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/OrchestrationListPage-Cyk6r5xz.js                       7.83 kB │ gzip:   3.31 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/value-DqH_WevB.js                                       9.37 kB │ gzip:   4.00 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/DecisionModels-dxB4YE99.js                              9.61 kB │ gzip:   4.24 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/ApprovalPage-BMBKAofu.js                                9.68 kB │ gzip:   3.43 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/collab-DRPfc788.js                                     10.03 kB │ gzip:   3.00 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/UserManagement-C17dluGG.js                             11.33 kB │ gzip:   3.85 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/OrchestrationCanvas-B9FHJO7p.js                        11.59 kB │ gzip:   3.39 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/Inbox-BhiFCLL6.js                                      12.16 kB │ gzip:   4.57 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/ProjectManager-_iI6-afb.js                             12.73 kB │ gzip:   4.94 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/MonitoringDashboard-fJlY3Dma.js                        13.10 kB │ gzip:   3.62 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/ToolDetail-DtJcvTjU.js                                 13.40 kB │ gzip:   4.15 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/Workbench-6SvHvldD.js                                  15.64 kB │ gzip:   4.90 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/UserCenter-BKWkQbAF.js                                 17.67 kB │ gzip:   5.94 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/chatEvents-B-oBQOsl.js                                 21.27 kB │ gzip:   8.52 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/Runtimes-2O1lXMRM.js                                   21.69 kB │ gzip:   7.51 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/KnowledgeBase-BLIb3-7I.js                              22.73 kB │ gzip:   7.67 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/Finetune-DA6KzrbT.js                                   26.56 kB │ gzip:   9.20 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/Memory-CXpvzCdc.js                                     28.17 kB │ gzip:   8.39 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/Teams-BCYFo54O.js                                      29.31 kB │ gzip:   9.73 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/Automations-g5pD2VFH.js                                45.74 kB │ gzip:  14.49 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/AgentControlPlane-D_hRz06D.js                          53.85 kB │ gzip:  14.79 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/ConversationCenter-D5ccixbM.js                         60.56 kB │ gzip:  20.45 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/ProjectDetail-UU4damwZ.js                              72.01 kB │ gzip:  19.91 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/TaskDetail-CZeFO5-A.js                                 79.63 kB │ gzip:  23.28 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/Tasks-BKEmm0xB.js                                      95.71 kB │ gzip:  29.43 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/AgentDetail-D9UVFB2L.js                               122.09 kB │ gzip:  36.86 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/OrchestrationPage-BfdKEGM3.js                         257.22 kB │ gzip:  81.67 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/index-BAdCnQvt.js                                     288.67 kB │ gzip:  88.29 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/EntityBreakdownPanel-BVLZgQPX.js                      367.14 kB │ gzip:  99.80 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/module-GdmD1zB-.js                                    393.09 kB │ gzip: 132.69 kB
+../../../../../tmp/agentflow-t09-frontend-build/assets/YamlEditor-Dkd4VUrx.js                                425.38 kB │ gzip: 139.74 kB
+✓ built in 1m 9s

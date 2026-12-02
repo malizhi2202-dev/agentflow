@@ -1,0 +1,154 @@
+vite v5.4.21 building for production...
+
+(!) outDir /tmp/agentflow-group-settings-build is not inside project root and will not be emptied.
+Use --emptyOutDir to override.
+
+transforming...
+✓ 2919 modules transformed.
+rendering chunks...
+computing gzip size...
+../../../../../tmp/agentflow-group-settings-build/index.html                                                     0.40 kB │ gzip:   0.28 kB
+../../../../../tmp/agentflow-group-settings-build/assets/jetbrains-mono-greek-400-normal-C190GLew.woff2          4.23 kB
+../../../../../tmp/agentflow-group-settings-build/assets/jetbrains-mono-greek-600-normal-H7WoG9Et.woff2          4.31 kB
+../../../../../tmp/agentflow-group-settings-build/assets/jetbrains-mono-cyrillic-400-normal-BEIGL1Tu.woff2       5.33 kB
+../../../../../tmp/agentflow-group-settings-build/assets/jetbrains-mono-vietnamese-400-normal-CqNFfHCs.woff      5.37 kB
+../../../../../tmp/agentflow-group-settings-build/assets/jetbrains-mono-cyrillic-600-normal-EVf6-Yzo.woff2       5.38 kB
+../../../../../tmp/agentflow-group-settings-build/assets/jetbrains-mono-vietnamese-600-normal-OWROknRo.woff      5.48 kB
+../../../../../tmp/agentflow-group-settings-build/assets/jetbrains-mono-greek-400-normal-B9oWc5Lo.woff           5.66 kB
+../../../../../tmp/agentflow-group-settings-build/assets/jetbrains-mono-greek-600-normal-mc2nkWzM.woff           5.70 kB
+../../../../../tmp/agentflow-group-settings-build/assets/ibm-plex-sans-vietnamese-400-normal-fK1oJ5dG.woff       6.39 kB
+../../../../../tmp/agentflow-group-settings-build/assets/ibm-plex-sans-vietnamese-600-normal-DgdngZtN.woff       6.58 kB
+../../../../../tmp/agentflow-group-settings-build/assets/ibm-plex-sans-vietnamese-500-normal-BEb3_waV.woff       6.59 kB
+../../../../../tmp/agentflow-group-settings-build/assets/jetbrains-mono-cyrillic-400-normal-ugxPyKxw.woff        6.98 kB
+../../../../../tmp/agentflow-group-settings-build/assets/jetbrains-mono-cyrillic-600-normal-8K4wrrwR.woff        7.02 kB
+../../../../../tmp/agentflow-group-settings-build/assets/jetbrains-mono-latin-ext-400-normal-Bc8Ftmh3.woff2      7.34 kB
+../../../../../tmp/agentflow-group-settings-build/assets/jetbrains-mono-latin-ext-600-normal-BfB_LPfz.woff2      7.51 kB
+../../../../../tmp/agentflow-group-settings-build/assets/ibm-plex-sans-vietnamese-400-normal-DG4YqDda.woff2      8.20 kB
+../../../../../tmp/agentflow-group-settings-build/assets/ibm-plex-sans-vietnamese-500-normal-e4dixQRQ.woff2      8.42 kB
+../../../../../tmp/agentflow-group-settings-build/assets/ibm-plex-sans-vietnamese-600-normal-DpPYBSTl.woff2      8.46 kB
+../../../../../tmp/agentflow-group-settings-build/assets/ibm-plex-sans-greek-400-normal-D9ESIMu3.woff            8.76 kB
+../../../../../tmp/agentflow-group-settings-build/assets/ibm-plex-sans-greek-500-normal-CuWXN6rf.woff            9.15 kB
+../../../../../tmp/agentflow-group-settings-build/assets/ibm-plex-sans-greek-600-normal-D-CqTdkO.woff            9.22 kB
+../../../../../tmp/agentflow-group-settings-build/assets/ibm-plex-sans-greek-400-normal-_efipK4i.woff2           9.94 kB
+../../../../../tmp/agentflow-group-settings-build/assets/jetbrains-mono-latin-ext-400-normal-fXTG6kC5.woff      10.13 kB
+../../../../../tmp/agentflow-group-settings-build/assets/ibm-plex-sans-cyrillic-ext-400-normal-Dsrv2Tcn.woff    10.29 kB
+../../../../../tmp/agentflow-group-settings-build/assets/jetbrains-mono-latin-ext-600-normal-DObL3zCW.woff      10.32 kB
+../../../../../tmp/agentflow-group-settings-build/assets/ibm-plex-sans-greek-600-normal-DzTrcv_p.woff2          10.37 kB
+../../../../../tmp/agentflow-group-settings-build/assets/ibm-plex-sans-greek-500-normal-JMMifIXV.woff2          10.38 kB
+../../../../../tmp/agentflow-group-settings-build/assets/ibm-plex-sans-cyrillic-ext-500-normal-DB5PtV2g.woff    10.59 kB
+../../../../../tmp/agentflow-group-settings-build/assets/ibm-plex-sans-cyrillic-ext-600-normal-Bz0x94Yp.woff    10.62 kB
+../../../../../tmp/agentflow-group-settings-build/assets/ibm-plex-sans-cyrillic-ext-400-normal-g30qAdWV.woff2   12.15 kB
+../../../../../tmp/agentflow-group-settings-build/assets/ibm-plex-sans-cyrillic-ext-600-normal-DUMzJB7m.woff2   12.30 kB
+../../../../../tmp/agentflow-group-settings-build/assets/ibm-plex-sans-cyrillic-ext-500-normal-Cs5J6C77.woff2   12.31 kB
+../../../../../tmp/agentflow-group-settings-build/assets/ibm-plex-sans-cyrillic-400-normal-BTotfTJu.woff        13.51 kB
+../../../../../tmp/agentflow-group-settings-build/assets/ibm-plex-sans-cyrillic-500-normal-ByOcLdNv.woff        13.86 kB
+../../../../../tmp/agentflow-group-settings-build/assets/ibm-plex-sans-cyrillic-600-normal-BGq0mW3O.woff        13.89 kB
+../../../../../tmp/agentflow-group-settings-build/assets/ibm-plex-sans-latin-ext-400-normal-RBey6euL.woff       14.36 kB
+../../../../../tmp/agentflow-group-settings-build/assets/ibm-plex-sans-latin-ext-500-normal-D0aIdm-b.woff       14.74 kB
+../../../../../tmp/agentflow-group-settings-build/assets/ibm-plex-sans-latin-ext-600-normal-DIrixKbi.woff       14.77 kB
+../../../../../tmp/agentflow-group-settings-build/assets/ibm-plex-sans-cyrillic-400-normal-DZqxrq2p.woff2       14.80 kB
+../../../../../tmp/agentflow-group-settings-build/assets/ibm-plex-sans-cyrillic-500-normal-CocWQlwt.woff2       15.00 kB
+../../../../../tmp/agentflow-group-settings-build/assets/ibm-plex-sans-cyrillic-600-normal-71GNu3SW.woff2       15.04 kB
+../../../../../tmp/agentflow-group-settings-build/assets/ibm-plex-sans-latin-ext-400-normal-C5H60-Va.woff2      15.98 kB
+../../../../../tmp/agentflow-group-settings-build/assets/ibm-plex-sans-latin-ext-600-normal-DOrvGEcy.woff2      16.45 kB
+../../../../../tmp/agentflow-group-settings-build/assets/ibm-plex-sans-latin-ext-500-normal-DakdToA3.woff2      16.46 kB
+../../../../../tmp/agentflow-group-settings-build/assets/jetbrains-mono-latin-400-normal-V6pRDFza.woff2         21.17 kB
+../../../../../tmp/agentflow-group-settings-build/assets/jetbrains-mono-latin-600-normal-C8RAYTDA.woff2         21.86 kB
+../../../../../tmp/agentflow-group-settings-build/assets/ibm-plex-sans-latin-400-normal-CYLoc0-x.woff           22.10 kB
+../../../../../tmp/agentflow-group-settings-build/assets/ibm-plex-sans-latin-400-normal-CDDApCn2.woff2          22.59 kB
+../../../../../tmp/agentflow-group-settings-build/assets/ibm-plex-sans-latin-600-normal-Cu4Hd6ag.woff           23.88 kB
+../../../../../tmp/agentflow-group-settings-build/assets/ibm-plex-sans-latin-500-normal-BgVn5rGT.woff           23.92 kB
+../../../../../tmp/agentflow-group-settings-build/assets/ibm-plex-sans-latin-500-normal-6ng42L7E.woff2          24.18 kB
+../../../../../tmp/agentflow-group-settings-build/assets/ibm-plex-sans-latin-600-normal-CuJfVYMP.woff2          24.25 kB
+../../../../../tmp/agentflow-group-settings-build/assets/jetbrains-mono-latin-400-normal-6-qcROiO.woff          27.50 kB
+../../../../../tmp/agentflow-group-settings-build/assets/jetbrains-mono-latin-600-normal-BfsvjouI.woff          28.18 kB
+../../../../../tmp/agentflow-group-settings-build/assets/ProjectDetail-CIoW4JHS.css                              1.52 kB │ gzip:   0.57 kB
+../../../../../tmp/agentflow-group-settings-build/assets/WorkspaceShareJoinPage-Ct9vCVwE.css                     1.95 kB │ gzip:   0.70 kB
+../../../../../tmp/agentflow-group-settings-build/assets/Runtimes-BqGBPEI-.css                                   2.61 kB │ gzip:   0.83 kB
+../../../../../tmp/agentflow-group-settings-build/assets/Onboarding-DRWVlXjq.css                                 2.67 kB │ gzip:   0.89 kB
+../../../../../tmp/agentflow-group-settings-build/assets/TaskStatuses-B6bJEKRL.css                               5.75 kB │ gzip:   1.44 kB
+../../../../../tmp/agentflow-group-settings-build/assets/TaskDetail-B__iPD4i.css                                 6.38 kB │ gzip:   1.52 kB
+../../../../../tmp/agentflow-group-settings-build/assets/ConversationCenter-3-HmTG4x.css                        11.98 kB │ gzip:   2.49 kB
+../../../../../tmp/agentflow-group-settings-build/assets/OrchestrationCanvas-C5ap-Sga.css                       15.87 kB │ gzip:   2.67 kB
+../../../../../tmp/agentflow-group-settings-build/assets/index-cDyB9_Ca.css                                    137.12 kB │ gzip:  34.93 kB
+../../../../../tmp/agentflow-group-settings-build/assets/circle-Bbvr2kPW.js                                      0.30 kB │ gzip:   0.24 kB
+../../../../../tmp/agentflow-group-settings-build/assets/useClientPagination-CCCr77wC.js                         0.30 kB │ gzip:   0.24 kB
+../../../../../tmp/agentflow-group-settings-build/assets/chevron-down-lG70Knw4.js                                0.30 kB │ gzip:   0.25 kB
+../../../../../tmp/agentflow-group-settings-build/assets/chevron-right-DQYVpA9k.js                               0.30 kB │ gzip:   0.25 kB
+../../../../../tmp/agentflow-group-settings-build/assets/loader-circle-sxZk-Wtg.js                               0.31 kB │ gzip:   0.26 kB
+../../../../../tmp/agentflow-group-settings-build/assets/square-C8s44HTy.js                                      0.32 kB │ gzip:   0.26 kB
+../../../../../tmp/agentflow-group-settings-build/assets/arrow-up-7GmiUMNk.js                                    0.33 kB │ gzip:   0.26 kB
+../../../../../tmp/agentflow-group-settings-build/assets/clock-Bf3AxCsh.js                                       0.34 kB │ gzip:   0.27 kB
+../../../../../tmp/agentflow-group-settings-build/assets/arrow-left-jGiQtH7u.js                                  0.34 kB │ gzip:   0.27 kB
+../../../../../tmp/agentflow-group-settings-build/assets/search-D9s82RD-.js                                      0.34 kB │ gzip:   0.27 kB
+../../../../../tmp/agentflow-group-settings-build/assets/circle-check-BmFMzaWw.js                                0.35 kB │ gzip:   0.27 kB
+../../../../../tmp/agentflow-group-settings-build/assets/user-round-RCfx54N0.js                                  0.35 kB │ gzip:   0.28 kB
+../../../../../tmp/agentflow-group-settings-build/assets/circle-x-BqTSPA91.js                                    0.37 kB │ gzip:   0.28 kB
+../../../../../tmp/agentflow-group-settings-build/assets/git-branch-CHGZ7JeS.js                                  0.40 kB │ gzip:   0.30 kB
+../../../../../tmp/agentflow-group-settings-build/assets/download-6iREpM-b.js                                    0.40 kB │ gzip:   0.30 kB
+../../../../../tmp/agentflow-group-settings-build/assets/activity-CjYhJHgc.js                                    0.41 kB │ gzip:   0.31 kB
+../../../../../tmp/agentflow-group-settings-build/assets/external-link-BLBT2JJm.js                               0.42 kB │ gzip:   0.30 kB
+../../../../../tmp/agentflow-group-settings-build/assets/zap-D8bQ8TSH.js                                         0.43 kB │ gzip:   0.31 kB
+../../../../../tmp/agentflow-group-settings-build/assets/pencil-Cl7T9by1.js                                      0.45 kB │ gzip:   0.33 kB
+../../../../../tmp/agentflow-group-settings-build/assets/tag-CbGoZbZR.js                                         0.49 kB │ gzip:   0.35 kB
+../../../../../tmp/agentflow-group-settings-build/assets/save-BiYG5_4_.js                                        0.50 kB │ gzip:   0.33 kB
+../../../../../tmp/agentflow-group-settings-build/assets/shield-alert-CfgsDY0c.js                                0.53 kB │ gzip:   0.37 kB
+../../../../../tmp/agentflow-group-settings-build/assets/file-code-Dx2jNLnL.js                                   0.54 kB │ gzip:   0.36 kB
+../../../../../tmp/agentflow-group-settings-build/assets/file-text-fsFB62z5.js                                   0.56 kB │ gzip:   0.35 kB
+../../../../../tmp/agentflow-group-settings-build/assets/settings-UnAnaCin.js                                    0.65 kB │ gzip:   0.36 kB
+../../../../../tmp/agentflow-group-settings-build/assets/sparkles-BRuQLduz.js                                    0.67 kB │ gzip:   0.39 kB
+../../../../../tmp/agentflow-group-settings-build/assets/paperclip-DPK8DBuy.js                                   0.69 kB │ gzip:   0.37 kB
+../../../../../tmp/agentflow-group-settings-build/assets/projects-BLZQe1v_.js                                    0.80 kB │ gzip:   0.51 kB
+../../../../../tmp/agentflow-group-settings-build/assets/Pagination-B-85wjIW.js                                  0.85 kB │ gzip:   0.47 kB
+../../../../../tmp/agentflow-group-settings-build/assets/axis-DfJ4PfKn.js                                        0.85 kB │ gzip:   0.64 kB
+../../../../../tmp/agentflow-group-settings-build/assets/Section-NS0lp9nQ.js                                     0.90 kB │ gzip:   0.49 kB
+../../../../../tmp/agentflow-group-settings-build/assets/flag-DNnbRdoB.js                                        1.04 kB │ gzip:   0.48 kB
+../../../../../tmp/agentflow-group-settings-build/assets/ConfirmDialog-BHGUF1Pp.js                               1.06 kB │ gzip:   0.63 kB
+../../../../../tmp/agentflow-group-settings-build/assets/projectEvents-DEPXYVKC.js                               1.43 kB │ gzip:   0.69 kB
+../../../../../tmp/agentflow-group-settings-build/assets/WorkspaceShareJoinPage-C5f13qV0.js                      2.52 kB │ gzip:   1.27 kB
+../../../../../tmp/agentflow-group-settings-build/assets/orchestration-FHlsedrj.js                               2.68 kB │ gzip:   1.05 kB
+../../../../../tmp/agentflow-group-settings-build/assets/runtimes-Dc70NYrw.js                                    3.31 kB │ gzip:   1.11 kB
+../../../../../tmp/agentflow-group-settings-build/assets/OrchDocPage-Bi0oUq8h.js                                 3.39 kB │ gzip:   1.31 kB
+../../../../../tmp/agentflow-group-settings-build/assets/Integration-D3BUzW-d.js                                 4.01 kB │ gzip:   1.88 kB
+../../../../../tmp/agentflow-group-settings-build/assets/KnowledgeSourceMounts-BuqQkshK.js                       4.91 kB │ gzip:   2.31 kB
+../../../../../tmp/agentflow-group-settings-build/assets/AlertsPage-DirqpXSJ.js                                  4.96 kB │ gzip:   2.08 kB
+../../../../../tmp/agentflow-group-settings-build/assets/rsi-BkEqvjq3.js                                         5.11 kB │ gzip:   1.81 kB
+../../../../../tmp/agentflow-group-settings-build/assets/AgentBuilder-CjsWZFjF.js                                5.27 kB │ gzip:   2.39 kB
+../../../../../tmp/agentflow-group-settings-build/assets/TaskStatuses-CGG4kgaT.js                                6.02 kB │ gzip:   2.65 kB
+../../../../../tmp/agentflow-group-settings-build/assets/SecurityPage-CpPrgr07.js                                6.09 kB │ gzip:   2.43 kB
+../../../../../tmp/agentflow-group-settings-build/assets/controlPlane-XTwHYaSK.js                                6.28 kB │ gzip:   2.34 kB
+../../../../../tmp/agentflow-group-settings-build/assets/Onboarding-DAp4qT3D.js                                  6.42 kB │ gzip:   2.85 kB
+../../../../../tmp/agentflow-group-settings-build/assets/ToolMarket-BWHB3fgr.js                                  6.45 kB │ gzip:   2.86 kB
+../../../../../tmp/agentflow-group-settings-build/assets/AuditLog-B-3G-nCA.js                                    6.54 kB │ gzip:   2.41 kB
+../../../../../tmp/agentflow-group-settings-build/assets/OrchestrationListPage-C4Wodf5z.js                       7.83 kB │ gzip:   3.32 kB
+../../../../../tmp/agentflow-group-settings-build/assets/value-DqH_WevB.js                                       9.37 kB │ gzip:   4.00 kB
+../../../../../tmp/agentflow-group-settings-build/assets/DecisionModels-Bn6faLJG.js                              9.61 kB │ gzip:   4.24 kB
+../../../../../tmp/agentflow-group-settings-build/assets/ApprovalPage-BiUXQhOa.js                                9.68 kB │ gzip:   3.43 kB
+../../../../../tmp/agentflow-group-settings-build/assets/collab-CV7pV63m.js                                     10.03 kB │ gzip:   3.01 kB
+../../../../../tmp/agentflow-group-settings-build/assets/UserManagement-CBVyolGP.js                             11.33 kB │ gzip:   3.85 kB
+../../../../../tmp/agentflow-group-settings-build/assets/OrchestrationCanvas-Byj0okse.js                        11.59 kB │ gzip:   3.39 kB
+../../../../../tmp/agentflow-group-settings-build/assets/Inbox-C_3b89dC.js                                      12.16 kB │ gzip:   4.58 kB
+../../../../../tmp/agentflow-group-settings-build/assets/ProjectManager-D64Egl5n.js                             12.73 kB │ gzip:   4.94 kB
+../../../../../tmp/agentflow-group-settings-build/assets/MonitoringDashboard-htk75Yd2.js                        13.10 kB │ gzip:   3.62 kB
+../../../../../tmp/agentflow-group-settings-build/assets/ToolDetail-CTLYfUFX.js                                 13.40 kB │ gzip:   4.15 kB
+../../../../../tmp/agentflow-group-settings-build/assets/Workbench-DesGciLO.js                                  15.64 kB │ gzip:   4.90 kB
+../../../../../tmp/agentflow-group-settings-build/assets/UserCenter-JKMR04LI.js                                 17.67 kB │ gzip:   5.94 kB
+../../../../../tmp/agentflow-group-settings-build/assets/chatEvents-DhEdibZW.js                                 21.27 kB │ gzip:   8.52 kB
+../../../../../tmp/agentflow-group-settings-build/assets/Runtimes-CzuuGd3B.js                                   21.69 kB │ gzip:   7.51 kB
+../../../../../tmp/agentflow-group-settings-build/assets/KnowledgeBase-BFvD3Lx5.js                              22.73 kB │ gzip:   7.67 kB
+../../../../../tmp/agentflow-group-settings-build/assets/Finetune-E7B4Gz45.js                                   26.56 kB │ gzip:   9.20 kB
+../../../../../tmp/agentflow-group-settings-build/assets/Memory-lH6CNGFR.js                                     28.17 kB │ gzip:   8.39 kB
+../../../../../tmp/agentflow-group-settings-build/assets/Teams-BW3-o6tv.js                                      29.31 kB │ gzip:   9.73 kB
+../../../../../tmp/agentflow-group-settings-build/assets/Automations-DVfML1Q5.js                                47.24 kB │ gzip:  14.89 kB
+../../../../../tmp/agentflow-group-settings-build/assets/AgentControlPlane-BGX83n0R.js                          53.85 kB │ gzip:  14.80 kB
+../../../../../tmp/agentflow-group-settings-build/assets/ProjectDetail-DrSlWrb3.js                              72.01 kB │ gzip:  19.91 kB
+../../../../../tmp/agentflow-group-settings-build/assets/TaskDetail-2Gt4-ss6.js                                 79.63 kB │ gzip:  23.29 kB
+../../../../../tmp/agentflow-group-settings-build/assets/ConversationCenter-DjH5yYxV.js                         86.50 kB │ gzip:  29.08 kB
+../../../../../tmp/agentflow-group-settings-build/assets/Tasks-BP70aVeZ.js                                      95.71 kB │ gzip:  29.43 kB
+../../../../../tmp/agentflow-group-settings-build/assets/AgentDetail-CN0DLWGy.js                               122.09 kB │ gzip:  36.85 kB
+../../../../../tmp/agentflow-group-settings-build/assets/OrchestrationPage-Bgynu90j.js                         257.22 kB │ gzip:  81.67 kB
+../../../../../tmp/agentflow-group-settings-build/assets/index-Dq5JrGZw.js                                     288.80 kB │ gzip:  88.35 kB
+../../../../../tmp/agentflow-group-settings-build/assets/EntityBreakdownPanel-NE_ciLC4.js                      367.14 kB │ gzip:  99.80 kB
+../../../../../tmp/agentflow-group-settings-build/assets/module-GdmD1zB-.js                                    393.09 kB │ gzip: 132.69 kB
+../../../../../tmp/agentflow-group-settings-build/assets/YamlEditor-Dd1kVx_W.js                                425.38 kB │ gzip: 139.74 kB
+✓ built in 34.33s

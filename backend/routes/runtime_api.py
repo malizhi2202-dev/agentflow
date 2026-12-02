@@ -1,25 +1,40 @@
 """GET /api/runtime/* — 双路数据：埋点 + 适配器."""
+from time_utils import utcnow
 import asyncio
 import json
 import time
 from datetime import datetime, timedelta
-from fastapi import APIRouter, Query, Request
+from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
+from auth import get_current_user, get_user, is_admin
 from runtime.scanner import get_runtime_scanner
 
 router = APIRouter()
 _scanner = get_runtime_scanner()
 
 
+async def _runtime_stream_poll_sleep():
+    await asyncio.sleep(5)
+
+
+def _require_runtime_admin(request: Request) -> None:
+    """Host CLI logs and their retry markers have no per-user ownership metadata."""
+    if not is_admin(get_current_user(request)):
+        raise HTTPException(status_code=403, detail="仅 admin 可查看全局运行时会话")
+
+
 @router.get("/api/runtime/summary")
-async def runtime_summary():
+async def runtime_summary(request: Request):
+    _require_runtime_admin(request)
     return _scanner.summary()
 
 
 @router.get("/api/runtime/sessions")
 async def runtime_sessions(
+    request: Request,
     status: str | None = Query(default=None, description="过滤状态: success, error, running"),
 ):
+    _require_runtime_admin(request)
     sessions = _scanner.sessions()
     if status and status != "all":
         sessions = [s for s in sessions if s.get("status") == status]
@@ -35,10 +50,19 @@ async def runtime_stream(request: Request):
     - agent_status_changed: Agent 状态变更
     - session_completed: 会话完成
     """
+    _require_runtime_admin(request)
+    user_id = get_current_user(request)["id"]
+
+    def still_admin() -> bool:
+        current = get_user(user_id)
+        return bool(current and current.get("active", True) and is_admin(current))
+
     async def event_generator():
         last_sessions = {}
         last_summary = {}
         while True:
+            if not still_admin():
+                return
             if await request.is_disconnected():
                 break
             try:
@@ -48,6 +72,8 @@ async def runtime_stream(request: Request):
                 # 检测新会话
                 new_ids = set(sessions.keys()) - set(last_sessions.keys())
                 for sid in new_ids:
+                    if not still_admin():
+                        return
                     s = sessions[sid]
                     yield f"event: session_started\ndata: {json.dumps(s, ensure_ascii=False)}\n\n"
 
@@ -56,9 +82,13 @@ async def runtime_stream(request: Request):
                     if sid in last_sessions:
                         old_s = last_sessions[sid]
                         if old_s.get('status') != s.get('status'):
+                            if not still_admin():
+                                return
                             yield f"event: agent_status_changed\ndata: {json.dumps({'session_id': sid, 'old_status': old_s.get('status'), 'new_status': s.get('status'), 'agent': s.get('agent')}, ensure_ascii=False)}\n\n"
                     # 检测完成
                     if s.get('status') == 'success' and sid in last_sessions and last_sessions[sid].get('status') != 'success':
+                        if not still_admin():
+                            return
                         yield f"event: session_completed\ndata: {json.dumps(s, ensure_ascii=False)}\n\n"
 
                 # 心跳（保持连接）
@@ -69,7 +99,7 @@ async def runtime_stream(request: Request):
             except Exception as e:
                 yield f"event: error\ndata: {json.dumps({'error': str(e)})}\n\n"
 
-            await asyncio.sleep(5)  # 每5秒轮询一次
+            await _runtime_stream_poll_sleep()
 
     return StreamingResponse(
         event_generator(),
@@ -84,9 +114,11 @@ async def runtime_stream(request: Request):
 
 @router.get("/api/runtime/stats")
 async def runtime_stats(
+    request: Request,
     granularity: str = Query(default="hour"),
     days: int = Query(default=7),
 ):
+    _require_runtime_admin(request)
     stats = _scanner.stats(granularity=granularity, days=days)
     # 从 DB 获取延迟百分位数（P50/P95/P99）
     try:
@@ -95,7 +127,7 @@ async def runtime_stats(
         from datetime import datetime, timedelta
         db = SessionLocal()
         try:
-            since = datetime.utcnow() - timedelta(days=days)
+            since = utcnow() - timedelta(days=days)
             durations = [row[0] for row in db.query(SessionMetric.duration_ms).filter(
                 SessionMetric.timestamp >= since,
                 SessionMetric.duration_ms > 0,
@@ -123,7 +155,8 @@ async def runtime_stats(
 
 
 @router.get("/api/runtime/sessions/{session_id}")
-async def runtime_session_detail(session_id: str):
+async def runtime_session_detail(session_id: str, request: Request):
+    _require_runtime_admin(request)
     events = [e for e in _scanner.scan() if (e.get('change_id') or e.get('agent')) == session_id]
     if not events:
         return {"error": "not found"}
@@ -157,7 +190,8 @@ async def runtime_session_detail(session_id: str):
 
 
 @router.post("/api/runtime/sessions/{session_id}/retry")
-async def runtime_session_retry(session_id: str):
+async def runtime_session_retry(session_id: str, request: Request):
+    _require_runtime_admin(request)
     """重试失败的会话：基于 session_id 重新触发执行."""
     events = [e for e in _scanner.scan() if (e.get('change_id') or e.get('agent')) == session_id]
     if not events:
@@ -191,7 +225,7 @@ async def runtime_session_retry(session_id: str):
             if change_id and change_id in entry:
                 rt_file = os.path.join(path, 'runtime.jsonl')
                 retry_event = {
-                    "timestamp": datetime.utcnow().isoformat() + "Z",
+                    "timestamp": utcnow().isoformat() + "Z",
                     "agent": agent_name,
                     "model": original.get('model', ''),
                     "stage": stage,

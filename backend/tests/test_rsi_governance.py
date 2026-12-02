@@ -9,9 +9,7 @@ from unittest.mock import patch
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 os.environ.setdefault("ENCRYPTION_KEY", "test-key-for-ci-32bytes!!")
 
-from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
-from sqlalchemy.pool import StaticPool
 
 import auth
 import config
@@ -19,9 +17,10 @@ import database
 from models import Base
 from models.rsi import Memory, PromotionReview, RsiSwitch
 from passwords import hash_password
-from services import cluster_store, rsi_service as rsi, session_service
+from services import cluster_store, rsi_service as rsi, session_service, user_store
 
 PW = "correct-horse-battery-staple"
+from tests._mysql_harness import reset_mysql_test_engine
 STRONG = [{"ref": "log-1", "note": "两次复现"}]
 
 
@@ -33,16 +32,12 @@ def _user(uid, role="member"):
 
 class _Base(unittest.TestCase):
     def setUp(self):
-        self.engine = create_engine(
-            "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
-        )
-        Base.metadata.create_all(self.engine)
+        self.engine = reset_mysql_test_engine()
         self.Session = sessionmaker(bind=self.engine, autocommit=False, autoflush=False)
         self.db = self.Session()
 
     def tearDown(self):
         self.db.close()
-        self.engine.dispose()
 
     def _mem(self, **kw):
         args = dict(layer="L1", cue="构建失败时先看 tsc 输出",
@@ -167,6 +162,7 @@ class TestSwitchRoute(_Base):
             patch.object(auth, "_audit_file", return_value=self.audit_file),
             patch.object(session_service, "SessionLocal", self.Session),
             patch.object(cluster_store, "SessionLocal", self.Session),
+            patch.object(user_store, "SessionLocal", self.Session),
             patch.object(database, "SessionLocal", self.Session),
             patch.object(config, "DEPLOY_MODE", "localhost"),
             patch.object(config, "AUTH_DEBUG_HEADER_ENABLED", False),

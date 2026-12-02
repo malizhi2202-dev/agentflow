@@ -34,6 +34,8 @@ def extract(db: Session, conversation: Conversation, *, extractor=None,
 
     extractor: `(messages: list[str]) -> list[dict]`，每条 `{cue, lesson, evidence}`（可带 kind）。
     """
+    if conversation.kind != "direct":
+        raise ExtractorError("旧对话记忆抽取仅支持单聊")
     contents = load_messages(db, conversation.id, limit)
     if extractor is None:
         # 默认 dry_run：不调模型、不写库。要真抽取必须先显式接适配器。
@@ -53,7 +55,9 @@ def extract(db: Session, conversation: Conversation, *, extractor=None,
             db, layer="L1", kind=c.get("kind", "positive"),
             cue=c.get("cue", ""), lesson=c.get("lesson", ""),
             evidence=c.get("evidence") or [],
+            owner_id=conversation.owner_id,
             source_ref=f"conversation:{conversation.id}",
+            source_conversation_id=conversation.id,
             confounded=True,            # 机器抽取默认拿不准
             evidence_is_strong=bool(c.get("evidence")),
         )

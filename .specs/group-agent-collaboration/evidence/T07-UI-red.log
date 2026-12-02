@@ -1,0 +1,329 @@
+
+ RUN  v2.1.9 /home/malizhi/ai/agentflow/frontend
+
+stdout | src/__tests__/group-settings.test.tsx > 群策略与规则设置 > 三种模式明确展示，普通成员只读且不能提交规则
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-settings.test.tsx > 群策略与规则设置 > 修改触发模式附带当前版本，不暗示已具备模型执行资格
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-settings.test.tsx > 群策略与规则设置 > 路由候选需要两层授权，预算按合同保存，关闭使用null和0
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-settings.test.tsx > 群策略与规则设置 > 创建规则只提交合法字段和策略版本
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-settings.test.tsx > 群策略与规则设置 > 编辑与撤销携带规则版本及最新策略版本；撤销先确认
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-settings.test.tsx > 群策略与规则设置 > 409冲突不重试写入，要求重新读取后再确认
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-settings.test.tsx > 群策略与规则设置 > 读取失败清空旧规则并关闭修改入口
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-settings.test.tsx > 群策略与规则设置 > 策略、路由和规则版本不一致时不能用混合快照写入
+[requestDedup] all cache cleared
+
+ ❯ src/__tests__/group-settings.test.tsx (8 tests | 8 failed) 8043ms
+   × 群策略与规则设置 > 三种模式明确展示，普通成员只读且不能提交规则 1021ms
+     → Unable to find role="button" and name "保存触发模式"
+
+Ignored nodes: comments, script, style
+[36m<body>[39m
+  [36m<div />[39m
+[36m</body>[39m
+
+Ignored nodes: comments, script, style
+[36m<body>[39m
+  [36m<div />[39m
+[36m</body>[39m
+   × 群策略与规则设置 > 修改触发模式附带当前版本，不暗示已具备模型执行资格 1003ms
+     → Unable to find role="button" and name "保存触发模式"
+
+Ignored nodes: comments, script, style
+[36m<body>[39m
+  [36m<div />[39m
+[36m</body>[39m
+
+Ignored nodes: comments, script, style
+[36m<body>[39m
+  [36m<div />[39m
+[36m</body>[39m
+   × 群策略与规则设置 > 路由候选需要两层授权，预算按合同保存，关闭使用null和0 1004ms
+     → Unable to find role="button" and name "保存触发模式"
+
+Ignored nodes: comments, script, style
+[36m<body>[39m
+  [36m<div />[39m
+[36m</body>[39m
+
+Ignored nodes: comments, script, style
+[36m<body>[39m
+  [36m<div />[39m
+[36m</body>[39m
+   × 群策略与规则设置 > 创建规则只提交合法字段和策略版本 1003ms
+     → Unable to find role="button" and name "保存触发模式"
+
+Ignored nodes: comments, script, style
+[36m<body>[39m
+  [36m<div />[39m
+[36m</body>[39m
+
+Ignored nodes: comments, script, style
+[36m<body>[39m
+  [36m<div />[39m
+[36m</body>[39m
+   × 群策略与规则设置 > 编辑与撤销携带规则版本及最新策略版本；撤销先确认 1003ms
+     → Unable to find an element with the text: summarize. This could be because the text is broken up by multiple elements. In this case, you can provide a function for your text matcher to make your matcher more flexible.
+
+Ignored nodes: comments, script, style
+[36m<body>[39m
+  [36m<div />[39m
+[36m</body>[39m
+
+Ignored nodes: comments, script, style
+[36m<body>[39m
+  [36m<div />[39m
+[36m</body>[39m
+   × 群策略与规则设置 > 409冲突不重试写入，要求重新读取后再确认 1002ms
+     → Unable to find role="button" and name "保存触发模式"
+
+Ignored nodes: comments, script, style
+[36m<body>[39m
+  [36m<div />[39m
+[36m</body>[39m
+
+Ignored nodes: comments, script, style
+[36m<body>[39m
+  [36m<div />[39m
+[36m</body>[39m
+   × 群策略与规则设置 > 读取失败清空旧规则并关闭修改入口 1001ms
+     → Unable to find an element with the text: summarize. This could be because the text is broken up by multiple elements. In this case, you can provide a function for your text matcher to make your matcher more flexible.
+
+Ignored nodes: comments, script, style
+[36m<body>[39m
+  [36m<div />[39m
+[36m</body>[39m
+
+Ignored nodes: comments, script, style
+[36m<body>[39m
+  [36m<div />[39m
+[36m</body>[39m
+   × 群策略与规则设置 > 策略、路由和规则版本不一致时不能用混合快照写入 1004ms
+     → Unable to find role="alert"
+
+Ignored nodes: comments, script, style
+[36m<body>[39m
+  [36m<div />[39m
+[36m</body>[39m
+
+Ignored nodes: comments, script, style
+[36m<body>[39m
+  [36m<div />[39m
+[36m</body>[39m
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 8 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/__tests__/group-settings.test.tsx > 群策略与规则设置 > 三种模式明确展示，普通成员只读且不能提交规则
+TestingLibraryElementError: Unable to find role="button" and name "保存触发模式"
+
+Ignored nodes: comments, script, style
+[36m<body>[39m
+  [36m<div />[39m
+[36m</body>[39m
+
+Ignored nodes: comments, script, style
+[36m<body>[39m
+  [36m<div />[39m
+[36m</body>[39m
+ ❯ waitForWrapper node_modules/@testing-library/dom/dist/wait-for.js:163:27
+ ❯ node_modules/@testing-library/dom/dist/query-helpers.js:86:33
+ ❯ ready src/__tests__/group-settings.test.tsx:46:28
+     44| });
+     45| afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks…
+     46| const ready = () => screen.findByRole('button', { name: '保存触发模式'…
+       |                            ^
+     47| const seed = () => { rules = [{ id: 2, intent: 'summarize', mime_type:…
+     48| 
+ ❯ src/__tests__/group-settings.test.tsx:52:18
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/8]⎯
+
+ FAIL  src/__tests__/group-settings.test.tsx > 群策略与规则设置 > 修改触发模式附带当前版本，不暗示已具备模型执行资格
+TestingLibraryElementError: Unable to find role="button" and name "保存触发模式"
+
+Ignored nodes: comments, script, style
+[36m<body>[39m
+  [36m<div />[39m
+[36m</body>[39m
+
+Ignored nodes: comments, script, style
+[36m<body>[39m
+  [36m<div />[39m
+[36m</body>[39m
+ ❯ waitForWrapper node_modules/@testing-library/dom/dist/wait-for.js:163:27
+ ❯ node_modules/@testing-library/dom/dist/query-helpers.js:86:33
+ ❯ ready src/__tests__/group-settings.test.tsx:46:28
+     44| });
+     45| afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks…
+     46| const ready = () => screen.findByRole('button', { name: '保存触发模式'…
+       |                            ^
+     47| const seed = () => { rules = [{ id: 2, intent: 'summarize', mime_type:…
+     48| 
+ ❯ src/__tests__/group-settings.test.tsx:59:49
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/8]⎯
+
+ FAIL  src/__tests__/group-settings.test.tsx > 群策略与规则设置 > 路由候选需要两层授权，预算按合同保存，关闭使用null和0
+TestingLibraryElementError: Unable to find role="button" and name "保存触发模式"
+
+Ignored nodes: comments, script, style
+[36m<body>[39m
+  [36m<div />[39m
+[36m</body>[39m
+
+Ignored nodes: comments, script, style
+[36m<body>[39m
+  [36m<div />[39m
+[36m</body>[39m
+ ❯ waitForWrapper node_modules/@testing-library/dom/dist/wait-for.js:163:27
+ ❯ node_modules/@testing-library/dom/dist/query-helpers.js:86:33
+ ❯ ready src/__tests__/group-settings.test.tsx:46:28
+     44| });
+     45| afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks…
+     46| const ready = () => screen.findByRole('button', { name: '保存触发模式'…
+       |                            ^
+     47| const seed = () => { rules = [{ id: 2, intent: 'summarize', mime_type:…
+     48| 
+ ❯ src/__tests__/group-settings.test.tsx:66:49
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/8]⎯
+
+ FAIL  src/__tests__/group-settings.test.tsx > 群策略与规则设置 > 创建规则只提交合法字段和策略版本
+TestingLibraryElementError: Unable to find role="button" and name "保存触发模式"
+
+Ignored nodes: comments, script, style
+[36m<body>[39m
+  [36m<div />[39m
+[36m</body>[39m
+
+Ignored nodes: comments, script, style
+[36m<body>[39m
+  [36m<div />[39m
+[36m</body>[39m
+ ❯ waitForWrapper node_modules/@testing-library/dom/dist/wait-for.js:163:27
+ ❯ node_modules/@testing-library/dom/dist/query-helpers.js:86:33
+ ❯ ready src/__tests__/group-settings.test.tsx:46:28
+     44| });
+     45| afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks…
+     46| const ready = () => screen.findByRole('button', { name: '保存触发模式'…
+       |                            ^
+     47| const seed = () => { rules = [{ id: 2, intent: 'summarize', mime_type:…
+     48| 
+ ❯ src/__tests__/group-settings.test.tsx:78:49
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/8]⎯
+
+ FAIL  src/__tests__/group-settings.test.tsx > 群策略与规则设置 > 编辑与撤销携带规则版本及最新策略版本；撤销先确认
+TestingLibraryElementError: Unable to find an element with the text: summarize. This could be because the text is broken up by multiple elements. In this case, you can provide a function for your text matcher to make your matcher more flexible.
+
+Ignored nodes: comments, script, style
+[36m<body>[39m
+  [36m<div />[39m
+[36m</body>[39m
+
+Ignored nodes: comments, script, style
+[36m<body>[39m
+  [36m<div />[39m
+[36m</body>[39m
+ ❯ waitForWrapper node_modules/@testing-library/dom/dist/wait-for.js:163:27
+ ❯ node_modules/@testing-library/dom/dist/query-helpers.js:86:33
+ ❯ src/__tests__/group-settings.test.tsx:87:64
+     85|   });
+     86|   it('编辑与撤销携带规则版本及最新策略版本；撤销先确认', async () => {
+     87|     seed(); render(<GroupSettings {...props} />); await screen.findByT…
+       |                                                                ^
+     88|     fireEvent.click(screen.getByRole('button', { name: '编辑规则 summa…
+     89|     fireEvent.change(screen.getByLabelText('优先级'), { target: { valu…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/8]⎯
+
+ FAIL  src/__tests__/group-settings.test.tsx > 群策略与规则设置 > 409冲突不重试写入，要求重新读取后再确认
+TestingLibraryElementError: Unable to find role="button" and name "保存触发模式"
+
+Ignored nodes: comments, script, style
+[36m<body>[39m
+  [36m<div />[39m
+[36m</body>[39m
+
+Ignored nodes: comments, script, style
+[36m<body>[39m
+  [36m<div />[39m
+[36m</body>[39m
+ ❯ waitForWrapper node_modules/@testing-library/dom/dist/wait-for.js:163:27
+ ❯ node_modules/@testing-library/dom/dist/query-helpers.js:86:33
+ ❯ ready src/__tests__/group-settings.test.tsx:46:28
+     44| });
+     45| afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks…
+     46| const ready = () => screen.findByRole('button', { name: '保存触发模式'…
+       |                            ^
+     47| const seed = () => { rules = [{ id: 2, intent: 'summarize', mime_type:…
+     48| 
+ ❯ src/__tests__/group-settings.test.tsx:100:49
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/8]⎯
+
+ FAIL  src/__tests__/group-settings.test.tsx > 群策略与规则设置 > 读取失败清空旧规则并关闭修改入口
+TestingLibraryElementError: Unable to find an element with the text: summarize. This could be because the text is broken up by multiple elements. In this case, you can provide a function for your text matcher to make your matcher more flexible.
+
+Ignored nodes: comments, script, style
+[36m<body>[39m
+  [36m<div />[39m
+[36m</body>[39m
+
+Ignored nodes: comments, script, style
+[36m<body>[39m
+  [36m<div />[39m
+[36m</body>[39m
+ ❯ waitForWrapper node_modules/@testing-library/dom/dist/wait-for.js:163:27
+ ❯ node_modules/@testing-library/dom/dist/query-helpers.js:86:33
+ ❯ src/__tests__/group-settings.test.tsx:109:64
+    107|   });
+    108|   it('读取失败清空旧规则并关闭修改入口', async () => {
+    109|     seed(); render(<GroupSettings {...props} />); await screen.findByT…
+       |                                                                ^
+    110|     fetchMock.mockResolvedValue(json({ detail: '成员已移除' }, 404));
+    111|     fireEvent.click(screen.getByRole('button', { name: '刷新设置' }));
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/8]⎯
+
+ FAIL  src/__tests__/group-settings.test.tsx > 群策略与规则设置 > 策略、路由和规则版本不一致时不能用混合快照写入
+TestingLibraryElementError: Unable to find role="alert"
+
+Ignored nodes: comments, script, style
+[36m<body>[39m
+  [36m<div />[39m
+[36m</body>[39m
+
+Ignored nodes: comments, script, style
+[36m<body>[39m
+  [36m<div />[39m
+[36m</body>[39m
+ ❯ waitForWrapper node_modules/@testing-library/dom/dist/wait-for.js:163:27
+ ❯ node_modules/@testing-library/dom/dist/query-helpers.js:86:33
+ ❯ src/__tests__/group-settings.test.tsx:119:25
+    117|     fetchMock.mockImplementation((url: string, init: RequestInit = {})…
+    118|     render(<GroupSettings {...props} />);
+    119|     expect(await screen.findByRole('alert')).toHaveTextContent('变化');
+       |                         ^
+    120|     expect(screen.getByRole('button', { name: '保存路由配置' })).toBeD…
+    121|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/8]⎯
+
+ Test Files  1 failed (1)
+      Tests  8 failed (8)
+   Start at  14:25:19
+   Duration  10.47s (transform 214ms, setup 128ms, collect 298ms, tests 8.04s, environment 1.29s, prepare 121ms)
+

@@ -1,5 +1,8 @@
 import { ArrowLeft, Shield, User, Calendar, Circle, Key, FolderOpen } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { useAuth } from '../stores/auth';
+import PersonalAccessTokens from '../components/PersonalAccessTokens';
+import { clientUsageDisabled, setClientUsageDisabled } from '../components/ClientUsageReporter';
 
 const PERM_LABELS: Record<string, string> = {
   'project:read': '查看项目', 'project:write': '编辑项目',
@@ -10,7 +13,50 @@ const PERM_LABELS: Record<string, string> = {
 const DANGEROUS_PERMS = new Set(['project:delete', 'workflow:stop', 'user:manage', 'audit:view']);
 
 export default function UserCenter({ onBack }: { onBack: () => void }) {
-  const { currentUser, isAdmin, rolePermissions } = useAuth();
+  const { currentUser, isAdmin, rolePermissions, refreshMe } = useAuth();
+  const [profile, setProfile] = useState({ name: '', language: 'zh-Hans', timezone: '', profile_description: '' });
+  const [saving, setSaving] = useState(false);
+  const [profileMessage, setProfileMessage] = useState('');
+  const [usageDisabled, setUsageDisabled] = useState(clientUsageDisabled());
+  const [usageMessage, setUsageMessage] = useState('');
+
+  useEffect(() => {
+    if (!currentUser) return;
+    setProfile({
+      name: currentUser.name || '', language: currentUser.language || 'zh-Hans',
+      timezone: currentUser.timezone || '', profile_description: currentUser.profile_description || '',
+    });
+  }, [currentUser]);
+
+  const saveProfile = async () => {
+    setSaving(true);
+    setProfileMessage('');
+    try {
+      const response = await fetch('/api/auth/me', {
+        method: 'PATCH', credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(profile),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.detail || '保存失败');
+      await refreshMe();
+      setProfileMessage('个人资料已保存');
+    } catch (error) {
+      setProfileMessage(error instanceof Error ? error.message : '保存失败');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const clearClientUsage = async () => {
+    setUsageMessage('');
+    try {
+      const response = await fetch('/api/client-usage', { method: 'DELETE' });
+      if (!response.ok) throw new Error('清除失败，请稍后重试');
+      setUsageMessage('本账号已登记的客户端活跃记录已清除');
+    } catch (error) {
+      setUsageMessage(error instanceof Error ? error.message : '清除失败');
+    }
+  };
 
   if (!currentUser) {
     return (
@@ -88,6 +134,62 @@ export default function UserCenter({ onBack }: { onBack: () => void }) {
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
           <InfoRow icon={<Key size={12} />} label="用户 ID" value={u.id} mono />
           <InfoRow icon={<Calendar size={12} />} label="创建时间" value={createdAt} />
+        </div>
+      </div>
+
+      <PersonalAccessTokens permissions={rolePermissions} />
+
+      <div style={{ ...sectionStyle, marginBottom: 16 }}>
+        <div style={labelStyle}>客户端隐私</div>
+        <p style={{ margin: '0 0 12px', color: 'var(--text-secondary)', fontSize: 12, lineHeight: 1.6 }}>
+          开启时，仅在登录后登记本浏览器安装 ID 和 UTC 活跃日期，保存在本平台数据库并保留 90 天；不采集对话、页面内容、IP、运行时或工作区信息，也不会发送到外部服务。
+        </p>
+        <label style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'var(--text-secondary)', fontSize: 12 }}>
+          <input type="checkbox" checked={!usageDisabled} onChange={event => {
+            const disabled = !event.target.checked;
+            setClientUsageDisabled(disabled);
+            setUsageDisabled(disabled);
+            setUsageMessage(disabled ? '已关闭后续登记' : '已开启每日活跃登记');
+          }} />
+          允许登记此浏览器的每日活跃情况
+        </label>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 12 }}>
+          <button className="btn btn-ghost btn-sm" onClick={() => void clearClientUsage()}>清除已登记记录</button>
+          <span role="status" style={{ color: 'var(--text-muted)', fontSize: 12 }}>{usageMessage}</span>
+        </div>
+      </div>
+
+      {/* 权限卡片 */}
+      <div style={{ ...sectionStyle, marginBottom: 16 }}>
+        <div style={labelStyle}>个人资料与偏好</div>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+          <label style={{ fontSize: 12, color: 'var(--text-secondary)' }}>显示名称
+            <input className="input" maxLength={128} value={profile.name}
+              onChange={event => setProfile({ ...profile, name: event.target.value })} />
+          </label>
+          <label style={{ fontSize: 12, color: 'var(--text-secondary)' }}>界面语言
+            <select className="input" value={profile.language}
+              onChange={event => setProfile({ ...profile, language: event.target.value })}>
+              <option value="zh-Hans">简体中文</option><option value="en">English</option>
+              <option value="ja">日本語</option><option value="ko">한국어</option><option value="fr">Français</option>
+            </select>
+          </label>
+          <label style={{ fontSize: 12, color: 'var(--text-secondary)' }}>时区（IANA）
+            <input className="input" placeholder="Asia/Shanghai；留空使用浏览器时区"
+              value={profile.timezone} onChange={event => setProfile({ ...profile, timezone: event.target.value })} />
+          </label>
+          <label style={{ fontSize: 12, color: 'var(--text-secondary)', gridColumn: '1 / -1' }}>个人简介
+            <textarea className="input" rows={3} maxLength={2000} value={profile.profile_description}
+              onChange={event => setProfile({ ...profile, profile_description: event.target.value })} />
+          </label>
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 14 }}>
+          <button className="btn btn-primary btn-sm" disabled={saving} onClick={() => void saveProfile()}>
+            {saving ? '保存中…' : '保存资料'}
+          </button>
+          <span role="status" style={{ fontSize: 12, color: profileMessage.includes('已保存') ? 'var(--green)' : 'var(--red)' }}>
+            {profileMessage}
+          </span>
         </div>
       </div>
 

@@ -1,4 +1,5 @@
 """工具库 ORM 模型 — Plugin / Skill / MCP."""
+from time_utils import utcnow
 import datetime
 from sqlalchemy import String, Integer, DateTime, Text, JSON
 from sqlalchemy.orm import Mapped, mapped_column
@@ -32,8 +33,8 @@ class Tool(Base):
     io_filter: Mapped[str | None] = mapped_column(String(16), nullable=True)  # none | sanitize | strict
     status: Mapped[str] = mapped_column(String(16), default="active")  # active | disabled
     visibility: Mapped[str] = mapped_column(String(16), default="private")
-    created_at: Mapped[datetime.datetime] = mapped_column(DateTime, default=datetime.datetime.utcnow)
-    updated_at: Mapped[datetime.datetime] = mapped_column(DateTime, default=datetime.datetime.utcnow, onupdate=datetime.datetime.utcnow)
+    created_at: Mapped[datetime.datetime] = mapped_column(DateTime, default=utcnow)
+    updated_at: Mapped[datetime.datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
 
     def to_dict(self, include_sensitive: bool = False, with_files: bool = True) -> dict:
         """`with_files=False` 用于**列表**：只给 `files_count`。

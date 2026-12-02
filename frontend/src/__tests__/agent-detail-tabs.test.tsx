@@ -78,6 +78,26 @@ beforeEach(() => {
 afterEach(() => { vi.unstubAllGlobals(); });
 
 describe('v26 详情壳 · 栏与入口', () => {
+  it('Agent 对话恢复历史，排队消息可停止并回到编辑器', async () => {
+    const calls = mockApi({ ...SHELL_ROUTES,
+      'GET /api/chat/conversations': { body: [{ id: 42, agent_id: 7, project_id: null,
+        channel_type: 'web', archived_at: null }] },
+      'GET /api/chat/42/messages': { body: [
+        { id: 1, role: 'user', content: '未处理输入', status: 'done', created_at: '' },
+        { id: 2, role: 'agent', content: '', status: 'pending', created_at: '' },
+      ] },
+      'POST /api/chat/runs/2/stop': { body: { status: 'cancelled', restore_to_input: true,
+        content: '未处理输入', removed_message_ids: [1, 2] } },
+    });
+    render(<AgentDetail agent={AGENT()} onBack={vi.fn()} onSave={vi.fn()} />);
+    gotoTop('对话');
+    fireEvent.click(await screen.findByRole('button', { name: '停止运行 2' }));
+    await waitFor(() => expect(screen.getByRole('textbox', { name: '消息输入' })).toHaveValue('未处理输入'));
+    gotoTop('概览');
+    gotoTop('对话');
+    expect(screen.getByRole('textbox', { name: '消息输入' })).toHaveValue('未处理输入');
+    expect(calls.some(call => call.method === 'POST' && call.url === '/api/chat/runs/2/stop')).toBe(true);
+  });
   // AD-01：六栏逐字齐，默认落「概览」只读工作台
   it('AD-01 顶层六栏配置正确且默认落概览', async () => {
     mockApi(SHELL_ROUTES);
@@ -93,6 +113,9 @@ describe('v26 详情壳 · 栏与入口', () => {
     const ADMIN = ['project:read', 'project:write', 'project:delete', 'workflow:stop', 'user:manage', 'audit:view'];
     mockApi({
       ...SHELL_ROUTES,
+      'GET /api/workspaces': { body: { workspaces: [
+        { id: 1, name: '默认工作区', slug: 'default', role: 'owner' },
+      ] } },
       'GET /api/auth/me': { body: {
         user: { id: 'admin', name: '管理员', role: 'admin', must_change_password: false, project_ids: [], custom_permissions: [], active: true, created_at: '' },
         permissions: {}, role_permissions: ADMIN, must_change_password: false,
@@ -127,8 +150,7 @@ describe('v26 详情壳 · 栏与入口', () => {
     await waitFor(() => expect(calls.some((c) =>
       c.method === 'GET' && c.url.startsWith('/api/metrics/entity/agent/7/breakdown'),
     )));
-    expect(await screen.findByText(/代替口径/)).toBeInTheDocument();
-    expect(screen.getByText('近 24h 无模型会话。')).toBeInTheDocument();
+    expect(await screen.findByText('近 24h 无模型会话。')).toBeInTheDocument();
     expect(screen.getByText('暂无探活记录。')).toBeInTheDocument();
   });
 
@@ -136,7 +158,7 @@ describe('v26 详情壳 · 栏与入口', () => {
   it('AD-04 工作栏拉 tasks?assignee 与 scheduled-tasks，注明权限口径', async () => {
     const calls = mockApi({
       ...SHELL_ROUTES,
-      'GET /api/tasks': { body: { tasks: [{ id: 1, title: '审 PR-88', status: 'todo', assignee_kind: 'agent', assignee_id: '7' }], total: 1 } },
+      'GET /api/tasks': { body: { tasks: [{ id: 1, title: '审 PR-88', status: 'todo', assignee_kind: 'agent', assignee_id: '7' }], total: 23 } },
     });
     const onOpenBoard = vi.fn();
     render(<AgentDetail agent={AGENT()} onBack={() => {}} onSave={() => {}} onOpenBoard={onOpenBoard} />);
@@ -147,7 +169,16 @@ describe('v26 详情壳 · 栏与入口', () => {
     )));
     await waitFor(() => expect(calls.some((c) => c.url === '/api/agents/7/scheduled-tasks')));
     expect(await screen.findByText('审 PR-88')).toBeInTheDocument();
+    expect(screen.getByText('23 条')).toBeInTheDocument();
     expect(screen.getByText(/仅显示与你有关的任务/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '下一页' }));
+    await waitFor(() => expect(calls.some((call) => {
+      if (call.method !== 'GET' || !call.url.startsWith('/api/tasks?')) return false;
+      const params = new URL(call.url, 'http://localhost').searchParams;
+      return params.get('assignee_kind') === 'agent' && params.get('assignee_id') === '7'
+        && params.get('limit') === '10' && params.get('offset') === '10';
+    })).toBe(true));
+    expect(screen.getByText('2 / 3')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /打开看板/ }));
     expect(onOpenBoard).toHaveBeenCalledTimes(1);
   });

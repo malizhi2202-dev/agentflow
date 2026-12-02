@@ -5,6 +5,7 @@ P0-1 AC-1.5：cron 原本用 `urllib` 回环打 `/api/agents/{id}/run` 并伪造
 改为与路由**同一实现**的直调（路由与调度器各写一份 = 第二个 bug 的温床）。
 """
 from __future__ import annotations
+from time_utils import utcnow
 
 import datetime
 
@@ -12,7 +13,6 @@ from sqlalchemy.orm import Session
 
 from database import SessionLocal
 from models.agent import Agent
-from models.agent_memory import AgentMemory
 
 
 class AgentRunError(ValueError):
@@ -42,29 +42,13 @@ def trigger_agent_run(agent_id: int, owner_id: str, is_admin: bool = False,
         agent.status = "running"
         db.commit()
 
-        recent_since = datetime.datetime.utcnow() - datetime.timedelta(days=7)
+        recent_since = utcnow() - datetime.timedelta(days=7)
         capabilities = (agent.model_config_json or {}).get("capabilities", [])
-        mem_q = db.query(AgentMemory).filter(
-            AgentMemory.owner_id == agent.owner_id,
-            AgentMemory.created_at >= recent_since,
+        from services.recent_memory_query import recent_capability_memories
+        memories = recent_capability_memories(
+            db, owner_id=agent.owner_id, domain_id=agent.domain_id,
+            capabilities=capabilities, recent_since=recent_since, limit=20,
         )
-        if agent.domain_id is not None:
-            mem_q = mem_q.filter(
-                (AgentMemory.domain_id == agent.domain_id) | (AgentMemory.domain_id.is_(None))
-            )
-        memories = mem_q.order_by(
-            AgentMemory.priority.desc(), AgentMemory.created_at.desc()
-        ).limit(20).all()
-
-        # 按 capability 过滤：记忆的 key / value 命中能力关键词
-        if capabilities:
-            filtered = []
-            for m in memories:
-                for cap in capabilities:
-                    if cap.lower() in m.key.lower() or cap.lower() in (m.value or "").lower():
-                        filtered.append(m)
-                        break
-            memories = filtered
 
         loaded = [m.to_dict() for m in memories]
         return {

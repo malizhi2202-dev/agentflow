@@ -84,6 +84,55 @@ def update_domain(domain_id: int, payload: dict, request: Request = None, db: Se
     return domain.to_dict()
 
 
+@router.get("/{domain_id}/finetune-policy")
+def get_finetune_policy(domain_id: int, request: Request = None,
+                        db: Session = Depends(get_db)):
+    """Read the explicit opt-in for training with data from this domain."""
+    user = _user(request)
+    domain = db.query(Domain).filter(
+        Domain.id == domain_id, Domain.owner_id == user["id"],
+    ).first()
+    if domain is None:
+        raise HTTPException(status_code=404, detail="域不存在")
+    return {"domain_id": domain.id, "enabled": bool(domain.finetune_enabled)}
+
+
+@router.put("/{domain_id}/finetune-policy")
+def put_finetune_policy(domain_id: int, payload: dict, request: Request = None,
+                        db: Session = Depends(get_db)):
+    """Only the domain owner can explicitly opt the domain into finetuning."""
+    user = _user(request)
+    domain = db.query(Domain).filter(
+        Domain.id == domain_id, Domain.owner_id == user["id"],
+    ).first()
+    if domain is None:
+        raise HTTPException(status_code=404, detail="域不存在")
+    enabled = payload.get("enabled")
+    if not isinstance(enabled, bool):
+        raise HTTPException(status_code=400, detail="enabled 必须是布尔值")
+    domain.finetune_enabled = enabled
+    if not enabled:
+        from models.decision import FinetuneBatch
+        from time_utils import utcnow
+        affected = db.query(FinetuneBatch).filter(
+            FinetuneBatch.owner_id == user["id"], FinetuneBatch.domain_id == domain.id,
+            FinetuneBatch.status.in_(("queued", "running")),
+        ).with_for_update().all()
+        for batch in affected:
+            batch.cancel_requested_at = utcnow()
+            batch.training_error = "训练域授权已关闭；训练任务已停止或等待 worker 停止"
+            batch.gate_verdict = "blocked"
+            batch.gate_reason = batch.training_error
+            if batch.status == "queued":
+                batch.status = "failed"
+                batch.training_finished_at = utcnow()
+    db.commit()
+    log_audit(user["id"], user.get("name", user["id"]), "domain.finetune_policy",
+              domain.name, "domain", "enabled" if enabled else "disabled",
+              request.client.host if request and request.client else "127.0.0.1")
+    return {"domain_id": domain.id, "enabled": bool(domain.finetune_enabled)}
+
+
 @router.delete("/{domain_id}")
 def delete_domain(domain_id: int, request: Request = None, db: Session = Depends(get_db)):
     """删除域：将域内所有 Agent 的 domain_id 置 NULL（回归默认域）"""
@@ -147,7 +196,10 @@ def list_domain_capabilities(domain_id: int, request: Request = None, db: Sessio
     if not domain:
         raise HTTPException(status_code=404, detail="域不存在")
     # 获取域内所有 Agent
-    agents = db.query(Agent).filter(Agent.domain_id == domain_id).all()
+    from services.team_service import can_invoke
+    agents = [agent for agent in db.query(Agent).filter(
+        Agent.domain_id == domain_id, Agent.owner_id == domain.owner_id,
+    ).all() if can_invoke(db, user, agent)]
     caps_set = set()
     for a in agents:
         cfg = a.model_config_json or {}
@@ -180,12 +232,16 @@ def route_in_domain(domain_id: int, payload: dict, request: Request = None, db: 
         raise HTTPException(status_code=404, detail="域不存在")
 
     # 获取域内所有 Agent
-    agents = db.query(Agent).filter(Agent.domain_id == domain_id).all()
+    from services.team_service import can_invoke
+    agents = [agent for agent in db.query(Agent).filter(
+        Agent.domain_id == domain_id, Agent.owner_id == domain.owner_id,
+    ).all() if can_invoke(db, user, agent)]
     if not agents:
         return {"status": "queued", "position": 0, "detail": "该域没有 Agent"}
 
     # 使用 K8s 路由逻辑
-    result = route_to_agent(agents, capability)
+    result = route_to_agent(agents, capability, db=db, owner_id=user["id"],
+                            domain_id=domain_id, question=str(payload.get("task", "")))
     result["domain_id"] = domain_id
     result["domain_name"] = domain.name
     return result

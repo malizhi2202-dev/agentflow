@@ -46,7 +46,7 @@ class TestWebhookEdgeCases(unittest.TestCase):
 
     # E02: Slack webhook 过期 timestamp
     def test_slack_expired_timestamp(self):
-        old_ts = str(int(time.time()) - 120)  # 2 分钟前
+        old_ts = str(int(time.time()) - 301)  # 超过 Slack 的 5 分钟签名窗口
         result = self.s.validate_request(
             {"x-slack-request-timestamp": old_ts, "x-slack-signature": "v0=xxx"},
             b"{}",
@@ -112,25 +112,49 @@ class TestChatServiceEdgeCases(unittest.TestCase):
 
     def setUp(self):
         self.cs = ChatService()
+        trace = patch("services.chat_service.tracer.trace_model_call")
+        trace.start()
+        self.addCleanup(trace.stop)
+        from sqlalchemy.orm import sessionmaker
+        from tests._mysql_harness import reset_mysql_test_engine
+        self.engine = reset_mysql_test_engine()
+        self.db = sessionmaker(bind=self.engine)()
+
+    def tearDown(self):
+        self.db.close()
 
     def _setup_mocks(self, agent_extra=None):
-        db = MagicMock()
-        agent = MagicMock()
-        agent.id = 15
-        agent.name = "测试"
-        agent.description = "test"
-        agent.system_prompt = None
-        agent.model_provider = "openai"
-        agent.model_name = "gpt-3.5"
-        agent.api_key_encrypted = "enc"
+        from models.agent import Agent
+        db = self.db
+        agent = Agent(id=15, owner_id="admin", name="测试", description="test",
+                      model_provider="openai", model_name="gpt-3.5", api_key_encrypted="enc")
         if agent_extra:
             for k, v in agent_extra.items():
                 setattr(agent, k, v)
-        db_query = MagicMock()
-        db_query.filter.return_value = db_query
-        db_query.first.side_effect = lambda: agent
-        db.query.return_value = db_query
+        db.add(agent)
+        db.commit()
         return db, agent
+
+    def test_invalid_legacy_key_is_error_not_successful_reply(self):
+        from binascii import Error as Base64Error
+        db, _agent = self._setup_mocks({"runtime": "langgraph", "api_key_encrypted": "x"})
+        with patch("services.chat_service.runtime_exec.enabled", return_value=False), \
+             patch("services.chat_service.decrypt", side_effect=Base64Error("Invalid base64")), \
+             patch("services.chat_service.log_audit"):
+            result = self.cs.send_message(15, "你好", "admin", db)
+        self.assertEqual(result["agent_message"]["status"], "error")
+        self.assertIn("旧模型凭据无效", result["agent_message"]["content"])
+        self.assertNotIn("base64", result["agent_message"]["content"].lower())
+
+    def test_cli_runtime_skips_legacy_key(self):
+        db, _agent = self._setup_mocks({"runtime": "hermes", "api_key_encrypted": "x"})
+        with patch("services.chat_service.runtime_exec.enabled", return_value=True), \
+             patch("services.chat_service.runtime_exec.execute", return_value={"reply": "你好", "usage": {}}), \
+             patch("services.chat_service.decrypt", side_effect=AssertionError("CLI 不应解密旧密钥")), \
+             patch("services.chat_service.log_audit"):
+            result = self.cs.send_message(15, "你好", "admin", db)
+        self.assertEqual(result["agent_message"]["status"], "done")
+        self.assertEqual(result["agent_message"]["content"], "你好")
 
     # E09: LLM 返回空 choices
     def test_llm_empty_choices(self):
@@ -140,9 +164,8 @@ class TestChatServiceEdgeCases(unittest.TestCase):
             with patch("services.chat_service.decrypt", return_value="k"):
                 with patch("services.chat_service.log_audit"):
                     result = self.cs.send_message(15, "hi", "admin", db)
-        # v21 T-03：provider 层解析错误（空 choices）→ 友好回退消息（done + 原因），不是 error
-        self.assertEqual(result["agent_message"]["status"], "done")
-        self.assertIn("empty choices", result["agent_message"]["content"])
+        self.assertEqual(result["agent_message"]["status"], "error")
+        self.assertIn("empty choices", result["error"])
 
     # E10: LLM 返回非 JSON
     def test_llm_non_json_response(self):
@@ -152,9 +175,8 @@ class TestChatServiceEdgeCases(unittest.TestCase):
             with patch("services.chat_service.decrypt", return_value="k"):
                 with patch("services.chat_service.log_audit"):
                     result = self.cs.send_message(15, "hi", "admin", db)
-        # 解析类错误（ValueError）→ 友好回退（done + 原因）；传输层才走 error 状态
-        self.assertEqual(result["agent_message"]["status"], "done")
-        self.assertIn("not json", result["agent_message"]["content"])
+        self.assertEqual(result["agent_message"]["status"], "error")
+        self.assertIn("not json", result["error"])
 
     # E11: LLM 返回 HTTP 500
     def test_llm_http_500(self):
@@ -175,10 +197,8 @@ class TestChatServiceEdgeCases(unittest.TestCase):
         with patch("services.chat_service.decrypt", return_value="k"):
             with patch("services.chat_service.log_audit"):
                 result = self.cs.send_message(15, "hi", "admin", db)
-        self.assertEqual(result["agent_message"]["status"], "done")  # fallback 消息
-        # v21 T-03：错误文案随 provider 校验升级（列出支持的提供者），断言新契约
-        self.assertIn("不支持的模型提供者", result["agent_message"]["content"])
-        self.assertIn("支持", result["agent_message"]["content"])
+        self.assertEqual(result["agent_message"]["status"], "error")
+        self.assertIn("不支持的模型提供者", result["error"])
 
     # E13: Agent 无 api_key（Ollama）
     def test_ollama_no_api_key(self):
@@ -250,8 +270,12 @@ class TestAdapterEdgeCases(unittest.TestCase):
     # E20: 飞书无 app_id
     def test_feishu_missing_credentials(self):
         a = FeishuAdapter()
-        with self.assertRaises((ValueError, RuntimeError)):
-            a.send_message(UniversalMessage(content="hi"), {}, "oc_xxx")
+        from unittest.mock import patch
+        with patch("services.adapters.feishu.urllib.request.urlopen") as urlopen:
+            for credentials in ({}, {"app_id": "app"}, {"app_secret": "secret"}):
+                with self.subTest(credentials=credentials), self.assertRaisesRegex(ValueError, "app_id 和 app_secret"):
+                    a.send_message(UniversalMessage(content="hi"), credentials, "oc_xxx")
+            urlopen.assert_not_called()
 
     # E21: 钉钉无 webhook_url
     def test_dingtalk_missing_webhook(self):

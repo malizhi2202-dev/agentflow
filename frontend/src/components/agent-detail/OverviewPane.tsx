@@ -22,7 +22,7 @@ var monoCell: React.CSSProperties = { fontSize: 11, fontFamily: 'var(--font-mono
 export default function OverviewPane({ agent, goto }: {
   agent: any;
   /** 跳编辑口：goto(顶层栏, 子栏)——概览卡唯一允许的「编辑动作」 */
-  goto: (top: 'cap' | 'set', pane: string) => void;
+  goto: (top: 'cap' | 'set' | 'memory', pane?: string) => void;
 }) {
   const [sessions, setSessions] = useState<any[] | null>(null);
   const [skillNames, setSkillNames] = useState<string[]>([]);
@@ -111,7 +111,7 @@ export default function OverviewPane({ agent, goto }: {
           <p style={cardTitle}>Owner 与 Access</p>
           <p style={tiny}>owner：<span style={{ fontSize: 11, fontFamily: "var(--font-mono)" }}>{agent.owner_id || '—'}</span></p>
           <p style={tiny}>可见：<span className="chip mono">{agent.visibility || 'private'}</span></p>
-          <p style={{ fontSize: 10, color: 'var(--text-dim)', margin: '4px 0 0' }}>两轴编辑未接入（PUT 白名单不收 visibility/gate 列）。</p>
+          <p style={{ fontSize: 10, color: 'var(--text-dim)', margin: '4px 0 0' }}>可见性可在 Access 中修改；对话操作仍按发送者权限执行。</p>
           {gotoLink('set', 'acc', '去设置 → Access ▸')}
         </div>
 
@@ -141,9 +141,12 @@ export default function OverviewPane({ agent, goto }: {
         </div>
 
         <div style={card}>
-          <p style={cardTitle}>跨渠道记忆</p>
+          <p style={cardTitle}>记忆</p>
           <p style={tiny}>本 Agent 已存 <b>{memTotal === null ? '…' : memTotal}</b> 条</p>
-          <p style={{ fontSize: 10, color: 'var(--text-dim)', margin: '4px 0 0' }}>「同域共 M 条」聚合端点未接入（按单 Agent 过滤），只显本 Agent。</p>
+          <button type="button" style={{ background: 'none', border: 'none', color: 'var(--blue)', fontSize: 11, cursor: 'pointer', padding: 0, marginTop: 4 }}
+            onClick={function () { goto('memory'); }}>
+            查看记忆与挂载资料 ▸
+          </button>
         </div>
 
         {tokenUsage ? (

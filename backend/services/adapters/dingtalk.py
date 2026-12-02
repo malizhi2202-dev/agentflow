@@ -10,16 +10,8 @@ class DingTalkAdapter(ChannelAdapter):
     """钉钉 Stream 模式适配器."""
 
     def validate_request(self, headers: dict, body: bytes, credentials: dict) -> bool:
-        """钉钉 Stream 模式签名由 SDK 内部处理，此处做 timestamp 基本校验."""
-        timestamp = headers.get("timestamp", headers.get("x-dingtalk-request-timestamp", ""))
-        if timestamp:
-            try:
-                ts = int(timestamp)
-                if abs(time.time() - ts) > 60:
-                    return False
-            except (ValueError, TypeError):
-                pass
-        return True
+        """Stream callbacks need SDK signature verification, which this HTTP adapter lacks."""
+        return False
 
     def parse_message(self, raw: dict) -> UniversalMessage:
         """解析钉钉消息 JSON → UniversalMessage."""

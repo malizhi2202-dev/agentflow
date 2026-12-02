@@ -19,13 +19,13 @@ export interface SectionMeta {
 export const SECTIONS: SectionMeta[] = [
   { id: 'sec1', no: 1, title: '标识' },
   { id: 'sec2', no: 2, title: '域归属' },
-  { id: 'sec3', no: 3, title: '指令与开场白' },
+  { id: 'sec3', no: 3, title: '运行指令' },
   { id: 'sec4', no: 4, title: '运行时与模型' },
   { id: 'sec5', no: 5, title: '执行设置' },
   { id: 'sec6', no: 6, title: '环境变量' },
   { id: 'sec7', no: 7, title: 'CLI 自定义参数' },
   { id: 'sec8', no: 8, title: 'MCP 服务绑定' },
-  { id: 'sec9', no: 9, title: '对外集成' },
+  { id: 'sec9', no: 9, title: '消息通道' },
   { id: 'sec10', no: 10, title: '技能' },
   { id: 'sec11', no: 11, title: '知识源' },
   { id: 'sec12', no: 12, title: '编排引用' },
@@ -36,11 +36,7 @@ export const SECTIONS: SectionMeta[] = [
 ];
 
 /**
- * 原型的第 17 个锚点：`sec-im`（9A · 集成（IM 通道））。
- *
- * 为什么并进 9 区而不是单列一条链接：IM 通道卡在实现侧就是既有的 `ChannelConfig`
- * （通道 × Agent 唯一 bot、密钥写-only 都在组件里），它就是「对外集成」的一部分；
- * 硬拆成第 17 条直达链接会让锚点条看起来有 17 个分区。这里保留原型编号做对照说明。
+ * IM 通道并入消息通道设置；该区编辑 Agent 与平台通道的绑定。
  */
 export const IM_ANCHOR_NOTE =
-  '9A = 集成（IM 通道）：原型是独立锚点 sec-im，本页并入「9 对外集成」内部，不另占直达链接（共 16 条 + 1 条说明）。';
+  '消息通道由平台集成配置管理；此处可查看并设置 Agent 的通道绑定。';

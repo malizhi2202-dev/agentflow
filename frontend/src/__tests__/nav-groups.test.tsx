@@ -2,20 +2,20 @@
  * v22-nav-groups 回归：侧栏按业务大类分组（父级标题 + 组内条目）。
  *
  * 覆盖点：
- * ① 6 个 `role="group"` 按顺序出现，`aria-label` = 组名；
- * ② 组内条目标签集合正确（分组只改呈现，条目不能掉）；
+ * ① 7 个 `role="group"` 按顺序出现，`aria-label` = 组名；
+ * ② 当前业务入口齐全，已退场的工作流/回放/独立集成不再出现；
  * ③ 治理组按权限过滤：member 只剩「审批」，admin 有「用户管理 / 审计日志」；
  * ④ 告警中心在「观测」组内，且未确认角标显示数量；
  * ⑤ 折叠态（48px）隐藏组标题但保留全部条目（`aria-label` 可查）。
  */
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, screen, within, waitFor, fireEvent } from '@testing-library/react';
+import { render, screen, within, waitFor, fireEvent, act } from '@testing-library/react';
 import App from '../App';
 import { invalidateCache } from '../utils/requestDedup';
 
 const ADMIN_PERMS = ['project:read', 'project:write', 'project:delete', 'workflow:stop', 'user:manage', 'audit:view'];
 
-function mePayload(role: 'admin' | 'member') {
+function mePayload(role: 'admin' | 'member', extraPermissions: string[] = []) {
   return {
     user: {
       id: role === 'admin' ? 'admin' : 'bob',
@@ -24,18 +24,26 @@ function mePayload(role: 'admin' | 'member') {
       active: true, created_at: '2026-10-24T00:00:00',
     },
     permissions: {},
-    role_permissions: role === 'admin' ? ADMIN_PERMS : [],
+    role_permissions: role === 'admin' ? ADMIN_PERMS : extraPermissions,
     must_change_password: false,
   };
 }
 
-function mockApi(role: 'admin' | 'member') {
+function mockApi(role: 'admin' | 'member', extraPermissions: string[] = [], unreadSummary: unknown[] = [], workspaceCreationDisabled = false) {
   const fetchMock = vi.fn(async (url: string) => {
     const path = String(url).split('?')[0];
     const body =
-      path.endsWith('/api/auth/me') ? mePayload(role)
+      path.endsWith('/api/auth/me') ? mePayload(role, extraPermissions)
+      : path.endsWith('/api/config') ? { workspace_creation_disabled: workspaceCreationDisabled }
       : path.endsWith('/api/auth/users') ? { users: [] }
+      : path.endsWith('/api/inbox/unread-summary') ? unreadSummary
+      : path.endsWith('/api/workspaces') ? { workspaces: [
+        { id: 1, name: '默认工作区', slug: 'default', issue_prefix: 'TASK', role: 'member' },
+        { id: 2, name: '研发空间', slug: 'engineering', issue_prefix: 'DEV', role: 'owner' },
+      ] }
       : path.endsWith('/api/alerts/count') ? { unacknowledged: 3 }
+      : path.endsWith('/api/audit/stats') ? { total: 0, today: 0, by_action: [], by_user: [] }
+      : path.endsWith('/api/audit') ? { entries: [] }
       : path.endsWith('/api/admin/workflow') ? { stages: [] }
       : path.endsWith('/api/projects') ? { projects: [] }
       : path.endsWith('/api/agents') ? { agents: [] }
@@ -50,11 +58,11 @@ function mockApi(role: 'admin' | 'member') {
   vi.stubGlobal('fetch', fetchMock);
 }
 
-async function renderApp(role: 'admin' | 'member') {
-  mockApi(role);
+async function renderApp(role: 'admin' | 'member', extraPermissions: string[] = [], unreadSummary: unknown[] = [], workspaceCreationDisabled = false) {
+  mockApi(role, extraPermissions, unreadSummary, workspaceCreationDisabled);
   invalidateCache();
   const utils = render(<App />);
-  await waitFor(() => expect(screen.getAllByRole('group').length).toBe(6));
+  await waitFor(() => expect(screen.getAllByRole('group').length).toBe(7));
   return utils;
 }
 
@@ -64,10 +72,39 @@ afterEach(() => {
 });
 
 describe('侧栏分组', () => {
-  it('6 个父级分组按业务链顺序出现', async () => {
+  it('工作区切换器只展示当前用户有成员资格的工作区', async () => {
+    await renderApp('admin');
+    const selector = screen.getByRole('combobox', { name: '当前工作区' });
+    expect(Array.from((selector as HTMLSelectElement).options).map((option) => option.text)).toEqual([
+      '默认工作区', '研发空间',
+    ]);
+    expect(selector).toHaveValue('1');
+  });
+
+  it('其他工作区有未读时显示工作区提示点并加载摘要接口', async () => {
+    const summary = [{ workspace_id: '2', count: 3 }];
+    await renderApp('admin', [], summary);
+    expect(await screen.findByLabelText('其他工作区有未读通知')).toBeInTheDocument();
+    expect((globalThis.fetch as any).mock.calls.some(([url]: [string]) =>
+      String(url).split('?')[0].endsWith('/api/inbox/unread-summary'))).toBe(true);
+  });
+
+  it('工作区选择器可以打开成员管理窗口', async () => {
+    await renderApp('admin');
+    fireEvent.click(screen.getByRole('button', { name: '管理工作区成员' }));
+    expect(await screen.findByRole('dialog', { name: '工作区成员' })).toBeInTheDocument();
+  });
+
+  it('部署关闭工作区创建时隐藏工作区创建入口', async () => {
+    await renderApp('admin', [], [], true);
+    expect(screen.queryByRole('button', { name: '新建' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '创建工作区' })).toBeNull();
+  });
+
+  it('7 个父级分组按业务链顺序出现', async () => {
     await renderApp('admin');
     const labels = screen.getAllByRole('group').map(g => g.getAttribute('aria-label'));
-    expect(labels).toEqual(['构建', '运行', '协作', '知识', '观测', '治理']);
+    expect(labels).toEqual(['工作区', '构建', '运行', '观测', '知识', '平台配置', '治理']);
   });
 
   it('每个组的条目集合正确（分组不丢条目）', async () => {
@@ -76,16 +113,20 @@ describe('侧栏分组', () => {
     const names = (name: string) =>
       group(name).getAllByRole('button').map(b => b.getAttribute('aria-label'));
 
-    expect(names('构建')).toEqual(['工具库', '工作流', '角色', 'Agent', '决策模型目录', '微调工厂']);
+    expect(names('构建')).toEqual(['Agent', '工具库']);
     // v26：侧栏「Agent 详情」二级入口已移除（列表点卡片即进详情），这里锁死不再回来
     expect(names('构建')).not.toContain('Agent 详情');
-    expect(names('运行')).toEqual(['编排', 'Agent 管控', '运行时', '回放', '自动化', '执行隔离', '对外集成', '环境参谋']);
-    expect(names('协作')).toEqual(['工作台', '项目', '任务', '收件箱', '团队与小队', '💬 对话中心']);
+    expect(names('运行')).toEqual(['场景', 'Agent 管控', '自动化', '运行时']);
+    expect(names('工作区')).toEqual(['工作台', '项目', '任务', '任务状态', '收件箱', '团队', '💬 对话中心']);
     // v27-A：「小队中心」独立页与 Teams·squads tab 是同实体双入口，侧栏项已删（功能并入 团队与小队）
-    expect(names('协作')).not.toContain('小队中心');
+    expect(names('工作区')).not.toContain('小队中心');
+    expect(names('平台配置')).toEqual(['决策模型目录', '微调工厂']);
+    for (const label of ['工作流', '回放', '对外集成', '小队中心', '角色', '执行隔离', '环境参谋']) {
+      expect(screen.queryByRole('button', { name: label })).toBeNull();
+    }
     expect(names('知识')).toEqual(['知识库', '记忆中心']);
     expect(names('观测')).toEqual(['监控', '告警中心']);
-    expect(names('治理')).toEqual(['审批', '用户管理', '审计日志']);
+    expect(names('治理')).toEqual(['审批', '用户管理', '审计日志', '安全策略']);
   });
 
   it('治理组按权限过滤：member 只剩审批', async () => {
@@ -94,6 +135,28 @@ describe('侧栏分组', () => {
     expect(govern.getAllByRole('button').map(b => b.getAttribute('aria-label'))).toEqual(['审批']);
     expect(screen.queryByRole('button', { name: '用户管理' })).toBeNull();
     expect(screen.queryByRole('button', { name: '审计日志' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '安全策略' })).toBeNull();
+  });
+
+  it('运行时监控是主机级数据，只向管理员展示', async () => {
+    await renderApp('member', ['project:read']);
+    expect(screen.queryByRole('button', { name: '监控' })).toBeNull();
+  });
+
+  it('user:manage 自定义权限不暴露只接受管理员身份的安全策略', async () => {
+    await renderApp('member', ['user:manage']);
+    expect(screen.getByRole('button', { name: '用户管理' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '安全策略' })).toBeNull();
+  });
+
+  it('管理员可从治理导航打开安全策略和任务编号设置', async () => {
+    await renderApp('admin');
+    fireEvent.click(screen.getByRole('button', { name: '安全策略' }));
+    expect(await screen.findByRole('textbox', { name: '任务编号前缀' })).toBeInTheDocument();
+    expect(Array.from(document.querySelectorAll('main h1, main h2'))
+      .filter((el) => !el.closest('.app-top'))
+      .map((el) => (el.textContent || '').trim())
+      .filter((text) => text === '安全策略')).toEqual([]);
   });
 
   it('告警中心落在观测组，且显示未确认角标', async () => {
@@ -110,7 +173,7 @@ describe('侧栏分组', () => {
     await waitFor(() => expect(screen.queryByText('构建')).toBeNull());
     // 条目仍在（图标按钮，aria-label 不变）
     expect(screen.getByRole('button', { name: '用户管理' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '团队与小队' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '团队' })).toBeInTheDocument();
   });
 
   it.each(['/home', '/detail', '/specs', '/runtime', '/workflow', '/roles', '/docs', '/templates'])(
@@ -126,9 +189,9 @@ describe('侧栏分组', () => {
 describe('文档资料 · 原型入口仅管理员可见', () => {
   const LINK_NAME = /文档资料/;
 
-  it('admin 能看到原型链接', async () => {
+  it('admin 页面不提供内部原型链接', async () => {
     await renderApp('admin');
-    expect(screen.getByRole('link', { name: LINK_NAME })).toHaveAttribute('href', '/prototype/index.html');
+    expect(screen.queryByRole('link', { name: LINK_NAME })).toBeNull();
   });
 
   it('普通成员看不到（不是隐藏，是不渲染）', async () => {
@@ -140,12 +203,14 @@ describe('文档资料 · 原型入口仅管理员可见', () => {
 
 describe('页内不再重复页名（壳层 .crumb 唯一）', () => {
   // W2 批 2 已迁移的 13 个视图；Agent 列表页因并行 change（v22-agent-runtime-model）暂未迁移
-  const MIGRATED = ['工具库', '工作流', '角色', '编排', '回放', '自动化', '项目', '任务', '收件箱',
-    '团队与小队', '知识库', '记忆中心', '监控', '告警中心', '审批', '用户管理', '审计日志'];
+  const MIGRATED = ['工具库', '场景', '自动化', '项目', '任务', '收件箱',
+    '团队', '知识库', '记忆中心', '监控', '告警中心', '审批', '用户管理', '审计日志', '安全策略'];
 
   it.each(MIGRATED)('%s 页内没有与页名相同的大字标题', async (label) => {
     await renderApp('admin');
     fireEvent.click(screen.getByRole('button', { name: label }));
+    await act(async () => { await Promise.resolve(); });
+    expect(screen.queryByRole('heading', { name: '页面渲染出错' })).toBeNull();
     await waitFor(() => {
       // 壳层顶栏的 .crumb 现在用 h1 承载（a11y），它不属于「页内标题」，要排除
       const headings = Array.from(document.querySelectorAll('main h1, main h2'))

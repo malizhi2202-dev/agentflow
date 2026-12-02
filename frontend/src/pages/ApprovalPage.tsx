@@ -1,8 +1,7 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { CheckCircle, XCircle, Clock, ShieldCheck, Loader2, MessageSquare } from 'lucide-react';
 import { safeFetch, invalidateCache } from '../utils/requestDedup';
 import Pagination from '../components/ui/Pagination';
-import { useClientPagination } from '../components/ui/useClientPagination';
 
 interface Approval {
   id: number;
@@ -26,15 +25,35 @@ export default function ApprovalPage() {
   const [message, setMessage] = useState('');
   const [statusFilter, setStatusFilter] = useState('pending');
   const [search, setSearch] = useState('');
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
+  const [pendingCount, setPendingCount] = useState(0);
+  const pageSize = 20;
+  const requestIdRef = useRef(0);
 
-  const fetchApprovals = async () => {
+  const fetchApprovals = useCallback(async () => {
+    const requestId = ++requestIdRef.current;
     setLoading(true);
-    const result = await safeFetch('/api/approvals?limit=100');
-    if (result.ok && result.data) {
-      setApprovals(result.data.approvals || []);
+    const offset = (page - 1) * pageSize;
+    const params = new URLSearchParams({ status: statusFilter, q: search.trim(), limit: String(pageSize), offset: String(offset) });
+    const pendingParams = new URLSearchParams({ status: 'pending', limit: '1', offset: '0' });
+    try {
+      const [result, pendingResult] = await Promise.all([
+        safeFetch(`/api/approvals?${params.toString()}`),
+        safeFetch(`/api/approvals?${pendingParams.toString()}`),
+      ]);
+      if (requestId !== requestIdRef.current) return;
+      if (result.ok && result.data) {
+        setApprovals(result.data.approvals || []);
+        setTotal(Number(result.data.total) || 0);
+      }
+      if (pendingResult.ok && pendingResult.data) {
+        setPendingCount(Number(pendingResult.data.total) || 0);
+      }
+    } finally {
+      if (requestId === requestIdRef.current) setLoading(false);
     }
-    setLoading(false);
-  };
+  }, [page, pageSize, search, statusFilter]);
 
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   useEffect(() => {
@@ -43,7 +62,7 @@ export default function ApprovalPage() {
     return () => {
       if (intervalRef.current) clearInterval(intervalRef.current);
     };
-  }, []);
+  }, [fetchApprovals]);
 
   const handleRespond = async () => {
     if (!selectedApproval) return;
@@ -62,7 +81,7 @@ export default function ApprovalPage() {
         setMessage(responseStatus === 'approved' ? '✅ 已批准' : '❌ 已拒绝');
         setSelectedApproval(null);
         setResponseText('');
-        invalidateCache('/api/approvals?limit=100');
+        invalidateCache();
         fetchApprovals();
       } else {
         const err = await res.json();
@@ -75,15 +94,10 @@ export default function ApprovalPage() {
     }
   };
 
-  const pendingCount = approvals.filter((a) => a.status === 'pending').length;
-  const filteredApprovals = approvals.filter((approval) => {
-    const matchesStatus = statusFilter === 'all' || approval.status === statusFilter;
-    const query = search.trim().toLowerCase();
-    const matchesSearch = !query || [approval.id, approval.agent_id, approval.owner_id, approval.task_id]
-      .some((value) => String(value || '').toLowerCase().includes(query));
-    return matchesStatus && matchesSearch;
-  }).sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
-  const pagination = useClientPagination(filteredApprovals, 20, `${statusFilter}:${search}`);
+  const pageCount = Math.max(1, Math.ceil(total / pageSize));
+  useEffect(() => {
+    if (page > pageCount) setPage(pageCount);
+  }, [page, pageCount]);
 
   return (
     <div style={{ padding: 24, height: '100%', overflow: 'auto' }}>
@@ -124,12 +138,12 @@ export default function ApprovalPage() {
       )}
 
       <div className="list-toolbar" role="search" aria-label="筛选审批请求" style={{ marginBottom: 12 }}>
-        <select aria-label="审批状态" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
+        <select aria-label="审批状态" value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value); setPage(1); }}>
           <option value="pending">待处理</option><option value="all">全部状态</option>
           <option value="approved">已批准</option><option value="rejected">已拒绝</option>
         </select>
-        <label className="list-search"><input aria-label="搜索审批请求" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="搜索 Agent、任务或编号" /></label>
-        <span className="list-result-count">{filteredApprovals.length} 条请求</span>
+        <label className="list-search"><input aria-label="搜索审批请求" value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} placeholder="搜索 Agent、任务或编号" /></label>
+        <span className="list-result-count">{total} 条请求</span>
       </div>
 
       {/* Approval detail modal */}
@@ -248,14 +262,14 @@ export default function ApprovalPage() {
           <Loader2 size={24} style={{ animation: 'spin 1s linear infinite', marginBottom: 8 }} />
           <p>加载中...</p>
         </div>
-      ) : filteredApprovals.length === 0 ? (
+      ) : approvals.length === 0 ? (
         <div style={{ textAlign: 'center', padding: 60, color: 'var(--text-dim)' }}>
           <ShieldCheck size={40} style={{ opacity: 0.3, marginBottom: 12 }} />
-          <p style={{ fontSize: 14 }}>{approvals.length === 0 ? '暂无审批请求' : '没有符合条件的审批请求'}</p>
+          <p style={{ fontSize: 14 }}>{total === 0 ? '暂无审批请求' : '没有符合条件的审批请求'}</p>
         </div>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          {pagination.items.map((a) => (
+          {approvals.map((a) => (
             <div
               key={a.id}
               style={{
@@ -320,7 +334,7 @@ export default function ApprovalPage() {
           ))}
         </div>
       )}
-      <Pagination {...pagination} pageSize={20} onPageChange={pagination.setPage} />
+      <Pagination page={page} pageCount={pageCount} total={total} pageSize={pageSize} onPageChange={setPage} />
     </div>
   );
 }

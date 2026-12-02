@@ -1,31 +1,20 @@
-/**
- * 对话中心四语义（change ui-parity · P3-3 / 原型 6.8 `chat.html`）
- *
- * 每条语义至少一条断言，且断言打的是「页面上真有的字 + 真禁用的控件 + 真透传的 detail」：
- *   ① 1:1 完全私密（管理员也看不到）—— 不能出现「管理员可查看全部会话」这类反向暗示
- *   ② 一条消息 = 一个 run —— 消息行有 run 标识与 queued/running/done/failed 状态，失败给原因
- *   ③ 运行时离线 → queued 等待上线 —— 队列文案 + 缺口如实标注
- *   ④ 归档 = 只读 / Agent 不可运行禁发 —— 输入框 disabled + 原因 + 发送按钮 disabled
- * 另加：不自动建任务、＋挂 Project context（未接入）、写失败 detail 原样显示。
- *
- * 关于夹具的口径（不是造假数据）：queued 用后端真实存在的 `messages.status = 'pending'`
- * （models/message.py:MSG_STATUSES）；归档用 `conversation.archived_at`（后端会话表暂无该列 →
- * 页面标未接入、列补齐后自动生效，来源见 P3-chat-knowledge.md 的缺口清单）。
+/** 对话中心：真实登录身份夹具、私密列表、消息状态、归档门禁及错误反馈。
+ * UI不恢复研发run编号和规则清单；测试不替代真实运行验收。
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import ConversationCenter from '../pages/ConversationCenter';
+import RuntimeQueueNotice from '../components/chat/RuntimeQueueNotice';
 import { useChat } from '../stores/chat';
 import { useAgents } from '../stores/agents';
 import { useRuntimes } from '../stores/runtimes';
+import { useAuth } from '../stores/auth';
 import { invalidateCache } from '../utils/requestDedup';
 import {
   NOT_RUNNABLE_STATUSES,
   PRIVACY_NOTE,
-  QUEUED_GAP_NOTE,
   QUEUED_NOTE,
   composeBlockReason,
-  groupConversations,
   isAgentRunnable,
   runLabel,
   runStateOf,
@@ -99,7 +88,7 @@ async function renderAndOpen(title: string) {
   render(<ConversationCenter />);
   const row = await screen.findByLabelText(`打开会话 ${title}`);
   fireEvent.click(row);
-  await waitFor(() => expect(screen.getByText('run msg-12')).toBeInTheDocument());
+  await screen.findByText(MSG_DONE.content);
 }
 
 beforeEach(() => {
@@ -107,8 +96,9 @@ beforeEach(() => {
   invalidateCache();
   vi.clearAllMocks();
   vi.unstubAllGlobals();
+  useAuth.setState({ currentUser: { id: 'alice', name: 'Alice', role: 'member' } as any, isAdmin: false });
   useChat.setState({
-    conversations: [], currentConversationId: null, currentAgentId: null,
+    userId: 'alice', conversations: [], currentConversationId: null, currentAgentId: null,
     messages: [], loading: false, error: null,
   });
   useAgents.setState({ agents: [], loading: false });
@@ -135,14 +125,14 @@ describe('语义 ①：1:1 完全私密（管理员也看不到）', () => {
 
 // ── ② 一条消息 = 一个 run ───────────────────────────────
 describe('语义 ②：一条消息 = 一个 run', () => {
-  it('每条消息都有 run 标识与 run 状态（queued/running/done/failed）', async () => {
+  it('消息显示状态，研发run编号不进入普通对话', async () => {
     mockApi(baseRoutes());
     await renderAndOpen(CONV_RUNNING.title);
 
     // run 标识：后端无 run_id 列 → 由消息 id 承载（runLabel 口径）
-    expect(screen.getByText('run msg-12')).toBeInTheDocument();
-    expect(screen.getByText('run msg-13')).toBeInTheDocument();
-    expect(screen.getByText('run msg-14')).toBeInTheDocument();
+    expect(screen.queryByText('run msg-12')).toBeNull();
+    expect(screen.queryByText('run msg-13')).toBeNull();
+    expect(screen.queryByText('run msg-14')).toBeNull();
 
     // 状态 token 全部可见
     expect(screen.getAllByText('done').length).toBeGreaterThanOrEqual(1);
@@ -169,29 +159,40 @@ describe('语义 ②：一条消息 = 一个 run', () => {
 
 // ── ③ 运行时离线 → queued 等待上线 ──────────────────────
 describe('语义 ③：运行时离线 → queued 等待上线', () => {
-  it('会话/消息显示 queued 与「等待上线」，并给「不丢、不算失败」口径', async () => {
+  it('离线提示与消息排队状态可见，不展示内部状态码', async () => {
     mockApi(baseRoutes());
     await renderAndOpen(CONV_RUNNING.title);
 
-    // 列表的排队分组 + 消息行的 queued 文案
-    expect(screen.getByText(/排队等待上线/)).toBeInTheDocument();
+    // 列表按 Agent 分组；运行状态在该会话行与消息行明确显示。
+    expect(screen.getByRole('group', { name: '会话分组：审查 Agent' })).toBeInTheDocument();
+    expect(screen.getAllByText(/queued · 等待上线/).length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText(/等待上线/).length).toBeGreaterThanOrEqual(2);
-    expect(screen.getAllByText(/不丢、不算失败/).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText(QUEUED_NOTE).length).toBeGreaterThanOrEqual(1);
     // 与小队 / 自动化侧同一口径（同一句话，不许两页各说一套）
-    expect(screen.getAllByText(/runtime_offline/).length).toBeGreaterThanOrEqual(1);
-    expect(QUEUED_NOTE).toContain('离线暂存不丢');
+    expect(screen.queryByText(/runtime_offline/)).toBeNull();
+    expect(QUEUED_NOTE).toBe('运行时离线，消息等待处理。');
   });
 
-  it('离线时把「排队尚未实现」的缺口如实标出来，不假装消息已在队列', async () => {
+  it('离线提示只保留用户需要的排队状态', async () => {
     mockApi(baseRoutes());
     await renderAndOpen(CONV_RUNNING.title);
-    expect(screen.queryByText(QUEUED_GAP_NOTE)).not.toBeInTheDocument();
+    expect(screen.getAllByText(QUEUED_NOTE).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/后端 chat_service/)).not.toBeInTheDocument();
   });
 
   it('运行时注册表说离线 → reachability=offline；进程内 provider 未登记不算离线', () => {
     expect(runtimeReachability('dsh', [RUNTIME_OFFLINE as any]).state).toBe('offline');
+    expect(runtimeReachability('dsh', [RUNTIME_OFFLINE as any], 'provider').state).toBe('unregistered');
     expect(runtimeReachability('dsh', [{ ...RUNTIME_OFFLINE, status: 'online' } as any]).state).toBe('online');
     expect(runtimeReachability('langgraph', [RUNTIME_OFFLINE as any]).state).toBe('unregistered');
+  });
+
+  it('原 CLI 配置关闭后，旧排队消息仍显示等待原运行时恢复', () => {
+    render(<RuntimeQueueNotice
+      reachability={runtimeReachability('dsh', [RUNTIME_OFFLINE as any], 'provider')}
+      queuedCount={1} />);
+    expect(screen.getByText('已有消息等待原运行时恢复。')).toBeInTheDocument();
+    expect(screen.queryByText(QUEUED_NOTE)).not.toBeInTheDocument();
   });
 });
 
@@ -211,8 +212,8 @@ describe('语义 ④：归档 = 只读 · Agent 不可运行不能发新消息',
     expect(screen.getByRole('button', { name: '发送' })).toBeDisabled();
     // 列表也标出「已归档 · 只读」
     expect(screen.getAllByText(/已归档 · 只读/).length).toBeGreaterThanOrEqual(1);
-    // 分组里单独一档
-    expect(screen.getByText(/已归档（1）/)).toBeInTheDocument();
+    // 归档会话仍归属于原 Agent 分组，并保留只读标记。
+    expect(screen.getByRole('group', { name: '会话分组：审查 Agent' })).toBeInTheDocument();
   });
 
   it('Agent 已归档：发送按钮禁用，原因里点名 status=archived', async () => {
@@ -282,8 +283,7 @@ describe('对话中心用户界面', () => {
     await renderAndOpen(CONV_RUNNING.title);
     expect(screen.queryByText(/唤起口径/)).not.toBeInTheDocument();
     expect(screen.queryByText(/权限轴/)).not.toBeInTheDocument();
-    // 分组口径也在
-    const groups = groupConversations([CONV_RUNNING, CONV_QUEUED, CONV_ARCHIVED] as any, new Date());
-    expect(groups.map((g) => g.key)).toEqual(['running', 'queued', 'archived']);
+    // 会话按 Agent 分组，运行态在单条会话上显示。
+    expect(screen.getByRole('group', { name: '会话分组：审查 Agent' })).toBeInTheDocument();
   });
 });

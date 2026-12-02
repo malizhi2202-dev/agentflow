@@ -1,0 +1,365 @@
+{
+  "passed": false,
+  "fixture": false,
+  "checks": [],
+  "requests": [
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups",
+      "body": null,
+      "at": 1796020873398
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups",
+      "body": null,
+      "at": 1796020873398
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups"
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups"
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups",
+      "body": null,
+      "at": 1796020878172
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups"
+    },
+    {
+      "uid": "alice",
+      "method": "POST",
+      "path": "/api/chat/groups",
+      "body": {
+        "title": "真实音视频回放验收"
+      },
+      "at": 1796020879031
+    },
+    {
+      "uid": "alice",
+      "response": 201,
+      "path": "/api/chat/groups"
+    },
+    {
+      "uid": "bob",
+      "method": "GET",
+      "path": "/api/chat/groups",
+      "body": null,
+      "at": 1796020879379
+    },
+    {
+      "uid": "bob",
+      "method": "GET",
+      "path": "/api/chat/groups",
+      "body": null,
+      "at": 1796020879379
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups/1/messages?limit=50",
+      "body": null,
+      "at": 1796020879383
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups/1/members",
+      "body": null,
+      "at": 1796020879383
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups/1/agent-grants",
+      "body": null,
+      "at": 1796020879383
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups/1/unread",
+      "body": null,
+      "at": 1796020879383
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups/1/messages?limit=50",
+      "body": null,
+      "at": 1796020879383
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups/1/members",
+      "body": null,
+      "at": 1796020879383
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups/1/agent-grants",
+      "body": null,
+      "at": 1796020879383
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups/1/unread",
+      "body": null,
+      "at": 1796020879383
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups",
+      "body": null,
+      "at": 1796020879423
+    },
+    {
+      "uid": "bob",
+      "response": 200,
+      "path": "/api/chat/groups"
+    },
+    {
+      "uid": "bob",
+      "response": 200,
+      "path": "/api/chat/groups"
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/agent-grants"
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/members"
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/members"
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/agent-grants"
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups"
+    },
+    {
+      "uid": "alice",
+      "method": "POST",
+      "path": "/api/chat/groups/1/members",
+      "body": {
+        "member_kind": "user",
+        "user_id": "bob"
+      },
+      "at": 1796020880297
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/messages?limit=50"
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/unread"
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/messages?limit=50"
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/unread"
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups/1/events?workspace_id=1&since_id=0",
+      "body": null,
+      "at": 1796020880607
+    },
+    {
+      "uid": "alice",
+      "response": 201,
+      "path": "/api/chat/groups/1/members"
+    },
+    {
+      "uid": "alice",
+      "method": "POST",
+      "path": "/api/chat/groups/1/attachments",
+      "body": "multipart file; bytes omitted",
+      "at": 1796020880741
+    },
+    {
+      "uid": "alice",
+      "method": "POST",
+      "path": "/api/chat/groups/1/attachments",
+      "body": "multipart file; bytes omitted",
+      "at": 1796020880741
+    },
+    {
+      "uid": "alice",
+      "response": 201,
+      "path": "/api/chat/groups/1/attachments"
+    },
+    {
+      "uid": "alice",
+      "response": 201,
+      "path": "/api/chat/groups/1/attachments"
+    },
+    {
+      "uid": "alice",
+      "method": "POST",
+      "path": "/api/chat/groups/1/messages",
+      "body": {
+        "content": "",
+        "mentions": [],
+        "mention_all": false,
+        "reply_to_message_id": null,
+        "attachment_ids": [
+          "19b3a494-91bd-4b2f-beb0-a70270dc3011",
+          "91ca3e73-33d6-4979-8be3-0e443134a35e"
+        ],
+        "client_message_id": "2ee94247-af4f-4043-8c44-702c2bb1521d"
+      },
+      "at": 1796020881263
+    },
+    {
+      "uid": "alice",
+      "response": 201,
+      "path": "/api/chat/groups/1/messages"
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/events?workspace_id=1&since_id=0"
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups/1/messages?limit=100",
+      "body": null,
+      "at": 1796020881801
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/messages?limit=100"
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups/1/messages?before_id=2&limit=1",
+      "body": null,
+      "at": 1796020881876
+    },
+    {
+      "uid": "alice",
+      "method": "PUT",
+      "path": "/api/chat/groups/1/read",
+      "body": {
+        "last_read_message_id": 1
+      },
+      "at": 1796020881876
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/messages?before_id=2&limit=1"
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups/1/unread",
+      "body": null,
+      "at": 1796020882243
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups/1/members",
+      "body": null,
+      "at": 1796020882243
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups/1/agent-grants",
+      "body": null,
+      "at": 1796020882244
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/read"
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/unread"
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/members"
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/agent-grants"
+    }
+  ],
+  "sse_events": [
+    {
+      "uid": "alice",
+      "event": "message.created",
+      "id": "1",
+      "data": {
+        "message_id": 1,
+        "sender_user_id": "alice",
+        "conversation_id": 1
+      }
+    },
+    {
+      "uid": "alice",
+      "event": "read.updated",
+      "id": "2",
+      "data": {
+        "user_id": "alice",
+        "last_read_message_id": 1,
+        "conversation_id": 1
+      }
+    }
+  ],
+  "page_errors": [],
+  "unexpected_http_errors": [],
+  "screenshots": [
+    "T09-PLAYBACK-real-e2e-failure-alice.png",
+    "T09-PLAYBACK-real-e2e-failure-bob.png"
+  ],
+  "error": "AssertionError [ERR_ASSERTION]: The expression evaluated to a falsy value:\n\n  assert.ok(audio&&video)\n\n    at main (/home/malizhi/ai/agentflow/.specs/group-agent-collaboration/evidence/T09-PLAYBACK-real-e2e-browser.cjs:92:148)\n    at runNextTicks (node:internal/process/task_queues:64:5)\n    at process.processImmediate (node:internal/timers:452:9)\n    at process.callbackTrampoline (node:internal/async_hooks:130:17)"
+}

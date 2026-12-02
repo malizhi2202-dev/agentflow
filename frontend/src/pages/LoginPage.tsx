@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Shield, User, ArrowRight, Lock, AlertCircle } from 'lucide-react';
+import { notifyAuthenticationChanged } from '../stores/auth';
 
 interface SimpleUser { id: string; name: string; role: string; }
 
@@ -13,14 +14,24 @@ export default function LoginPage() {
   const [logging, setLogging] = useState(false);
 
   useEffect(() => {
-    // 非 localhost 模式下服务端不再公开用户目录（401）→ 退化为手输 user_id
-    fetch('/api/auth/list', { credentials: 'same-origin' })
-      .then(r => (r.ok ? r.json() : { users: [] }))
-      .then(d => {
-        setUsers(d.users || []);
-        setLoading(false);
-      })
-      .catch(() => setLoading(false));
+    let cancelled = false;
+    const loadLoginOptions = async () => {
+      try {
+        const configResponse = await fetch('/api/config', { cache: 'no-store' });
+        const publicConfig = configResponse.ok ? await configResponse.json() : {};
+        if (cancelled) return;
+        if (!publicConfig.feature_flags?.anonymous_user_directory) return;
+        const usersResponse = await fetch('/api/auth/list', { credentials: 'same-origin' });
+        const data = usersResponse.ok ? await usersResponse.json() : { users: [] };
+        if (!cancelled) setUsers(data.users || []);
+      } catch {
+        // Config failure is fail-closed: ask for an ID rather than probing a public user directory.
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    };
+    void loadLoginOptions();
+    return () => { cancelled = true; };
   }, []);
 
   const handleLogin = async () => {
@@ -36,8 +47,15 @@ export default function LoginPage() {
         body: JSON.stringify({ user_id: userId, password }) });
       const data = await res.json().catch(() => ({}));
       if (res.ok && data.ok) {
+        notifyAuthenticationChanged();
         // 身份由服务端 cookie 携带；整页刷新让所有 store 用新身份重载
-        window.location.reload();
+        const returnTo = sessionStorage.getItem('agentflow:auth-return-to');
+        if (returnTo?.startsWith('/join?')) {
+          sessionStorage.removeItem('agentflow:auth-return-to');
+          window.location.replace(returnTo);
+        } else {
+          window.location.reload();
+        }
       } else {
         setError(data.detail || `登录失败 (${res.status})`);
       }

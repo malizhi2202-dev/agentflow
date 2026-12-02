@@ -1,0 +1,8 @@
+{
+  "probe_kind": "temporary_bwrap_namespace_and_bounded_uds_fixture_only",
+  "exit_code": 0,
+  "stdout": "{\"allowed_read\": true, \"scratch_write\": true, \"host_home_denied\": true, \"host_auth_denied\": true, \"owner_private_denied\": true, \"cross_group_denied\": true, \"symlink_escape_denied\": true, \"host_database_denied\": true, \"input_write_denied\": true, \"env_secret_denied\": true, \"external_network_denied\": true, \"host_loopback_denied\": true, \"bounded_uds_fixture\": true, \"uds_wrong_model_denied\": true, \"uds_wrong_route_denied\": true, \"codex_binary_runs\": true, \"codex_version\": \"codex-cli 0.171.0-alpha.13.2\"}",
+  "stderr": "",
+  "real_model_called": false,
+  "host_credentials_read_or_copied": false
+}

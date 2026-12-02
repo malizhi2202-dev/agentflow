@@ -1,4 +1,5 @@
 """工作流 ORM 模型."""
+from time_utils import utcnow
 import datetime
 from sqlalchemy import String, Integer, DateTime, Text, JSON, ForeignKey
 from sqlalchemy.orm import Mapped, mapped_column
@@ -25,8 +26,8 @@ class Workflow(Base):
     gate_post_check: Mapped[str | None] = mapped_column(Text, nullable=True)
     io_filter: Mapped[str | None] = mapped_column(String(16), nullable=True)
     visibility: Mapped[str] = mapped_column(String(16), default="private")
-    created_at: Mapped[datetime.datetime] = mapped_column(DateTime, default=datetime.datetime.utcnow)
-    updated_at: Mapped[datetime.datetime] = mapped_column(DateTime, default=datetime.datetime.utcnow)
+    created_at: Mapped[datetime.datetime] = mapped_column(DateTime, default=utcnow)
+    updated_at: Mapped[datetime.datetime] = mapped_column(DateTime, default=utcnow)
 
     def to_dict(self) -> dict:
         return {
@@ -55,7 +56,7 @@ class WorkflowSnapshot(Base):
     workflow_id: Mapped[int] = mapped_column(Integer, ForeignKey("workflows.id"), nullable=False, index=True)
     tool_snapshots_json: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
     version: Mapped[int] = mapped_column(Integer, default=1)
-    captured_at: Mapped[datetime.datetime] = mapped_column(DateTime, default=datetime.datetime.utcnow)
+    captured_at: Mapped[datetime.datetime] = mapped_column(DateTime, default=utcnow)
 
     def to_dict(self) -> dict:
         return {

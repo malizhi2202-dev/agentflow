@@ -2,7 +2,7 @@
  * 看板卡片（原型 board.html 列内卡片）
  *
  * 每条卡片上按**两根轴分开**显示，不许混成一个标签：
- * - 状态（到哪一步）：四类生命周期之一，`status_category` 直属；
+ * - 状态（到哪一步）：七个独立状态之一；
  * - 受理（这算不算活）：`triage_state`（待受理 / 已受理）。
  *
  * 行为纪律：
@@ -11,14 +11,15 @@
  *   界面记成「可疑完成」并给「补证据 + 请同伴复核」提示——**不硬拦**；
  * - 写操作失败一律把后端 detail 原样显示，不改写、不吞。
  */
-import { useState } from 'react';
+import { useMemo, useState, type CSSProperties, type DragEvent } from 'react';
 
-import { NEXT_STATUS, STATUS_LABEL, useCollab, type Task } from '../../stores/collab';
+import { useCollab, type Task, type TaskPriorityLevel } from '../../stores/collab';
+import { taskStatusAllowsDispatch, taskStatusLabel, useTaskStatusCatalog } from '../../stores/taskStatusCatalog';
 import AssigneePicker, { type AssigneeKind } from './AssigneePicker';
 import MarkDoneForm from './MarkDoneForm';
 import {
-  ASSIGNEE_KIND_LABEL, EVIDENCE_ADVISORY, TRIAGE_LABEL, evidenceLabel,
-  isMissingEvidence,
+  ASSIGNEE_KIND_LABEL, EVIDENCE_ADVISORY, TASK_PRIORITY_LABEL, TRIAGE_LABEL,
+  evidenceLabel, isMissingEvidence, taskPriorityLevel,
 } from './axis';
 
 function AssigneeChip({ task }: { task: Task }) {
@@ -32,7 +33,32 @@ function AssigneeChip({ task }: { task: Task }) {
   );
 }
 
-export default function TaskCard({ task, onOpen }: { task: Task; onOpen?: (task: Task) => void }) {
+const PRIORITY_STYLE: Record<TaskPriorityLevel, CSSProperties> = {
+  urgent: { color: 'var(--red)', borderColor: 'var(--red)', background: 'var(--red-bg)' },
+  high: { color: 'var(--orange)', borderColor: 'var(--orange)', background: 'var(--orange-bg)' },
+  medium: { color: 'var(--blue)', borderColor: 'var(--blue-border)', background: 'var(--blue-bg)' },
+  low: { color: 'var(--text-secondary)', borderColor: 'var(--border)', background: 'var(--bg-card)' },
+  none: { color: 'var(--text-muted)', borderColor: 'var(--border)', background: 'transparent' },
+};
+
+export default function TaskCard({ task, onOpen, selected = false, onSelect, onChange,
+  draggable = false, onDragStart, onDragEnd, onDragOver, onDrop,
+}: {
+  task: Task; onOpen?: (task: Task) => void; selected?: boolean; onSelect?: (selected: boolean) => void; onChange?: () => void;
+  draggable?: boolean;
+  onDragStart?: (event: DragEvent<HTMLElement>) => void;
+  onDragEnd?: (event: DragEvent<HTMLElement>) => void;
+  onDragOver?: (event: DragEvent<HTMLElement>) => void;
+  onDrop?: (event: DragEvent<HTMLElement>) => void;
+}) {
+  const statusDefinitions = useTaskStatusCatalog((state) => state.statuses);
+  const statusKeys = useMemo(() => statusDefinitions.map((status) => status.key), [statusDefinitions]);
+  const currentStatus = statusDefinitions.find((status) => status.key === task.status);
+  const currentStatusStyle = currentStatus && !currentStatus.is_system ? {
+    color: currentStatus.color, borderColor: currentStatus.color,
+    backgroundColor: `${currentStatus.color}22`,
+  } : undefined;
+  const [doneTargetStatus, setDoneTargetStatus] = useState('done');
   const moveStatus = useCollab((s) => s.moveStatus);
   const triage = useCollab((s) => s.triage);
   const assign = useCollab((s) => s.assign);
@@ -47,6 +73,7 @@ export default function TaskCard({ task, onOpen }: { task: Task; onOpen?: (task:
 
   const missingEvidence = isMissingEvidence(task);
   const evidenceChips = task.evidence || [];
+  const priorityLevel = taskPriorityLevel(task);
 
   const move = async (next: Task['status']) => {
     setErr(null);
@@ -57,16 +84,18 @@ export default function TaskCard({ task, onOpen }: { task: Task; onOpen?: (task:
     }
     const warning = (out.data?.evidence_warning as string | null) || null;
     setWarn(warning);
+    onChange?.();
   };
 
   const submitDone = async (evidence?: { label: string; ref: string }[]) => {
     setErr(null);
     setWarn(null);
-    const out = await moveStatus(task.id, 'done', evidence);
+    const out = await moveStatus(task.id, doneTargetStatus, evidence);
     if (!out.ok) return { ok: false, error: out.error };
     const warning = (out.data?.evidence_warning as string | null) || null;
     setDoneOpen(false);
     setWarn(warning);
+    onChange?.();
     return { ok: true, warning };
   };
 
@@ -79,24 +108,31 @@ export default function TaskCard({ task, onOpen }: { task: Task; onOpen?: (task:
       return;
     }
     setAssigning(false);
+    onChange?.();
   };
 
   return (
-    <article className="panel" style={{ marginBottom: 8, padding: '8px 10px' }} aria-label={`任务 ${task.title}`}>
+    <article className="panel" draggable={draggable}
+      onDragStart={onDragStart} onDragEnd={onDragEnd} onDragOver={onDragOver} onDrop={onDrop}
+      style={{ marginBottom: 8, padding: '8px 10px', ...(draggable ? { cursor: 'grab' } : {}) }}
+      aria-label={`任务 ${task.title}`}>
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+        {onSelect && <label className="task-select-control"><input type="checkbox" aria-label={`选择任务 ${task.id}`} checked={selected} onChange={(event) => onSelect(event.target.checked)} /></label>}
         <button type="button" onClick={() => onOpen?.(task)}
           style={{ fontWeight: 600, lineHeight: 1.35, padding: 0, textAlign: 'left', whiteSpace: 'normal', border: 0, background: 'transparent', color: 'var(--text)', cursor: 'pointer', font: 'inherit' }}
           aria-label={`查看任务详情：${task.title}`}>{task.title}</button>
-        <span className={`chip priority-chip priority-${task.priority >= 70 ? 'high' : task.priority >= 30 ? 'normal' : 'low'}`} style={{ flexShrink: 0 }}>
-          {task.priority >= 70 ? '高' : task.priority >= 30 ? '普通' : '低'}
+        <span className={`chip priority-chip priority-${priorityLevel}`}
+          style={{ flexShrink: 0, ...PRIORITY_STYLE[priorityLevel] }}>
+          {TASK_PRIORITY_LABEL[priorityLevel]}
         </span>
       </div>
 
       <div className="toolbar" style={{ marginTop: 6 }}>
         <span
           className="chip info"
+          style={currentStatusStyle}
         >
-          {STATUS_LABEL[task.status]}
+          {taskStatusLabel(task.status)}
         </span>
         <span
           className={`chip ${task.triage_state === 'triaged' ? 'ok' : 'warn'}`}
@@ -104,6 +140,7 @@ export default function TaskCard({ task, onOpen }: { task: Task; onOpen?: (task:
           {TRIAGE_LABEL[task.triage_state]}
         </span>
         <AssigneeChip task={task} />
+        {task.labels?.map((label) => <span key={label.id} className="chip" style={{ color: label.color, borderColor: label.color }}>{label.name}</span>)}
         {task.is_leader_task && (
           <span className="chip warn">
             小队任务
@@ -117,6 +154,7 @@ export default function TaskCard({ task, onOpen }: { task: Task; onOpen?: (task:
               setErr(null);
               const out = await triage(task.id);
               if (!out.ok) setErr(out.error || '操作失败');
+              else onChange?.();
             }}
             title="确认受理"
           >
@@ -150,27 +188,21 @@ export default function TaskCard({ task, onOpen }: { task: Task; onOpen?: (task:
       )}
 
       <div className="toolbar" style={{ marginTop: 8 }}>
-        {NEXT_STATUS[task.status].map((next) => (
-          next === 'done' ? (
-            <button
-              key={next}
-              className="btn btn-ghost btn-sm"
-              onClick={() => setDoneOpen(true)}
-              title="添加完成记录（可选）"
-            >
-              完成
-            </button>
-          ) : (
-            <button
-              key={next}
-              className="btn btn-ghost btn-sm"
-              onClick={() => move(next)}
-              title={`改为${STATUS_LABEL[next]}`}
-            >
-              {STATUS_LABEL[next]}
-            </button>
-          )
-        ))}
+        <select
+          aria-label={`更改任务 ${task.id} 状态`}
+          value={task.status}
+          onChange={(event) => {
+            const next = event.target.value as Task['status'];
+            if (next === task.status) return;
+            if (statusDefinitions.find((status) => status.key === next)?.category === 'done') {
+              setDoneTargetStatus(next);
+              setDoneOpen(true);
+            }
+            else void move(next);
+          }}
+        >
+          {statusKeys.map((next) => <option key={next} value={next}>{taskStatusLabel(next)}</option>)}
+        </select>
         <button
           className="btn btn-ghost btn-sm"
           onClick={() => setAssigning((v) => !v)}
@@ -187,10 +219,11 @@ export default function TaskCard({ task, onOpen }: { task: Task; onOpen?: (task:
           assigneeId={assigneeId}
           onKindChange={setKind}
           onIdChange={setAssigneeId}
+          previewTaskId={task.id}
           onSubmit={submitAssign}
           onCancel={() => setAssigning(false)}
           // 停车闸 = backlog/未开始（原型「backlog / 未开始 = 唯一停车闸」）：「开始」灰置
-          parked={task.status === 'backlog' || task.status === 'todo'}
+          parked={!taskStatusAllowsDispatch(task.status) || task.triage_state !== 'triaged'}
         />
       )}
 

@@ -1,0 +1,41 @@
+
+ RUN  v2.1.9 /home/malizhi/ai/agentflow/frontend
+
+stdout | src/__tests__/group-work-actions.test.tsx > 群工作确认和取消 > 响应丢失但服务端已提交时回读对账，不再保留重试入口
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-work-actions.test.tsx > 群工作确认和取消 > 动作开始前的迟到列表不能覆盖已取消记录
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-work-actions.test.tsx > 群工作确认和取消 > 建议独立分页且可以返回最新页
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-work-actions.test.tsx > 群工作确认和取消 > 作者确认携带CAS和单次操作ID，连点只发一次；旧列表不覆盖新版本
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-work-actions.test.tsx > 群工作确认和取消 > 群管理员也不能确认或取消其他作者请求
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-work-actions.test.tsx > 群工作确认和取消 > 取消需行内确认，保留已完成节点并说明外部调用结果可能不明
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-work-actions.test.tsx > 群工作确认和取消 > 409刷新新版本且不自动重新提交
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-work-actions.test.tsx > 群工作确认和取消 > 响应丢失先回读，同版本只允许同operation_id显式重试
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-work-actions.test.tsx > 群工作确认和取消 > 无@建议从列表恢复，固定候选并按policy_revision确认
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-work-actions.test.tsx > 群工作确认和取消 > 切账号后丢弃前账号迟到响应及可操作卡片
+[requestDedup] all cache cleared
+
+ ✓ src/__tests__/group-work-actions.test.tsx (10 tests) 1317ms
+   ✓ 群工作确认和取消 > 响应丢失但服务端已提交时回读对账，不再保留重试入口 567ms
+
+ Test Files  1 passed (1)
+      Tests  10 passed (10)
+   Start at  14:55:35
+   Duration  6.34s (transform 388ms, setup 82ms, collect 709ms, tests 1.32s, environment 2.25s, prepare 196ms)
+

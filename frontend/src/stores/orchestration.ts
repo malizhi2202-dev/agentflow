@@ -1,9 +1,10 @@
 import { create } from 'zustand';
-import { safeFetch } from '../utils/requestDedup';
+import { invalidateCache, safeFetch } from '../utils/requestDedup';
 import type { EdgeConfig } from '../lib/orchestration-sync';
 
 export interface OrchestrationInstance {
   id: number; name: string; status: string;
+  owner_id?: string; visibility?: 'private' | 'public';
   status_color?: string;
   transition_status?: string; agent_count: number; priority: number;
   created_at: string; updated_at?: string;
@@ -43,6 +44,7 @@ interface OrchestrationState {
   metricData: any;
 
   fetchOrchestrations: () => Promise<void>;
+  setVisibility: (id: number, visibility: 'private' | 'public') => Promise<{ ok: boolean; error?: string }>;
   fetchDetail: (id: number) => Promise<OrchestrationDetail | null>;
   applyYaml: (yaml: string, edgesConfig?: EdgeConfig[], instanceId?: number | null) => Promise<any>;
   validateYaml: (yaml: string) => Promise<any>;
@@ -81,6 +83,17 @@ export const useOrchestration = create<OrchestrationState>((set, get) => ({
     set({ loading: true });
     const result = await safeFetch('/api/orchestration');
     set({ orchestrations: (result.ok && result.data ? (Array.isArray(result.data) ? result.data : []) : []), loading: false });
+  },
+
+  setVisibility: async (id, visibility) => {
+    const result = await safeFetch(`/api/orchestration/${id}/visibility`, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ visibility }),
+    });
+    if (!result.ok) return { ok: false, error: result.error || '场景公开范围更新失败' };
+    invalidateCache();
+    await get().fetchOrchestrations();
+    return { ok: true };
   },
 
   fetchDetail: async (id: number) => {

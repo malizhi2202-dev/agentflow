@@ -21,6 +21,12 @@ def _user(request: Request) -> dict:
     return user
 
 
+def _callable_agents(db: Session, user: dict) -> list[Agent]:
+    """Return only Agents the caller may actually invoke (visibility alone is insufficient)."""
+    from services.team_service import can_invoke
+    return [agent for agent in db.query(Agent).all() if can_invoke(db, user, agent)]
+
+
 @router.post("/route")
 def gateway_route(payload: dict, request: Request = None, db: Session = Depends(get_db)):
     """统一网关路由：跨所有域查找最优 Agent.
@@ -40,23 +46,28 @@ def gateway_route(payload: dict, request: Request = None, db: Session = Depends(
         raise HTTPException(status_code=400, detail="缺少 capability 参数")
 
     # 扫描所有域及默认域（domain_id=NULL 的 Agent）
-    all_domains = db.query(Domain).all()
-    # 获取无域 Agent
-    unassigned_agents = db.query(Agent).filter(Agent.domain_id.is_(None)).all()
-
-    all_candidates = list(unassigned_agents)
+    all_domains = db.query(Domain).filter(Domain.owner_id == user["id"]).all()
+    callable_agents = _callable_agents(db, user)
+    all_candidates = [agent for agent in callable_agents if agent.domain_id is None]
     domain_map: dict[int, str] = {}  # domain_id → name
 
     for domain in all_domains:
-        agents = db.query(Agent).filter(Agent.domain_id == domain.id).all()
+        agents = [agent for agent in callable_agents if agent.domain_id == domain.id]
         all_candidates.extend(agents)
         domain_map[domain.id] = domain.name
+
+    # Public Agents may live in another owner's domain. They are callable resources, but
+    # that private domain's metadata is not added to this user's gateway directory.
+    own_domain_ids = {domain.id for domain in all_domains}
+    all_candidates.extend(agent for agent in callable_agents
+                          if agent.domain_id is not None and agent.domain_id not in own_domain_ids)
 
     if not all_candidates:
         return {"status": "queued", "position": 0, "detail": "系统没有注册任何 Agent"}
 
     # 使用 K8s 路由逻辑，跨域选择
-    result = route_to_agent(all_candidates, capability)
+    result = route_to_agent(all_candidates, capability, db=db, owner_id=user["id"],
+                            question=str(payload.get("task", "")))
 
     if result.get("status") == "routed":
         agent_id = result["agent_id"]
@@ -81,7 +92,7 @@ def gateway_list_capabilities(request: Request = None, db: Session = Depends(get
         {"capabilities": {"code-review": {"domain_count": 2, "agent_count": 5, "available": 3}, ...}}
     """
     user = _user(request)
-    all_agents = db.query(Agent).all()
+    all_agents = _callable_agents(db, user)
     caps_summary: dict[str, dict] = {}
 
     for a in all_agents:

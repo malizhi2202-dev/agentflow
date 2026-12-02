@@ -1,4 +1,5 @@
 """定时任务 ORM 模型."""
+from time_utils import utcnow
 import datetime
 from sqlalchemy import String, Integer, DateTime, Boolean, ForeignKey
 from sqlalchemy.orm import Mapped, mapped_column
@@ -17,8 +18,8 @@ class ScheduledTask(Base):
     last_run: Mapped[datetime.datetime | None] = mapped_column(DateTime, nullable=True)
     owner_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
     name: Mapped[str] = mapped_column(String(128), default="")
-    created_at: Mapped[datetime.datetime] = mapped_column(DateTime, default=datetime.datetime.utcnow)
-    updated_at: Mapped[datetime.datetime] = mapped_column(DateTime, default=datetime.datetime.utcnow)
+    created_at: Mapped[datetime.datetime] = mapped_column(DateTime, default=utcnow)
+    updated_at: Mapped[datetime.datetime] = mapped_column(DateTime, default=utcnow)
 
     def to_dict(self) -> dict:
         return {

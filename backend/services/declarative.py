@@ -9,15 +9,19 @@
    等价 410）。明示不跟 MCP 已撤的 Last-Event-ID 路线。
 """
 from __future__ import annotations
+from time_utils import utcnow
 
 import hashlib
 import json
 
 from fastapi import HTTPException, Request
-from sqlalchemy import func
+from sqlalchemy import Integer, String, and_, cast, func, or_
 from sqlalchemy.orm import Session
 
 from models.declarative import ChangeLog, ResourceCondition
+from models.project import Project, ProjectMember
+from models.workflow import Workflow
+from models.workspace import WorkspaceMember
 
 DEFAULT_API_VERSION = "agentflow/v1"
 SUPPORTED_KINDS = frozenset({"Workflow", "WorkflowConfig", "OrchestrationInstance"})
@@ -99,6 +103,20 @@ def append_change(db: Session, resource_type: str, resource_id: str, actor: str,
     return row
 
 
+def project_delete_acl_snapshot(db: Session, project: Project) -> dict:
+    """Capture project readers before cascade deletion removes ProjectMember rows."""
+    workspace_id = int(project.workspace_id)
+    if project.visibility == "public":
+        readers = db.query(WorkspaceMember.user_id).filter_by(
+            workspace_id=workspace_id,
+        ).all()
+    else:
+        readers = db.query(ProjectMember.user_id).filter_by(project_id=project.id).all()
+    reader_ids = {str(project.owner_id)}
+    reader_ids.update(str(row[0]) for row in readers)
+    return {"workspace_id": workspace_id, "reader_ids": sorted(reader_ids)}
+
+
 def list_changes(db: Session, since: int = 0, limit: int = 100) -> tuple[list[dict], bool]:
     """返回 (events, resync_needed)。游标早于账本最早一行时要求客户端 resync。"""
     row = db.query(func.min(ChangeLog.id)).scalar()
@@ -109,6 +127,114 @@ def list_changes(db: Session, since: int = 0, limit: int = 100) -> tuple[list[di
         q = q.filter(ChangeLog.id > since)
     rows = q.order_by(ChangeLog.id.asc()).limit(limit).all()
     return [r.to_event() for r in rows], resync
+
+
+def list_visible_changes(db: Session, user: dict, since: int = 0,
+                         limit: int = 100) -> tuple[list[dict], bool]:
+    """Return only workflow/project events for resources the current user can read.
+
+    The change ledger is global, so visibility must be applied before serializing
+    payloads. Unknown resource kinds fail closed until they have an explicit ACL.
+    """
+    row = db.query(func.min(ChangeLog.id)).scalar()
+    min_id = int(row or 0)
+    resync = bool(min_id and since and since + 1 < min_id)
+    workflow_join = (
+        cast(Workflow.id, String).collate("utf8mb4_unicode_ci")
+        == ChangeLog.resource_id.collate("utf8mb4_unicode_ci")
+    )
+    project_join = (
+        cast(Project.id, String).collate("utf8mb4_unicode_ci")
+        == ChangeLog.resource_id.collate("utf8mb4_unicode_ci")
+    )
+    q = db.query(ChangeLog).outerjoin(Workflow, workflow_join).outerjoin(Project, project_join)
+    user_id = str(user.get("id") or "")
+    workflow_readable = ChangeLog.resource_type == "workflow"
+    if user.get("role") != "admin":
+        workflow_readable = and_(workflow_readable, Workflow.owner_id == user_id)
+    workspace_ids = db.query(WorkspaceMember.workspace_id).filter(
+        WorkspaceMember.user_id == user_id,
+    )
+    project_member_ids = db.query(ProjectMember.project_id).filter(
+        ProjectMember.user_id == user_id,
+    )
+    project_readable = and_(
+        ChangeLog.resource_type == "project",
+        Project.workspace_id.in_(workspace_ids),
+        or_(
+            Project.owner_id == user_id,
+            Project.visibility == "public",
+            Project.id.in_(project_member_ids),
+            # Global admin rights are still constrained to workspaces where
+            # this identity has a live membership, like the Projects API.
+            user.get("role") == "admin",
+        ),
+    )
+    snapshot_workspace_id = cast(func.json_unquote(func.json_extract(
+        ChangeLog.payload_json, "$._acl.workspace_id",
+    )), Integer)
+    current_snapshot_workspace_member = db.query(WorkspaceMember.id).filter(
+        WorkspaceMember.user_id == user_id,
+        WorkspaceMember.workspace_id == snapshot_workspace_id,
+    ).exists()
+    snapshot_reader = func.json_contains(
+        ChangeLog.payload_json, json.dumps(user_id), "$._acl.reader_ids",
+    ) == 1
+    deleted_project_readable = and_(
+        ChangeLog.resource_type == "project",
+        ChangeLog.action == "delete",
+        current_snapshot_workspace_member,
+        or_(snapshot_reader, user.get("role") == "admin"),
+    )
+    q = q.filter(or_(workflow_readable, project_readable, deleted_project_readable))
+    if since:
+        q = q.filter(ChangeLog.id > since)
+    rows = q.order_by(ChangeLog.id.asc()).limit(limit).all()
+    return [r.to_event() for r in rows], resync
+
+
+def can_view_change(db: Session, event: dict, user: dict) -> bool:
+    """Re-check current resource ACL immediately before an SSE event is sent."""
+    resource_type = event.get("resource_type")
+    resource_id = str(event.get("resource_id", ""))
+    if not resource_id.isascii() or not resource_id.isdecimal():
+        return False
+    if resource_type == "workflow":
+        workflow = db.query(Workflow).filter(Workflow.id == int(resource_id)).first()
+        if not workflow or str(workflow.id) != resource_id:
+            return False
+        return user.get("role") == "admin" or workflow.owner_id == user.get("id")
+    if resource_type == "project":
+        if event.get("action") == "delete":
+            payload = event.get("payload")
+            acl = payload.get("_acl") if isinstance(payload, dict) else None
+            if not isinstance(acl, dict) or str(payload.get("project_id")) != resource_id:
+                return False
+            workspace_id = acl.get("workspace_id")
+            if isinstance(workspace_id, bool):
+                return False
+            try:
+                workspace_id = int(workspace_id)
+            except (TypeError, ValueError):
+                return False
+            if workspace_id <= 0:
+                return False
+            user_id = str(user.get("id") or "")
+            if not user_id or not db.query(WorkspaceMember.id).filter_by(
+                workspace_id=workspace_id, user_id=user_id,
+            ).first():
+                return False
+            reader_ids = acl.get("reader_ids")
+            if not isinstance(reader_ids, list) or any(not isinstance(item, str) for item in reader_ids):
+                return False
+            return user_id in reader_ids or user.get("role") == "admin"
+        project = db.query(Project).filter(Project.id == int(resource_id)).first()
+        if not project or str(project.id) != resource_id:
+            return False
+        from services.project_access import can_read_project
+        project_viewer = {**user, "workspace_id": project.workspace_id}
+        return can_read_project(db, project, project_viewer)
+    return False
 
 
 # ── conditions ────────────────────────────────────────────
@@ -138,7 +264,7 @@ def set_condition(db: Session, resource_type: str, resource_id: str,
         if row.status != status:
             import datetime
 
-            row.last_transition_at = datetime.datetime.utcnow()
+            row.last_transition_at = utcnow()
         row.status = status
         row.reason = reason
         row.message = message

@@ -28,24 +28,17 @@ def _fake_provider(reply=None, error=None):
     return prov
 
 
-class TestRound6ChatService(unittest.TestCase):
-    def setUp(self):
-        self.cs = ChatService()
+from tests._chat_database import ChatDatabaseHarness
+
+
+class TestRound6ChatService(ChatDatabaseHarness, unittest.TestCase):
 
     def _mock_all(self, agent_extra=None):
-        db = MagicMock()
-        agent = MagicMock()
-        agent.id = 15; agent.name = "T"; agent.description = "d"
-        agent.system_prompt = None; agent.model_provider = "openai"
-        agent.model_name = "gpt-3.5"; agent.api_key_encrypted = "enc"
         if agent_extra:
-            for k, v in agent_extra.items():
-                setattr(agent, k, v)
-        q = MagicMock()
-        q.filter.return_value = q
-        q.first.side_effect = lambda: agent
-        db.query.return_value = q
-        return db, agent
+            for key, value in agent_extra.items():
+                setattr(self.agent, key, value)
+            self.db.commit()
+        return self.db, self.agent
 
     # R6-01: LLM 返回 choices[0] 无 message
     def test_llm_missing_message_key(self):
@@ -55,8 +48,8 @@ class TestRound6ChatService(unittest.TestCase):
             with patch("services.chat_service.decrypt", return_value="k"):
                 with patch("services.chat_service.log_audit"):
                     result = self.cs.send_message(15, "hi", "admin", db)
-        # v21 T-03：provider 解析错误 → 友好回退（done + 原因）
-        self.assertEqual(result["agent_message"]["status"], "done")
+        # 解析失败必须落为 error，不能冒充成功。
+        self.assertEqual(result["agent_message"]["status"], "error")
         self.assertIn("Agent", result["agent_message"]["content"])
 
     # R6-02: LLM 返回 choices[0].message 无 content
@@ -67,8 +60,8 @@ class TestRound6ChatService(unittest.TestCase):
             with patch("services.chat_service.decrypt", return_value="k"):
                 with patch("services.chat_service.log_audit"):
                     result = self.cs.send_message(15, "hi", "admin", db)
-        # v21 T-03：provider 解析错误 → 友好回退（done + 原因）
-        self.assertEqual(result["agent_message"]["status"], "done")
+        # 解析失败必须落为 error，不能冒充成功。
+        self.assertEqual(result["agent_message"]["status"], "error")
         self.assertIn("Agent", result["agent_message"]["content"])
 
     # R6-03: LLM 超长回复内容
@@ -84,20 +77,12 @@ class TestRound6ChatService(unittest.TestCase):
 
     # R6-04: get_messages 不存在的会话
     def test_get_messages_nonexistent_conv(self):
-        db = MagicMock()
-        db.query.return_value.filter.return_value.first.return_value = None
-        result = self.cs.get_messages(99999, "admin", db)
+        result = self.cs.get_messages(99999, "admin", self.db)
         self.assertEqual(result, [])
 
     # R6-05: list_conversations 空数据库
     def test_list_conversations_empty(self):
-        db = MagicMock()
-        q = MagicMock()
-        q.order_by.return_value = q
-        q.limit.return_value = q
-        q.all.return_value = []
-        db.query.return_value.filter.return_value = q
-        result = self.cs.list_conversations("admin", db)
+        result = self.cs.list_conversations("admin", self.db)
         self.assertEqual(result, [])
 
 

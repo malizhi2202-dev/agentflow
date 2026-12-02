@@ -1,0 +1,2752 @@
+{
+  "passed": true,
+  "fixture": false,
+  "checks": [
+    {
+      "name": "real-login-create-invite",
+      "group_id": 1,
+      "bob_member_id": 2
+    },
+    {
+      "name": "per-person-unread-before-bob-opens",
+      "alice": {
+        "last_read_message_id": 0,
+        "unread_count": 0,
+        "event_watermark": 1
+      },
+      "bob": {
+        "last_read_message_id": 0,
+        "unread_count": 1,
+        "event_watermark": 1
+      }
+    },
+    {
+      "name": "bob-open-marks-own-read",
+      "bob": {
+        "last_read_message_id": 1,
+        "unread_count": 0,
+        "event_watermark": 3
+      }
+    },
+    {
+      "name": "real-bidirectional-authors-structured-mention-reply",
+      "first": {
+        "id": 1,
+        "conversation_id": 1,
+        "agent_id": null,
+        "sender_user_id": "alice",
+        "reply_to_message_id": null,
+        "client_message_id": "3af082cb-dc32-4ac8-8d15-3c5168aff01e",
+        "mention_all": false,
+        "role": "user",
+        "content": "Alice：请 Bob 帮我评审这个方案。",
+        "status": "done",
+        "channel_message_id": null,
+        "tool_calls": [],
+        "decision": null,
+        "quick_actions": [],
+        "created_at": "2026-11-30T05:01:14.773170",
+        "mentions": []
+      },
+      "reply": {
+        "id": 2,
+        "conversation_id": 1,
+        "agent_id": null,
+        "sender_user_id": "bob",
+        "reply_to_message_id": 1,
+        "client_message_id": "fb80f5eb-cdce-479e-9357-e76aa97ea2e4",
+        "mention_all": false,
+        "role": "user",
+        "content": "Bob：收到，我引用原消息并 @Alice 返回评审意见。",
+        "status": "done",
+        "channel_message_id": null,
+        "tool_calls": [],
+        "decision": null,
+        "quick_actions": [],
+        "created_at": "2026-11-30T05:01:18.963259",
+        "mentions": [
+          1
+        ]
+      }
+    },
+    {
+      "name": "real-browser-refresh-restores-authors-reply-and-messages-without-duplicate"
+    },
+    {
+      "name": "real-multipart-pending-markdown-owner-download-and-other-member-isolation-api",
+      "attachment_id": "7a7ac144-3160-477a-aad3-c9be5d5219ad",
+      "bob_attachment_id": "0a237a2c-c7a5-4b9c-8625-3868b8e93c4a",
+      "upload_status": 201,
+      "download_status": 200,
+      "mime": "text/markdown; charset=utf-8",
+      "pending_other_member_status": 404
+    },
+    {
+      "name": "real-app-mobile-navigation-collapses",
+      "sidebar_width": 48,
+      "viewport_width": 390
+    },
+    {
+      "name": "real-redis-enabled",
+      "cache_keys": [
+        "agentflow:group:v1:2cea9246bcec4272:w1:g1:cache:c958ad2e9657590e6238906b6673e9f10160330d94d8ea866858c6e9abb94a88",
+        "agentflow:group:v1:2cea9246bcec4272:w1:g1:cache:1076ec2509bae3492f488f03a6b690842226a169c58e9622478f95e159df4f80",
+        "agentflow:group:v1:2cea9246bcec4272:w1:g1:cache:82b54a73b8612e08dd19047d1a1c41157d99c6f83a0790293d939266ed904b53",
+        "agentflow:group:v1:2cea9246bcec4272:w1:g1:cache:b6a2d389d635867a2aa4fa30d2f14a62a71dedea4437ca754c33acce48bc9cd9",
+        "agentflow:group:v1:2cea9246bcec4272:w1:g1:cache:c87221e9779d15480d3208d9007dbcc3b1a95842de5de57f0cdc3be753185ea5",
+        "agentflow:group:v1:2cea9246bcec4272:w1:g1:cache:a85b8c171310827c0a3132ef3503072126fd82514011d29409253ce58c122258",
+        "agentflow:group:v1:2cea9246bcec4272:w1:g1:cache:098273ec64a8cbec1171ff6569abd6b31ed372a28ca40e1f14faf4b29b8fdf33",
+        "agentflow:group:v1:2cea9246bcec4272:w1:g1:cache:48dc0f347c2e2c824929ac164d1fa268f82cb010bfc4601c0433ae00f9ebd122",
+        "agentflow:group:v1:2cea9246bcec4272:w1:g1:cache:ba42af31527eb8fe50674e8d436323b1f1a99c6b77e93af4cd0846551c93b1ec",
+        "agentflow:group:v1:2cea9246bcec4272:w1:g1:cache:cd42fc229e25c8b4e9ac7ba06f314e566c22cbc4c85762ff33ad303b40267cbd",
+        "agentflow:group:v1:2cea9246bcec4272:w1:g1:cache:82a06c08792621e66a035c3a04a4e845fab0e35d8ec47586a2c982f3caf1e984",
+        "agentflow:group:v1:2cea9246bcec4272:w1:g1:cache:31cc17fee10ae452bbaa30bbc4bee45624fd157313a0d5a6f3dafd088d3f700b",
+        "agentflow:group:v1:2cea9246bcec4272:w1:g1:cache:fceb6df83fc7e8bca48b6808024a7ddee611908afec016063706bd813ab7b208",
+        "agentflow:group:v1:2cea9246bcec4272:w1:g1:cache:cf2851b1151d83ad7a77ac71b0acf63d27aa6b94db029d1e6649101b3e81c350",
+        "agentflow:group:v1:2cea9246bcec4272:w1:g1:cache:fb2f8e4cae96d74dc5851ae0aed864b3131279b56163248c943f10bdf8cb4bf7",
+        "agentflow:group:v1:2cea9246bcec4272:w1:g1:cache:77d42048dffadb1bed94c40c3f88e105058ba8f1fe3cefaa24ae930c4a36e9f9",
+        "agentflow:group:v1:2cea9246bcec4272:w1:g1:cache:1da740d251a33d83e05104d1ce50d1b8b634b1f58bb15487dd3606d1df2e388f",
+        "agentflow:group:v1:2cea9246bcec4272:w1:g1:cache:7f4d752b4190a00e7b97caa0075c6fe7236f3080170508bb54f114510ecd37ba",
+        "agentflow:group:v1:2cea9246bcec4272:w1:g1:cache:7f0e3a50c26eadb61f6f57ce9bc7b951cee3082b63f4e7e8a2ddeb7c7bed2976",
+        "agentflow:group:v1:2cea9246bcec4272:w1:g1:cache:d2d49257aa2efe372f7a30c3b48ce6143499c4f1292fac6e80f3ea5aa1642371",
+        "agentflow:group:v1:2cea9246bcec4272:w1:g1:cache:4e0cbe2fd4243c188ded57e76040b13ab8c051bdc4c3a7b89ce34a8a94e05877",
+        "agentflow:group:v1:2cea9246bcec4272:w1:g1:cache:cca9279a9ca8c67453a945b43168f515e0d51ff8186295b8037c855763a7bdb6",
+        "agentflow:group:v1:2cea9246bcec4272:w1:g1:cache:99ac55891fbaf8d658969f0e1ee7eaf7711fd58b2e583d03d0fac04a17df17b8"
+      ],
+      "keyspace_hits": 29
+    },
+    {
+      "name": "real-sse-offline-reconnect-catchup-no-duplicate",
+      "message_id": 3,
+      "closed_real_transports": 1,
+      "connections_before": 2,
+      "connections_after": 3
+    },
+    {
+      "name": "redis-stopped-sql-fallback-and-sse-sql-catchup",
+      "message_id": 4,
+      "messages_status": 200
+    },
+    {
+      "name": "member-revocation-rest-post-sse-denied",
+      "statuses": {
+        "/messages": 404,
+        "/unread": 404,
+        "/members": 404,
+        "/attachments": 404,
+        "/attachments/0a237a2c-c7a5-4b9c-8625-3868b8e93c4a": 404,
+        "/events?workspace_id=1": 404,
+        "POST": 404
+      },
+      "withheld_message_id": 5
+    },
+    {
+      "name": "sse-read-updates-recipient-isolation"
+    }
+  ],
+  "requests": [
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups",
+      "body": null,
+      "at": 1796014868631
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups",
+      "body": null,
+      "at": 1796014868631
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups"
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups"
+    },
+    {
+      "uid": "bob",
+      "method": "GET",
+      "path": "/api/chat/groups",
+      "body": null,
+      "at": 1796014872157
+    },
+    {
+      "uid": "bob",
+      "method": "GET",
+      "path": "/api/chat/groups",
+      "body": null,
+      "at": 1796014872157
+    },
+    {
+      "uid": "alice",
+      "method": "POST",
+      "path": "/api/chat/groups",
+      "body": {
+        "title": "真实联调 · Alice 与 Bob"
+      },
+      "at": 1796014872459
+    },
+    {
+      "uid": "bob",
+      "response": 200,
+      "path": "/api/chat/groups"
+    },
+    {
+      "uid": "bob",
+      "response": 200,
+      "path": "/api/chat/groups"
+    },
+    {
+      "uid": "alice",
+      "response": 201,
+      "path": "/api/chat/groups"
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups/1/messages?limit=50",
+      "body": null,
+      "at": 1796014872821
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups/1/members",
+      "body": null,
+      "at": 1796014872822
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups/1/agent-grants",
+      "body": null,
+      "at": 1796014872822
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups/1/unread",
+      "body": null,
+      "at": 1796014872823
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups/1/messages?limit=50",
+      "body": null,
+      "at": 1796014872825
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups/1/members",
+      "body": null,
+      "at": 1796014872825
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups/1/agent-grants",
+      "body": null,
+      "at": 1796014872825
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups/1/unread",
+      "body": null,
+      "at": 1796014872825
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups",
+      "body": null,
+      "at": 1796014872896
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/members"
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/agent-grants"
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/agent-grants"
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/members"
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups"
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups/1/members",
+      "body": null,
+      "at": 1796014873409
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups/1/agent-grants",
+      "body": null,
+      "at": 1796014873409
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups/1/members",
+      "body": null,
+      "at": 1796014873410
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups/1/agent-grants",
+      "body": null,
+      "at": 1796014873410
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/messages?limit=50"
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/unread"
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups",
+      "body": null,
+      "at": 1796014873563
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/agent-grants"
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/members"
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/messages?limit=50"
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/unread"
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups/1/events?workspace_id=1&since_id=0",
+      "body": null,
+      "at": 1796014873671
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/agent-grants"
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/members"
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups"
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups/1/unread",
+      "body": null,
+      "at": 1796014873776
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/unread"
+    },
+    {
+      "uid": "alice",
+      "method": "POST",
+      "path": "/api/chat/groups/1/members",
+      "body": {
+        "member_kind": "user",
+        "user_id": "bob"
+      },
+      "at": 1796014873850
+    },
+    {
+      "uid": "alice",
+      "response": 201,
+      "path": "/api/chat/groups/1/members"
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups/1/members",
+      "body": null,
+      "at": 1796014873904
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups/1/agent-grants",
+      "body": null,
+      "at": 1796014873904
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/members"
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/agent-grants"
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups",
+      "body": null,
+      "at": 1796014873956
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups"
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups/1/unread",
+      "body": null,
+      "at": 1796014873979
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/unread"
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups/1/members",
+      "body": null,
+      "at": 1796014874055
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/members"
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups/1/messages?limit=100",
+      "body": null,
+      "at": 1796014874484
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/messages?limit=100"
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups/1/unread",
+      "body": null,
+      "at": 1796014874535
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups/1/members",
+      "body": null,
+      "at": 1796014874535
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups/1/agent-grants",
+      "body": null,
+      "at": 1796014874535
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/agent-grants"
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/members"
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/unread"
+    },
+    {
+      "uid": "alice",
+      "method": "POST",
+      "path": "/api/chat/groups/1/messages",
+      "body": {
+        "content": "Alice：请 Bob 帮我评审这个方案。",
+        "mentions": [],
+        "mention_all": false,
+        "reply_to_message_id": null,
+        "client_message_id": "3af082cb-dc32-4ac8-8d15-3c5168aff01e"
+      },
+      "at": 1796014874757
+    },
+    {
+      "uid": "alice",
+      "response": 201,
+      "path": "/api/chat/groups/1/messages"
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/events?workspace_id=1&since_id=0"
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups/1/messages?limit=100",
+      "body": null,
+      "at": 1796014874882
+    },
+    {
+      "uid": "bob",
+      "method": "GET",
+      "path": "/api/chat/groups/1/unread",
+      "body": null,
+      "at": 1796014874884
+    },
+    {
+      "uid": "bob",
+      "response": 200,
+      "path": "/api/chat/groups/1/unread"
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups/1/unread",
+      "body": null,
+      "at": 1796014874932
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/messages?limit=100"
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups/1/unread",
+      "body": null,
+      "at": 1796014874996
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups/1/members",
+      "body": null,
+      "at": 1796014874997
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups/1/agent-grants",
+      "body": null,
+      "at": 1796014874997
+    },
+    {
+      "uid": "alice",
+      "method": "PUT",
+      "path": "/api/chat/groups/1/read",
+      "body": {
+        "last_read_message_id": 1
+      },
+      "at": 1796014874997
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/unread"
+    },
+    {
+      "uid": "bob",
+      "method": "GET",
+      "path": "/api/chat/groups/1/unread",
+      "body": null,
+      "at": 1796014875112
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/members"
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/unread"
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/agent-grants"
+    },
+    {
+      "uid": "bob",
+      "response": 200,
+      "path": "/api/chat/groups/1/unread"
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups/1/messages?limit=100&after_id=1",
+      "body": null,
+      "at": 1796014875253
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/read"
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/messages?limit=100&after_id=1"
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups/1/unread",
+      "body": null,
+      "at": 1796014875592
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups/1/members",
+      "body": null,
+      "at": 1796014875592
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups/1/agent-grants",
+      "body": null,
+      "at": 1796014875592
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/unread"
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/members"
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/agent-grants"
+    },
+    {
+      "uid": "bob",
+      "method": "GET",
+      "path": "/api/chat/groups",
+      "body": null,
+      "at": 1796014877121
+    },
+    {
+      "uid": "bob",
+      "response": 200,
+      "path": "/api/chat/groups"
+    },
+    {
+      "uid": "bob",
+      "method": "GET",
+      "path": "/api/chat/groups/1/unread",
+      "body": null,
+      "at": 1796014877180
+    },
+    {
+      "uid": "bob",
+      "response": 200,
+      "path": "/api/chat/groups/1/unread"
+    },
+    {
+      "uid": "bob",
+      "method": "GET",
+      "path": "/api/chat/groups/1/messages?limit=50",
+      "body": null,
+      "at": 1796014877614
+    },
+    {
+      "uid": "bob",
+      "method": "GET",
+      "path": "/api/chat/groups/1/members",
+      "body": null,
+      "at": 1796014877615
+    },
+    {
+      "uid": "bob",
+      "method": "GET",
+      "path": "/api/chat/groups/1/agent-grants",
+      "body": null,
+      "at": 1796014877615
+    },
+    {
+      "uid": "bob",
+      "method": "GET",
+      "path": "/api/chat/groups/1/unread",
+      "body": null,
+      "at": 1796014877615
+    },
+    {
+      "uid": "bob",
+      "method": "GET",
+      "path": "/api/chat/groups/1/messages?limit=50",
+      "body": null,
+      "at": 1796014877615
+    },
+    {
+      "uid": "bob",
+      "method": "GET",
+      "path": "/api/chat/groups/1/members",
+      "body": null,
+      "at": 1796014877615
+    },
+    {
+      "uid": "bob",
+      "method": "GET",
+      "path": "/api/chat/groups/1/agent-grants",
+      "body": null,
+      "at": 1796014877615
+    },
+    {
+      "uid": "bob",
+      "method": "GET",
+      "path": "/api/chat/groups/1/unread",
+      "body": null,
+      "at": 1796014877615
+    },
+    {
+      "uid": "bob",
+      "response": 200,
+      "path": "/api/chat/groups/1/members"
+    },
+    {
+      "uid": "bob",
+      "response": 200,
+      "path": "/api/chat/groups/1/messages?limit=50"
+    },
+    {
+      "uid": "bob",
+      "response": 200,
+      "path": "/api/chat/groups/1/agent-grants"
+    },
+    {
+      "uid": "bob",
+      "response": 200,
+      "path": "/api/chat/groups/1/members"
+    },
+    {
+      "uid": "bob",
+      "response": 200,
+      "path": "/api/chat/groups/1/messages?limit=50"
+    },
+    {
+      "uid": "bob",
+      "response": 200,
+      "path": "/api/chat/groups/1/agent-grants"
+    },
+    {
+      "uid": "bob",
+      "response": 200,
+      "path": "/api/chat/groups/1/unread"
+    },
+    {
+      "uid": "bob",
+      "response": 200,
+      "path": "/api/chat/groups/1/unread"
+    },
+    {
+      "uid": "bob",
+      "method": "PUT",
+      "path": "/api/chat/groups/1/read",
+      "body": {
+        "last_read_message_id": 1
+      },
+      "at": 1796014878062
+    },
+    {
+      "uid": "bob",
+      "method": "GET",
+      "path": "/api/chat/groups/1/events?workspace_id=1&since_id=2",
+      "body": null,
+      "at": 1796014878086
+    },
+    {
+      "uid": "bob",
+      "response": 200,
+      "path": "/api/chat/groups/1/read"
+    },
+    {
+      "uid": "bob",
+      "response": 200,
+      "path": "/api/chat/groups/1/events?workspace_id=1&since_id=2"
+    },
+    {
+      "uid": "bob",
+      "method": "GET",
+      "path": "/api/chat/groups/1/messages?limit=100&after_id=1",
+      "body": null,
+      "at": 1796014878190
+    },
+    {
+      "uid": "bob",
+      "response": 200,
+      "path": "/api/chat/groups/1/messages?limit=100&after_id=1"
+    },
+    {
+      "uid": "bob",
+      "method": "GET",
+      "path": "/api/chat/groups/1/unread",
+      "body": null,
+      "at": 1796014878244
+    },
+    {
+      "uid": "bob",
+      "method": "GET",
+      "path": "/api/chat/groups/1/members",
+      "body": null,
+      "at": 1796014878244
+    },
+    {
+      "uid": "bob",
+      "method": "GET",
+      "path": "/api/chat/groups/1/agent-grants",
+      "body": null,
+      "at": 1796014878244
+    },
+    {
+      "uid": "bob",
+      "response": 200,
+      "path": "/api/chat/groups/1/members"
+    },
+    {
+      "uid": "bob",
+      "response": 200,
+      "path": "/api/chat/groups/1/unread"
+    },
+    {
+      "uid": "bob",
+      "response": 200,
+      "path": "/api/chat/groups/1/agent-grants"
+    },
+    {
+      "uid": "bob",
+      "method": "GET",
+      "path": "/api/chat/groups/1/unread",
+      "body": null,
+      "at": 1796014878432
+    },
+    {
+      "uid": "bob",
+      "response": 200,
+      "path": "/api/chat/groups/1/unread"
+    },
+    {
+      "uid": "bob",
+      "method": "GET",
+      "path": "/api/chat/groups/1/unread",
+      "body": null,
+      "at": 1796014878472
+    },
+    {
+      "uid": "bob",
+      "response": 200,
+      "path": "/api/chat/groups/1/unread"
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups",
+      "body": null,
+      "at": 1796014878569
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups"
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups/1/unread",
+      "body": null,
+      "at": 1796014878636
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/unread"
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups/1/messages?limit=100&after_id=1",
+      "body": null,
+      "at": 1796014878673
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/messages?limit=100&after_id=1"
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups/1/unread",
+      "body": null,
+      "at": 1796014878764
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups/1/members",
+      "body": null,
+      "at": 1796014878764
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups/1/agent-grants",
+      "body": null,
+      "at": 1796014878764
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/agent-grants"
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/unread"
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/members"
+    },
+    {
+      "uid": "bob",
+      "method": "POST",
+      "path": "/api/chat/groups/1/messages",
+      "body": {
+        "content": "Bob：收到，我引用原消息并 @Alice 返回评审意见。",
+        "mentions": [
+          1
+        ],
+        "mention_all": false,
+        "reply_to_message_id": 1,
+        "client_message_id": "fb80f5eb-cdce-479e-9357-e76aa97ea2e4"
+      },
+      "at": 1796014879019
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups/1/messages?limit=100&after_id=1",
+      "body": null,
+      "at": 1796014879046
+    },
+    {
+      "uid": "bob",
+      "response": 201,
+      "path": "/api/chat/groups/1/messages"
+    },
+    {
+      "uid": "bob",
+      "method": "GET",
+      "path": "/api/chat/groups/1/messages?limit=100&after_id=1",
+      "body": null,
+      "at": 1796014879108
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/messages?limit=100&after_id=1"
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups/1/unread",
+      "body": null,
+      "at": 1796014879214
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups/1/members",
+      "body": null,
+      "at": 1796014879214
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups/1/agent-grants",
+      "body": null,
+      "at": 1796014879214
+    },
+    {
+      "uid": "alice",
+      "method": "PUT",
+      "path": "/api/chat/groups/1/read",
+      "body": {
+        "last_read_message_id": 2
+      },
+      "at": 1796014879220
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/agent-grants"
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/members"
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/unread"
+    },
+    {
+      "uid": "bob",
+      "response": 200,
+      "path": "/api/chat/groups/1/messages?limit=100&after_id=1"
+    },
+    {
+      "uid": "bob",
+      "method": "GET",
+      "path": "/api/chat/groups/1/unread",
+      "body": null,
+      "at": 1796014879475
+    },
+    {
+      "uid": "bob",
+      "method": "GET",
+      "path": "/api/chat/groups/1/members",
+      "body": null,
+      "at": 1796014879481
+    },
+    {
+      "uid": "bob",
+      "method": "GET",
+      "path": "/api/chat/groups/1/agent-grants",
+      "body": null,
+      "at": 1796014879482
+    },
+    {
+      "uid": "bob",
+      "method": "PUT",
+      "path": "/api/chat/groups/1/read",
+      "body": {
+        "last_read_message_id": 2
+      },
+      "at": 1796014879482
+    },
+    {
+      "uid": "bob",
+      "response": 200,
+      "path": "/api/chat/groups/1/members"
+    },
+    {
+      "uid": "bob",
+      "response": 200,
+      "path": "/api/chat/groups/1/agent-grants"
+    },
+    {
+      "uid": "bob",
+      "response": 200,
+      "path": "/api/chat/groups/1/unread"
+    },
+    {
+      "uid": "bob",
+      "method": "GET",
+      "path": "/api/chat/groups/1/messages?limit=100&after_id=2",
+      "body": null,
+      "at": 1796014879769
+    },
+    {
+      "uid": "bob",
+      "response": 200,
+      "path": "/api/chat/groups/1/read"
+    },
+    {
+      "uid": "bob",
+      "response": 200,
+      "path": "/api/chat/groups/1/messages?limit=100&after_id=2"
+    },
+    {
+      "uid": "bob",
+      "method": "GET",
+      "path": "/api/chat/groups/1/unread",
+      "body": null,
+      "at": 1796014880062
+    },
+    {
+      "uid": "bob",
+      "method": "GET",
+      "path": "/api/chat/groups/1/members",
+      "body": null,
+      "at": 1796014880062
+    },
+    {
+      "uid": "bob",
+      "method": "GET",
+      "path": "/api/chat/groups/1/agent-grants",
+      "body": null,
+      "at": 1796014880062
+    },
+    {
+      "uid": "bob",
+      "response": 200,
+      "path": "/api/chat/groups/1/agent-grants"
+    },
+    {
+      "uid": "bob",
+      "response": 200,
+      "path": "/api/chat/groups/1/members"
+    },
+    {
+      "uid": "bob",
+      "response": 200,
+      "path": "/api/chat/groups/1/unread"
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups",
+      "body": null,
+      "at": 1796014881950
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups",
+      "body": null,
+      "at": 1796014881950
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups"
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups"
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups/1/unread",
+      "body": null,
+      "at": 1796014882109
+    },
+    {
+      "uid": "bob",
+      "method": "GET",
+      "path": "/api/chat/groups",
+      "body": null,
+      "at": 1796014882144
+    },
+    {
+      "uid": "bob",
+      "response": 200,
+      "path": "/api/chat/groups"
+    },
+    {
+      "uid": "bob",
+      "method": "GET",
+      "path": "/api/chat/groups/1/unread",
+      "body": null,
+      "at": 1796014882224
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/unread"
+    },
+    {
+      "uid": "bob",
+      "response": 200,
+      "path": "/api/chat/groups/1/unread"
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups/1/messages?limit=50",
+      "body": null,
+      "at": 1796014882649
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups/1/members",
+      "body": null,
+      "at": 1796014882649
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups/1/agent-grants",
+      "body": null,
+      "at": 1796014882649
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups/1/unread",
+      "body": null,
+      "at": 1796014882649
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups/1/messages?limit=50",
+      "body": null,
+      "at": 1796014882649
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups/1/members",
+      "body": null,
+      "at": 1796014882649
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups/1/agent-grants",
+      "body": null,
+      "at": 1796014882649
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups/1/unread",
+      "body": null,
+      "at": 1796014882649
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/agent-grants"
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/members"
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/messages?limit=50"
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/unread"
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/messages?limit=50"
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/members"
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/unread"
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/agent-grants"
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups/1/events?workspace_id=1&since_id=6",
+      "body": null,
+      "at": 1796014882845
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups/1/messages",
+      "body": null,
+      "at": 1796014882886
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/messages"
+    },
+    {
+      "uid": "alice",
+      "method": "POST",
+      "path": "/api/chat/groups/1/attachments",
+      "body": "multipart file; bytes omitted",
+      "at": 1796014882929
+    },
+    {
+      "uid": "alice",
+      "response": 201,
+      "path": "/api/chat/groups/1/attachments"
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups/1/attachments",
+      "body": null,
+      "at": 1796014882994
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/attachments"
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups/1/attachments/7a7ac144-3160-477a-aad3-c9be5d5219ad",
+      "body": null,
+      "at": 1796014883019
+    },
+    {
+      "uid": "bob",
+      "method": "GET",
+      "path": "/api/chat/groups/1/messages?limit=100&after_id=2",
+      "body": null,
+      "at": 1796014883048
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/attachments/7a7ac144-3160-477a-aad3-c9be5d5219ad"
+    },
+    {
+      "uid": "bob",
+      "method": "GET",
+      "path": "/api/chat/groups/1/attachments",
+      "body": null,
+      "at": 1796014883087
+    },
+    {
+      "uid": "bob",
+      "response": 200,
+      "path": "/api/chat/groups/1/messages?limit=100&after_id=2"
+    },
+    {
+      "uid": "bob",
+      "method": "GET",
+      "path": "/api/chat/groups/1/unread",
+      "body": null,
+      "at": 1796014883106
+    },
+    {
+      "uid": "bob",
+      "method": "GET",
+      "path": "/api/chat/groups/1/members",
+      "body": null,
+      "at": 1796014883106
+    },
+    {
+      "uid": "bob",
+      "method": "GET",
+      "path": "/api/chat/groups/1/agent-grants",
+      "body": null,
+      "at": 1796014883106
+    },
+    {
+      "uid": "bob",
+      "response": 200,
+      "path": "/api/chat/groups/1/attachments"
+    },
+    {
+      "uid": "bob",
+      "response": 200,
+      "path": "/api/chat/groups/1/members"
+    },
+    {
+      "uid": "bob",
+      "method": "GET",
+      "path": "/api/chat/groups/1/attachments/7a7ac144-3160-477a-aad3-c9be5d5219ad",
+      "body": null,
+      "at": 1796014883201
+    },
+    {
+      "uid": "bob",
+      "response": 200,
+      "path": "/api/chat/groups/1/agent-grants"
+    },
+    {
+      "uid": "bob",
+      "response": 200,
+      "path": "/api/chat/groups/1/unread"
+    },
+    {
+      "uid": "bob",
+      "response": 404,
+      "path": "/api/chat/groups/1/attachments/7a7ac144-3160-477a-aad3-c9be5d5219ad"
+    },
+    {
+      "uid": "bob",
+      "method": "POST",
+      "path": "/api/chat/groups/1/attachments",
+      "body": "multipart file; bytes omitted",
+      "at": 1796014883247
+    },
+    {
+      "uid": "bob",
+      "response": 201,
+      "path": "/api/chat/groups/1/attachments"
+    },
+    {
+      "uid": "bob",
+      "method": "GET",
+      "path": "/api/chat/groups/1/attachments/0a237a2c-c7a5-4b9c-8625-3868b8e93c4a",
+      "body": null,
+      "at": 1796014883304
+    },
+    {
+      "uid": "bob",
+      "response": 200,
+      "path": "/api/chat/groups/1/attachments/0a237a2c-c7a5-4b9c-8625-3868b8e93c4a"
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups/1/messages",
+      "body": null,
+      "at": 1796014884100
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/messages"
+    },
+    {
+      "uid": "bob",
+      "method": "GET",
+      "path": "/api/chat/groups/1/unread",
+      "body": null,
+      "at": 1796014884166
+    },
+    {
+      "uid": "bob",
+      "response": 200,
+      "path": "/api/chat/groups/1/unread"
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups/1/messages",
+      "body": null,
+      "at": 1796014884195
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/messages"
+    },
+    {
+      "uid": "bob",
+      "method": "GET",
+      "path": "/api/chat/groups/1/unread",
+      "body": null,
+      "at": 1796014884256
+    },
+    {
+      "uid": "bob",
+      "response": 200,
+      "path": "/api/chat/groups/1/unread"
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups/1/messages",
+      "body": null,
+      "at": 1796014884283
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/messages"
+    },
+    {
+      "uid": "bob",
+      "method": "GET",
+      "path": "/api/chat/groups/1/unread",
+      "body": null,
+      "at": 1796014884313
+    },
+    {
+      "uid": "bob",
+      "response": 200,
+      "path": "/api/chat/groups/1/unread"
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups/1/messages?limit=100&after_id=2",
+      "body": null,
+      "at": 1796014885467
+    },
+    {
+      "uid": "bob",
+      "method": "POST",
+      "path": "/api/chat/groups/1/messages",
+      "body": {
+        "content": "Bob：这是 Alice 断网期间提交的消息，重连后必须补齐。",
+        "mentions": [],
+        "mention_all": false,
+        "reply_to_message_id": null,
+        "client_message_id": "c85d0b93-f386-449a-a4a4-bea6b8f3d82e"
+      },
+      "at": 1796014886265
+    },
+    {
+      "uid": "bob",
+      "response": 201,
+      "path": "/api/chat/groups/1/messages"
+    },
+    {
+      "uid": "bob",
+      "method": "GET",
+      "path": "/api/chat/groups/1/messages?limit=100&after_id=2",
+      "body": null,
+      "at": 1796014886348
+    },
+    {
+      "uid": "bob",
+      "response": 200,
+      "path": "/api/chat/groups/1/messages?limit=100&after_id=2"
+    },
+    {
+      "uid": "bob",
+      "method": "GET",
+      "path": "/api/chat/groups/1/unread",
+      "body": null,
+      "at": 1796014886437
+    },
+    {
+      "uid": "bob",
+      "method": "GET",
+      "path": "/api/chat/groups/1/members",
+      "body": null,
+      "at": 1796014886437
+    },
+    {
+      "uid": "bob",
+      "method": "GET",
+      "path": "/api/chat/groups/1/agent-grants",
+      "body": null,
+      "at": 1796014886437
+    },
+    {
+      "uid": "bob",
+      "method": "PUT",
+      "path": "/api/chat/groups/1/read",
+      "body": {
+        "last_read_message_id": 3
+      },
+      "at": 1796014886438
+    },
+    {
+      "uid": "bob",
+      "response": 200,
+      "path": "/api/chat/groups/1/agent-grants"
+    },
+    {
+      "uid": "bob",
+      "response": 200,
+      "path": "/api/chat/groups/1/members"
+    },
+    {
+      "uid": "bob",
+      "response": 200,
+      "path": "/api/chat/groups/1/unread"
+    },
+    {
+      "uid": "bob",
+      "method": "GET",
+      "path": "/api/chat/groups/1/messages?limit=100&after_id=3",
+      "body": null,
+      "at": 1796014886607
+    },
+    {
+      "uid": "bob",
+      "response": 200,
+      "path": "/api/chat/groups/1/messages?limit=100&after_id=3"
+    },
+    {
+      "uid": "bob",
+      "method": "GET",
+      "path": "/api/chat/groups/1/unread",
+      "body": null,
+      "at": 1796014886655
+    },
+    {
+      "uid": "bob",
+      "method": "GET",
+      "path": "/api/chat/groups/1/members",
+      "body": null,
+      "at": 1796014886655
+    },
+    {
+      "uid": "bob",
+      "method": "GET",
+      "path": "/api/chat/groups/1/agent-grants",
+      "body": null,
+      "at": 1796014886656
+    },
+    {
+      "uid": "bob",
+      "response": 200,
+      "path": "/api/chat/groups/1/read"
+    },
+    {
+      "uid": "bob",
+      "response": 200,
+      "path": "/api/chat/groups/1/agent-grants"
+    },
+    {
+      "uid": "bob",
+      "response": 200,
+      "path": "/api/chat/groups/1/members"
+    },
+    {
+      "uid": "bob",
+      "response": 200,
+      "path": "/api/chat/groups/1/unread"
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups",
+      "body": null,
+      "at": 1796014886948
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups"
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups/1/unread",
+      "body": null,
+      "at": 1796014887017
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/unread"
+    },
+    {
+      "uid": "bob",
+      "method": "GET",
+      "path": "/api/chat/groups",
+      "body": null,
+      "at": 1796014887124
+    },
+    {
+      "uid": "bob",
+      "response": 200,
+      "path": "/api/chat/groups"
+    },
+    {
+      "uid": "bob",
+      "method": "GET",
+      "path": "/api/chat/groups/1/unread",
+      "body": null,
+      "at": 1796014887167
+    },
+    {
+      "uid": "bob",
+      "response": 200,
+      "path": "/api/chat/groups/1/unread"
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups/1/messages?limit=100&after_id=2",
+      "body": null,
+      "at": 1796014887471
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/messages?limit=100&after_id=2"
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups/1/unread",
+      "body": null,
+      "at": 1796014887517
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups/1/members",
+      "body": null,
+      "at": 1796014887517
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups/1/agent-grants",
+      "body": null,
+      "at": 1796014887517
+    },
+    {
+      "uid": "alice",
+      "method": "PUT",
+      "path": "/api/chat/groups/1/read",
+      "body": {
+        "last_read_message_id": 3
+      },
+      "at": 1796014887517
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/agent-grants"
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/members"
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/unread"
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups/1/events?workspace_id=1&since_id=6",
+      "body": null,
+      "at": 1796014887705
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/read"
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/events?workspace_id=1&since_id=6"
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups/1/messages?limit=100&after_id=3",
+      "body": null,
+      "at": 1796014887806
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/messages?limit=100&after_id=3"
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups/1/unread",
+      "body": null,
+      "at": 1796014887862
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups/1/members",
+      "body": null,
+      "at": 1796014887862
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups/1/agent-grants",
+      "body": null,
+      "at": 1796014887862
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/unread"
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/members"
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/agent-grants"
+    },
+    {
+      "uid": "bob",
+      "method": "GET",
+      "path": "/api/chat/groups/1/messages?limit=100&after_id=3",
+      "body": null,
+      "at": 1796014888047
+    },
+    {
+      "uid": "bob",
+      "response": 200,
+      "path": "/api/chat/groups/1/messages?limit=100&after_id=3"
+    },
+    {
+      "uid": "bob",
+      "method": "GET",
+      "path": "/api/chat/groups/1/unread",
+      "body": null,
+      "at": 1796014888089
+    },
+    {
+      "uid": "bob",
+      "method": "GET",
+      "path": "/api/chat/groups/1/members",
+      "body": null,
+      "at": 1796014888089
+    },
+    {
+      "uid": "bob",
+      "method": "GET",
+      "path": "/api/chat/groups/1/agent-grants",
+      "body": null,
+      "at": 1796014888089
+    },
+    {
+      "uid": "bob",
+      "response": 200,
+      "path": "/api/chat/groups/1/agent-grants"
+    },
+    {
+      "uid": "bob",
+      "response": 200,
+      "path": "/api/chat/groups/1/members"
+    },
+    {
+      "uid": "bob",
+      "response": 200,
+      "path": "/api/chat/groups/1/unread"
+    },
+    {
+      "uid": "bob",
+      "method": "POST",
+      "path": "/api/chat/groups/1/messages",
+      "body": {
+        "content": "Bob：Redis 已停止，这条消息仍经 MySQL 保存并广播补查。",
+        "mentions": [],
+        "mention_all": false,
+        "reply_to_message_id": null,
+        "client_message_id": "16339d81-226d-4c1f-a0fc-c29818c8fc30"
+      },
+      "at": 1796014888740
+    },
+    {
+      "uid": "bob",
+      "response": 201,
+      "path": "/api/chat/groups/1/messages"
+    },
+    {
+      "uid": "bob",
+      "method": "GET",
+      "path": "/api/chat/groups/1/messages?limit=100&after_id=3",
+      "body": null,
+      "at": 1796014888875
+    },
+    {
+      "uid": "bob",
+      "response": 200,
+      "path": "/api/chat/groups/1/messages?limit=100&after_id=3"
+    },
+    {
+      "uid": "bob",
+      "method": "GET",
+      "path": "/api/chat/groups/1/unread",
+      "body": null,
+      "at": 1796014888898
+    },
+    {
+      "uid": "bob",
+      "method": "GET",
+      "path": "/api/chat/groups/1/members",
+      "body": null,
+      "at": 1796014888898
+    },
+    {
+      "uid": "bob",
+      "method": "GET",
+      "path": "/api/chat/groups/1/agent-grants",
+      "body": null,
+      "at": 1796014888898
+    },
+    {
+      "uid": "bob",
+      "method": "PUT",
+      "path": "/api/chat/groups/1/read",
+      "body": {
+        "last_read_message_id": 4
+      },
+      "at": 1796014888898
+    },
+    {
+      "uid": "bob",
+      "response": 200,
+      "path": "/api/chat/groups/1/members"
+    },
+    {
+      "uid": "bob",
+      "response": 200,
+      "path": "/api/chat/groups/1/agent-grants"
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups/1/messages?limit=100&after_id=3",
+      "body": null,
+      "at": 1796014889106
+    },
+    {
+      "uid": "bob",
+      "response": 200,
+      "path": "/api/chat/groups/1/unread"
+    },
+    {
+      "uid": "bob",
+      "response": 200,
+      "path": "/api/chat/groups/1/read"
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/messages?limit=100&after_id=3"
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups/1/unread",
+      "body": null,
+      "at": 1796014889196
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups/1/members",
+      "body": null,
+      "at": 1796014889197
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups/1/agent-grants",
+      "body": null,
+      "at": 1796014889197
+    },
+    {
+      "uid": "alice",
+      "method": "PUT",
+      "path": "/api/chat/groups/1/read",
+      "body": {
+        "last_read_message_id": 4
+      },
+      "at": 1796014889198
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/members"
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/unread"
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/agent-grants"
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/read"
+    },
+    {
+      "uid": "bob",
+      "method": "GET",
+      "path": "/api/chat/groups/1/messages?limit=100&after_id=4",
+      "body": null,
+      "at": 1796014889532
+    },
+    {
+      "uid": "bob",
+      "response": 200,
+      "path": "/api/chat/groups/1/messages?limit=100&after_id=4"
+    },
+    {
+      "uid": "bob",
+      "method": "GET",
+      "path": "/api/chat/groups/1/unread",
+      "body": null,
+      "at": 1796014889568
+    },
+    {
+      "uid": "bob",
+      "method": "GET",
+      "path": "/api/chat/groups/1/members",
+      "body": null,
+      "at": 1796014889568
+    },
+    {
+      "uid": "bob",
+      "method": "GET",
+      "path": "/api/chat/groups/1/agent-grants",
+      "body": null,
+      "at": 1796014889568
+    },
+    {
+      "uid": "bob",
+      "response": 200,
+      "path": "/api/chat/groups/1/members"
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups/1/messages",
+      "body": null,
+      "at": 1796014889632
+    },
+    {
+      "uid": "bob",
+      "response": 200,
+      "path": "/api/chat/groups/1/agent-grants"
+    },
+    {
+      "uid": "bob",
+      "response": 200,
+      "path": "/api/chat/groups/1/unread"
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/messages"
+    },
+    {
+      "uid": "bob",
+      "method": "GET",
+      "path": "/api/chat/groups/1/unread",
+      "body": null,
+      "at": 1796014889695
+    },
+    {
+      "uid": "bob",
+      "response": 200,
+      "path": "/api/chat/groups/1/unread"
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups/1/messages?limit=100&after_id=4",
+      "body": null,
+      "at": 1796014890047
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/messages?limit=100&after_id=4"
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups/1/unread",
+      "body": null,
+      "at": 1796014890057
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups/1/members",
+      "body": null,
+      "at": 1796014890057
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups/1/agent-grants",
+      "body": null,
+      "at": 1796014890057
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups/1/members",
+      "body": null,
+      "at": 1796014890109
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups/1/agent-grants",
+      "body": null,
+      "at": 1796014890109
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups/1/members",
+      "body": null,
+      "at": 1796014890110
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups/1/agent-grants",
+      "body": null,
+      "at": 1796014890110
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/unread"
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/agent-grants"
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/members"
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/agent-grants"
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/members"
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/members"
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/agent-grants"
+    },
+    {
+      "uid": "alice",
+      "method": "DELETE",
+      "path": "/api/chat/groups/1/members/2",
+      "body": null,
+      "at": 1796014890539
+    },
+    {
+      "uid": "alice",
+      "response": 204,
+      "path": "/api/chat/groups/1/members/2"
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups/1/members",
+      "body": null,
+      "at": 1796014890564
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups/1/agent-grants",
+      "body": null,
+      "at": 1796014890565
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/members"
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/agent-grants"
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups",
+      "body": null,
+      "at": 1796014890633
+    },
+    {
+      "uid": "bob",
+      "method": "GET",
+      "path": "/api/chat/groups/1/messages",
+      "body": null,
+      "at": 1796014890646
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups"
+    },
+    {
+      "uid": "bob",
+      "response": 404,
+      "path": "/api/chat/groups/1/messages"
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups/1/unread",
+      "body": null,
+      "at": 1796014890724
+    },
+    {
+      "uid": "bob",
+      "method": "GET",
+      "path": "/api/chat/groups/1/unread",
+      "body": null,
+      "at": 1796014890729
+    },
+    {
+      "uid": "bob",
+      "response": 404,
+      "path": "/api/chat/groups/1/unread"
+    },
+    {
+      "uid": "bob",
+      "method": "GET",
+      "path": "/api/chat/groups/1/members",
+      "body": null,
+      "at": 1796014890794
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/unread"
+    },
+    {
+      "uid": "bob",
+      "response": 404,
+      "path": "/api/chat/groups/1/members"
+    },
+    {
+      "uid": "bob",
+      "method": "GET",
+      "path": "/api/chat/groups/1/attachments",
+      "body": null,
+      "at": 1796014890828
+    },
+    {
+      "uid": "bob",
+      "response": 404,
+      "path": "/api/chat/groups/1/attachments"
+    },
+    {
+      "uid": "bob",
+      "method": "GET",
+      "path": "/api/chat/groups/1/attachments/0a237a2c-c7a5-4b9c-8625-3868b8e93c4a",
+      "body": null,
+      "at": 1796014890880
+    },
+    {
+      "uid": "bob",
+      "response": 404,
+      "path": "/api/chat/groups/1/attachments/0a237a2c-c7a5-4b9c-8625-3868b8e93c4a"
+    },
+    {
+      "uid": "bob",
+      "method": "GET",
+      "path": "/api/chat/groups/1/events?workspace_id=1",
+      "body": null,
+      "at": 1796014890904
+    },
+    {
+      "uid": "bob",
+      "response": 404,
+      "path": "/api/chat/groups/1/events?workspace_id=1"
+    },
+    {
+      "uid": "bob",
+      "method": "POST",
+      "path": "/api/chat/groups/1/messages",
+      "body": {
+        "content": "revoked must reject",
+        "client_message_id": "revoked-real-e2e",
+        "mentions": []
+      },
+      "at": 1796014890920
+    },
+    {
+      "uid": "bob",
+      "response": 404,
+      "path": "/api/chat/groups/1/messages"
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups/1/messages?limit=100&after_id=4",
+      "body": null,
+      "at": 1796014890979
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/messages?limit=100&after_id=4"
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups/1/unread",
+      "body": null,
+      "at": 1796014891031
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups/1/members",
+      "body": null,
+      "at": 1796014891031
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups/1/agent-grants",
+      "body": null,
+      "at": 1796014891031
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/members"
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/agent-grants"
+    },
+    {
+      "uid": "alice",
+      "method": "POST",
+      "path": "/api/chat/groups/1/messages",
+      "body": {
+        "content": "Alice：Bob 已被移出，这条群消息不能再流向 Bob。",
+        "mentions": [],
+        "mention_all": false,
+        "reply_to_message_id": null,
+        "client_message_id": "e3ce5c50-fad0-419d-9794-fecaa4f989f2"
+      },
+      "at": 1796014891153
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/unread"
+    },
+    {
+      "uid": "alice",
+      "response": 201,
+      "path": "/api/chat/groups/1/messages"
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups/1/messages?limit=100&after_id=4",
+      "body": null,
+      "at": 1796014891438
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/messages?limit=100&after_id=4"
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups/1/unread",
+      "body": null,
+      "at": 1796014891487
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups/1/members",
+      "body": null,
+      "at": 1796014891487
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups/1/agent-grants",
+      "body": null,
+      "at": 1796014891487
+    },
+    {
+      "uid": "alice",
+      "method": "PUT",
+      "path": "/api/chat/groups/1/read",
+      "body": {
+        "last_read_message_id": 5
+      },
+      "at": 1796014891487
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/unread"
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/agent-grants"
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/members"
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/read"
+    },
+    {
+      "uid": "bob",
+      "method": "GET",
+      "path": "/api/chat/groups/1/messages?limit=100&after_id=4",
+      "body": null,
+      "at": 1796014891736
+    },
+    {
+      "uid": "bob",
+      "response": 404,
+      "path": "/api/chat/groups/1/messages?limit=100&after_id=4"
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups",
+      "body": null,
+      "at": 1796014891941
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups"
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups/1/unread",
+      "body": null,
+      "at": 1796014891990
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups/1/messages?limit=100&after_id=5",
+      "body": null,
+      "at": 1796014892026
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/unread"
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/messages?limit=100&after_id=5"
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups/1/unread",
+      "body": null,
+      "at": 1796014892077
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups/1/members",
+      "body": null,
+      "at": 1796014892077
+    },
+    {
+      "uid": "alice",
+      "method": "GET",
+      "path": "/api/chat/groups/1/agent-grants",
+      "body": null,
+      "at": 1796014892078
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/members"
+    },
+    {
+      "uid": "bob",
+      "method": "GET",
+      "path": "/api/chat/groups",
+      "body": null,
+      "at": 1796014892128
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/agent-grants"
+    },
+    {
+      "uid": "alice",
+      "response": 200,
+      "path": "/api/chat/groups/1/unread"
+    },
+    {
+      "uid": "bob",
+      "response": 200,
+      "path": "/api/chat/groups"
+    }
+  ],
+  "sse_events": [
+    {
+      "uid": "alice",
+      "event": "message.created",
+      "id": "1",
+      "data": {
+        "message_id": 1,
+        "sender_user_id": "alice",
+        "conversation_id": 1
+      }
+    },
+    {
+      "uid": "alice",
+      "event": "read.updated",
+      "id": "2",
+      "data": {
+        "user_id": "alice",
+        "last_read_message_id": 1,
+        "conversation_id": 1
+      }
+    },
+    {
+      "uid": "bob",
+      "event": "read.updated",
+      "id": "3",
+      "data": {
+        "user_id": "bob",
+        "last_read_message_id": 1,
+        "conversation_id": 1
+      }
+    },
+    {
+      "uid": "alice",
+      "event": "message.created",
+      "id": "4",
+      "data": {
+        "message_id": 2,
+        "sender_user_id": "bob",
+        "conversation_id": 1
+      }
+    },
+    {
+      "uid": "bob",
+      "event": "message.created",
+      "id": "4",
+      "data": {
+        "message_id": 2,
+        "sender_user_id": "bob",
+        "conversation_id": 1
+      }
+    },
+    {
+      "uid": "bob",
+      "event": "read.updated",
+      "id": "6",
+      "data": {
+        "user_id": "bob",
+        "last_read_message_id": 2,
+        "conversation_id": 1
+      }
+    },
+    {
+      "uid": "bob",
+      "event": "message.created",
+      "id": "7",
+      "data": {
+        "message_id": 3,
+        "sender_user_id": "bob",
+        "conversation_id": 1
+      }
+    },
+    {
+      "uid": "bob",
+      "event": "read.updated",
+      "id": "8",
+      "data": {
+        "user_id": "bob",
+        "last_read_message_id": 3,
+        "conversation_id": 1
+      }
+    },
+    {
+      "uid": "alice",
+      "event": "message.created",
+      "id": "7",
+      "data": {
+        "message_id": 3,
+        "sender_user_id": "bob",
+        "conversation_id": 1
+      }
+    },
+    {
+      "uid": "alice",
+      "event": "read.updated",
+      "id": "9",
+      "data": {
+        "user_id": "alice",
+        "last_read_message_id": 3,
+        "conversation_id": 1
+      }
+    },
+    {
+      "uid": "bob",
+      "event": "message.created",
+      "id": "10",
+      "data": {
+        "message_id": 4,
+        "sender_user_id": "bob",
+        "conversation_id": 1
+      }
+    },
+    {
+      "uid": "alice",
+      "event": "message.created",
+      "id": "10",
+      "data": {
+        "message_id": 4,
+        "sender_user_id": "bob",
+        "conversation_id": 1
+      }
+    },
+    {
+      "uid": "bob",
+      "event": "read.updated",
+      "id": "11",
+      "data": {
+        "user_id": "bob",
+        "last_read_message_id": 4,
+        "conversation_id": 1
+      }
+    },
+    {
+      "uid": "alice",
+      "event": "read.updated",
+      "id": "12",
+      "data": {
+        "user_id": "alice",
+        "last_read_message_id": 4,
+        "conversation_id": 1
+      }
+    },
+    {
+      "uid": "alice",
+      "event": "message.created",
+      "id": "13",
+      "data": {
+        "message_id": 5,
+        "sender_user_id": "alice",
+        "conversation_id": 1
+      }
+    },
+    {
+      "uid": "alice",
+      "event": "read.updated",
+      "id": "14",
+      "data": {
+        "user_id": "alice",
+        "last_read_message_id": 5,
+        "conversation_id": 1
+      }
+    }
+  ],
+  "page_errors": [],
+  "unexpected_http_errors": [],
+  "screenshots": [
+    "T04-2-real-e2e-members.png",
+    "T04-2-real-e2e-desktop.png",
+    "T04-2-real-e2e-mobile.png",
+    "T04-2-real-e2e-redis-fallback.png",
+    "T04-2-real-e2e-revoked.png"
+  ]
+}

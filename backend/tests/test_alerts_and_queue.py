@@ -1,35 +1,30 @@
 """P1-16：告警落表 + 双队列并表。
 
-告警用例跑内存 SQLite；并表用例直接拿旧形状的库跑迁移，验证「行搬过去、状态映射对、
+告警用例使用隔离 MySQL schema；并表用例直接拿旧形状的库跑迁移，验证「行搬过去、状态映射对、
 旧表删干净、重跑幂等」。
 """
 import datetime
 import os
-import sqlite3
 import sys
-import tempfile
 import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 os.environ.setdefault("ENCRYPTION_KEY", "test-key-for-ci-32bytes!!")
 
-from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
-from sqlalchemy.pool import StaticPool
 
 import migrations
 from models import Base
 from services import alert_service as alert_mod
 from services.alert_service import Alert, AlertService
+from tests._mysql_harness import reset_mysql_test_engine, disposable_mysql_database
+from tests.test_migrations import MySQLConnection
 
 
 class _DbBase(unittest.TestCase):
     def setUp(self):
-        self.engine = create_engine(
-            "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
-        )
-        Base.metadata.create_all(self.engine)
+        self.engine = reset_mysql_test_engine()
         self.Session = sessionmaker(bind=self.engine, autocommit=False, autoflush=False)
         self._p = patch.object(alert_mod, "SessionLocal", self.Session)
         self._p.start()
@@ -37,7 +32,6 @@ class _DbBase(unittest.TestCase):
 
     def tearDown(self):
         self._p.stop()
-        self.engine.dispose()
 
 
 class TestAlertsPersisted(_DbBase):
@@ -103,10 +97,13 @@ class TestAlertsPersisted(_DbBase):
 
 class TestQueueMergeMigration(unittest.TestCase):
     def _legacy_db(self):
-        tmp = tempfile.NamedTemporaryFile(suffix=".db", delete=False)
-        conn = sqlite3.connect(tmp.name)
+        self._database = disposable_mysql_database()
+        engine = self._database.__enter__()
+        # 生产 init_db 顺序：先建 ORM 表，再迁移并表旧队列。
+        Base.metadata.create_all(bind=engine)
+        conn = MySQLConnection(engine.raw_connection())
         conn.execute(
-            "CREATE TABLE scheduling_queue (id INTEGER PRIMARY KEY AUTOINCREMENT, "
+            "CREATE TABLE scheduling_queue (id INT AUTO_INCREMENT PRIMARY KEY, "
             "instance_id INTEGER NOT NULL, priority INTEGER, status VARCHAR(16), "
             "enqueued_at DATETIME, scheduled_at DATETIME, max_wait_until DATETIME)"
         )
@@ -114,19 +111,19 @@ class TestQueueMergeMigration(unittest.TestCase):
         for status in ("queued", "scheduled", "executing", "completed", "evicted", "failed"):
             conn.execute(
                 "INSERT INTO scheduling_queue (instance_id, priority, status, enqueued_at) "
-                "VALUES (?, ?, ?, ?)",
+                "VALUES (%s, %s, %s, %s)",
                 (7, 60, status, now),
             )
         conn.commit()
-        return tmp.name, conn
+        return conn
 
     def test_rows_moved_and_table_dropped(self):
-        path, conn = self._legacy_db()
+        conn = self._legacy_db()
         try:
-            applied = migrations.apply_migrations(conn, "sqlite")
+            applied = migrations.apply_migrations(conn, "mysql")
             self.assertIn("008_alerts_and_queue_merge", applied)
-            self.assertFalse(migrations._table_exists(conn, "sqlite", "scheduling_queue"))
-            self.assertTrue(migrations._table_exists(conn, "sqlite", "alerts"))
+            self.assertFalse(migrations._table_exists(conn, "mysql", "scheduling_queue"))
+            self.assertTrue(migrations._table_exists(conn, "mysql", "alerts"))
             rows = conn.execute(
                 "SELECT kind, status, instance_id, priority FROM scheduler_queue ORDER BY id"
             ).fetchall()
@@ -136,10 +133,10 @@ class TestQueueMergeMigration(unittest.TestCase):
                              ["queued", "queued", "leased", "done", "failed", "failed"])
             self.assertTrue(all(r[2] == 7 and r[3] == 60 for r in rows))
             # 幂等
-            self.assertEqual(migrations.apply_migrations(conn, "sqlite"), [])
+            self.assertEqual(migrations.apply_migrations(conn, "mysql"), [])
         finally:
             conn.close()
-            os.unlink(path)
+            self._database.__exit__(None, None, None)
 
 
 if __name__ == "__main__":

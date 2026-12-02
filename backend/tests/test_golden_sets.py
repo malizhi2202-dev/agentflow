@@ -1,32 +1,27 @@
 """v24-doc-refresh D10：金标集实体 + 影子门从「调用方自报布尔」升级为平台校验。"""
 import os
-import sqlite3
 import sys
-import tempfile
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 os.environ.setdefault("ENCRYPTION_KEY", "test-key-for-ci-32bytes!!")
 
-from sqlalchemy import create_engine, event
+from sqlalchemy import inspect
 from sqlalchemy.orm import sessionmaker
-from sqlalchemy.pool import StaticPool
 
 import migrations
 from models import Base
 from models.rsi import ExecLedger, GoldenSet, Proposal
 from services import rsi_service as rsi
 from services import shadow_runner
+from tests._mysql_harness import disposable_mysql_database
+from tests.test_migrations import MySQLConnection, _columns
 
 
 class _Base(unittest.TestCase):
     def setUp(self):
-        self.engine = create_engine(
-            "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
-        )
-        @event.listens_for(self.engine, "connect")
-        def _fk_on(dbapi_connection, connection_record):
-            dbapi_connection.cursor().execute("PRAGMA foreign_keys=ON")
+        self._database = disposable_mysql_database()
+        self.engine = self._database.__enter__()
         Base.metadata.create_all(self.engine)
         self.Session = sessionmaker(bind=self.engine, autocommit=False, autoflush=False)
         self.db = self.Session()
@@ -35,6 +30,7 @@ class _Base(unittest.TestCase):
     def tearDown(self):
         self.db.close()
         self.engine.dispose()
+        self._database.__exit__(None, None, None)
 
     def _proposal(self):
         return rsi.create_proposal(self.db, title="改提示词", dimension="invariant",
@@ -55,13 +51,12 @@ class _Base(unittest.TestCase):
 
 class TestMigration030(_Base):
     def test_golden_sets_table_created(self):
-        conn = sqlite3.connect(tempfile.mktemp(suffix=".db"))
-        applied = migrations.apply_migrations(conn, "sqlite")
+        conn = MySQLConnection(self.engine.raw_connection())
+        applied = migrations.apply_migrations(conn, "mysql")
         self.assertIn("030_golden_sets", applied)
-        tables = {r[0] for r in conn.execute(
-            "SELECT name FROM sqlite_master WHERE type='table'")}
+        tables = set(inspect(self.engine).get_table_names())
         self.assertIn("golden_sets", tables)
-        cols = {r[1] for r in conn.execute("PRAGMA table_info(golden_sets)")}
+        cols = _columns(conn, "golden_sets")
         for c in ("frozen", "frozen_at", "frozen_by", "produced_by", "eval_mark"):
             self.assertIn(c, cols)
         conn.close()

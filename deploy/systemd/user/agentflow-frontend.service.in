@@ -1,6 +1,7 @@
 [Unit]
 Description=AgentFlow frontend (vite 0.0.0.0:5173)
 After=network.target agentflow-backend.service
+PartOf=agentflow.target
 
 [Service]
 Type=simple

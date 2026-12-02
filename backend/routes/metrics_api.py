@@ -1,11 +1,102 @@
 """监控 API 路由 — 实体级 + 全局汇总."""
+from time_utils import utcnow
 from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
-from sqlalchemy import func
+from sqlalchemy import func, or_
 from database import get_db
 from services.metrics_service import get_metrics, get_global_metrics, record_metric
+from auth import has_permission, is_admin
 
 router = APIRouter(prefix="/api/metrics", tags=["metrics"])
+
+
+def _metrics_user(request: Request, permission: str = "project:read") -> dict:
+    user = getattr(request.state, "user", None) if request else None
+    if not user:
+        raise HTTPException(status_code=401, detail="未认证")
+    if not has_permission(user, permission):
+        raise HTTPException(status_code=403, detail=f"需要权限: {permission}")
+    return user
+
+
+def _metric_owner(user: dict) -> str | None:
+    """Non-admin dashboards are private to the caller; admin dashboards are global."""
+    return None if is_admin(user) else str(user["id"])
+
+
+def _scope_metric_query(query, model, user: dict):
+    owner_id = _metric_owner(user)
+    return query if owner_id is None else query.filter(model.owner_id == owner_id)
+
+
+def _metrics_project_user(db: Session, request: Request | None, user: dict) -> dict:
+    """Resolve the current workspace before any Project metrics lookup."""
+    from services.workspaces import user_in_workspace
+    requested = None
+    if request is not None:
+        requested = (request.headers.get("X-Workspace-ID")
+                     or request.query_params.get("workspace_id"))
+    try:
+        return user_in_workspace(db, user, requested)
+    except HTTPException as exc:
+        raise HTTPException(status_code=404, detail="指标实体不存在") from exc
+
+
+def _visible_project_metric_ids(db: Session, user: dict):
+    """Project IDs whose metrics may be included in the selected workspace."""
+    from models.project import Project, ProjectMember
+
+    visible_projects = db.query(Project.id).filter(
+        Project.workspace_id == user["workspace_id"],
+    )
+    if not is_admin(user):
+        member_projects = db.query(ProjectMember.project_id).filter(
+            ProjectMember.user_id == user["id"],
+        )
+        visible_projects = visible_projects.filter(or_(
+            Project.owner_id == user["id"], Project.visibility == "public",
+            Project.id.in_(member_projects),
+        ))
+    return visible_projects
+
+
+def _require_visible_metric_entity(db: Session, entity_type: str, entity_id: int, user: dict,
+                                   request: Request | None = None) -> None:
+    if entity_type == "tool" and entity_id == 0:
+        return
+    if is_admin(user) and entity_type != "project":
+        return
+    from models.agent import Agent
+    from models.project import Project
+    from models.workflow import Workflow
+    from models.tool import Tool
+    from models.orchestration import OrchestrationInstance
+
+    entity = None
+    if entity_type == "agent":
+        entity = db.query(Agent).filter(Agent.id == entity_id).first()
+    elif entity_type == "project":
+        user = _metrics_project_user(db, request, user)
+        entity = db.query(Project).filter(
+            Project.id == entity_id, Project.workspace_id == user["workspace_id"],
+        ).first()
+        if entity is not None:
+            from services.project_access import can_read_project
+            if not can_read_project(db, entity, user):
+                entity = None
+    elif entity_type == "workflow":
+        entity = db.query(Workflow).filter(Workflow.id == entity_id).first()
+    elif entity_type == "orchestration":
+        entity = db.query(OrchestrationInstance).filter(
+            OrchestrationInstance.id == entity_id,
+        ).first()
+    elif entity_type == "tool":
+        entity = db.query(Tool).filter(Tool.id == entity_id).first()
+
+    if entity is None or (
+        entity.owner_id != user["id"] and getattr(entity, "visibility", "private") != "public"
+    ):
+        raise HTTPException(status_code=404, detail="指标实体不存在")
 
 
 def _resolve_owner(entity_type: str, entity_id: int, db: Session) -> str | None:
@@ -60,29 +151,37 @@ def api_agent_rate_limits(agent_id: int, request: Request = None, db: Session = 
     from models.agent import Agent
     from datetime import datetime, timedelta
 
-    ag = db.query(Agent).filter(Agent.id == agent_id).first()
+    user = _metrics_user(request)
+    ag_query = db.query(Agent).filter(Agent.id == agent_id)
+    if not is_admin(user):
+        # The limit fields below are owner-level aggregate counters/configuration;
+        # public visibility allows using an Agent, not inspecting its owner's quota.
+        ag_query = ag_query.filter(Agent.owner_id == user["id"])
+    ag = ag_query.first()
     if not ag:
         raise HTTPException(status_code=404, detail="Agent 不存在")
 
     # 计算最近 1 分钟的 token 消耗速率
     from models.metrics import SessionMetric
-    since = datetime.utcnow() - timedelta(minutes=1)
-    recent = db.query(SessionMetric).filter(
+    since = utcnow() - timedelta(minutes=1)
+    recent_query = db.query(SessionMetric).filter(
         SessionMetric.entity_type == "agent",
         SessionMetric.entity_id == agent_id,
         SessionMetric.timestamp >= since,
-    ).all()
+    )
+    recent = _scope_metric_query(recent_query, SessionMetric, user).all()
 
     recent_tokens = sum(s.total_tokens or 0 for s in recent)
     recent_calls = len(recent)
 
     # 计算最近 1 小时的消耗
-    hour_since = datetime.utcnow() - timedelta(hours=1)
-    hour_sessions = db.query(SessionMetric).filter(
+    hour_since = utcnow() - timedelta(hours=1)
+    hour_query = db.query(SessionMetric).filter(
         SessionMetric.entity_type == "agent",
         SessionMetric.entity_id == agent_id,
         SessionMetric.timestamp >= hour_since,
-    ).all()
+    )
+    hour_sessions = _scope_metric_query(hour_query, SessionMetric, user).all()
     hour_tokens = sum(s.total_tokens or 0 for s in hour_sessions)
     hour_calls = len(hour_sessions)
 
@@ -111,13 +210,15 @@ def api_agent_rate_limits(agent_id: int, request: Request = None, db: Session = 
 
 @router.get("/{entity_type}/{entity_id}")
 def api_get_metrics(entity_type: str, entity_id: int, minutes: int = 60, request: Request = None, db: Session = Depends(get_db)):
-    return get_metrics(db, entity_type, entity_id, minutes)
+    user = _metrics_user(request)
+    _require_visible_metric_entity(db, entity_type, entity_id, user, request)
+    return get_metrics(db, entity_type, entity_id, minutes, owner_id=_metric_owner(user))
 
 
 @router.get("/global")
 def api_get_global_metrics(minutes: int = 60, request: Request = None, db: Session = Depends(get_db)):
-    user = request.state.user  # 中间件已保证已认证（P0-1）
-    if user.get("role") != "admin":
+    user = _metrics_user(request)
+    if not is_admin(user):
         raise HTTPException(status_code=403, detail="仅 admin 可查看全局监控")
     return get_global_metrics(db, minutes)
 
@@ -127,7 +228,8 @@ def api_get_sessions(entity_type: str | None = None, entity_id: int | None = Non
     """获取会话级监控数据（已做 owner 隔离）."""
     from models.metrics import SessionMetric
     from datetime import datetime, timedelta
-    since = datetime.utcnow() - timedelta(minutes=minutes)
+    user = _metrics_user(request)
+    since = utcnow() - timedelta(minutes=minutes)
 
     q = db.query(SessionMetric).filter(SessionMetric.timestamp >= since)
     if entity_type:
@@ -137,11 +239,9 @@ def api_get_sessions(entity_type: str | None = None, entity_id: int | None = Non
     if status:
         q = q.filter(SessionMetric.status == status)
 
-    # owner 隔离：解析 entity 的 owner 并过滤
     if entity_type and entity_id:
-        owner_id = _resolve_owner(entity_type, entity_id, db)
-        if owner_id:
-            q = q.filter(SessionMetric.owner_id == owner_id)
+        _require_visible_metric_entity(db, entity_type, entity_id, user, request)
+    q = _scope_metric_query(q, SessionMetric, user)
 
     sessions = q.order_by(SessionMetric.timestamp.desc()).limit(limit).all()
     return {"sessions": [s.to_dict() for s in sessions], "total": len(sessions)}
@@ -152,8 +252,10 @@ def api_get_live(minutes: int = 10, request: Request = None, db: Session = Depen
     """获取最近 N 分钟的实时监控汇总."""
     from models.metrics import SessionMetric
     from datetime import datetime, timedelta
-    since = datetime.utcnow() - timedelta(minutes=minutes)
-    sessions = db.query(SessionMetric).filter(SessionMetric.timestamp >= since).all()
+    user = _metrics_user(request)
+    since = utcnow() - timedelta(minutes=minutes)
+    q = db.query(SessionMetric).filter(SessionMetric.timestamp >= since)
+    sessions = _scope_metric_query(q, SessionMetric, user).all()
     by_model = {}
     by_entity = {}
     by_tool = {}
@@ -177,10 +279,17 @@ def api_entity_breakdown(minutes: int = 1440, request: Request = None, db: Sessi
     from models.metrics import SessionMetric
     from sqlalchemy import func
     from datetime import datetime, timedelta
-    since = datetime.utcnow() - timedelta(minutes=minutes)
+    user = _metrics_user(request)
+    since = utcnow() - timedelta(minutes=minutes)
 
     def _agg(entity_type: str) -> list[dict]:
-        rows = db.query(SessionMetric.tool_name, func.sum(SessionMetric.total_tokens).label('tokens'), func.count(SessionMetric.id).label('calls'), func.sum(SessionMetric.duration_ms).label('ms')).filter(SessionMetric.entity_type == entity_type, SessionMetric.timestamp >= since, SessionMetric.tool_name != '').group_by(SessionMetric.tool_name).order_by(func.sum(SessionMetric.total_tokens).desc()).limit(20).all()
+        q = db.query(SessionMetric.tool_name, func.sum(SessionMetric.total_tokens).label('tokens'), func.count(SessionMetric.id).label('calls'), func.sum(SessionMetric.duration_ms).label('ms')).filter(SessionMetric.entity_type == entity_type, SessionMetric.timestamp >= since, SessionMetric.tool_name != '')
+        if entity_type == "project":
+            project_user = _metrics_project_user(db, request, user)
+            q = q.filter(SessionMetric.entity_id.in_(
+                _visible_project_metric_ids(db, project_user),
+            ))
+        rows = _scope_metric_query(q, SessionMetric, user).group_by(SessionMetric.tool_name).order_by(func.sum(SessionMetric.total_tokens).desc()).limit(20).all()
         return [{"name": r.tool_name, "tokens": int(r.tokens or 0), "calls": int(r.calls or 0), "total_ms": int(r.ms or 0)} for r in rows]
 
     return {
@@ -193,9 +302,15 @@ def api_entity_breakdown(minutes: int = 1440, request: Request = None, db: Sessi
 
 @router.post("/record")
 def api_record_metric(payload: dict, request: Request = None, db: Session = Depends(get_db)):
-    user = request.state.user  # 中间件已保证已认证（P0-1）
+    user = _metrics_user(request, "project:write")
+    try:
+        entity_type = str(payload["entity_type"])
+        entity_id = int(payload["entity_id"])
+    except (KeyError, TypeError, ValueError):
+        raise HTTPException(status_code=400, detail="entity_type 与 entity_id 必须有效")
+    _require_visible_metric_entity(db, entity_type, entity_id, user, request)
     owner = user["id"]
-    record_metric(db, payload["entity_type"], payload["entity_id"], owner, payload.get("model_name", ""), payload.get("token_count", 0), payload.get("tool_hit_count", 0), payload.get("execution_time_ms", 0), payload.get("status", "success"))
+    record_metric(db, entity_type, entity_id, owner, payload.get("model_name", ""), payload.get("token_count", 0), payload.get("tool_hit_count", 0), payload.get("execution_time_ms", 0), payload.get("status", "success"))
     return {"status": "recorded"}
 
 
@@ -209,8 +324,10 @@ def api_entity_breakdown_detail(entity_type: str, entity_id: int, minutes: int =
     from models.agent import Agent
     from models.workflow import Workflow
 
-    since = datetime.utcnow() - timedelta(minutes=minutes)
-    owner_id = _resolve_owner(entity_type, entity_id, db)
+    user = _metrics_user(request)
+    _require_visible_metric_entity(db, entity_type, entity_id, user, request)
+    owner_id = _metric_owner(user)
+    since = utcnow() - timedelta(minutes=minutes)
 
     # 工具维度特殊处理：按 tool_name 聚合
     if entity_type == "tool":
@@ -223,7 +340,7 @@ def api_entity_breakdown_detail(entity_type: str, entity_id: int, minutes: int =
         )
         if owner_id:
             q = q.filter(SessionMetric.owner_id == owner_id)
-        sessions = q.order_by(SessionMetric.timestamp.asc()).limit(5000).all()
+        sessions = _scope_metric_query(q, SessionMetric, user).order_by(SessionMetric.timestamp.asc()).limit(5000).all()
         # 重设 entity_type 以匹配后续逻辑
         entity_type = "tool"
     else:
@@ -234,7 +351,9 @@ def api_entity_breakdown_detail(entity_type: str, entity_id: int, minutes: int =
         ]
         if owner_id:
             base_filter.append(SessionMetric.owner_id == owner_id)
-        sessions = db.query(SessionMetric).filter(*base_filter).order_by(SessionMetric.timestamp.asc()).limit(5000).all()
+        sessions = _scope_metric_query(
+            db.query(SessionMetric).filter(*base_filter), SessionMetric, user,
+        ).order_by(SessionMetric.timestamp.asc()).limit(5000).all()
 
     # 自身时序桶
     buckets: dict[int, int] = {}
@@ -367,11 +486,13 @@ def api_entity_breakdown_detail(entity_type: str, entity_id: int, minutes: int =
         from models.project import Project as Pj
         pj = db.query(Pj).filter(Pj.id == entity_id).first()
         if pj:
-            pj_sessions = db.query(SessionMetric).filter(
-                SessionMetric.owner_id == pj.owner_id,
+            pj_query = db.query(SessionMetric).filter(
                 SessionMetric.timestamp >= since,
                 SessionMetric.entity_type.in_(["agent", "workflow"]),
-            ).order_by(SessionMetric.timestamp.asc()).all()
+            )
+            pj_sessions = _scope_metric_query(pj_query, SessionMetric, user).order_by(
+                SessionMetric.timestamp.asc(),
+            ).all()
             # 总体 buckets + 工具
             for s in pj_sessions:
                 ts_b = int(s.timestamp.timestamp()) // 60 * 60
@@ -429,16 +550,23 @@ def api_project_breakdown(project_id: int, minutes: int = 60, request: Request =
     from models.metrics import SessionMetric
     from models.project import Project
 
-    project = db.query(Project).filter(Project.id == project_id).first()
-    if not project:
+    user = _metrics_project_user(db, request, _metrics_user(request))
+    project_query = db.query(Project).filter(
+        Project.id == project_id, Project.workspace_id == user["workspace_id"],
+    )
+    from services.project_access import can_read_project
+    project = project_query.first()
+    if not project or not can_read_project(db, project, user):
         raise HTTPException(status_code=404, detail="项目不存在")
 
-    since = datetime.utcnow() - timedelta(minutes=minutes)
-    sessions = db.query(SessionMetric).filter(
-        SessionMetric.owner_id == project.owner_id,
+    since = utcnow() - timedelta(minutes=minutes)
+    sessions_query = db.query(SessionMetric).filter(
         SessionMetric.timestamp >= since,
         SessionMetric.entity_type.in_(["agent", "workflow"]),
-    ).order_by(SessionMetric.timestamp.asc()).all()
+    )
+    sessions = _scope_metric_query(sessions_query, SessionMetric, user).order_by(
+        SessionMetric.timestamp.asc(),
+    ).all()
 
     agent_buckets: dict[str, dict] = {}
     wf_buckets: dict[str, dict] = {}
@@ -482,9 +610,12 @@ def api_project_breakdown(project_id: int, minutes: int = 60, request: Request =
         # 工作流内工具分拆
         tool_rows = db.query(SessionMetric.tool_name, func.sum(SessionMetric.total_tokens).label('tokens'), func.count(SessionMetric.id).label('hits')).filter(
             SessionMetric.entity_type == 'workflow', SessionMetric.entity_id == int(eid),
-            SessionMetric.owner_id == project.owner_id, SessionMetric.timestamp >= since,
+            SessionMetric.timestamp >= since,
             SessionMetric.tool_name != '',
-        ).group_by(SessionMetric.tool_name).order_by(func.sum(SessionMetric.total_tokens).desc()).all()
+        )
+        tool_rows = _scope_metric_query(tool_rows, SessionMetric, user).group_by(
+            SessionMetric.tool_name,
+        ).order_by(func.sum(SessionMetric.total_tokens).desc()).all()
         info["tools"] = [{"name": r.tool_name, "tokens": int(r.tokens or 0), "hits": int(r.hits or 0)} for r in tool_rows]
 
     total_tokens = sum(i["total_tokens"] for i in list(agent_info.values()) + list(wf_info.values()))
@@ -509,28 +640,35 @@ def api_rankings(dimension: str = "agent", metric: str = "total_tokens", top: in
     from models.agent import Agent
     from models.workflow import Workflow
 
-    since = datetime.utcnow() - timedelta(minutes=minutes)
+    user = _metrics_user(request)
+    since = utcnow() - timedelta(minutes=minutes)
 
     if dimension == "tool":
-        rows = db.query(
+        query = db.query(
             SessionMetric.tool_name,
             func.sum(SessionMetric.total_tokens).label("tokens"),
             func.count(SessionMetric.id).label("calls"),
         ).filter(
             SessionMetric.timestamp >= since,
             SessionMetric.tool_name != "",
-        ).group_by(SessionMetric.tool_name).order_by(func.sum(SessionMetric.total_tokens).desc()).limit(top).all()
+        )
+        rows = _scope_metric_query(query, SessionMetric, user).group_by(
+            SessionMetric.tool_name,
+        ).order_by(func.sum(SessionMetric.total_tokens).desc()).limit(top).all()
         return [{"name": r.tool_name, "tokens": int(r.tokens or 0), "calls": int(r.calls or 0)} for r in rows]
 
     elif dimension == "agent":
-        rows = db.query(
+        query = db.query(
             SessionMetric.entity_id,
             func.sum(SessionMetric.total_tokens).label("tokens"),
             func.count(SessionMetric.id).label("calls"),
         ).filter(
             SessionMetric.entity_type == "agent",
             SessionMetric.timestamp >= since,
-        ).group_by(SessionMetric.entity_id).order_by(func.sum(SessionMetric.total_tokens).desc()).limit(top).all()
+        )
+        rows = _scope_metric_query(query, SessionMetric, user).group_by(
+            SessionMetric.entity_id,
+        ).order_by(func.sum(SessionMetric.total_tokens).desc()).limit(top).all()
         result = []
         for r in rows:
             ag = db.query(Agent).filter(Agent.id == r.entity_id).first()
@@ -538,14 +676,17 @@ def api_rankings(dimension: str = "agent", metric: str = "total_tokens", top: in
         return result
 
     elif dimension == "workflow":
-        rows = db.query(
+        query = db.query(
             SessionMetric.entity_id,
             func.sum(SessionMetric.total_tokens).label("tokens"),
             func.count(SessionMetric.id).label("calls"),
         ).filter(
             SessionMetric.entity_type == "workflow",
             SessionMetric.timestamp >= since,
-        ).group_by(SessionMetric.entity_id).order_by(func.sum(SessionMetric.total_tokens).desc()).limit(top).all()
+        )
+        rows = _scope_metric_query(query, SessionMetric, user).group_by(
+            SessionMetric.entity_id,
+        ).order_by(func.sum(SessionMetric.total_tokens).desc()).limit(top).all()
         result = []
         for r in rows:
             wf = db.query(Workflow).filter(Workflow.id == r.entity_id).first()
@@ -554,14 +695,20 @@ def api_rankings(dimension: str = "agent", metric: str = "total_tokens", top: in
 
     elif dimension == "project":
         from models.project import Project as Pj
-        rows = db.query(
+        user = _metrics_project_user(db, request, user)
+        visible_projects = _visible_project_metric_ids(db, user)
+        query = db.query(
             SessionMetric.entity_id,
             func.sum(SessionMetric.total_tokens).label("tokens"),
             func.count(SessionMetric.id).label("calls"),
         ).filter(
             SessionMetric.entity_type == "project",
             SessionMetric.timestamp >= since,
-        ).group_by(SessionMetric.entity_id).order_by(func.sum(SessionMetric.total_tokens).desc()).limit(top).all()
+            SessionMetric.entity_id.in_(visible_projects),
+        )
+        rows = _scope_metric_query(query, SessionMetric, user).group_by(
+            SessionMetric.entity_id,
+        ).order_by(func.sum(SessionMetric.total_tokens).desc()).limit(top).all()
         result = []
         for r in rows:
             pj = db.query(Pj).filter(Pj.id == r.entity_id).first()
@@ -580,15 +727,16 @@ def api_orchestration_metrics(instance_id: int, minutes: int = 60, request: Requ
     from datetime import datetime, timedelta
     from sqlalchemy import func
 
+    user = _metrics_user(request)
+    _require_visible_metric_entity(db, "orchestration", instance_id, user, request)
     inst = db.query(OrchestrationInstance).filter(OrchestrationInstance.id == instance_id).first()
-    if not inst:
-        raise HTTPException(status_code=404, detail="编排实例不存在")
 
-    since = datetime.utcnow() - timedelta(minutes=minutes)
-    spans = db.query(TraceSpan).filter(
+    since = utcnow() - timedelta(minutes=minutes)
+    spans_query = db.query(TraceSpan).filter(
         TraceSpan.instance_id == instance_id,
         TraceSpan.timestamp >= since,
-    ).all()
+    )
+    spans = _scope_metric_query(spans_query, TraceSpan, user).all()
 
     total_tokens = sum(s.tokens for s in spans)
     total_calls = len(spans)
@@ -620,9 +768,10 @@ def api_orchestration_metrics(instance_id: int, minutes: int = 60, request: Requ
 def api_orchestration_trace(instance_id: int, request: Request = None, db: Session = Depends(get_db)):
     """调用链追踪：返回所有 TraceSpan."""
     from models.orchestration import TraceSpan as TS
-    spans = db.query(TS).filter(
-        TS.instance_id == instance_id
-    ).order_by(TS.timestamp).all()
+    user = _metrics_user(request)
+    _require_visible_metric_entity(db, "orchestration", instance_id, user, request)
+    spans_query = db.query(TS).filter(TS.instance_id == instance_id)
+    spans = _scope_metric_query(spans_query, TS, user).order_by(TS.timestamp).all()
     return [
         {
             "id": s.id, "from_agent_id": s.from_agent_id, "to_agent_id": s.to_agent_id,
@@ -637,7 +786,10 @@ def api_orchestration_trace(instance_id: int, request: Request = None, db: Sessi
 def api_trace_span_detail(instance_id: int, span_id: int, request: Request = None, db: Session = Depends(get_db)):
     """单个 span 详情（含 input/output 摘要，不返回完整内容）."""
     from models.orchestration import TraceSpan as TS
-    span = db.query(TS).filter(TS.id == span_id, TS.instance_id == instance_id).first()
+    user = _metrics_user(request)
+    _require_visible_metric_entity(db, "orchestration", instance_id, user, request)
+    span_query = db.query(TS).filter(TS.id == span_id, TS.instance_id == instance_id)
+    span = _scope_metric_query(span_query, TS, user).first()
     if not span:
         raise HTTPException(status_code=404, detail="span 不存在")
     return {
@@ -651,9 +803,12 @@ def api_trace_span_detail(instance_id: int, span_id: int, request: Request = Non
 @router.get("/orchestration/queue/depth")
 def api_queue_depth(request: Request = None, db: Session = Depends(get_db)):
     """调度队列深度 + 等待时间."""
+    user = _metrics_user(request)
+    if not is_admin(user):
+        raise HTTPException(status_code=403, detail="仅 admin 可查看全局调度队列")
     from models.scheduler_queue import SchedulerQueue as SQ
     from datetime import datetime
-    now = datetime.utcnow()
+    now = utcnow()
     entries = db.query(SQ).filter(
         SQ.kind == "orchestration_instance", SQ.status == "queued",
     ).all()
@@ -672,6 +827,9 @@ def api_queue_depth(request: Request = None, db: Session = Depends(get_db)):
 @router.get("/host")
 def api_host_metrics(request: Request = None):
     """返回主机 CPU/内存/磁盘指标（psutil）."""
+    user = _metrics_user(request)
+    if not is_admin(user):
+        raise HTTPException(status_code=403, detail="仅 admin 可查看主机资源指标")
     try:
         from services.host_metrics import get_host_metrics
         metrics = get_host_metrics()

@@ -1,0 +1,54 @@
+{
+  "passed": false,
+  "schema": "af_test_2238323_bcef5a5bcc",
+  "production_database_selected": false,
+  "model_credentials": "isolated_fake_seed",
+  "chat_dispatch_worker": "disabled_in_launcher",
+  "backend": "http://127.0.0.1:40771",
+  "frontend": "http://127.0.0.1:52651",
+  "redis": "redis://127.0.0.1:47311/0",
+  "browser_exit_code": 1,
+  "isolated_mysql_processes": [
+    {
+      "Id": 292308,
+      "db": "af_test_2238323_bcef5a5bcc",
+      "Command": "Sleep",
+      "Time": 1,
+      "State": "",
+      "Info": null
+    },
+    {
+      "Id": 292318,
+      "db": "af_test_2238323_bcef5a5bcc",
+      "Command": "Sleep",
+      "Time": 1,
+      "State": "",
+      "Info": null
+    },
+    {
+      "Id": 292319,
+      "db": "af_test_2238323_bcef5a5bcc",
+      "Command": "Sleep",
+      "Time": 1,
+      "State": "",
+      "Info": null
+    },
+    {
+      "Id": 292322,
+      "db": "af_test_2238323_bcef5a5bcc",
+      "Command": "Sleep",
+      "Time": 1,
+      "State": "",
+      "Info": null
+    },
+    {
+      "Id": 292323,
+      "db": "af_test_2238323_bcef5a5bcc",
+      "Command": "Sleep",
+      "Time": 1,
+      "State": "",
+      "Info": null
+    }
+  ],
+  "isolated_schema_dropped": true
+}

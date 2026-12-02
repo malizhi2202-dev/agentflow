@@ -151,19 +151,21 @@ class TestListPayloadShape(AuthHarness, unittest.TestCase):
 
 class TestMigration020(unittest.TestCase):
     def test_files_json_column_added_idempotently(self):
-        """TF-13：迁移 020 在 SQLite 上幂等加列（二次执行不抛、不重复加）。"""
-        from sqlalchemy import create_engine
+        """TF-13：迁移 020 在 MySQL 上幂等加列（二次执行不抛、不重复加）。"""
         from migrations import m020_tool_skill_files, _columns
+        from tests._mysql_harness import disposable_mysql_database
+        from tests.test_migrations import MySQLConnection
 
-        engine = create_engine("sqlite://")
-        with engine.begin() as conn:
-            raw = conn.connection.driver_connection
-            raw.execute("CREATE TABLE tools (id INTEGER PRIMARY KEY, name VARCHAR(128))")
-            m020_tool_skill_files(raw, "sqlite")
-            m020_tool_skill_files(raw, "sqlite")
-            cols = _columns(raw, "sqlite", "tools")
-        self.assertIn("files_json", cols)
-        self.assertEqual(cols.count("files_json"), 1)
+        with disposable_mysql_database() as engine:
+            raw = MySQLConnection(engine.raw_connection())
+            raw.execute("CREATE TABLE tools (id INT AUTO_INCREMENT PRIMARY KEY, name VARCHAR(128))")
+            m020_tool_skill_files(raw, "mysql")
+            m020_tool_skill_files(raw, "mysql")
+            cols = _columns(raw, "mysql", "tools")
+            self.assertIn("files_json", cols)
+            self.assertEqual(cols.count("files_json"), 1)
+            raw.close()
+            engine.dispose()
 
 
 if __name__ == "__main__":

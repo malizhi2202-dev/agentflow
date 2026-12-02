@@ -1,0 +1,101 @@
+
+ RUN  v2.1.9 /home/malizhi/ai/agentflow/frontend
+
+stdout | src/__tests__/group-messages.test.tsx > 群消息入口 > 选择群显示真实作者和消息正文，并提供群消息输入
+[requestDedup] all cache cleared
+[requestDedup] new fetch: GET workspace:7 /api/agents
+[requestDedup] new fetch: GET workspace:7 /api/runtimes
+
+stdout | src/__tests__/group-messages.test.tsx > 群消息入口 > 发送消息只走群入口，不自报作者，并携带幂等键
+[requestDedup] all cache cleared
+[requestDedup] new fetch: GET workspace:7 /api/agents
+[requestDedup] new fetch: GET workspace:7 /api/runtimes
+
+stdout | src/__tests__/group-messages.test.tsx > 群消息入口 > 后台不标已读；阅读较早位置时新消息不抢滚动，回最新后再标已读
+[requestDedup] all cache cleared
+[requestDedup] new fetch: GET workspace:7 /api/agents
+[requestDedup] new fetch: GET workspace:7 /api/runtimes
+
+stdout | src/__tests__/group-messages.test.tsx > 结构化提及与中文输入 > 搜索候选并按 Enter 选择，发送成员ID和引用ID而非猜作者
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-messages.test.tsx > 结构化提及与中文输入 > 未授权Agent不可选；所有人与单独提及互斥；Escape返回输入
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-messages.test.tsx > 结构化提及与中文输入 > 输入法选字及Shift+Enter不会发送，组合结束后的Enter才发送
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-messages.test.tsx > 群消息持久化与游标 > 网络失败重试保持同一个client key和内容，事件补查后也不重复
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-messages.test.tsx > 群消息持久化与游标 > 网络未确认可放弃冻结草稿，放弃不发请求且重新编辑采用新key
+[requestDedup] all cache cleared
+[requestDedup] new fetch: GET workspace:7 /api/agents
+[requestDedup] new fetch: GET workspace:7 /api/runtimes
+
+stdout | src/__tests__/group-messages.test.tsx > 群消息持久化与游标 > 明确4xx拒绝后能放弃并编辑，不显示网络结果不明提示
+[requestDedup] all cache cleared
+[requestDedup] new fetch: GET workspace:7 /api/agents
+[requestDedup] new fetch: GET workspace:7 /api/runtimes
+
+stdout | src/__tests__/group-messages.test.tsx > 群消息持久化与游标 > 超时待确认经过成员页往返仍沿用原key重试
+[requestDedup] all cache cleared
+[requestDedup] new fetch: GET workspace:7 /api/agents
+[requestDedup] new fetch: GET workspace:7 /api/runtimes
+
+stdout | src/__tests__/group-messages.test.tsx > 群消息持久化与游标 > 切群和清空内存模拟刷新后，从会话存储恢复原草稿与key
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-messages.test.tsx > 群消息持久化与游标 > 超时但服务端已提交，重新进入时对账清草稿且不再次POST
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-messages.test.tsx > 群消息持久化与游标 > 切账号与登出清除旧账号会话草稿
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-messages.test.tsx > 群消息持久化与游标 > 对账不能用其他作者相同client key清除当前用户草稿
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-messages.test.tsx > 群消息持久化与游标 > 会话存储无法保存时不发送POST，避免留下不可恢复的提交
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-messages.test.tsx > 群消息持久化与游标 > 损坏草稿不能静默生成新key，显式放弃后才解除发送阻止
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-messages.test.tsx > 群消息持久化与游标 > 发送回执不能跳过同时到达的他人消息，也不能提前标为已读
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-messages.test.tsx > 群消息持久化与游标 > 逐人已读不能被旧水位响应倒退，且不会调用私聊已读API
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-messages.test.tsx > 群消息持久化与游标 > 切群丢弃旧异步响应，退出账号清除消息
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-messages.test.tsx > 群消息持久化与游标 > 撤权时清除消息和提及候选并禁用发送
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-messages.test.tsx > 群消息持久化与游标 > 历史分页合并去重，并保留新消息补查游标
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-messages.test.tsx > 群事件重连 > 携带水位/工作区重连，重复与跨群事件不触发，关闭释放连接
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-messages.test.tsx > 群事件重连 > 瞬时回源失败后继续有界重连，旧连接事件不能污染新连接
+[requestDedup] all cache cleared
+
+ ✓ src/__tests__/group-messages.test.tsx (23 tests) 5568ms
+   ✓ 群消息入口 > 选择群显示真实作者和消息正文，并提供群消息输入 2059ms
+   ✓ 群消息入口 > 发送消息只走群入口，不自报作者，并携带幂等键 1025ms
+   ✓ 群消息入口 > 后台不标已读；阅读较早位置时新消息不抢滚动，回最新后再标已读 447ms
+   ✓ 群消息持久化与游标 > 网络未确认可放弃冻结草稿，放弃不发请求且重新编辑采用新key 709ms
+   ✓ 群消息持久化与游标 > 明确4xx拒绝后能放弃并编辑，不显示网络结果不明提示 313ms
+   ✓ 群消息持久化与游标 > 超时待确认经过成员页往返仍沿用原key重试 515ms
+ ✓ src/__tests__/group-attachments.test.tsx (11 tests) 1776ms
+   ✓ 群文件发送 > 文件选择入口和上传状态可见，正在上传时不能发送 1138ms
+ ✓ src/__tests__/group-attachment-deletion.test.tsx (3 tests) 581ms
+   ✓ 纯轮询发现新事件水位后回读已加载旧页的附件消息，移除预览和下载 562ms
+
+ Test Files  3 passed (3)
+      Tests  37 passed (37)
+   Start at  13:30:50
+   Duration  25.84s (transform 1.34s, setup 499ms, collect 3.47s, tests 7.92s, environment 9.96s, prepare 1.26s)
+

@@ -10,10 +10,11 @@
   代码层 RSI 禁止（线上稳定优先）——不是「提示词说不要改代码」。
 - **四熔断**（预算 / 步数 / 塌缩 / 错误率）+ NOISE FLOOR（低于噪声的改进不算改进）。
 """
+from time_utils import utcnow
 
 import datetime
 
-from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, String, Text
+from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, JSON, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from models import Base
@@ -63,6 +64,7 @@ class Memory(Base):
     domain: Mapped[str] = mapped_column(String(32), default="semantic", index=True)
     scope: Mapped[str] = mapped_column(String(16), default="agent", index=True)
     owner_id: Mapped[str] = mapped_column(String(64), default="", index=True)
+    visibility: Mapped[str] = mapped_column(String(16), default="private", index=True)
     cue: Mapped[str] = mapped_column(Text, default="")
     lesson: Mapped[str] = mapped_column(Text, default="")
     content: Mapped[str] = mapped_column(Text, default="")
@@ -93,7 +95,7 @@ class Memory(Base):
     decay_score: Mapped[float] = mapped_column(Integer, default=100)
     last_used_at: Mapped[datetime.datetime | None] = mapped_column(DateTime, nullable=True)
     created_at: Mapped[datetime.datetime] = mapped_column(
-        DateTime, default=datetime.datetime.utcnow
+        DateTime, default=utcnow
     )
 
     def to_dict(self) -> dict:
@@ -103,6 +105,7 @@ class Memory(Base):
             "id": self.id, "layer": self.layer, "kind": self.kind, "scope": self.scope,
             "domain": self.domain,
             "owner_id": self.owner_id, "cue": self.cue, "lesson": self.lesson,
+            "visibility": self.visibility,
             "content": self.content, "confidence": self.confidence,
             "evidence": json.loads(self.evidence_json or "[]"),
             "source_ref": self.source_ref,
@@ -118,6 +121,42 @@ class Memory(Base):
             "last_used_at": self.last_used_at.isoformat() if self.last_used_at else None,
             "created_at": self.created_at.isoformat() if self.created_at else None,
         }
+
+
+class AgentRsiMemoryMount(Base):
+    """Explicit live reference from an Agent to one governed RSI Memory."""
+
+    __tablename__ = "agent_rsi_memory_mounts"
+    __table_args__ = (UniqueConstraint(
+        "agent_id", "memory_id", name="ux_agent_rsi_memory_mounts_agent_memory"
+    ),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    agent_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("agents.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    memory_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("memories.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    mounted_by: Mapped[str] = mapped_column(String(64), nullable=False)
+    created_at: Mapped[datetime.datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class RSIMemoryRunSnapshot(Base):
+    """Private, per-provider-call record of RSI Memory versions used in a run."""
+
+    __tablename__ = "rsi_memory_run_snapshots"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    agent_message_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("messages.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    agent_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
+    caller_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    memory_context_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    rsi_sources_json: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+    memory_sources_json: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+    captured_at: Mapped[datetime.datetime] = mapped_column(DateTime, default=utcnow, nullable=False)
 
 
 class Proposal(Base):
@@ -155,10 +194,10 @@ class Proposal(Base):
     approved_by: Mapped[str] = mapped_column(String(64), default="")
     approved_at: Mapped[datetime.datetime | None] = mapped_column(DateTime, nullable=True)
     created_at: Mapped[datetime.datetime] = mapped_column(
-        DateTime, default=datetime.datetime.utcnow
+        DateTime, default=utcnow
     )
     updated_at: Mapped[datetime.datetime] = mapped_column(
-        DateTime, default=datetime.datetime.utcnow
+        DateTime, default=utcnow
     )
 
     def to_dict(self) -> dict:
@@ -209,7 +248,7 @@ class ProbeEvidence(Base):
     evidence: Mapped[str] = mapped_column(String(16), default="trajectory", index=True)
     similarity_mean: Mapped[float | None] = mapped_column(Float, nullable=True)
     created_at: Mapped[datetime.datetime] = mapped_column(
-        DateTime, default=datetime.datetime.utcnow
+        DateTime, default=utcnow
     )
 
     def to_dict(self) -> dict:
@@ -244,7 +283,7 @@ class ExecLedger(Base):
     fp_mark: Mapped[str] = mapped_column(String(128), default="")
     cache_digest: Mapped[str] = mapped_column(String(128), default="")
     created_at: Mapped[datetime.datetime] = mapped_column(
-        DateTime, default=datetime.datetime.utcnow
+        DateTime, default=utcnow
     )
 
     def to_dict(self) -> dict:
@@ -276,7 +315,7 @@ class SurfaceManifest(Base):
     exclusions: Mapped[str] = mapped_column(Text, default="[]")
     owner_id: Mapped[str] = mapped_column(String(64), default="")
     created_at: Mapped[datetime.datetime] = mapped_column(
-        DateTime, default=datetime.datetime.utcnow
+        DateTime, default=utcnow
     )
 
     def to_dict(self) -> dict:
@@ -319,8 +358,11 @@ class GoldenSet(Base):
     frozen_by: Mapped[str] = mapped_column(String(64), default="")
     eval_mark: Mapped[str] = mapped_column(String(128), default="")
     owner_id: Mapped[str] = mapped_column(String(64), default="")
+    # Decision replay sets are isolated to the domain whose opted-in history
+    # they evaluate. Null is reserved for pre-093 legacy/system sets.
+    domain_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
     created_at: Mapped[datetime.datetime] = mapped_column(
-        DateTime, default=datetime.datetime.utcnow
+        DateTime, default=utcnow
     )
 
     def to_dict(self) -> dict:
@@ -352,7 +394,7 @@ class PromotionReview(Base):
     reviewer: Mapped[str] = mapped_column(String(64), default="")
     note: Mapped[str] = mapped_column(Text, default="")
     created_at: Mapped[datetime.datetime] = mapped_column(
-        DateTime, default=datetime.datetime.utcnow
+        DateTime, default=utcnow
     )
 
     def to_dict(self) -> dict:
@@ -378,7 +420,7 @@ class RsiSwitch(Base):
     last_reason: Mapped[str] = mapped_column(String(512), default="")
     last_actor: Mapped[str] = mapped_column(String(64), default="")
     updated_at: Mapped[datetime.datetime] = mapped_column(
-        DateTime, default=datetime.datetime.utcnow
+        DateTime, default=utcnow
     )
 
     def to_dict(self) -> dict:
@@ -401,7 +443,7 @@ class BreakerState(Base):
     counter: Mapped[int] = mapped_column(Integer, default=0)
     opened_at: Mapped[datetime.datetime | None] = mapped_column(DateTime, nullable=True)
     updated_at: Mapped[datetime.datetime] = mapped_column(
-        DateTime, default=datetime.datetime.utcnow
+        DateTime, default=utcnow
     )
 
     def to_dict(self) -> dict:

@@ -25,7 +25,8 @@
 ## 启动
 
 ```bash
-# 1. 后端（首次启动自动创建 SQLite，零配置）
+# 1. 后端（需要 MySQL 服务与 DATABASE_URL）
+export DATABASE_URL="mysql+pymysql://user:password@127.0.0.1:3306/agentflow"
 cd backend
 pip install -r requirements.txt
 python main.py
@@ -39,11 +40,27 @@ npm run dev
 # → http://127.0.0.1:5173
 ```
 
-> 默认使用 SQLite，无需额外配置。可选环境变量见下方「配置」段。
+> AgentFlow 当前只支持 MySQL。启动前必须设置 MySQL `DATABASE_URL`；缺失或非 MySQL URL 会直接报错，不会创建本地数据库文件。
 >
-> **存储定位（2026-09-23 裁定⑦）**：SQLite = 本地体验档（保住「零外部依赖可跑」门票）；**真实部署档中，可计量追踪数据（用户/会话/错误告警/审计/变更账本/指标）一律以 MySQL 为权威库**（设 `DATABASE_URL`）。知识产物（`.specs/`）仍是文件一等公民。账号现存 `users.json`——将随裁定表化进 MySQL `users` 表。
+> 知识产物（`.specs/`）仍是文件；应用业务数据统一存放在 MySQL。
 >
 > ⚠ **身份与部署闸门（波 1 已实施，部署前必读）**：身份来自**服务端会话**（`__Host-session` HttpOnly cookie）或 Bearer PAT，缺凭证一律 401（不再回退 admin）；口令为 **argon2id**（scrypt 兜底），出厂口令已废除（首启强制改密）；`DEPLOY_MODE` 三值 + 可信代理 XFF 纪律，非法配置启动即失败。git 历史已通过凭据扫描：**无凭据泄露**（56 rev 全量，报告 `.specs/credential-scan/SCAN-REPORT.md`）；建议顺手开启 GitHub Secret Scanning。
+
+CLI 可通过浏览器确认登录，随后将 90 天 PAT 保存在本机配置文件（权限 0600）：
+
+```bash
+python scripts/agentflow_cli.py auth login \
+  --api-url http://127.0.0.1:8000 --app-url http://127.0.0.1:5173
+python scripts/agentflow_cli.py runtime activity 1 --output json
+# 指派任务给 Agent；--no-start 只登记负责人，不加入运行队列
+python scripts/agentflow_cli.py issue assign 17 --workspace-id 1 --to '@agent:代码助手' --no-start
+# 使用负责人 ID、改派给团队或取消指派
+python scripts/agentflow_cli.py issue assign 17 --workspace-id 1 --to-id 23
+python scripts/agentflow_cli.py issue assign 17 --workspace-id 1 --to '发布团队'
+python scripts/agentflow_cli.py issue assign 17 --workspace-id 1 --unassign
+```
+
+CLI 与浏览器在不同机器时，追加 `--callback-host <CLI 机器的私网 IPv4>`，并确保浏览器能访问该机器的临时回调端口。无图形界面时加 `--no-browser`，将输出的授权地址复制到浏览器。也可用 `AGENTFLOW_CLI_CONFIG` 指定本机配置路径；`AGENTFLOW_API_TOKEN` 可临时覆盖已保存令牌。
 
 ---
 
@@ -117,7 +134,7 @@ npm run dev
 | 图表 | Recharts 2.15 |
 | 后端 | FastAPI 0.110+ (Python 3.10+) |
 | ORM | SQLAlchemy 2.0 |
-| 数据库 | SQLite（本地档）/ MySQL（**真实部署权威库 · 裁定⑦**） |
+| 数据库 | MySQL 8.0+（唯一支持的数据库） |
 | 缓存 | Redis 5.0（可选） |
 
 **代码规模**：后端 97 .py + 前端 89 ts/tsx + 12 个测试文件
@@ -129,7 +146,7 @@ npm run dev
 ```
 Frontend (React + TypeScript + Tailwind + React Flow + Recharts + Zustand)
   ↕ REST API (fetch + X-User-Id header 自动注入)
-Backend (FastAPI + SQLAlchemy + SQLite/MySQL + Redis)
+Backend (FastAPI + SQLAlchemy + MySQL + Redis)
   ├── /api/tools/*            工具库 CRUD
   ├── /api/workflows/*        工作流 CRUD + 发布 + 执行
   ├── /api/agents/*           Agent CRUD + 运行 + 知识库
@@ -208,7 +225,7 @@ agentflow/
 ├── backend/
 │   ├── main.py                      # FastAPI 入口 + 认证中间件
 │   ├── config.py                    # 配置
-│   ├── database.py                  # SQLAlchemy 引擎 + SQLite/MySQL 切换
+│   ├── database.py                  # MySQL SQLAlchemy 引擎
 │   ├── auth.py                      # 用户认证 + 密码管理
 │   ├── routes/                      # 24 个 API 路由
 │   │   ├── orchestration_api.py     # 编排 CRUD + apply/validate
@@ -271,10 +288,6 @@ agentflow/
 │   │   ├── scheduler.py             # 优先级调度
 │   │   ├── yaml_schema.py           # YAML Schema 校验
 │   │   └── gate_registry.py         # 安全闸门注册
-│   ├── storage/                     # 存储抽象
-│   │   ├── sqlite_backend.py
-│   │   ├── mysql_backend.py
-│   │   └── memory_backend.py
 │   ├── runtime/adapters/            # 运行时适配器
 │   │   ├── claude_code.py
 │   │   ├── codex.py
@@ -350,22 +363,21 @@ agentflow/
 │   │   │   └── tokens.css               # Design tokens
 │   │   └── __tests__/                   # 5 个测试文件
 │   └── vite.config.ts
-└── platform.db                          # SQLite 数据库
 ```
 
 ---
 
 ## 配置
 
-### 环境变量（可选）
+### 环境变量
 
 | 变量 | 默认值 | 说明 |
 |---|---|---|
 | `HOST` | `127.0.0.1` | 后端监听地址 |
 | `PORT` | `8000` | 后端端口 |
 | `CORS_ORIGIN` | `http://localhost:5173` | 允许的前端源 |
-| `DATABASE_URL` | (空=SQLite 本地档) | MySQL 连接串（真实部署权威库 · 裁定⑦） |
-| `REDIS_URL` | (空=跳过) | Redis 缓存 |
+| `DATABASE_URL` | 必填 | MySQL 连接串，例如 `mysql+pymysql://user:password@localhost:3306/agentflow` |
+| `REDIS_URL` | (空=跳过) | 群消息短时缓存和实时事件唤醒；消息、已读游标仍由 MySQL 保存。systemd 安装脚本配置项目专用私有 Unix socket，Redis 故障时自动回源 MySQL |
 | `PROMPTS_DIR_NAME` | `prompts` | 提示词/模板目录名（相对项目根） |
 | `SCAN_INTERVAL` | `5` | 文件扫描间隔（秒） |
 | `ENCRYPTION_KEY` | (必填) | 加密密钥（32 字节）。⚠ 短键当前被零填充且无 KDF，属已知缺陷（P0-10①）——请使用全长随机密钥 |
@@ -382,6 +394,10 @@ agentflow/
 | `AGENTFLOW_AUTH_DEBUG_HEADER` | `false` | `X-User-Id` 调试通道开关；需同时满足 localhost 与 `AGENTFLOW_AUTH_DEBUG_ADMIT` 白名单，开启即启动红条 + 逐请求审计 |
 | `AGENTFLOW_AUTH_DEBUG_ADMIT` | (空) | 调试通道允许自述的用户 id 列表（逗号分隔） |
 | `INSTANCE_ID` | `host:pid:随机` | 副本标识（租约持有者/队列租约都用它） |
+| `POSTHOG_API_KEY` | (空=关闭) | 可选的客户端产品分析项目公钥；只在设置此项且未关闭时，匿名 `/api/config` 才向浏览器公开。不得放入私钥 |
+| `POSTHOG_HOST` | `https://us.i.posthog.com` | PostHog ingestion host；自托管部署可设为自己的兼容端点 |
+| `ANALYTICS_ENVIRONMENT` | `APP_ENV` 或 `development` | 客户端事件的环境标签，仅归一化为 `production`、`staging` 或 `dev` |
+| `ANALYTICS_DISABLED` | `false` | `true` 时无条件关闭客户端产品分析，即使配置了项目公钥 |
 | `CLUSTER_LEASE_TTL_SECONDS` | `90` | 单例循环租约 TTL；到期未续即被其他副本接管 |
 | `QUEUE_LEASE_SECONDS` | `60` | 队列任务租约；心跳停止超时后任务回队 |
 | `EXECUTION_TIER` | `inproc` | 执行隔离档位；本版只实现 `inproc`，其它档位（process/container/microvm/remote）选即**启动失败**（fail-closed） |
@@ -392,9 +408,10 @@ agentflow/
 | `RSI_CLI_PROVIDER` | `dsh` | CLI 模型通道：`dsh`（`node <dsh bin> --profile headless "<prompt>"`）或 `hermes`（`<hermes bin> -z "<prompt>"`）；`RSI_JUDGE_PROVIDER=cli` / `RSI_EXTRACTOR_PROVIDER=cli` 时生效，**免 key** |
 | `RSI_CLI_TIMEOUT_SECONDS` | `180` | CLI 调用超时；超时即失败（不重试、不降级） |
 | `AF_DAEMON_TOKEN` | （空=拒绝上报） | 运行时发现的 daemon 机器级 token；与 `scripts/runtime-daemon.py --token` 必须同值。**未配置时 `POST /api/daemon/report` 返回 503**（fail-closed） |
+| `AF_PAT_TOKEN` | （空=关闭） | 可选的个人 PAT；runtime daemon 启动时和每 3 天仅调用当前 PAT 续期接口，不用于机器注册或任务执行，也不会传给本机 CLI 子进程 |
 | `AF_DAEMON_OWNER` | `admin` | daemon 上报的运行时归属哪个平台用户（机器级凭据只能映射到一个 owner，上报体里的 owner 被忽略） |
 | `RUNTIME_OFFLINE_AFTER_SECONDS` | `180` | 运行时离线判定阈值：`last_seen` 超过该秒数 = `offline`（记录不删） |
-| `RUNTIME_EXEC_ENABLED` | `false` | 把 Agent 的 LLM 调用**委托给本机 CLI 运行时**（hermes/dsh/codex）；关闭时走进程内 provider，**不静默降级** |
+| `RUNTIME_EXEC_ENABLED` | `false` | 把 Agent 的 LLM 调用**委托给本机 CLI 运行时**（Hermes/DSh/Codex 的显式命令模板）；关闭时走进程内 provider，**不静默降级**。Claude Code 走本机 CLI provider |
 | `RUNTIME_EXEC_TIMEOUT_SECONDS` | `180` | 运行时执行超时；超时/非零退出/命令缺失一律**响亮失败** |
 | `RUNTIME_CMD_HERMES` / `RUNTIME_CMD_DSH` / `RUNTIME_CMD_CODEX` | hermes/dsh 有默认，codex 空 | 每个运行时的命令模板，`{prompt}` 由平台替换成**单个 argv 参数**（不经 shell）；空模板 = 该运行时不可用（fail-closed） |
 | `L0_EXTRACT_INTERVAL_SECONDS` | `0`（关闭） | L0→L1 定时抽取间隔；>0 启单例循环（租约保护） |
@@ -458,7 +475,7 @@ INSTANCE_ID=node-1 uvicorn main:app --port 8000
 INSTANCE_ID=node-2 uvicorn main:app --port 8001
 ```
 
-> 注意：SQLite 单文件在 NFS/多机共享上不可靠；要真正多副本请用 MySQL（裁定⑦ 权威库）。
+> 所有副本必须共用同一个 MySQL 数据库。
 > 前端「Agent 管控」页顶部的集群条读 `GET /api/control-plane/cluster`：当前副本、部署模式、租约持有者、队列深度一并呈现。
 
 ### 可观测（P2-4）
@@ -501,7 +518,7 @@ INSTANCE_ID=node-2 uvicorn main:app --port 8001
 ```bash
 bash scripts/systemd_user_install.sh          # 首次：建持久 venv + 初始化 MySQL + 装 unit + enable --now
 
-systemctl --user status agentflow.target      # 三个服务一起看
+systemctl --user status agentflow.target      # 整套服务一起看
 systemctl --user restart agentflow-backend    # 单独重启
 journalctl --user -u agentflow-backend -f     # 跟随日志
 systemctl --user stop agentflow.target        # 全停
@@ -510,9 +527,10 @@ systemctl --user stop agentflow.target        # 全停
 | unit | 作用 | 监听 |
 |---|---|---|
 | `agentflow-mysql` | 私有 MySQL（数据 `/var/tmp/agentflow-mysql`） | `127.0.0.1:3307` |
+| `agentflow-redis` | 群消息缓存与事件唤醒（不持久化，私有 socket；键 64 MiB 上限，进程 192 MiB 上限） | `~/ai/agentflow-data/redis.sock` |
 | `agentflow-backend` | FastAPI（`EnvironmentFile=~/ai/agentflow-data/agentflow.env`） | `0.0.0.0:8000` |
 | `agentflow-frontend` | Vite（`/api` 代理到 8000） | `0.0.0.0:5173` |
-| `agentflow.target` | 上面三个的集合（enable 的就是它） | — |
+| `agentflow.target` | 上面服务的集合（enable 的就是它） | — |
 
 - unit 模板在 `deploy/systemd/user/*.in`（`@REPO@/@DATA@/@NODE_BIN@` 安装时渲染）；
 - 持久 venv：`~/ai/agentflow-data/venv`；配置：`~/ai/agentflow-data/agentflow.env`（600，含随机 `ENCRYPTION_KEY`）；
@@ -537,14 +555,10 @@ bash scripts/serve_lan.sh stop
 - 想改用系统 MySQL(3306)：把 `DATABASE_URL` 指过去并设 `MYSQL_PORT=3306`
   （当前系统实例 root 口令未知，脚本默认不碰它）。
 
-### 数据库切换
+### 数据库
 
 ```bash
-# 默认 SQLite（零配置）
-uvicorn main:app
-
-# 切换到 MySQL
-DATABASE_URL="mysql+aiomysql://root:***@localhost:3306/platform" uvicorn main:app
+DATABASE_URL="mysql+pymysql://user:password@localhost:3306/agentflow" uvicorn main:app
 ```
 
 ---
@@ -562,10 +576,26 @@ python3 scripts/runtime-daemon.py --once --dry-run
 # 上报一次 / 常驻 15s 心跳（装成 systemd 用户服务见 deploy/systemd/user/af-runtime-daemon.service.in）
 AF_DAEMON_TOKEN=<同一随机串> python3 scripts/runtime-daemon.py --once
 AF_DAEMON_TOKEN=<同一随机串> python3 scripts/runtime-daemon.py
+
+# executor 模式可选配置用户 PAT 续期；执行器身份仍由 ID/token 单独提供
+AF_PAT_TOKEN=<af_pat_...> AF_EXECUTOR_ID=<执行器 ID> AF_EXECUTOR_TOKEN=<执行器凭据> \
+  python3 scripts/runtime-daemon.py
 ```
 
+Agent 中的 Codex 模型目录，以及运行时本机 Skill 扫描，需要执行器模式的 daemon 常驻运行；`--once` 只上报后退出，旧版 `AF_DAEMON_TOKEN` 只注册运行时，不能领取这些请求。执行器 ID 和凭据可在「运行时」页创建。
+
 探测三处来源：`AF_RUNTIME_CLI_<CLI>_BIN` 覆盖 → `PATH` → 已知安装位置（**本机 dsh/hermes 不在 PATH，靠第三处命中**）。
-只读 `--version` / `--list-models` 的 stdout，**不上报任何登录凭据**；解析不出模型时界面显示「不可读」而不是「0 个模型」。
+只读 `--version` 与运行时自己的模型目录（Codex 通过 app-server `model/list`），**不上报任何登录凭据**；`AF_PAT_TOKEN` 只发往本平台的当前 PAT 续期接口，不转交 CLI/Codex/DSh 子进程；续期返回 401 时需换新 PAT 并重启 daemon。解析不出模型时界面显示「不可读」而不是「0 个模型」。
+
+## 群消息缓存（可选）
+
+群消息可选使用 Redis 读缓存和事件唤醒：配置 `REDIS_URL`（例如 `redis://127.0.0.1:6379/1`，也支持 `unix:///path/to/redis.sock`）与 `GROUP_CACHE_TTL_SECONDS=30`。URL留空时只使用MySQL。单条缓存最大256KiB，TTL限制为1至60秒；部署Redis时请设置 `maxmemory` 和 `maxmemory-policy allkeys-lru`，使总体容量有界。
+
+手动启动且未配置 `REDIS_URL` 时缓存关闭；systemd 安装脚本会配置项目专用 Redis。测试中的临时配置不会改变部署环境。SSE 使用每连接一个异步 Redis Pub/Sub 订阅，数据库持久事件和当前成员资格仍负责续传与权限；Redis 失联后回退数据库轮询。100 个订阅的隔离压测已通过，但延迟随数据库和机器负载变化，仍需在目标环境测量容量。
+
+MySQL始终保存消息、逐人已读和持久事件。读取先核验当前成员、数据库事件水位及个人游标；Redis清空、超时或不可用会自动回源。消息提交后水位变化使旧缓存键无法命中，Pub/Sub只用于唤醒SSE，丢失通知由持久事件游标与轮询补齐。缓存键区分数据库、工作区、群、用户、成员版本与分页条件，不保存运行时凭据。后续编辑、删除或媒体状态更新必须持群会话行锁并同事务写事件，才能保持缓存与续传一致。
+
+真实集成验证需本机 `redis-server`，测试自行启动无TCP端口、无持久化的临时Unix socket实例，不访问已有Redis服务：`python scripts/run_backend_mysql_tests.py -m unittest tests.test_group_redis_cache -v`。MySQL连接按既有隔离测试方式提供。
 
 ## 演示流程
 

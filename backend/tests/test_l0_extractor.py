@@ -6,9 +6,7 @@ import unittest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 os.environ.setdefault("ENCRYPTION_KEY", "test-key-for-ci-32bytes!!")
 
-from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
-from sqlalchemy.pool import StaticPool
 
 from models import Base
 from models.agent import Agent
@@ -22,8 +20,8 @@ from tests._auth_harness import AuthHarness
 
 class _Base(unittest.TestCase):
     def setUp(self):
-        self.engine = create_engine("sqlite://", connect_args={"check_same_thread": False},
-                                    poolclass=StaticPool)
+        from tests._mysql_harness import reset_mysql_test_engine
+        self.engine = reset_mysql_test_engine()
         Base.metadata.create_all(self.engine)
         self.Session = sessionmaker(bind=self.engine, autocommit=False, autoflush=False)
         self.db = self.Session()
@@ -63,6 +61,8 @@ class TestExtract(_Base):
         self.assertEqual(out["candidates"], 1)
         row = self.db.query(Memory).one()
         self.assertEqual(row.source_ref, f"conversation:{self.conv.id}")
+        self.assertEqual(row.owner_id, "alice")
+        self.assertEqual(row.source_conversation_id, self.conv.id)
         # 机器抽取默认拿不准 → confounded（不是假装成立）
         self.assertEqual(row.status, "confounded")
         self.assertTrue(row.confounded)
@@ -105,10 +105,51 @@ class TestRoute(AuthHarness, unittest.TestCase):
         r = self.client("bob").post("/api/rsi/l0/extract", json={"conversation_id": self.conv_id})
         self.assertEqual(r.status_code, 404, r.text)
 
-    def test_platform_admin_may_extract_any_conversation(self):
-        # 平台管理员按既有口径可跨所有者处理（与其它管理面一致）
-        r = self.client("root").post("/api/rsi/l0/extract", json={"conversation_id": self.conv_id})
-        self.assertEqual(r.status_code, 200, r.text)
+    def test_platform_admin_cannot_probe_another_users_conversation(self):
+        client = self.client("root")
+        existing = client.post("/api/rsi/l0/extract", json={"conversation_id": self.conv_id})
+        missing = client.post("/api/rsi/l0/extract", json={"conversation_id": 999999})
+        self.assertEqual(existing.status_code, 404, existing.text)
+        self.assertEqual(missing.status_code, 404, missing.text)
+        self.assertEqual(existing.json(), missing.json())
+
+    def test_memory_list_includes_only_callers_private_memories_and_public_memories(self):
+        private_alice = Memory(owner_id="alice", visibility="private", cue="Alice secret")
+        private_root = Memory(owner_id="root", visibility="private", cue="Root secret")
+        public_bob = Memory(owner_id="bob", visibility="public", cue="Shared note")
+        self.db.add_all([private_alice, private_root, public_bob])
+        self.db.commit()
+
+        expected = {
+            "alice": {private_alice.id, public_bob.id},
+            "root": {private_root.id, public_bob.id},
+            "bob": {public_bob.id},
+        }
+        for user_id, expected_ids in expected.items():
+            with self.subTest(user=user_id):
+                response = self.client(user_id).get("/api/rsi/memories")
+                self.assertEqual(response.status_code, 200, response.text)
+                self.assertEqual({row["id"] for row in response.json()["memories"]}, expected_ids)
+
+    def test_derived_private_memory_is_visible_to_conversation_owner_only(self):
+        conversation = self.db.get(Conversation, self.conv_id)
+        self.db.add(Message(conversation_id=conversation.id, role="user", content="Alice private input"))
+        self.db.commit()
+
+        def extractor(messages):
+            self.assertEqual(messages, ["Alice private input"])
+            return [{"cue": "Alice private input", "lesson": "Private observation", "evidence": ["message"]}]
+
+        result = l0_extractor.extract(self.db, conversation, extractor=extractor)
+        memory_id = result["created"][0]["memory_id"]
+        owner_response = self.client("alice").get("/api/rsi/memories")
+        self.assertEqual(owner_response.status_code, 200, owner_response.text)
+        self.assertEqual([row["id"] for row in owner_response.json()["memories"]], [memory_id])
+        for user_id in ("bob", "root"):
+            with self.subTest(user=user_id):
+                response = self.client(user_id).get("/api/rsi/memories")
+                self.assertEqual(response.status_code, 200, response.text)
+                self.assertEqual(response.json()["memories"], [])
 
     def test_missing_conversation_id_400(self):
         r = self.client("alice").post("/api/rsi/l0/extract", json={})

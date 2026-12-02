@@ -1,15 +1,16 @@
 """v24-doc-refresh D8/D9：运行时旧宇宙清除 + 迁移回滚机制。"""
 import os
-import sqlite3
 import sys
-import tempfile
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 os.environ.setdefault("ENCRYPTION_KEY", "test-key-for-ci-32bytes!!")
 
 import migrations
+from models import Base
 from models.agent import SUPPORTED_RUNTIMES
+from tests._mysql_harness import disposable_mysql_database
+from tests.test_migrations import MySQLConnection, _columns
 
 
 class TestD8RuntimeWhitelist(unittest.TestCase):
@@ -20,7 +21,7 @@ class TestD8RuntimeWhitelist(unittest.TestCase):
 
     def test_cli_runtimes_and_custom_remain(self):
         self.assertEqual(set(SUPPORTED_RUNTIMES),
-                         {"hermes", "dsh", "codex", "custom"})
+                         {"hermes", "dsh", "codex", "claude_code", "custom"})
 
     def test_snapshot_migration_output_has_no_old_universe(self):
         y = migrations  # noqa — 引用防止未用
@@ -65,10 +66,19 @@ class TestD8CreationApi(unittest.TestCase):
 class TestD9Rollback(unittest.TestCase):
     """回滚机制：账本逐版逆序回滚 + 未登记显式拒绝（fail-closed，不半截）。"""
 
-    def _conn(self):
-        conn = sqlite3.connect(tempfile.mktemp(suffix=".db"))
-        migrations.apply_migrations(conn, "sqlite")
+    def _conn(self, batch=None):
+        self._database = disposable_mysql_database()
+        self.engine = self._database.__enter__()
+        self.addCleanup(self._cleanup_database)
+        Base.metadata.create_all(self.engine)
+        conn = MySQLConnection(self.engine.raw_connection())
+        self.addCleanup(conn.close)
+        migrations.apply_migrations(conn, "mysql", migrations=batch)
         return conn
+
+    def _cleanup_database(self):
+        self.engine.dispose()
+        self._database.__exit__(None, None, None)
 
     def test_down_registered_for_new_migrations(self):
         # 026 起逐版登记（波 0 判据兑现）；032–037 属 v25 批，同样必须登记
@@ -86,74 +96,96 @@ class TestD9Rollback(unittest.TestCase):
                   "037_im_bindings"):
             self.assertIn(v, migrations.DOWN, f"{v} 应登记 down（波 0 判据兑现）")
 
+    def _supported_batch(self):
+        # This roundtrip exercises the explicitly supported 026–037 release.
+        return [m for m in migrations.MIGRATIONS if int(m[0][:3]) <= 37]
+
     def _v24_versions(self):
-        """v24/v25 批次（026 起）版本号，按账本动态取——不许硬编码数错。"""
-        return [v for v, _d, _f in migrations.MIGRATIONS if int(v[:3]) >= 26]
+        return [v for v, _d, _f in self._supported_batch() if int(v[:3]) >= 26]
 
     def test_rollback_roundtrip_top_two(self):
-        """回滚「账上最高两版」（版本号随批次漂移，断言必须动态取）。"""
-        conn = self._conn()
+        """已登记 down 的发布批次支持逆序回滚和重放。"""
+        conn = self._conn(self._supported_batch())
         versions = self._v24_versions()
         top_two = versions[::-1][:2]
         target = versions[-3]
-        rolled = migrations.rollback_to(conn, "sqlite", target)
+        rolled = migrations.rollback_to(conn, "mysql", target)
         self.assertEqual(rolled, top_two)  # 最新两版逆序
-        tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        tables = {row[0] for row in conn.execute(
+            "SELECT table_name FROM information_schema.tables WHERE table_schema=DATABASE()")}
         self.assertNotIn("im_bindings", tables)
         self.assertNotIn("mention_targets", tables)
         # 账行已删 → 幂等重放
-        done = migrations.applied_versions(conn, "sqlite")
+        done = migrations.applied_versions(conn, "mysql")
         self.assertEqual([v for v in top_two if v in done], [])
-        applied = migrations.apply_migrations(conn, "sqlite")
+        applied = migrations.apply_migrations(conn, "mysql", migrations=self._supported_batch())
         self.assertEqual(sorted(applied), sorted(top_two))
-        tables2 = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        tables2 = {row[0] for row in conn.execute(
+            "SELECT table_name FROM information_schema.tables WHERE table_schema=DATABASE()")}
         self.assertIn("im_bindings", tables2)
         conn.close()
 
     def test_rollback_roundtrip_026(self):
-        conn = self._conn()
-        rolled = migrations.rollback_to(conn, "sqlite", "025_automations_center")
+        conn = self._conn(self._supported_batch())
+        rolled = migrations.rollback_to(conn, "mysql", "025_automations_center")
         # v24 批次全回滚（逆序；数量以账本为准，不硬编码）
         self.assertEqual(rolled, self._v24_versions()[::-1])
         self.assertGreaterEqual(len(rolled), 5)
-        cols = {r[1] for r in conn.execute("PRAGMA table_info(memories)")}
+        cols = _columns(conn, "memories")
         self.assertNotIn("domain", cols)
         self.assertNotIn("life_status", cols)
-        tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        tables = {row[0] for row in conn.execute(
+            "SELECT table_name FROM information_schema.tables WHERE table_schema=DATABASE()")}
         self.assertNotIn("rule_versions", tables)
         self.assertNotIn("golden_sets", tables)
         # 提案表回到旧名
         self.assertIn("orchestration_proposals", tables)
         # 再前滚：全部幂等重放回去
-        applied = migrations.apply_migrations(conn, "sqlite")
+        applied = migrations.apply_migrations(conn, "mysql", migrations=self._supported_batch())
         self.assertEqual(len(applied), len(self._v24_versions()))
-        cols2 = {r[1] for r in conn.execute("PRAGMA table_info(memories)")}
+        cols2 = _columns(conn, "memories")
         self.assertIn("domain", cols2)
         conn.close()
+
+    def test_latest_unsupported_rollback_leaves_schema_data_and_ledger_unchanged(self):
+        conn = self._conn()
+        conn.execute("CREATE TABLE rollback_payload (value TEXT)")
+        conn.execute("INSERT INTO rollback_payload VALUES ('keep')")
+        conn.commit()
+        before_versions = migrations.applied_versions(conn, "mysql")
+        before_tables = {row[0] for row in conn.execute(
+            "SELECT table_name FROM information_schema.tables WHERE table_schema=DATABASE()")}
+        before_payload = conn.execute("SELECT value FROM rollback_payload").fetchall()
+        with self.assertRaises(migrations.RollbackNotSupported):
+            migrations.rollback_to(conn, "mysql", "037_im_bindings")
+        self.assertEqual(migrations.applied_versions(conn, "mysql"), before_versions)
+        self.assertEqual({row[0] for row in conn.execute(
+            "SELECT table_name FROM information_schema.tables WHERE table_schema=DATABASE()")}, before_tables)
+        self.assertEqual(conn.execute("SELECT value FROM rollback_payload").fetchall(), before_payload)
 
     def test_rollback_refuses_unregistered_older_version(self):
         """回滚穿过 001–025（未登记 down）→ 显式拒绝且**一版都不动**。"""
         conn = self._conn()
         with self.assertRaises(migrations.RollbackNotSupported) as ctx:
-            migrations.rollback_to(conn, "sqlite", "024_agent_tools")
+            migrations.rollback_to(conn, "mysql", "024_agent_tools")
         self.assertIn("未登记 down", str(ctx.exception))
         # 026–030 仍在账上（无半截回滚）
-        done = migrations.applied_versions(conn, "sqlite")
+        done = migrations.applied_versions(conn, "mysql")
         self.assertIn("030_golden_sets", done)
-        cols = {r[1] for r in conn.execute("PRAGMA table_info(memories)")}
+        cols = _columns(conn, "memories")
         self.assertIn("domain", cols)
         conn.close()
 
     def test_rollback_to_unknown_version_rejected(self):
         conn = self._conn()
         with self.assertRaises(migrations.RollbackNotSupported):
-            migrations.rollback_to(conn, "sqlite", "099_does_not_exist")
+            migrations.rollback_to(conn, "mysql", "099_does_not_exist")
         conn.close()
 
     def test_rollback_is_noop_when_already_at_target(self):
         conn = self._conn()
-        top = self._v24_versions()[-1]  # 账上最高版
-        self.assertEqual(migrations.rollback_to(conn, "sqlite", top), [])
+        top = migrations.applied_versions(conn, "mysql")[-1]
+        self.assertEqual(migrations.rollback_to(conn, "mysql", top), [])
         conn.close()
 
 

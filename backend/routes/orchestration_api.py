@@ -1,6 +1,8 @@
 """Agent 编排 API — apply/validate/CRUD/调度队列/模板."""
+from time_utils import utcnow
 from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
+from sqlalchemy import or_
 from database import get_db
 from engine.yaml_schema import validate_yaml
 from services.template_service import render_template, validate_params
@@ -26,6 +28,26 @@ def _user(request: Request) -> dict:
 
 def _uid(request: Request) -> str:
     return _user(request).get("id", "admin")
+
+
+def _workspace_user(request: Request, db: Session) -> dict:
+    user = getattr(request.state, "workspace_user", None) or _user(request)
+    selected = (request.headers.get("X-Workspace-ID") or request.query_params.get("workspace_id")
+                or user.get("workspace_id"))
+    from services.workspaces import user_in_workspace
+    return user_in_workspace(db, user, selected)
+
+
+def _visible_scene(db: Session, instance_id: int, request: Request) -> OrchestrationInstance:
+    user = _user(request)
+    q = db.query(OrchestrationInstance).filter(OrchestrationInstance.id == instance_id)
+    if user.get("role") != "admin":
+        q = q.filter(or_(OrchestrationInstance.owner_id == user["id"],
+                         OrchestrationInstance.visibility == "public"))
+    scene = q.first()
+    if scene is None:
+        raise HTTPException(status_code=404, detail="场景不存在")
+    return scene
 
 
 def _status_color(status: str) -> str:
@@ -138,7 +160,7 @@ def api_apply(payload: dict, request: Request, db: Session = Depends(get_db)):
         existing.name = name
         existing.status = "draft"
         existing.transition_status = "saved"
-        existing.updated_at = datetime.datetime.utcnow()
+        existing.updated_at = utcnow()
         instance = existing
     else:
         instance = OrchestrationInstance(
@@ -187,17 +209,43 @@ def api_invoke_scene(instance_id: int, payload: dict, request: Request,
                      db: Session = Depends(get_db)):
     """同步调用一个场景；END 输出直接作为 HTTP 响应返回调用方。"""
     from services.orchestration_executor import SceneExecutionError, execute_scene
-    owner_id = _uid(request)
-    scene = db.query(OrchestrationInstance).filter(
-        OrchestrationInstance.id == instance_id,
-        OrchestrationInstance.owner_id == owner_id,
-    ).first()
-    if scene is None:
-        raise HTTPException(status_code=404, detail="场景不存在")
+    actor = _workspace_user(request, db)
+    owner_id = actor["id"]
+    scene = _visible_scene(db, instance_id, request)
     try:
-        return {"ok": True, **execute_scene(db, scene, owner_id, payload.get("input", {}))}
+        return {"ok": True, **execute_scene(db, scene, owner_id, payload.get("input", {}),
+                                             trigger_source="api",
+                                             project_id=payload.get("project_id"),
+                                             workspace_id=actor.get("workspace_id"))}
     except SceneExecutionError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
+
+
+@router.get("/{instance_id}/runs")
+def api_scene_runs(instance_id: int, request: Request, db: Session = Depends(get_db),
+                   limit: int = 20, offset: int = 0):
+    """List caller runs in the selected workspace, even when the scene is public."""
+    from models.orchestration import SceneNodeRun, SceneRun
+    if limit < 1 or limit > 100 or offset < 0:
+        raise HTTPException(status_code=400, detail="limit 必须为 1–100，offset 不能小于 0")
+    actor = _workspace_user(request, db)
+    scene = _visible_scene(db, instance_id, request)
+    query = db.query(SceneRun).filter(
+        SceneRun.scene_id == scene.id,
+        SceneRun.caller_id == actor["id"],
+        SceneRun.workspace_id == actor["workspace_id"],
+    )
+    total = query.count()
+    runs = query.order_by(SceneRun.id.desc()).offset(offset).limit(limit).all()
+    payload = []
+    for run in runs:
+        item = run.to_dict()
+        item["nodes"] = [node.to_dict() for node in db.query(SceneNodeRun).filter_by(
+            scene_run_id=run.id,
+        ).order_by(SceneNodeRun.id.asc()).all()]
+        payload.append(item)
+    return {"runs": payload, "total": total,
+            "limit": limit, "offset": offset}
 
 
 # ── CRUD ──
@@ -206,12 +254,13 @@ def api_invoke_scene(instance_id: int, payload: dict, request: Request,
 def api_list(request: Request, db: Session = Depends(get_db)):
     """编排实例列表（按 owner 隔离）."""
     owner_id = _uid(request)
-    instances = db.query(OrchestrationInstance).filter(
-        OrchestrationInstance.owner_id == owner_id
-    ).order_by(OrchestrationInstance.updated_at.desc()).all()
+    instances = db.query(OrchestrationInstance).filter(or_(
+        OrchestrationInstance.owner_id == owner_id, OrchestrationInstance.visibility == "public"
+    )).order_by(OrchestrationInstance.updated_at.desc()).all()
     return [
         {
             "id": i.id, "name": i.name, "status": i.status,
+            "visibility": i.visibility, "owner_id": i.owner_id,
             "status_color": _status_color(i.status),
             "transition_status": i.transition_status,
             "agent_count": len(i.agent_ids or []),
@@ -299,7 +348,7 @@ def api_create_template(payload: dict, request: Request, db: Session = Depends(g
 def api_deploy_template(template_id: int, payload: dict, request: Request, db: Session = Depends(get_db)):
     """从模板渲染参数 → apply 部署."""
     tpl = db.query(OrchestrationTemplate).filter(OrchestrationTemplate.id == template_id).first()
-    if not tpl:
+    if not tpl or (tpl.owner_id != _uid(request) and not tpl.published):
         raise HTTPException(status_code=404, detail="模板不存在")
 
     values = payload.get("values", {})
@@ -319,19 +368,32 @@ def api_deploy_template(template_id: int, payload: dict, request: Request, db: S
 def api_get_yaml(instance_id: int, request: Request, db: Session = Depends(get_db)):
     """返回编排实例的原始 YAML（Content-Type: text/yaml）."""
     from fastapi.responses import PlainTextResponse
-    inst = db.query(OrchestrationInstance).filter(OrchestrationInstance.id == instance_id).first()
-    if not inst:
-        raise HTTPException(status_code=404, detail="编排实例不存在")
+    inst = _visible_scene(db, instance_id, request)
     return PlainTextResponse(content=inst.yaml_raw, media_type="text/yaml")
+
+
+@router.put("/{instance_id}/visibility")
+def api_set_visibility(instance_id: int, payload: dict, request: Request,
+                       db: Session = Depends(get_db)):
+    inst = db.query(OrchestrationInstance).filter(
+        OrchestrationInstance.id == instance_id,
+        OrchestrationInstance.owner_id == _uid(request),
+    ).first()
+    if not inst:
+        raise HTTPException(status_code=404, detail="场景不存在")
+    visibility = payload.get("visibility")
+    if visibility not in ("private", "public"):
+        raise HTTPException(status_code=400, detail="公开范围只能是 private 或 public")
+    inst.visibility = visibility
+    db.commit()
+    return {"id": inst.id, "visibility": inst.visibility}
 
 
 @router.get("/{instance_id}/md")
 def api_get_md(instance_id: int, request: Request, db: Session = Depends(get_db)):
     """返回编排实例的 Markdown 文档."""
     from fastapi.responses import PlainTextResponse
-    inst = db.query(OrchestrationInstance).filter(OrchestrationInstance.id == instance_id).first()
-    if not inst:
-        raise HTTPException(status_code=404, detail="编排实例不存在")
+    inst = _visible_scene(db, instance_id, request)
     md = _build_markdown(inst)
     return PlainTextResponse(content=md, media_type="text/markdown")
 
@@ -339,9 +401,7 @@ def api_get_md(instance_id: int, request: Request, db: Session = Depends(get_db)
 @router.get("/{instance_id}")
 def api_detail(instance_id: int, request: Request, db: Session = Depends(get_db)):
     """编排实例详情 + 拓扑快照."""
-    inst = db.query(OrchestrationInstance).filter(OrchestrationInstance.id == instance_id).first()
-    if not inst:
-        raise HTTPException(status_code=404, detail="编排实例不存在")
+    inst = _visible_scene(db, instance_id, request)
 
     snapshot = db.query(TopologySnapshot).filter(
         TopologySnapshot.instance_id == instance_id
@@ -349,6 +409,7 @@ def api_detail(instance_id: int, request: Request, db: Session = Depends(get_db)
 
     return {
         "id": inst.id, "name": inst.name, "status": inst.status,
+        "visibility": inst.visibility, "owner_id": inst.owner_id,
         "status_color": _status_color(inst.status),
         "transition_status": inst.transition_status,
         "yaml_raw": inst.yaml_raw,
@@ -373,7 +434,10 @@ def api_detail(instance_id: int, request: Request, db: Session = Depends(get_db)
 @router.delete("/{instance_id}")
 def api_delete(instance_id: int, request: Request, db: Session = Depends(get_db)):
     """删除编排实例（running 状态不可删）."""
-    inst = db.query(OrchestrationInstance).filter(OrchestrationInstance.id == instance_id).first()
+    inst = db.query(OrchestrationInstance).filter(
+        OrchestrationInstance.id == instance_id,
+        OrchestrationInstance.owner_id == _uid(request),
+    ).first()
     if not inst:
         raise HTTPException(status_code=404, detail="编排实例不存在")
     if inst.status == "running":

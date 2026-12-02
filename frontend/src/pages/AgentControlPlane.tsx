@@ -11,13 +11,13 @@ import DomainPolicyCard from '../components/DomainPolicyCard';
 import RsiSwitchesCard from '../components/control/RsiSwitchesCard';
 import GoldenSetsCard from '../components/control/GoldenSetsCard';
 import SchedulerBaseCard from '../components/control/SchedulerBaseCard';
-import MaintenanceJobsCard from '../components/control/MaintenanceJobsCard';
 import { useAgents, Agent } from '../stores/agents';
 import Pagination from '../components/ui/Pagination';
 import { useClientPagination } from '../components/ui/useClientPagination';
+import { useAuth } from '../stores/auth';
 
 // ── 常量 ──
-type TabKey = 'agents' | 'queue' | 'reconcile' | 'domains' | 'scheduler' | 'improvement' | 'golden-sets' | 'maintenance';
+type TabKey = 'agents' | 'queue' | 'reconcile' | 'domains' | 'scheduler' | 'improvement' | 'golden-sets';
 
 const STATUS_PRIORITY: Record<string, number> = {
   dead: 0,
@@ -333,18 +333,15 @@ function ReconcileTab({ entries }: { entries: ReconcileEntry[] }) {
         <thead>
           <tr style={{ borderBottom: '1px solid var(--border-strong)', background: 'var(--bg-input)' }}>
             <th style={th}>ID</th>
-            <th style={th}>编排</th>
-            <th style={th}>状态</th>
-            <th style={th}>漂移检测</th>
+            <th style={th}>目标</th>
+            <th style={th}>结果</th>
             <th style={th}>消息</th>
+            <th style={th}>操作者</th>
             <th style={th}>时间</th>
           </tr>
         </thead>
         <tbody>
           {entries.map(function(entry) {
-            const driftStyle = entry.drift_detected
-              ? { color: 'var(--red)', background: 'var(--red-bg)', padding: '2px 8px', borderRadius: 3, fontSize: 10 }
-              : { color: 'var(--green)', background: 'var(--green-bg)', padding: '2px 8px', borderRadius: 3, fontSize: 10 };
             return (
               <tr key={`reconcile-${entry.id}`} style={{ borderBottom: '1px solid var(--border)' }}>
                 <td style={{ ...td, fontFamily: 'var(--font-mono)', fontSize: 10 }}>#{entry.id}</td>
@@ -352,16 +349,16 @@ function ReconcileTab({ entries }: { entries: ReconcileEntry[] }) {
                 <td style={td}>
                   <span style={{
                     padding: '2px 8px', borderRadius: 3, fontSize: 10,
-                    background: entry.status === 'resolved' ? 'var(--green-bg)' : entry.status === 'failed' ? 'var(--red-bg)' : 'var(--orange-bg)',
-                    color: entry.status === 'resolved' ? 'var(--green)' : entry.status === 'failed' ? 'var(--red)' : 'var(--orange)',
+                    background: entry.drift_detected ? 'var(--red-bg)' : 'var(--green-bg)',
+                    color: entry.drift_detected ? 'var(--red)' : 'var(--green)',
                   }}>
                     {entry.status}
                   </span>
                 </td>
-                <td style={td}><span style={driftStyle}>{entry.drift_detected ? '⚠ 检测到' : '✓ 无漂移'}</span></td>
                 <td style={{ ...td, maxWidth: 240, overflow: 'hidden', textOverflow: 'ellipsis' }}>
                   {entry.message || '-'}
                 </td>
+                <td style={td}>{entry.actor || '—'}</td>
                 <td style={{ ...td, fontSize: 10, color: 'var(--text-muted)' }}>
                   {entry.created_at ? new Date(entry.created_at).toLocaleString('zh-CN') : '-'}
                 </td>
@@ -1316,6 +1313,7 @@ function ClusterStrip({ cluster }: { cluster: ClusterStatus | null }) {
 
 // ── 主页面 ──
 export default function AgentControlPlane() {
+  const isAdmin = useAuth((state) => state.isAdmin);
   const {
     probes, queue, reconcile, cluster, selectedAgent, loading,
     fetchProbes, fetchQueue, fetchReconcile, fetchCluster, fetchRsi,
@@ -1323,15 +1321,18 @@ export default function AgentControlPlane() {
   } = useControlPlane();
 
   const [activeTab, setActiveTab] = useState<TabKey>('agents');
+  const tabButtons = useRef<Partial<Record<TabKey, HTMLButtonElement | null>>>({});
   const [actionLoading, setActionLoading] = useState<string | null>(null);
 
   const refreshAll = useCallback(function() {
     fetchProbes();
-    fetchQueue();
-    fetchReconcile();
-    fetchCluster();
-    fetchRsi();
-  }, [fetchProbes, fetchQueue, fetchReconcile, fetchCluster, fetchRsi]);
+    if (isAdmin) {
+      fetchQueue();
+      fetchReconcile();
+      fetchCluster();
+      fetchRsi();
+    }
+  }, [isAdmin, fetchProbes, fetchQueue, fetchReconcile, fetchCluster, fetchRsi]);
 
   // 初始加载 + 3 秒轮询（useRef 防泄漏）
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -1339,13 +1340,15 @@ export default function AgentControlPlane() {
     refreshAll();
     intervalRef.current = setInterval(function() {
       fetchProbes();
-      fetchQueue();
-      fetchReconcile();
+      if (isAdmin) {
+        fetchQueue();
+        fetchReconcile();
+      }
     }, 3000);
     return function() {
       if (intervalRef.current) clearInterval(intervalRef.current);
     };
-  }, [refreshAll, fetchProbes, fetchQueue, fetchReconcile]);
+  }, [refreshAll, fetchProbes, fetchQueue, fetchReconcile, isAdmin]);
 
   const selectedAgentData = selectedAgent !== null
     ? probes.find(function(a) { return a.agent_id === selectedAgent; }) || null
@@ -1377,7 +1380,7 @@ export default function AgentControlPlane() {
     }
   }, [selectedAgentData, restartAgent, fetchProbes]);
 
-  const tabs: { key: TabKey; label: string; icon: React.ReactNode; count: number }[] = [
+  const allTabs: { key: TabKey; label: string; icon: React.ReactNode; count: number }[] = [
     { key: 'agents', label: 'Agent 状态', icon: <Server size={15} />, count: probes.length },
     { key: 'queue', label: '调度队列', icon: <Clock size={15} />, count: queue.length },
     { key: 'domains', label: '隔离域', icon: <Layers size={15} />, count: 0 },
@@ -1385,20 +1388,20 @@ export default function AgentControlPlane() {
     { key: 'scheduler', label: '调度配置', icon: <Cpu size={15} />, count: 0 },
     { key: 'improvement', label: '改进开关', icon: <Activity size={15} />, count: 0 },
     { key: 'golden-sets', label: '金标集', icon: <BarChart3 size={15} />, count: 0 },
-    { key: 'maintenance', label: '维护作业', icon: <RefreshCw size={15} />, count: 0 },
   ];
+  const tabs = isAdmin ? allTabs : allTabs.filter((tab) => tab.key === 'agents');
 
   return (
     <div className="agent-control-page" style={{ padding: 24, height: '100%', overflow: 'auto', position: 'relative' }}>
       {/* 页级工具栏：页名由壳层 `.app-top h1.crumb` 承担，页面内不写 h1/h2 */}
       <div className="toolbar" style={{ marginBottom: 16 }}>
         <span className="chip">自动刷新 · 3 秒</span>
-        {activeTab === 'agents' && <span className="chip mono">副本 {cluster ? cluster.instance_id : '未接入'}</span>}
+        {isAdmin && activeTab === 'agents' && <span className="chip mono">副本 {cluster ? cluster.instance_id : '未接入'}</span>}
         <span className="grow" />
         <button
           className="btn btn-ghost btn-sm"
           onClick={refreshAll}
-          title="刷新探针、队列、调和记录、副本事实与 RSI 开关"
+          title={isAdmin ? '刷新控制面数据' : '刷新你拥有的 Agent 状态'}
         >
           <RefreshCw size={13} style={loading ? { animation: 'spin 1s linear infinite' } : undefined} />
           刷新
@@ -1414,6 +1417,21 @@ export default function AgentControlPlane() {
               id={`control-tab-${t.key}`}
               aria-controls={`control-panel-${t.key}`}
               aria-selected={activeTab === t.key}
+              tabIndex={activeTab === t.key ? 0 : -1}
+              ref={(button) => { tabButtons.current[t.key] = button; }}
+              onKeyDown={(event) => {
+                if (event.altKey || event.ctrlKey || event.metaKey) return;
+                const index = tabs.findIndex((tab) => tab.key === t.key);
+                const target = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1
+                  : event.key === 'ArrowRight' ? (index + 1) % tabs.length
+                  : event.key === 'ArrowLeft' ? (index - 1 + tabs.length) % tabs.length : -1;
+                if (target < 0) return;
+                event.preventDefault();
+                const key = tabs[target].key;
+                setActiveTab(key);
+                if (key !== 'agents') setSelectedAgent(null);
+                tabButtons.current[key]?.focus();
+              }}
               onClick={function() { setActiveTab(t.key); if (t.key !== 'agents') setSelectedAgent(null); }}
               className={'tab' + (activeTab === t.key ? ' active' : '')}
               style={{ display: 'flex', alignItems: 'center', gap: 7, minHeight: 40, padding: '8px 12px' }}
@@ -1437,8 +1455,8 @@ export default function AgentControlPlane() {
       </div>
 
       <section role="tabpanel" id="control-panel-agents" aria-labelledby="control-tab-agents" hidden={activeTab !== 'agents'}>
-        <OverviewCards probes={probes} queue={queue} />
-        <ClusterStrip cluster={cluster} />
+        <OverviewCards probes={probes} queue={isAdmin ? queue : []} />
+        {isAdmin && <ClusterStrip cluster={cluster} />}
         <div style={{ display: 'flex', position: 'relative' }}>
           <div style={{ flex: 1, minWidth: 0, transition: 'margin-right 0.25s var(--ease)', marginRight: selectedAgentData ? 436 : 0 }}>
             <AgentListTab
@@ -1450,13 +1468,12 @@ export default function AgentControlPlane() {
           {selectedAgentData && <DetailPanel agent={selectedAgentData} onClose={function() { setSelectedAgent(null); }} onAction={handleAction} actionLoading={actionLoading} />}
         </div>
       </section>
-      <section role="tabpanel" id="control-panel-queue" aria-labelledby="control-tab-queue" hidden={activeTab !== 'queue'}><QueueTab queue={queue} /></section>
-      <section role="tabpanel" id="control-panel-domains" aria-labelledby="control-tab-domains" hidden={activeTab !== 'domains'}><DomainTreeTab /></section>
-      <section role="tabpanel" id="control-panel-reconcile" aria-labelledby="control-tab-reconcile" hidden={activeTab !== 'reconcile'}><ReconcileTab entries={reconcile} /></section>
-      <section role="tabpanel" id="control-panel-scheduler" aria-labelledby="control-tab-scheduler" hidden={activeTab !== 'scheduler'}><SchedulerBaseCard /></section>
-      <section role="tabpanel" id="control-panel-improvement" aria-labelledby="control-tab-improvement" hidden={activeTab !== 'improvement'}><RsiSwitchesCard /></section>
-      <section role="tabpanel" id="control-panel-golden-sets" aria-labelledby="control-tab-golden-sets" hidden={activeTab !== 'golden-sets'}><GoldenSetsCard /></section>
-      <section role="tabpanel" id="control-panel-maintenance" aria-labelledby="control-tab-maintenance" hidden={activeTab !== 'maintenance'}><MaintenanceJobsCard /></section>
+      {isAdmin && <section role="tabpanel" id="control-panel-queue" aria-labelledby="control-tab-queue" hidden={activeTab !== 'queue'}><QueueTab queue={queue} /></section>}
+      {isAdmin && <section role="tabpanel" id="control-panel-domains" aria-labelledby="control-tab-domains" hidden={activeTab !== 'domains'}><DomainTreeTab /></section>}
+      {isAdmin && <section role="tabpanel" id="control-panel-reconcile" aria-labelledby="control-tab-reconcile" hidden={activeTab !== 'reconcile'}><ReconcileTab entries={reconcile} /></section>}
+      {isAdmin && <section role="tabpanel" id="control-panel-scheduler" aria-labelledby="control-tab-scheduler" hidden={activeTab !== 'scheduler'}><SchedulerBaseCard /></section>}
+      {isAdmin && <section role="tabpanel" id="control-panel-improvement" aria-labelledby="control-tab-improvement" hidden={activeTab !== 'improvement'}><RsiSwitchesCard /></section>}
+      {isAdmin && <section role="tabpanel" id="control-panel-golden-sets" aria-labelledby="control-tab-golden-sets" hidden={activeTab !== 'golden-sets'}><GoldenSetsCard /></section>}
 
     </div>
   );

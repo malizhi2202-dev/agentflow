@@ -1,297 +1,209 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import Teams from '../pages/Teams';
 import { useTeams } from '../stores/teams';
+import { useAgents } from '../stores/agents';
 import { useAuth } from '../stores/auth';
 import { invalidateCache } from '../utils/requestDedup';
 
-const TEAM = (over: Partial<any> = {}) => ({
-  id: 1, slug: 'agentflow-core', name: 'AgentFlow 平台团队', description: '',
-  owner_user_id: 'alice', status: 'active',
-  quota: { token_soft_limit: 80000, token_hard_limit: 100000, max_agents: 20, max_workflows: 20, max_members: 5 },
-  member_count: 2, asset_counts: { agents: 0, workflows: 0, tools: 0, knowledge_sources: 0, domains: 0 },
-  created_at: '2026-10-24T00:00:00', updated_at: '2026-10-24T00:00:00',
-  ...over,
+const TEAM = (over: Record<string, any> = {}) => ({
+  id: 1, slug: 'core', name: '研发团队', description: '研发交付', owner_user_id: 'alice', status: 'active',
+  leader_agent_id: 7, leader_name: '审查助手', instructions: '拆解、评审和汇总',
+  quota: { max_agents: 20, max_members: 5, token_soft_limit: 80000, token_hard_limit: 100000 },
+  member_count: 2, agent_count: 1, ...over,
 });
-
-const MEMBERS = [
-  { id: 1, team_id: 1, user_id: 'alice', role: 'owner', created_at: '' },
-  { id: 2, team_id: 1, user_id: 'bob', role: 'member', created_at: '' },
-];
-const EMPTY_ASSETS = { agents: [], workflows: [], tools: [], knowledge_sources: [], domains: [] };
-
-const SQUAD = (over: Partial<any> = {}) => ({
-  id: 1, slug: 'code-review', name: '代码审查小队', leader_agent_id: 7,
-  instructions: '', status: 'active', created_by: 'alice', archive_reason: '',
-  archived_at: null, leader_name: '审查助手', leader_archived: false,
-  members: [{ id: 1, squad_id: 1, member_kind: 'agent', member_id: '7' }],
-  created_at: '', updated_at: '', ...over,
+const MEMBERS = [{ id: 1, user_id: 'alice', role: 'owner' }, { id: 2, user_id: 'bob', role: 'member' }];
+const ASSETS = { agents: [], tools: [], knowledge_sources: [], domains: [] };
+const DETAIL = (over: Record<string, any> = {}) => ({
+  team: TEAM(), members: MEMBERS, assets: ASSETS,
+  agent_members: [{ id: 1, agent_id: 7, name: '审查助手', role: 'leader', status: 'active', runtime: 'hermes' }], ...over,
 });
-
-function mockApi(routes: Record<string, { status?: number; body: any }>) {
+function mockApi(over: Record<string, { status?: number; body: any }> = {}) {
   const calls: { url: string; method: string; body?: any }[] = [];
-  const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
-    const method = (init?.method || 'GET').toUpperCase();
-    const body = init?.body ? JSON.parse(String(init.body)) : undefined;
-    calls.push({ url: String(url), method, body });
-    const exact = `${method} ${String(url)}`;
-    const pathed = `${method} ${String(url).split('?')[0]}`;
-    const hit = routes[exact] ?? routes[pathed] ?? { status: 404, body: { detail: `no mock ${pathed}` } };
-    const res: any = {
-      ok: (hit.status ?? 200) < 400, status: hit.status ?? 200, headers: new Map(),
-      json: async () => hit.body, text: async () => JSON.stringify(hit.body),
-    };
-    res.clone = () => res;
-    return res as Response;
-  });
-  vi.stubGlobal('fetch', fetchMock);
+  const routes: Record<string, { status?: number; body: any }> = {
+    'GET /api/teams': { body: { teams: [TEAM()] } },
+    'GET /api/teams/core': { body: DETAIL() },
+    'GET /api/teams/core/tasks': { body: { tasks: [], total: 0 } },
+    'GET /api/tasks': { body: { tasks: [{ id: 5, title: '实现登录' }] } },
+    'GET /api/auth/users': { body: { users: ['alice', 'bob', 'carol'].map(id => ({ id, name: id, role: 'member' })) } },
+    'GET /api/agents': { body: { agents: [{ id: 7, name: '审查助手', owner_id: 'alice', status: 'active' }] } },
+    ...over,
+  };
+  vi.stubGlobal('fetch', vi.fn(async (url, init) => {
+    const method = init?.method || 'GET'; const path = String(url);
+    calls.push({ url: path, method, body: init?.body ? JSON.parse(init.body) : undefined });
+    const hit = routes[`${method} ${path}` as keyof typeof routes]
+      || routes[`${method} ${path.split('?')[0]}` as keyof typeof routes]
+      || { status: 404, body: { detail: '未配置接口' } };
+    return new Response(JSON.stringify(hit.body), { status: hit.status ?? 200,
+      headers: { 'Content-Type': 'application/json' } });
+  }));
   return calls;
 }
-
+async function open(section?: string) {
+  fireEvent.click(await screen.findByRole('button', { name: '打开团队 研发团队' }));
+  await screen.findByLabelText('团队详情');
+  if (section) fireEvent.click(screen.getByRole('button', { name: section }));
+}
 beforeEach(() => {
-  invalidateCache();
-  vi.clearAllMocks();
-  useAuth.setState({ currentUser: { id: 'alice', name: 'alice', role: 'admin' } as any });
-  useTeams.setState({
-    teams: [], teamsError: null, teamsLoading: false,
-    detail: null, detailError: null, detailLoading: false,
-    squads: [], squadsError: null, squadsLoading: false,
-  });
+  invalidateCache(); vi.clearAllMocks();
+  useAuth.setState({ currentUser: { id: 'alice', name: 'alice', role: 'admin' } as any, isAdmin: true });
+  useAgents.setState({ agents: [], loading: false });
+  useTeams.setState({ teams: [], teamsError: null, teamsLoading: false, detail: null, detailError: null, detailLoading: false });
 });
 
-describe('tab 键盘可达', () => {
-  it('←/→/Home/End 切 tab，且只有当前 tab 可 tab 到（roving tabindex）', async () => {
-    mockApi({
-      'GET /api/teams': { body: { teams: [] } },
-      'GET /api/squads': { body: { squads: [] } },
-    });
-    render(<Teams />);
-    const teamsTab = screen.getByRole('tab', { name: '团队' });
-    const squadsTab = screen.getByRole('tab', { name: '小队' });
-    expect(teamsTab).toHaveAttribute('tabindex', '0');
-    expect(squadsTab).toHaveAttribute('tabindex', '-1');
-    fireEvent.keyDown(teamsTab, { key: 'ArrowRight' });
-    await waitFor(() => expect(screen.getByRole('tab', { name: '小队' })).toHaveAttribute('aria-selected', 'true'));
-    expect(screen.getByRole('tab', { name: '小队' })).toHaveAttribute('tabindex', '0');
-    fireEvent.keyDown(screen.getByRole('tab', { name: '小队' }), { key: 'Home' });
-    await waitFor(() => expect(screen.getByRole('tab', { name: '团队' })).toHaveAttribute('aria-selected', 'true'));
+describe('统一团队页面', () => {
+  it('展示领导者和职责，合并后不再访问独立小队列表', async () => {
+    const calls = mockApi(); render(<Teams />);
+    await screen.findByText('研发团队');
+    expect(screen.getByText('审查助手')).toBeInTheDocument();
+    expect(screen.getByText('拆解、评审和汇总')).toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: '小队' })).toBeNull();
+    expect(calls.some(c => c.url === '/api/squads')).toBe(false);
   });
-});
-
-describe('团队 tab', () => {
-  it('列表渲染字段；空态有引导文案', async () => {
-    mockApi({
-      'GET /api/teams': { body: { teams: [TEAM(), TEAM({ id: 2, slug: 'other', name: '第二团队', status: 'paused' })] } },
-      'GET /api/squads': { body: { squads: [] } },
-    });
-    render(<Teams />);
-    await waitFor(() => expect(screen.getByText('AgentFlow 平台团队')).toBeInTheDocument());
-    expect(screen.getByText('agentflow-core')).toBeInTheDocument();
-    expect(screen.getByText('第二团队')).toBeInTheDocument();
-    expect(screen.getByText('已暂停')).toBeInTheDocument();
+  it('空态提供真实创建入口，不展示资产容器需求说明', async () => {
+    mockApi({ 'GET /api/teams': { body: { teams: [] } } }); render(<Teams />);
+    expect(await screen.findByRole('button', { name: '创建第一个团队' })).toBeInTheDocument();
+    expect(screen.queryByText(/谁的资产/)).toBeNull();
   });
-
-  it('空团队时显示建团引导', async () => {
-    mockApi({
-      'GET /api/teams': { body: { teams: [] } },
-      'GET /api/squads': { body: { squads: [] } },
-    });
-    render(<Teams />);
-    await waitFor(() => expect(screen.getByText(/还没有团队。团队是「谁的资产」的容器/)).toBeInTheDocument());
-  });
-
-  it('非法 slug 前端先拦，不发请求', async () => {
-    const calls = mockApi({
-      'GET /api/teams': { body: { teams: [] } },
-      'GET /api/squads': { body: { squads: [] } },
-    });
-    render(<Teams />);
-    await waitFor(() => expect(screen.getByText(/还没有团队/)).toBeInTheDocument());
-    fireEvent.click(screen.getByText('新建团队'));
+  it('非法slug阻止提交', async () => {
+    const calls = mockApi(); render(<Teams />);
+    fireEvent.click(screen.getByRole('button', { name: '新建团队' }));
     fireEvent.change(screen.getByLabelText('团队 slug'), { target: { value: 'Bad Slug' } });
-    fireEvent.click(screen.getByText('创建团队'));
-    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(/slug 必须匹配/));
-    expect(calls.filter((c) => c.method === 'POST' && c.url === '/api/teams').length).toBe(0);
+    fireEvent.click(screen.getByRole('button', { name: '创建团队' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('slug 必须匹配');
+    expect(calls.some(c => c.method === 'POST')).toBe(false);
   });
-
-  it('建团 409 文案透传，成功后刷新列表', async () => {
-    const calls = mockApi({
-      'GET /api/teams': { body: { teams: [] } },
-      'GET /api/squads': { body: { squads: [] } },
-      'POST /api/teams': { status: 409, body: { detail: 'slug 已被占用' } },
-    });
-    render(<Teams />);
-    await waitFor(() => expect(screen.getByText(/还没有团队/)).toBeInTheDocument());
-    fireEvent.click(screen.getByText('新建团队'));
-    fireEvent.change(screen.getByLabelText('团队 slug'), { target: { value: 'agentflow-core' } });
-    fireEvent.change(screen.getByLabelText('团队名称'), { target: { value: 'X' } });
-    fireEvent.click(screen.getByText('创建团队'));
-    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('slug 已被占用'));
-    expect(calls.some((c) => c.method === 'POST' && c.url === '/api/teams')).toBe(true);
+  it('创建冲突展示后端错误，拥有者从用户目录选择', async () => {
+    const calls = mockApi({ 'POST /api/teams': { status: 409, body: { detail: 'slug 已占用' } } }); render(<Teams />);
+    fireEvent.click(screen.getByRole('button', { name: '新建团队' }));
+    fireEvent.change(screen.getByLabelText('团队 slug'), { target: { value: 'new-team' } });
+    fireEvent.change(screen.getByLabelText('团队名称'), { target: { value: '新团队' } });
+    await screen.findByRole('option', { name: 'carol · carol' });
+    fireEvent.change(screen.getByLabelText('团队 Owner'), { target: { value: 'carol' } });
+    fireEvent.click(screen.getByRole('button', { name: '创建团队' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('slug 已占用');
+    expect(calls.find(c => c.method === 'POST')?.body.owner_user_id).toBe('carol');
   });
-
-  it('打开抽屉：摘要显示我的角色，成员可添加/移除（owner 不可移除）', async () => {
-    const calls = mockApi({
-      'GET /api/teams': { body: { teams: [TEAM()] } },
-      'GET /api/teams/agentflow-core': { body: { team: TEAM(), members: MEMBERS, assets: EMPTY_ASSETS } },
-      'POST /api/teams/agentflow-core/members': { body: { ok: true } },
-      'DELETE /api/teams/agentflow-core/members/bob': { body: { ok: true } },
-      'GET /api/squads': { body: { squads: [] } },
-    });
-    render(<Teams />);
-    await waitFor(() => expect(screen.getByText('AgentFlow 平台团队')).toBeInTheDocument());
-    fireEvent.click(screen.getByLabelText('打开团队 AgentFlow 平台团队'));
-    await waitFor(() => expect(screen.getByText(/我的角色 · owner/)).toBeInTheDocument());
-
-    // owner 行的移除按钮禁用
-    const ownerRow = screen.getByText('alice').closest('tr')!;
-    expect(ownerRow.querySelector('button')).toBeDisabled();
-
-    // 添加成员
-    fireEvent.change(screen.getByLabelText('成员 user id'), { target: { value: 'carol' } });
-    fireEvent.click(screen.getByText('添加成员'));
-    await waitFor(() => {
-      const post = calls.find((c) => c.method === 'POST' && c.url === '/api/teams/agentflow-core/members');
-      expect(post?.body).toMatchObject({ user_id: 'carol', role: 'member' });
-    });
-
-    // 移除普通成员 → DELETE
-    const bobRow = screen.getByText('bob').closest('tr')!;
-    fireEvent.click(bobRow.querySelector('button')!);
-    await waitFor(() => {
-      expect(calls.some((c) => c.method === 'DELETE' && c.url === '/api/teams/agentflow-core/members/bob')).toBe(true);
-    });
+  it('成员下拉只提供未加入用户，添加后身份固定为成员', async () => {
+    const calls = mockApi({ 'POST /api/teams/core/members': { body: { ok: true } } }); render(<Teams />); await open('成员与 Agent');
+    const selector = screen.getByRole('combobox', { name: '选择团队成员' });
+    await within(selector).findByRole('option', { name: 'carol · carol' });
+    expect(within(selector).queryByRole('option', { name: 'bob · bob' })).toBeNull();
+    expect(screen.queryByRole('combobox', { name: '成员角色' })).toBeNull();
+    fireEvent.change(selector, { target: { value: 'carol' } });
+    fireEvent.click(screen.getByRole('button', { name: '添加成员' }));
+    await waitFor(() => expect(calls.find(c => c.method === 'POST')?.body).toEqual({ user_id: 'carol', role: 'member' }));
+    expect(screen.getByRole('button', { name: '移出团队 审查助手' })).toBeDisabled();
   });
-
-  it('归档团队：二次确认后提交，archived 态禁用加成员/挂资产', async () => {
-    const archived = TEAM({ status: 'archived' });
-    const calls = mockApi({
-      'GET /api/teams': { body: { teams: [TEAM()] } },
-      'GET /api/teams/agentflow-core': { body: { team: archived, members: MEMBERS, assets: EMPTY_ASSETS } },
-      'GET /api/squads': { body: { squads: [] } },
-    });
-    render(<Teams />);
-    await waitFor(() => expect(screen.getByText('AgentFlow 平台团队')).toBeInTheDocument());
-    fireEvent.click(screen.getByLabelText('打开团队 AgentFlow 平台团队'));
-    await waitFor(() => expect(screen.getByText(/已归档/)).toBeInTheDocument());
-
-    expect(screen.getByText('添加成员')).toBeDisabled();
-    expect(screen.getByText('挂载')).toBeDisabled();
-    expect(screen.getByText('添加成员')).toHaveAttribute('title', '团队已归档：只停未来指派与变更');
-    expect(calls.length).toBeGreaterThan(0);
+  it('可移除普通成员，拥有者通过转让产生', async () => {
+    const calls = mockApi({ 'DELETE /api/teams/core/members/bob': { body: { ok: true } } }); render(<Teams />); await open('成员与 Agent');
+    expect(screen.queryByRole('button', { name: /移除 alice/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '移除 bob（bob）' }));
+    await waitFor(() => expect(calls.some(c => c.method === 'DELETE' && c.url.endsWith('/members/bob'))).toBe(true));
   });
-
-  it('释放资产用各自 kind（工作流不能被当成 Agent 释放）', async () => {
-    const calls = mockApi({
-      'GET /api/teams': { body: { teams: [TEAM()] } },
-      'GET /api/teams/agentflow-core': {
-        body: {
-          team: TEAM(), members: MEMBERS,
-          assets: { ...EMPTY_ASSETS, workflows: [{ id: 42, name: '发布流程', owner_id: 'alice', owner_kind: 'team', team_id: 1 }] },
-        },
-      },
-      'POST /api/teams/agentflow-core/assets/workflows/42/release': { body: { ok: true } },
-      'GET /api/squads': { body: { squads: [] } },
-    });
-    render(<Teams />);
-    await waitFor(() => expect(screen.getByText('AgentFlow 平台团队')).toBeInTheDocument());
-    fireEvent.click(screen.getByLabelText('打开团队 AgentFlow 平台团队'));
-    await waitFor(() => expect(screen.getByText('发布流程')).toBeInTheDocument());
-    fireEvent.click(screen.getByText('释放'));
-    await waitFor(() => {
-      expect(calls.some((c) => c.method === 'POST'
-        && c.url === '/api/teams/agentflow-core/assets/workflows/42/release')).toBe(true);
-    });
+  it('归档后成员添加、Agent创建与资源挂载均禁用', async () => {
+    mockApi({ 'GET /api/teams/core': { body: DETAIL({ team: TEAM({ status: 'archived' }) }) } }); render(<Teams />); await open('成员与 Agent');
+    expect(screen.getByRole('button', { name: '添加成员' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: '创建 Agent 并加入团队' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: '资源与配额' }));
+    expect(screen.getByRole('button', { name: '挂载' })).toBeDisabled();
   });
-
-  it('转让 owner：未勾选确认时按钮禁用；勾选后提交 confirm=true', async () => {
+  it('释放资源保留资源种类，已退场工作流不重新出现', async () => {
     const calls = mockApi({
-      'GET /api/teams': { body: { teams: [TEAM()] } },
-      'GET /api/teams/agentflow-core': { body: { team: TEAM(), members: MEMBERS, assets: EMPTY_ASSETS } },
-      'POST /api/teams/agentflow-core/transfer-owner': { body: { ok: true, team: TEAM({ owner_user_id: 'bob' }) } },
-      'GET /api/squads': { body: { squads: [] } },
-    });
-    render(<Teams />);
-    await waitFor(() => expect(screen.getByText('AgentFlow 平台团队')).toBeInTheDocument());
-    fireEvent.click(screen.getByLabelText('打开团队 AgentFlow 平台团队'));
-    await waitFor(() => expect(screen.getByLabelText('新 owner 用户 id')).toBeInTheDocument());
-
-    fireEvent.change(screen.getByLabelText('新 owner 用户 id'), { target: { value: 'bob' } });
-    const btn = screen.getByText('转让 owner');
-    expect(btn).toBeDisabled();
-    fireEvent.click(screen.getByRole('checkbox'));
-    expect(btn).not.toBeDisabled();
-    fireEvent.click(btn);
-    await waitFor(() => {
-      const post = calls.find((c) => c.method === 'POST' && c.url === '/api/teams/agentflow-core/transfer-owner');
-      expect(post?.body).toMatchObject({ new_owner: 'bob', confirm: true });
-    });
+      'GET /api/teams/core': { body: DETAIL({ assets: { ...ASSETS, tools: [{ id: 42, name: '审查技能' }] } }) },
+      'POST /api/teams/core/assets/tools/42/release': { body: { ok: true } },
+    }); render(<Teams />); await open('资源与配额');
+    fireEvent.click(screen.getByRole('button', { name: '释放' }));
+    await waitFor(() => expect(calls.some(c => c.url === '/api/teams/core/assets/tools/42/release')).toBe(true));
+    expect(screen.queryByRole('option', { name: '工作流' })).toBeNull();
   });
-
-  it('资产挂载：提交 kind + id；冲突文案透传', async () => {
-    const calls = mockApi({
-      'GET /api/teams': { body: { teams: [TEAM()] } },
-      'GET /api/teams/agentflow-core': { body: { team: TEAM(), members: MEMBERS, assets: EMPTY_ASSETS } },
-      'POST /api/teams/agentflow-core/assets/tools/9/claim': {
-        status: 400, body: { detail: '只能转让自己的资产' },
-      },
-      'GET /api/squads': { body: { squads: [] } },
-    });
-    render(<Teams />);
-    await waitFor(() => expect(screen.getByText('AgentFlow 平台团队')).toBeInTheDocument());
-    fireEvent.click(screen.getByLabelText('打开团队 AgentFlow 平台团队'));
-    await waitFor(() => expect(screen.getByLabelText('资产类型')).toBeInTheDocument());
-
+  it('转让拥有者需要确认，降为成员而非admin', async () => {
+    const calls = mockApi({ 'POST /api/teams/core/transfer-owner': { body: { ok: true } } }); render(<Teams />); await open('团队设置');
+    fireEvent.change(screen.getByLabelText('选择新 Owner'), { target: { value: 'bob' } });
+    const submit = screen.getByRole('button', { name: '转让 owner' });
+    expect(submit).toBeDisabled();
+    fireEvent.click(screen.getByRole('checkbox', { name: '我确认转让后自己降为成员' }));
+    fireEvent.click(submit);
+    await waitFor(() => expect(calls.find(c => c.method === 'POST')?.body).toEqual({ new_owner: 'bob', confirm: true }));
+  });
+  it('资源挂载冲突原样显示', async () => {
+    mockApi({ 'POST /api/teams/core/assets/tools/9/claim': { status: 400, body: { detail: '只能转让自己的资产' } } });
+    render(<Teams />); await open('资源与配额');
     fireEvent.change(screen.getByLabelText('资产类型'), { target: { value: 'tools' } });
     fireEvent.change(screen.getByLabelText('资产 ID'), { target: { value: '9' } });
-    fireEvent.click(screen.getByText('挂载'));
-    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('只能转让自己的资产'));
-    expect(calls.some((c) => c.method === 'POST' && c.url === '/api/teams/agentflow-core/assets/tools/9/claim')).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: '挂载' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('只能转让自己的资产');
   });
-});
-
-describe('小队 tab', () => {
-  it('列表 + 建队 + 归档 409 文案透传', async () => {
-    const calls = mockApi({
-      'GET /api/teams': { body: { teams: [] } },
-      'GET /api/squads': { body: { squads: [SQUAD()] } },
-      'POST /api/squads': { body: { ok: true, squad: SQUAD({ id: 2, slug: 'new-squad' }) } },
-      'POST /api/squads/code-review/archive': { status: 409, body: { detail: 'leader Agent 已归档' } },
-    });
-    render(<Teams />);
-    // 页名已移到壳层顶栏（.crumb），页面内只断言结构：tablist 存在
-    await waitFor(() => expect(screen.getByRole('tablist', { name: '团队或小队' })).toBeInTheDocument());
-    fireEvent.click(screen.getByRole('tab', { name: '小队' }));
-
-    await waitFor(() => expect(screen.getByText('代码审查小队')).toBeInTheDocument());
-    expect(screen.getByText(/leader · 审查助手/)).toBeInTheDocument();
-
-    // 归档：先点一次进入确认，再点一次提交
-    fireEvent.click(screen.getByText('归档小队'));
-    fireEvent.click(screen.getByText('确认归档（只停未来指派）'));
-    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('leader Agent 已归档'));
-    expect(calls.some((c) => c.method === 'POST' && c.url === '/api/squads/code-review/archive')).toBe(true);
+  it('创建Agent入口回传当前团队，不要求手填编号', async () => {
+    mockApi(); const create = vi.fn(); render(<Teams onCreateAgent={create} />); await open('成员与 Agent');
+    fireEvent.click(screen.getByRole('button', { name: '创建 Agent 并加入团队' }));
+    expect(create).toHaveBeenCalledWith({ kind: 'team', ref: 'core' });
   });
-
-  it('建队需要 leader Agent ID；提交后刷新列表', async () => {
-    const calls = mockApi({
-      'GET /api/teams': { body: { teams: [] } },
-      'GET /api/squads': { body: { squads: [] } },
-      'POST /api/squads': { body: { ok: true, squad: SQUAD({ id: 2 }) } },
+  it('领导者和规约由成员选择并准确保存', async () => {
+    const calls = mockApi({ 'PUT /api/teams/core/execution': { body: { ok: true } } }); render(<Teams />); await open('任务执行');
+    fireEvent.change(screen.getByLabelText('团队职责与协作规约'), { target: { value: '先拆解，再汇总' } });
+    fireEvent.click(screen.getByRole('button', { name: '保存执行配置' }));
+    await waitFor(() => expect(calls.find(c => c.method === 'PUT')?.body).toEqual({ leader_agent_id: 7, instructions: '先拆解，再汇总' }));
+  });
+  it('团队任务指派使用统一团队端点并传递任务 ID', async () => {
+    const calls = mockApi({ 'POST /api/teams/core/assign': { body: { ok: true, deduped: false } } });
+    render(<Teams />); await open('任务执行');
+    await screen.findByRole('option', { name: '#5 实现登录' });
+    fireEvent.change(screen.getByRole('combobox', { name: '选择任务指派给团队' }), { target: { value: '5' } });
+    await waitFor(() => expect(calls.find(c => c.url === '/api/teams/core/assign' && c.method === 'POST')?.body).toEqual({ task_id: 5 }));
+    expect(calls.some(c => c.url.startsWith('/api/squads'))).toBe(false);
+  });
+  it('任务读取失败显示错误而不是空列表', async () => {
+    mockApi({ 'GET /api/teams/core/tasks': { status: 403, body: { detail: '团队任务不可访问' } } }); render(<Teams />); await open();
+    expect(await screen.findByRole('alert')).toHaveTextContent('团队任务不可访问');
+    expect(screen.queryByText('当前筛选下没有团队任务。')).toBeNull();
+  });
+  it('创建团队任务失败在当前任务分区显示', async () => {
+    mockApi({ 'POST /api/tasks': { status: 400, body: { detail: '任务标题不合法' } } }); render(<Teams />); await open();
+    fireEvent.change(screen.getByRole('textbox', { name: '新任务标题' }), { target: { value: '错误任务' } });
+    fireEvent.click(screen.getByRole('button', { name: '创建任务' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('任务标题不合法');
+  });
+  it('筛选切换后迟到的旧任务请求不得覆盖新列表', async () => {
+    mockApi(); const baseFetch = globalThis.fetch;
+    let resolveOld!: (value: Response) => void;
+    const old = new Promise<Response>(resolve => { resolveOld = resolve; });
+    const fetcher = vi.fn((url: any, init?: any) => {
+      const path = String(url);
+      if (path.startsWith('/api/teams/core/tasks?')) {
+        if (!path.includes('status=')) return old;
+        return Promise.resolve(new Response(JSON.stringify({ tasks: [{ id: 20, title: '新筛选任务', status: 'todo' }], total: 1 })));
+      }
+      return baseFetch(url, init);
     });
-    render(<Teams />);
-    fireEvent.click(screen.getByRole('tab', { name: '小队' }));
-    await waitFor(() => expect(screen.getByText(/还没有小队/)).toBeInTheDocument());
-    fireEvent.click(screen.getByText('新建小队'));
-    fireEvent.change(screen.getByLabelText('小队 slug'), { target: { value: 'new-squad' } });
-    fireEvent.change(screen.getByLabelText('小队名称'), { target: { value: '新小队' } });
-    expect(screen.getByText('创建小队')).toBeDisabled();
-    fireEvent.change(screen.getByLabelText('leader Agent ID'), { target: { value: '7' } });
-    fireEvent.click(screen.getByText('创建小队'));
-    await waitFor(() => {
-      const post = calls.find((c) => c.method === 'POST' && c.url === '/api/squads');
-      expect(post?.body).toMatchObject({ slug: 'new-squad', name: '新小队', leader_agent_id: 7 });
-    });
-    expect(calls.filter((c) => c.method === 'GET' && c.url === '/api/squads').length).toBeGreaterThan(1);
+    vi.stubGlobal('fetch', fetcher); render(<Teams />); await open();
+    await waitFor(() => expect(fetcher.mock.calls.some(call => String(call[0]).startsWith('/api/teams/core/tasks?'))).toBe(true));
+    fireEvent.change(screen.getByLabelText('状态'), { target: { value: 'todo' } });
+    await screen.findByText('新筛选任务');
+    resolveOld(new Response(JSON.stringify({ tasks: [{ id: 10, title: '过期任务', status: 'done' }], total: 1 })));
+    await old;
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(screen.queryByText('过期任务')).toBeNull();
+    expect(screen.getByText('新筛选任务')).toBeInTheDocument();
+  });
+  it('创建成功后立即显示新增任务，不复用创建前缓存', async () => {
+    mockApi(); const baseFetch = globalThis.fetch; let created = false;
+    vi.stubGlobal('fetch', vi.fn((url: any, init?: any) => {
+      if (String(url) === '/api/tasks' && init?.method === 'POST') {
+        created = true;
+        return Promise.resolve(new Response(JSON.stringify({ id: 30, title: '新建团队任务' })));
+      }
+      if (String(url).startsWith('/api/teams/core/tasks?')) {
+        return Promise.resolve(new Response(JSON.stringify({
+          tasks: created ? [{ id: 30, title: '新建团队任务', status: 'backlog' }] : [], total: created ? 1 : 0,
+        })));
+      }
+      return baseFetch(url, init);
+    }));
+    render(<Teams />); await open(); await screen.findByText('当前筛选下没有团队任务。');
+    fireEvent.change(screen.getByRole('textbox', { name: '新任务标题' }), { target: { value: '新建团队任务' } });
+    fireEvent.click(screen.getByRole('button', { name: '创建任务' }));
+    expect(await screen.findByText('新建团队任务')).toBeInTheDocument();
   });
 });

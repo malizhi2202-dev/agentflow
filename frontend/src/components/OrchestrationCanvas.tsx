@@ -3,7 +3,7 @@ import {
   ReactFlow, ReactFlowProvider, Background, Controls, MiniMap,
   Node, Edge,
   MarkerType, Handle, Position, Connection,
-  applyNodeChanges, applyEdgeChanges,
+  NodeChange, EdgeChange,
   useReactFlow,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
@@ -84,8 +84,8 @@ interface Props {
   nodes: Node[];
   edges: Edge[];
   edgeConfigs?: Map<string, any>;
-  onNodesChange?: (nodes: Node[]) => void;
-  onEdgesChange?: (edges: Edge[]) => void;
+  onNodesChange?: (changes: NodeChange[]) => void;
+  onEdgesChange?: (changes: EdgeChange[]) => void;
   onConnect?: (connection: Connection) => void;
   onReconnect?: (edge: Edge, connection: Connection) => void;
   isValidConnection?: (connection: Connection) => boolean;
@@ -108,7 +108,7 @@ function CanvasInner({
   nodes: initialNodes, edges: initialEdges, edgeConfigs, onNodesChange, onEdgesChange,
   onConnect, onReconnect, isValidConnection, onNodeClick, onEdgeClick, onNodeDetailClick, onDrop, readOnly,
 }: Props) {
-  const { fitView } = useReactFlow();
+  const { fitView, screenToFlowPosition } = useReactFlow();
   const initialFitDone = useRef(false);
 
   // 直接使用 props 作为受控组件
@@ -146,19 +146,25 @@ function CanvasInner({
     [initialEdges, edgeConfigs, readOnly]
   );
 
-  const handleDragOver = useCallback((e: React.DragEvent) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; }, []);
+  const handleDragOver = useCallback((e: React.DragEvent) => {
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+  }, []);
   const handleDrop = useCallback((e: React.DragEvent) => {
     e.preventDefault();
+    e.stopPropagation();
     try {
-      const agent = JSON.parse(e.dataTransfer.getData('application/json'));
-      const el = e.currentTarget as HTMLElement;
-      const bounds = el.getBoundingClientRect();
-      onDrop?.(agent, { x: e.clientX - bounds.left, y: e.clientY - bounds.top });
+      const payload = e.dataTransfer.getData('application/json') || e.dataTransfer.getData('text/plain');
+      if (!payload) return;
+      const agent = JSON.parse(payload);
+      if (!agent || typeof agent !== 'object' || !agent.id || !agent.name) return;
+      onDrop?.(agent, screenToFlowPosition({ x: e.clientX, y: e.clientY }));
     } catch {}
-  }, [onDrop]);
+  }, [onDrop, screenToFlowPosition]);
 
   return (
-    <div style={{ width: '100%', height: '100%', background: '#f4f6fa' }} onDragOver={handleDragOver} onDrop={handleDrop}>
+    <div style={{ width: '100%', height: '100%', background: '#f4f6fa' }}
+      onDragOverCapture={handleDragOver} onDropCapture={handleDrop}>
       <style>{`
         .scene-flow .react-flow__edgeupdater {
           fill: #fff !important;
@@ -183,8 +189,8 @@ function CanvasInner({
         className="scene-flow"
         nodes={nodes}
         edges={edges}
-        onNodesChange={(changes) => onNodesChange?.(applyNodeChanges(changes, nodes))}
-        onEdgesChange={(changes) => onEdgesChange?.(applyEdgeChanges(changes, edges))}
+        onNodesChange={(changes) => onNodesChange?.(changes)}
+        onEdgesChange={(changes) => onEdgesChange?.(changes)}
         onConnect={(c) => onConnect?.(c)}
         isValidConnection={isValidConnection}
         edgesReconnectable={!readOnly}

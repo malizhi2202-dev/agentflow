@@ -39,16 +39,18 @@ class TestModelNormalize(unittest.TestCase):
 
 class TestRuntimeMap(unittest.TestCase):
     def test_known_cli_providers(self):
-        """IM-04：dsh / hermes / codex 直通（agentflow 能真执行它们）。"""
+        """IM-04：支持的 CLI provider 映射到 AgentFlow 可执行运行时。"""
         self.assertEqual(importer.map_runtime("dsh"), "dsh")
         self.assertEqual(importer.map_runtime("Hermes"), "hermes")
         self.assertEqual(importer.map_runtime("codex"), "codex")
+        self.assertEqual(importer.map_runtime("claude"), "claude_code")
+        self.assertEqual(importer.map_runtime("claude-code"), "claude_code")
 
     def test_unknown_falls_back_to_custom(self):
-        """IM-05：claude / 空 / 未知 → custom（不假装 agentflow 支持）。"""
-        self.assertEqual(importer.map_runtime("claude"), "custom")
+        """IM-05：空 / 未知 → custom（不假装 AgentFlow 支持）。"""
         self.assertEqual(importer.map_runtime(""), "custom")
         self.assertEqual(importer.map_runtime(None), "custom")
+        self.assertEqual(importer.map_runtime("unknown"), "custom")
 
 
 class TestSquadSlug(unittest.TestCase):

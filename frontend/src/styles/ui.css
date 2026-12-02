@@ -168,6 +168,7 @@
 .agent-name-line { display: flex; align-items: center; gap: var(--s2); min-width: 0; color: var(--blue); }
 .agent-resource-row { grid-template-columns: minmax(180px, 1.5fr) minmax(170px, 1fr) minmax(140px, .8fr) auto; }
 .project-resource-row { grid-template-columns: minmax(220px, 1.5fr) minmax(190px, 1.2fr) minmax(120px, auto) auto; }
+.project-search-source { display: inline-flex; width: fit-content; margin: 5px 0 2px; padding: 2px 7px; border: 1px solid color-mix(in srgb, var(--blue) 22%, transparent); border-radius: 999px; background: color-mix(in srgb, var(--blue-bg) 68%, var(--bg-card)); color: var(--blue); font-size: 10px; font-weight: 650; }
 .project-resource-links, .project-resource-meta, .workflow-resource-meta, .tool-resource-meta { display: flex; align-items: center; gap: var(--s2); min-width: 0; color: var(--text-secondary); font-size: 12px; }
 .project-resource-links { flex-direction: column; align-items: flex-start; gap: 3px; overflow: hidden; }
 .project-resource-links span, .workflow-resource-meta span, .tool-resource-usage { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

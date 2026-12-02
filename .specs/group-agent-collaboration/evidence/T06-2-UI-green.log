@@ -1,0 +1,865 @@
+
+ RUN  v2.1.9 /home/malizhi/ai/agentflow/frontend
+
+stdout | src/__tests__/group-work-actions.test.tsx > 群工作确认和取消 > 作者确认携带CAS和单次操作ID，连点只发一次；旧列表不覆盖新版本
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-work-actions.test.tsx > 群工作确认和取消 > 群管理员也不能确认或取消其他作者请求
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-work-actions.test.tsx > 群工作确认和取消 > 取消需行内确认，保留已完成节点并说明外部调用结果可能不明
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-work-actions.test.tsx > 群工作确认和取消 > 409刷新新版本且不自动重新提交
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-work-actions.test.tsx > 群工作确认和取消 > 响应丢失先回读，同版本只允许同operation_id显式重试
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-work-actions.test.tsx > 群工作确认和取消 > 无@建议从列表恢复，固定候选并按policy_revision确认
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-work-actions.test.tsx > 群工作确认和取消 > 切账号后丢弃前账号迟到响应及可操作卡片
+[requestDedup] all cache cleared
+
+ ✓ src/__tests__/group-work-actions.test.tsx (7 tests) 1700ms
+   ✓ 群工作确认和取消 > 作者确认携带CAS和单次操作ID，连点只发一次；旧列表不覆盖新版本 568ms
+stdout | src/__tests__/group-work-panel.test.tsx > 群工作面板 > 显示每个 Agent 的实际阻塞原因并能定位来源消息
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-work-panel.test.tsx > 群工作面板 > 撤权或请求失败时清空旧工作数据，错误可见
+[requestDedup] all cache cleared
+
+ ❯ src/__tests__/group-work-panel.test.tsx (2 tests | 2 failed) 2052ms
+   × 群工作面板 > 显示每个 Agent 的实际阻塞原因并能定位来源消息 1044ms
+     → Unable to find an element with the text: 工作 #8. This could be because the text is broken up by multiple elements. In this case, you can provide a function for your text matcher to make your matcher more flexible.
+
+Ignored nodes: comments, script, style
+[36m<body>[39m
+  [36m<div>[39m
+    [36m<section[39m
+      [33maria-busy[39m=[32m"false"[39m
+      [33maria-label[39m=[32m"群工作"[39m
+      [33mclass[39m=[32m"group-work-panel"[39m
+    [36m>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"group-section-heading"[39m
+      [36m>[39m
+        [36m<div>[39m
+          [36m<h3>[39m
+            [36m<svg[39m
+              [33maria-hidden[39m=[32m"true"[39m
+              [33mclass[39m=[32m"lucide lucide-briefcase"[39m
+              [33mfill[39m=[32m"none"[39m
+              [33mheight[39m=[32m"18"[39m
+              [33mstroke[39m=[32m"currentColor"[39m
+              [33mstroke-linecap[39m=[32m"round"[39m
+              [33mstroke-linejoin[39m=[32m"round"[39m
+              [33mstroke-width[39m=[32m"2"[39m
+              [33mviewBox[39m=[32m"0 0 24 24"[39m
+              [33mwidth[39m=[32m"18"[39m
+              [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+            [36m>[39m
+              [36m<path[39m
+                [33md[39m=[32m"M16 20V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"[39m
+              [36m/>[39m
+              [36m<rect[39m
+                [33mheight[39m=[32m"14"[39m
+                [33mrx[39m=[32m"2"[39m
+                [33mwidth[39m=[32m"20"[39m
+                [33mx[39m=[32m"2"[39m
+                [33my[39m=[32m"6"[39m
+              [36m/>[39m
+            [36m</svg>[39m
+            [0m 群工作[0m
+          [36m</h3>[39m
+          [36m<p[39m
+            [33mclass[39m=[32m"group-muted"[39m
+          [36m>[39m
+            [0m查看 Agent 工作与路由建议；待确认项目由原消息作者交办。[0m
+          [36m</p>[39m
+        [36m</div>[39m
+        [36m<button[39m
+          [33mclass[39m=[32m"btn btn-ghost btn-sm"[39m
+        [36m>[39m
+          [36m<svg[39m
+            [33maria-hidden[39m=[32m"true"[39m
+            [33mclass[39m=[32m"lucide lucide-refresh-cw"[39m
+            [33mfill[39m=[32m"none"[39m
+            [33mheight[39m=[32m"14"[39m
+            [33mstroke[39m=[32m"currentColor"[39m
+            [33mstroke-linecap[39m=[32m"round"[39m
+            [33mstroke-linejoin[39m=[32m"round"[39m
+            [33mstroke-width[39m=[32m"2"[39m
+            [33mviewBox[39m=[32m"0 0 24 24"[39m
+            [33mwidth[39m=[32m"14"[39m
+            [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+          [36m>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M21 3v5h-5"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M8 16H3v5"[39m
+            [36m/>[39m
+          [36m</svg>[39m
+          [0m 刷新[0m
+        [36m</button>[39m
+      [36m</div>[39m
+      [36m<p[39m
+        [33mclass[39m=[32m"group-error"[39m
+        [33mrole[39m=[32m"alert"[39m
+      [36m>[39m
+        [0m工作记录加载失败，请刷新重试[0m
+      [36m</p>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"group-work-list"[39m
+      [36m/>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"group-work-actions"[39m
+      [36m/>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"group-work-list"[39m
+      [36m/>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"group-work-actions"[39m
+      [36m/>[39m
+    [36m</section>[39m
+  [36m</div>[39m
+[36m</body>[39m
+
+Ignored nodes: comments, script, style
+[36m<body>[39m
+  [36m<div>[39m
+    [36m<section[39m
+      [33maria-busy[39m=[32m"false"[39m
+      [33maria-label[39m=[32m"群工作"[39m
+      [33mclass[39m=[32m"group-work-panel"[39m
+    [36m>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"group-section-heading"[39m
+      [36m>[39m
+        [36m<div>[39m
+          [36m<h3>[39m
+            [36m<svg[39m
+              [33maria-hidden[39m=[32m"true"[39m
+              [33mclass[39m=[32m"lucide lucide-briefcase"[39m
+              [33mfill[39m=[32m"none"[39m
+              [33mheight[39m=[32m"18"[39m
+              [33mstroke[39m=[32m"currentColor"[39m
+              [33mstroke-linecap[39m=[32m"round"[39m
+              [33mstroke-linejoin[39m=[32m"round"[39m
+              [33mstroke-width[39m=[32m"2"[39m
+              [33mviewBox[39m=[32m"0 0 24 24"[39m
+              [33mwidth[39m=[32m"18"[39m
+              [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+            [36m>[39m
+              [36m<path[39m
+                [33md[39m=[32m"M16 20V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"[39m
+              [36m/>[39m
+              [36m<rect[39m
+                [33mheight[39m=[32m"14"[39m
+                [33mrx[39m=[32m"2"[39m
+                [33mwidth[39m=[32m"20"[39m
+                [33mx[39m=[32m"2"[39m
+                [33my[39m=[32m"6"[39m
+              [36m/>[39m
+            [36m</svg>[39m
+            [0m 群工作[0m
+          [36m</h3>[39m
+          [36m<p[39m
+            [33mclass[39m=[32m"group-muted"[39m
+          [36m>[39m
+            [0m查看 Agent 工作与路由建议；待确认项目由原消息作者交办。[0m
+          [36m</p>[39m
+        [36m</div>[39m
+        [36m<button[39m
+          [33mclass[39m=[32m"btn btn-ghost btn-sm"[39m
+        [36m>[39m
+          [36m<svg[39m
+            [33maria-hidden[39m=[32m"true"[39m
+            [33mclass[39m=[32m"lucide lucide-refresh-cw"[39m
+            [33mfill[39m=[32m"none"[39m
+            [33mheight[39m=[32m"14"[39m
+            [33mstroke[39m=[32m"currentColor"[39m
+            [33mstroke-linecap[39m=[32m"round"[39m
+            [33mstroke-linejoin[39m=[32m"round"[39m
+            [33mstroke-width[39m=[32m"2"[39m
+            [33mviewBox[39m=[32m"0 0 24 24"[39m
+            [33mwidth[39m=[32m"14"[39m
+            [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+          [36m>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M21 3v5h-5"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M8 16H3v5"[39m
+            [36m/>[39m
+          [36m</svg>[39m
+          [0m 刷新[0m
+        [36m</button>[39m
+      [36m</div>[39m
+      [36m<p[39m
+        [33mclass[39m=[32m"group-error"[39m
+        [33mrole[39m=[32m"alert"[39m
+      [36m>[39m
+        [0m工作记录加载失败，请刷新重试[0m
+      [36m</p>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"group-work-list"[39m
+      [36m/>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"group-work-actions"[39m
+      [36m/>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"group-work-list"[39m
+      [36m/>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"group-work-actions"[39m
+      [36m/>[39m
+    [36m</section>[39m
+  [36m</div>[39m
+[36m</body>[39m
+   × 群工作面板 > 撤权或请求失败时清空旧工作数据，错误可见 1007ms
+     → Unable to find an element with the text: 工作 #8. This could be because the text is broken up by multiple elements. In this case, you can provide a function for your text matcher to make your matcher more flexible.
+
+Ignored nodes: comments, script, style
+[36m<body>[39m
+  [36m<div>[39m
+    [36m<section[39m
+      [33maria-busy[39m=[32m"false"[39m
+      [33maria-label[39m=[32m"群工作"[39m
+      [33mclass[39m=[32m"group-work-panel"[39m
+    [36m>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"group-section-heading"[39m
+      [36m>[39m
+        [36m<div>[39m
+          [36m<h3>[39m
+            [36m<svg[39m
+              [33maria-hidden[39m=[32m"true"[39m
+              [33mclass[39m=[32m"lucide lucide-briefcase"[39m
+              [33mfill[39m=[32m"none"[39m
+              [33mheight[39m=[32m"18"[39m
+              [33mstroke[39m=[32m"currentColor"[39m
+              [33mstroke-linecap[39m=[32m"round"[39m
+              [33mstroke-linejoin[39m=[32m"round"[39m
+              [33mstroke-width[39m=[32m"2"[39m
+              [33mviewBox[39m=[32m"0 0 24 24"[39m
+              [33mwidth[39m=[32m"18"[39m
+              [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+            [36m>[39m
+              [36m<path[39m
+                [33md[39m=[32m"M16 20V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"[39m
+              [36m/>[39m
+              [36m<rect[39m
+                [33mheight[39m=[32m"14"[39m
+                [33mrx[39m=[32m"2"[39m
+                [33mwidth[39m=[32m"20"[39m
+                [33mx[39m=[32m"2"[39m
+                [33my[39m=[32m"6"[39m
+              [36m/>[39m
+            [36m</svg>[39m
+            [0m 群工作[0m
+          [36m</h3>[39m
+          [36m<p[39m
+            [33mclass[39m=[32m"group-muted"[39m
+          [36m>[39m
+            [0m查看 Agent 工作与路由建议；待确认项目由原消息作者交办。[0m
+          [36m</p>[39m
+        [36m</div>[39m
+        [36m<button[39m
+          [33mclass[39m=[32m"btn btn-ghost btn-sm"[39m
+        [36m>[39m
+          [36m<svg[39m
+            [33maria-hidden[39m=[32m"true"[39m
+            [33mclass[39m=[32m"lucide lucide-refresh-cw"[39m
+            [33mfill[39m=[32m"none"[39m
+            [33mheight[39m=[32m"14"[39m
+            [33mstroke[39m=[32m"currentColor"[39m
+            [33mstroke-linecap[39m=[32m"round"[39m
+            [33mstroke-linejoin[39m=[32m"round"[39m
+            [33mstroke-width[39m=[32m"2"[39m
+            [33mviewBox[39m=[32m"0 0 24 24"[39m
+            [33mwidth[39m=[32m"14"[39m
+            [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+          [36m>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M21 3v5h-5"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M8 16H3v5"[39m
+            [36m/>[39m
+          [36m</svg>[39m
+          [0m 刷新[0m
+        [36m</button>[39m
+      [36m</div>[39m
+      [36m<p[39m
+        [33mclass[39m=[32m"group-error"[39m
+        [33mrole[39m=[32m"alert"[39m
+      [36m>[39m
+        [0m工作记录加载失败，请刷新重试[0m
+      [36m</p>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"group-work-list"[39m
+      [36m/>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"group-work-actions"[39m
+      [36m/>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"group-work-list"[39m
+      [36m/>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"group-work-actions"[39m
+      [36m/>[39m
+    [36m</section>[39m
+  [36m</div>[39m
+[36m</body>[39m
+
+Ignored nodes: comments, script, style
+[36m<body>[39m
+  [36m<div>[39m
+    [36m<section[39m
+      [33maria-busy[39m=[32m"false"[39m
+      [33maria-label[39m=[32m"群工作"[39m
+      [33mclass[39m=[32m"group-work-panel"[39m
+    [36m>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"group-section-heading"[39m
+      [36m>[39m
+        [36m<div>[39m
+          [36m<h3>[39m
+            [36m<svg[39m
+              [33maria-hidden[39m=[32m"true"[39m
+              [33mclass[39m=[32m"lucide lucide-briefcase"[39m
+              [33mfill[39m=[32m"none"[39m
+              [33mheight[39m=[32m"18"[39m
+              [33mstroke[39m=[32m"currentColor"[39m
+              [33mstroke-linecap[39m=[32m"round"[39m
+              [33mstroke-linejoin[39m=[32m"round"[39m
+              [33mstroke-width[39m=[32m"2"[39m
+              [33mviewBox[39m=[32m"0 0 24 24"[39m
+              [33mwidth[39m=[32m"18"[39m
+              [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+            [36m>[39m
+              [36m<path[39m
+                [33md[39m=[32m"M16 20V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"[39m
+              [36m/>[39m
+              [36m<rect[39m
+                [33mheight[39m=[32m"14"[39m
+                [33mrx[39m=[32m"2"[39m
+                [33mwidth[39m=[32m"20"[39m
+                [33mx[39m=[32m"2"[39m
+                [33my[39m=[32m"6"[39m
+              [36m/>[39m
+            [36m</svg>[39m
+            [0m 群工作[0m
+          [36m</h3>[39m
+          [36m<p[39m
+            [33mclass[39m=[32m"group-muted"[39m
+          [36m>[39m
+            [0m查看 Agent 工作与路由建议；待确认项目由原消息作者交办。[0m
+          [36m</p>[39m
+        [36m</div>[39m
+        [36m<button[39m
+          [33mclass[39m=[32m"btn btn-ghost btn-sm"[39m
+        [36m>[39m
+          [36m<svg[39m
+            [33maria-hidden[39m=[32m"true"[39m
+            [33mclass[39m=[32m"lucide lucide-refresh-cw"[39m
+            [33mfill[39m=[32m"none"[39m
+            [33mheight[39m=[32m"14"[39m
+            [33mstroke[39m=[32m"currentColor"[39m
+            [33mstroke-linecap[39m=[32m"round"[39m
+            [33mstroke-linejoin[39m=[32m"round"[39m
+            [33mstroke-width[39m=[32m"2"[39m
+            [33mviewBox[39m=[32m"0 0 24 24"[39m
+            [33mwidth[39m=[32m"14"[39m
+            [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+          [36m>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M21 3v5h-5"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M8 16H3v5"[39m
+            [36m/>[39m
+          [36m</svg>[39m
+          [0m 刷新[0m
+        [36m</button>[39m
+      [36m</div>[39m
+      [36m<p[39m
+        [33mclass[39m=[32m"group-error"[39m
+        [33mrole[39m=[32m"alert"[39m
+      [36m>[39m
+        [0m工作记录加载失败，请刷新重试[0m
+      [36m</p>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"group-work-list"[39m
+      [36m/>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"group-work-actions"[39m
+      [36m/>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"group-work-list"[39m
+      [36m/>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"group-work-actions"[39m
+      [36m/>[39m
+    [36m</section>[39m
+  [36m</div>[39m
+[36m</body>[39m
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/__tests__/group-work-panel.test.tsx > 群工作面板 > 显示每个 Agent 的实际阻塞原因并能定位来源消息
+TestingLibraryElementError: Unable to find an element with the text: 工作 #8. This could be because the text is broken up by multiple elements. In this case, you can provide a function for your text matcher to make your matcher more flexible.
+
+Ignored nodes: comments, script, style
+[36m<body>[39m
+  [36m<div>[39m
+    [36m<section[39m
+      [33maria-busy[39m=[32m"false"[39m
+      [33maria-label[39m=[32m"群工作"[39m
+      [33mclass[39m=[32m"group-work-panel"[39m
+    [36m>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"group-section-heading"[39m
+      [36m>[39m
+        [36m<div>[39m
+          [36m<h3>[39m
+            [36m<svg[39m
+              [33maria-hidden[39m=[32m"true"[39m
+              [33mclass[39m=[32m"lucide lucide-briefcase"[39m
+              [33mfill[39m=[32m"none"[39m
+              [33mheight[39m=[32m"18"[39m
+              [33mstroke[39m=[32m"currentColor"[39m
+              [33mstroke-linecap[39m=[32m"round"[39m
+              [33mstroke-linejoin[39m=[32m"round"[39m
+              [33mstroke-width[39m=[32m"2"[39m
+              [33mviewBox[39m=[32m"0 0 24 24"[39m
+              [33mwidth[39m=[32m"18"[39m
+              [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+            [36m>[39m
+              [36m<path[39m
+                [33md[39m=[32m"M16 20V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"[39m
+              [36m/>[39m
+              [36m<rect[39m
+                [33mheight[39m=[32m"14"[39m
+                [33mrx[39m=[32m"2"[39m
+                [33mwidth[39m=[32m"20"[39m
+                [33mx[39m=[32m"2"[39m
+                [33my[39m=[32m"6"[39m
+              [36m/>[39m
+            [36m</svg>[39m
+            [0m 群工作[0m
+          [36m</h3>[39m
+          [36m<p[39m
+            [33mclass[39m=[32m"group-muted"[39m
+          [36m>[39m
+            [0m查看 Agent 工作与路由建议；待确认项目由原消息作者交办。[0m
+          [36m</p>[39m
+        [36m</div>[39m
+        [36m<button[39m
+          [33mclass[39m=[32m"btn btn-ghost btn-sm"[39m
+        [36m>[39m
+          [36m<svg[39m
+            [33maria-hidden[39m=[32m"true"[39m
+            [33mclass[39m=[32m"lucide lucide-refresh-cw"[39m
+            [33mfill[39m=[32m"none"[39m
+            [33mheight[39m=[32m"14"[39m
+            [33mstroke[39m=[32m"currentColor"[39m
+            [33mstroke-linecap[39m=[32m"round"[39m
+            [33mstroke-linejoin[39m=[32m"round"[39m
+            [33mstroke-width[39m=[32m"2"[39m
+            [33mviewBox[39m=[32m"0 0 24 24"[39m
+            [33mwidth[39m=[32m"14"[39m
+            [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+          [36m>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M21 3v5h-5"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M8 16H3v5"[39m
+            [36m/>[39m
+          [36m</svg>[39m
+          [0m 刷新[0m
+        [36m</button>[39m
+      [36m</div>[39m
+      [36m<p[39m
+        [33mclass[39m=[32m"group-error"[39m
+        [33mrole[39m=[32m"alert"[39m
+      [36m>[39m
+        [0m工作记录加载失败，请刷新重试[0m
+      [36m</p>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"group-work-list"[39m
+      [36m/>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"group-work-actions"[39m
+      [36m/>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"group-work-list"[39m
+      [36m/>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"group-work-actions"[39m
+      [36m/>[39m
+    [36m</section>[39m
+  [36m</div>[39m
+[36m</body>[39m
+
+Ignored nodes: comments, script, style
+[36m<body>[39m
+  [36m<div>[39m
+    [36m<section[39m
+      [33maria-busy[39m=[32m"false"[39m
+      [33maria-label[39m=[32m"群工作"[39m
+      [33mclass[39m=[32m"group-work-panel"[39m
+    [36m>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"group-section-heading"[39m
+      [36m>[39m
+        [36m<div>[39m
+          [36m<h3>[39m
+            [36m<svg[39m
+              [33maria-hidden[39m=[32m"true"[39m
+              [33mclass[39m=[32m"lucide lucide-briefcase"[39m
+              [33mfill[39m=[32m"none"[39m
+              [33mheight[39m=[32m"18"[39m
+              [33mstroke[39m=[32m"currentColor"[39m
+              [33mstroke-linecap[39m=[32m"round"[39m
+              [33mstroke-linejoin[39m=[32m"round"[39m
+              [33mstroke-width[39m=[32m"2"[39m
+              [33mviewBox[39m=[32m"0 0 24 24"[39m
+              [33mwidth[39m=[32m"18"[39m
+              [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+            [36m>[39m
+              [36m<path[39m
+                [33md[39m=[32m"M16 20V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"[39m
+              [36m/>[39m
+              [36m<rect[39m
+                [33mheight[39m=[32m"14"[39m
+                [33mrx[39m=[32m"2"[39m
+                [33mwidth[39m=[32m"20"[39m
+                [33mx[39m=[32m"2"[39m
+                [33my[39m=[32m"6"[39m
+              [36m/>[39m
+            [36m</svg>[39m
+            [0m 群工作[0m
+          [36m</h3>[39m
+          [36m<p[39m
+            [33mclass[39m=[32m"group-muted"[39m
+          [36m>[39m
+            [0m查看 Agent 工作与路由建议；待确认项目由原消息作者交办。[0m
+          [36m</p>[39m
+        [36m</div>[39m
+        [36m<button[39m
+          [33mclass[39m=[32m"btn btn-ghost btn-sm"[39m
+        [36m>[39m
+          [36m<svg[39m
+            [33maria-hidden[39m=[32m"true"[39m
+            [33mclass[39m=[32m"lucide lucide-refresh-cw"[39m
+            [33mfill[39m=[32m"none"[39m
+            [33mheight[39m=[32m"14"[39m
+            [33mstroke[39m=[32m"currentColor"[39m
+            [33mstroke-linecap[39m=[32m"round"[39m
+            [33mstroke-linejoin[39m=[32m"round"[39m
+            [33mstroke-width[39m=[32m"2"[39m
+            [33mviewBox[39m=[32m"0 0 24 24"[39m
+            [33mwidth[39m=[32m"14"[39m
+            [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+          [36m>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M21 3v5h-5"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M8 16H3v5"[39m
+            [36m/>[39m
+          [36m</svg>[39m
+          [0m 刷新[0m
+        [36m</button>[39m
+      [36m</div>[39m
+      [36m<p[39m
+        [33mclass[39m=[32m"group-error"[39m
+        [33mrole[39m=[32m"alert"[39m
+      [36m>[39m
+        [0m工作记录加载失败，请刷新重试[0m
+      [36m</p>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"group-work-list"[39m
+      [36m/>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"group-work-actions"[39m
+      [36m/>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"group-work-list"[39m
+      [36m/>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"group-work-actions"[39m
+      [36m/>[39m
+    [36m</section>[39m
+  [36m</div>[39m
+[36m</body>[39m
+ ❯ waitForWrapper node_modules/@testing-library/dom/dist/wait-for.js:163:27
+ ❯ node_modules/@testing-library/dom/dist/query-helpers.js:86:33
+ ❯ src/__tests__/group-work-panel.test.tsx:29:25
+     27|       nodes: [{ id: 3, agent_id: 9, status: 'blocked', reason_code: 'm…
+     28|     render(<GroupWorkPanel group={group} agents={[{ id: 9, name: '研究…
+     29|     expect(await screen.findByText('工作 #8')).toBeInTheDocument();
+       |                         ^
+     30|     expect(screen.getByText('研究 Agent')).toBeInTheDocument();
+     31|     expect(screen.getByText('Agent 拥有者还需配置模型连接与群授权')).t…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  src/__tests__/group-work-panel.test.tsx > 群工作面板 > 撤权或请求失败时清空旧工作数据，错误可见
+TestingLibraryElementError: Unable to find an element with the text: 工作 #8. This could be because the text is broken up by multiple elements. In this case, you can provide a function for your text matcher to make your matcher more flexible.
+
+Ignored nodes: comments, script, style
+[36m<body>[39m
+  [36m<div>[39m
+    [36m<section[39m
+      [33maria-busy[39m=[32m"false"[39m
+      [33maria-label[39m=[32m"群工作"[39m
+      [33mclass[39m=[32m"group-work-panel"[39m
+    [36m>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"group-section-heading"[39m
+      [36m>[39m
+        [36m<div>[39m
+          [36m<h3>[39m
+            [36m<svg[39m
+              [33maria-hidden[39m=[32m"true"[39m
+              [33mclass[39m=[32m"lucide lucide-briefcase"[39m
+              [33mfill[39m=[32m"none"[39m
+              [33mheight[39m=[32m"18"[39m
+              [33mstroke[39m=[32m"currentColor"[39m
+              [33mstroke-linecap[39m=[32m"round"[39m
+              [33mstroke-linejoin[39m=[32m"round"[39m
+              [33mstroke-width[39m=[32m"2"[39m
+              [33mviewBox[39m=[32m"0 0 24 24"[39m
+              [33mwidth[39m=[32m"18"[39m
+              [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+            [36m>[39m
+              [36m<path[39m
+                [33md[39m=[32m"M16 20V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"[39m
+              [36m/>[39m
+              [36m<rect[39m
+                [33mheight[39m=[32m"14"[39m
+                [33mrx[39m=[32m"2"[39m
+                [33mwidth[39m=[32m"20"[39m
+                [33mx[39m=[32m"2"[39m
+                [33my[39m=[32m"6"[39m
+              [36m/>[39m
+            [36m</svg>[39m
+            [0m 群工作[0m
+          [36m</h3>[39m
+          [36m<p[39m
+            [33mclass[39m=[32m"group-muted"[39m
+          [36m>[39m
+            [0m查看 Agent 工作与路由建议；待确认项目由原消息作者交办。[0m
+          [36m</p>[39m
+        [36m</div>[39m
+        [36m<button[39m
+          [33mclass[39m=[32m"btn btn-ghost btn-sm"[39m
+        [36m>[39m
+          [36m<svg[39m
+            [33maria-hidden[39m=[32m"true"[39m
+            [33mclass[39m=[32m"lucide lucide-refresh-cw"[39m
+            [33mfill[39m=[32m"none"[39m
+            [33mheight[39m=[32m"14"[39m
+            [33mstroke[39m=[32m"currentColor"[39m
+            [33mstroke-linecap[39m=[32m"round"[39m
+            [33mstroke-linejoin[39m=[32m"round"[39m
+            [33mstroke-width[39m=[32m"2"[39m
+            [33mviewBox[39m=[32m"0 0 24 24"[39m
+            [33mwidth[39m=[32m"14"[39m
+            [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+          [36m>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M21 3v5h-5"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M8 16H3v5"[39m
+            [36m/>[39m
+          [36m</svg>[39m
+          [0m 刷新[0m
+        [36m</button>[39m
+      [36m</div>[39m
+      [36m<p[39m
+        [33mclass[39m=[32m"group-error"[39m
+        [33mrole[39m=[32m"alert"[39m
+      [36m>[39m
+        [0m工作记录加载失败，请刷新重试[0m
+      [36m</p>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"group-work-list"[39m
+      [36m/>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"group-work-actions"[39m
+      [36m/>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"group-work-list"[39m
+      [36m/>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"group-work-actions"[39m
+      [36m/>[39m
+    [36m</section>[39m
+  [36m</div>[39m
+[36m</body>[39m
+
+Ignored nodes: comments, script, style
+[36m<body>[39m
+  [36m<div>[39m
+    [36m<section[39m
+      [33maria-busy[39m=[32m"false"[39m
+      [33maria-label[39m=[32m"群工作"[39m
+      [33mclass[39m=[32m"group-work-panel"[39m
+    [36m>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"group-section-heading"[39m
+      [36m>[39m
+        [36m<div>[39m
+          [36m<h3>[39m
+            [36m<svg[39m
+              [33maria-hidden[39m=[32m"true"[39m
+              [33mclass[39m=[32m"lucide lucide-briefcase"[39m
+              [33mfill[39m=[32m"none"[39m
+              [33mheight[39m=[32m"18"[39m
+              [33mstroke[39m=[32m"currentColor"[39m
+              [33mstroke-linecap[39m=[32m"round"[39m
+              [33mstroke-linejoin[39m=[32m"round"[39m
+              [33mstroke-width[39m=[32m"2"[39m
+              [33mviewBox[39m=[32m"0 0 24 24"[39m
+              [33mwidth[39m=[32m"18"[39m
+              [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+            [36m>[39m
+              [36m<path[39m
+                [33md[39m=[32m"M16 20V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"[39m
+              [36m/>[39m
+              [36m<rect[39m
+                [33mheight[39m=[32m"14"[39m
+                [33mrx[39m=[32m"2"[39m
+                [33mwidth[39m=[32m"20"[39m
+                [33mx[39m=[32m"2"[39m
+                [33my[39m=[32m"6"[39m
+              [36m/>[39m
+            [36m</svg>[39m
+            [0m 群工作[0m
+          [36m</h3>[39m
+          [36m<p[39m
+            [33mclass[39m=[32m"group-muted"[39m
+          [36m>[39m
+            [0m查看 Agent 工作与路由建议；待确认项目由原消息作者交办。[0m
+          [36m</p>[39m
+        [36m</div>[39m
+        [36m<button[39m
+          [33mclass[39m=[32m"btn btn-ghost btn-sm"[39m
+        [36m>[39m
+          [36m<svg[39m
+            [33maria-hidden[39m=[32m"true"[39m
+            [33mclass[39m=[32m"lucide lucide-refresh-cw"[39m
+            [33mfill[39m=[32m"none"[39m
+            [33mheight[39m=[32m"14"[39m
+            [33mstroke[39m=[32m"currentColor"[39m
+            [33mstroke-linecap[39m=[32m"round"[39m
+            [33mstroke-linejoin[39m=[32m"round"[39m
+            [33mstroke-width[39m=[32m"2"[39m
+            [33mviewBox[39m=[32m"0 0 24 24"[39m
+            [33mwidth[39m=[32m"14"[39m
+            [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+          [36m>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M21 3v5h-5"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M8 16H3v5"[39m
+            [36m/>[39m
+          [36m</svg>[39m
+          [0m 刷新[0m
+        [36m</button>[39m
+      [36m</div>[39m
+      [36m<p[39m
+        [33mclass[39m=[32m"group-error"[39m
+        [33mrole[39m=[32m"alert"[39m
+      [36m>[39m
+        [0m工作记录加载失败，请刷新重试[0m
+      [36m</p>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"group-work-list"[39m
+      [36m/>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"group-work-actions"[39m
+      [36m/>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"group-work-list"[39m
+      [36m/>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"group-work-actions"[39m
+      [36m/>[39m
+    [36m</section>[39m
+  [36m</div>[39m
+[36m</body>[39m
+ ❯ waitForWrapper node_modules/@testing-library/dom/dist/wait-for.js:163:27
+ ❯ node_modules/@testing-library/dom/dist/query-helpers.js:86:33
+ ❯ src/__tests__/group-work-panel.test.tsx:40:25
+     38|       requester_user_id: 'alice', revision: 1, status: 'queued', nodes…
+     39|     render(<GroupWorkPanel group={group} agents={[]} onLocate={onLocat…
+     40|     expect(await screen.findByText('工作 #8')).toBeInTheDocument();
+       |                         ^
+     41|     fetchMock.mockResolvedValueOnce(json({ detail: '群成员资格已撤销' …
+     42|     fireEvent.click(screen.getByRole('button', { name: '刷新' }));
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+ Test Files  1 failed | 1 passed (2)
+      Tests  2 failed | 7 passed (9)
+   Start at  14:53:13
+   Duration  9.60s (transform 252ms, setup 178ms, collect 1.03s, tests 3.75s, environment 2.84s, prepare 268ms)
+

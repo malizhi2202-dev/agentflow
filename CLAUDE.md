@@ -59,7 +59,7 @@ cd frontend && npm install && npm run dev
 | **9 阶段模型已收口为单一事实源**（波 0） | 后端 `stage_config.py` + `/api/admin/workflow` + 前端 `stores/stageConfig.ts`；改阶段表只改一处 |
 | **无 CI / Dockerfile / Makefile / LICENSE / pyproject.toml** | 无自动化质量门 |
 | **迁移账本已版式化**（波 0：`backend/migrations.py` 001…013 幂等账本） | 新增 schema 一律加迁移号，不写内联 `ALTER TABLE` |
-| **裁定⑦（2026-09-23）**：可计量追踪数据（用户/会话/PAT/错误告警/审计/变更账本/指标 trace）权威库 = MySQL；SQLite 降为本地体验档；`users.json`/`audit.jsonl` 将表化退役 | 一切新数据模型设计按 MySQL 档书写，不再新增文件态权威数据 |
+| **存储裁定（2026-11-16）**：应用、迁移、测试与验收唯一使用 MySQL；SQLite 运行时和第二套测试存储已退役 | 测试只能使用随机临时 MySQL schema，绝不连接项目库 |
 | **裁定⑧**：开发冻结 ⛔ **已于 2026-10-24 解除** | 代码可改；`PRODUCT-DESIGN.html` §1.6.0 的**波 0–6 全部已落地**（提交见 `STATE.md`），后续按 `RULINGS.md` 增量推进 |
 | **git 历史已扫描（09-23）**：56 rev 全量无凭据泄露；遗留三件强度项（KDF/Secret Scanning/提交元数据邮箱） | 无需紧急轮换；见 `.specs/credential-scan/SCAN-REPORT.md` 与 v10 P0-10 |
 

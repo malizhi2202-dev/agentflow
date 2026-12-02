@@ -271,7 +271,8 @@ function WriteForm({ onDone }: { onDone: () => void }) {
 function MemoryTab() {
   const { memories, memoriesLoading, memoriesError, fetchMemories,
     reviews, reviewsMemoryId, reviewsError, fetchReviews,
-    quarantine, candidates, fetchDecay } = useRsi();
+    quarantine, candidates, fetchDecay, setMemoryVisibility } = useRsi();
+  const currentUser = useAuth((state) => state.currentUser);
   const [layer, setLayer] = useState('');
   const [status, setStatus] = useState('');
   // v25 R25-1：内容域 / 生命周期两正交维筛选（后端 list_memories 已支持这两 query）
@@ -281,7 +282,26 @@ function MemoryTab() {
   const [sourceRef, setSourceRef] = useState('');
   const [govOpen, setGovOpen] = useState(false);
   const [days, setDays] = useState(90);
+  const [visibilityDraft, setVisibilityDraft] = useState<Record<number, 'private' | 'public'>>({});
+  const [visibilityBusy, setVisibilityBusy] = useState<Record<number, boolean>>({});
+  const [visibilityErrors, setVisibilityErrors] = useState<Record<number, string>>({});
   const q = useWrite();
+
+  const changeMemoryVisibility = async (memory: Memory, visibility: 'private' | 'public') => {
+    setVisibilityDraft((previous) => ({ ...previous, [memory.id]: visibility }));
+    setVisibilityErrors((previous) => ({ ...previous, [memory.id]: '' }));
+    setVisibilityBusy((previous) => ({ ...previous, [memory.id]: true }));
+    const result = await setMemoryVisibility(memory.id, visibility);
+    setVisibilityDraft((previous) => {
+      const next = { ...previous };
+      delete next[memory.id];
+      return next;
+    });
+    setVisibilityBusy((previous) => ({ ...previous, [memory.id]: false }));
+    if (!result.ok) setVisibilityErrors((previous) => ({
+      ...previous, [memory.id]: result.error || '记忆公开范围更新失败',
+    }));
+  };
 
   useEffect(() => {
     fetchMemories({ layer: layer || undefined, status: status || undefined,
@@ -357,6 +377,17 @@ function MemoryTab() {
               <div style={{ marginTop: 4 }}>
                 <span style={chip}>{m.layer}</span>
                 <span style={chip}>{m.kind}</span>
+                {m.owner_id === currentUser?.id
+                  ? <select aria-label={`记忆 ${m.id} 公开范围`} className="input"
+                      value={visibilityDraft[m.id] || m.visibility || 'private'}
+                      disabled={!!visibilityBusy[m.id]}
+                      onChange={(event) => void changeMemoryVisibility(m, event.target.value as 'private' | 'public')}>
+                      <option value="private">私有</option><option value="public">公开</option>
+                    </select>
+                  : <span style={chip} aria-label={`记忆 ${m.id} 当前公开范围`}>
+                      {(visibilityDraft[m.id] || m.visibility) === 'public' ? '公开' : '私有'}
+                    </span>}
+                {visibilityErrors[m.id] && <span role="alert" style={{ color: 'var(--red)', fontSize: 11 }}>{visibilityErrors[m.id]}</span>}
                 {/* v25 R25-1：内容域 chip + 生命周期 chip + 置信 chip（有值才渲，不渲染假默认） */}
                 {m.domain && <span style={chip} title="内容域（与层正交）">{m.domain}</span>}
                 {m.life_status && m.life_status !== 'active' && (

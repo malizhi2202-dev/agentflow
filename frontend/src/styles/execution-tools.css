@@ -1,0 +1,21 @@
+.execution-tool-list { display: grid; gap: 7px; min-width: 0; padding: 0; margin: 9px 0; list-style: none; }
+.execution-tool-call { min-width: 0; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-elevated); overflow: hidden; }
+.execution-tool-call summary { display: flex; align-items: center; gap: 7px; padding: 8px; cursor: pointer; list-style: none; color: var(--text); }
+.execution-tool-call summary::-webkit-details-marker { display: none; }
+.execution-tool-call summary:hover { background: var(--bg-hover); }
+.execution-tool-call summary:focus-visible { outline: 2px solid var(--blue); outline-offset: -2px; }
+.execution-tool-number { display: grid; place-items: center; flex: 0 0 20px; height: 20px; border-radius: 6px; color: var(--blue); background: var(--blue-bg); font-weight: 600; font-size: 10px; }
+.execution-tool-name { display: grid; gap: 2px; min-width: 0; }
+.execution-tool-name strong { font-size: 11px; }
+.execution-tool-name small { font-size: 9px; color: var(--text-muted); overflow-wrap: anywhere; }
+.execution-tool-state { display: flex; align-items: center; gap: 3px; margin-left: auto; flex-shrink: 0; font-size: 10px; color: var(--text-muted); }
+.is-succeeded .execution-tool-state { color: var(--green); }
+.is-error .execution-tool-state { color: var(--red); }
+.is-pending_approval .execution-tool-state { color: var(--orange); }
+.execution-tool-chevron { flex-shrink: 0; transition: transform .15s ease; }
+.execution-tool-call details[open] .execution-tool-chevron { transform: rotate(90deg); }
+.execution-tool-data { display: grid; gap: 9px; padding: 9px; border-top: 1px solid var(--border); background: var(--bg-main); min-width: 0; }
+.execution-tool-id { font-size: 9px; color: var(--text-muted); overflow-wrap: anywhere; }
+.execution-tool-data h4 { margin: 0 0 5px; font-size: 10px; color: var(--text-secondary); font-weight: 600; }
+.execution-tool-data pre { margin: 0; padding: 8px; max-height: 230px; overflow: auto; border: 1px solid var(--border); border-radius: 6px; background: var(--bg-card); color: var(--text); font-family: var(--font-mono, monospace); font-size: 10px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+.execution-tool-call .execution-tool-error { padding: 0 9px 8px; margin: 0; font-size: 10px; color: var(--red); }

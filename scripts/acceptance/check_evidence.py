@@ -257,7 +257,7 @@ def validate_t01_local_substitute(raw_root: Path, index: str) -> bool:
     root = raw_root / "local-substitute"
     required_files = (
         "probe-summary.txt", "identity-results.json", "browser-result.json",
-        "sqlite-readonly.txt", "service-db-association.txt", "log-readonly.txt", "network.har", "network.json",
+        "mysql-readonly.txt", "service-db-association.txt", "log-readonly.txt", "network.har", "network.json",
         "live-login-page.png", "live-authenticated-page.png", "health-response.json",
         "browser-requests.log", "service-requests.log", "screenshot-ocr.txt",
         "mysql-probe-summary.txt", "mysql-identity-results.json",
@@ -272,7 +272,7 @@ def validate_t01_local_substitute(raw_root: Path, index: str) -> bool:
         mysql_identities = json.loads((root / "mysql-identity-results.json").read_text(encoding="utf-8"))
         summary = (root / "probe-summary.txt").read_text(encoding="utf-8")
         mysql_summary = (root / "mysql-probe-summary.txt").read_text(encoding="utf-8")
-        readonly = (root / "sqlite-readonly.txt").read_text(encoding="utf-8")
+        readonly = (root / "mysql-readonly.txt").read_text(encoding="utf-8")
         association = (root / "service-db-association.txt").read_text(encoding="utf-8")
     except (OSError, UnicodeError, json.JSONDecodeError):
         return False
@@ -294,11 +294,11 @@ def validate_t01_local_substitute(raw_root: Path, index: str) -> bool:
     )
     readonly_ok = (
         "status=PASS" in readonly and "write_probe=rejected_read_only" in readonly
-        and "scope=own local SQLite file only" in readonly
+        and "scope=own disposable MySQL schema only" in readonly
         and re.search(r"schema_table_count=[1-9][0-9]*", readonly) is not None
     )
     association_ok = (
-        "status=PASS" in association and "database=own local SQLite file" in association
+        "status=PASS" in association and "database=own disposable MySQL schema" in association
         and re.search(r"service_db_fd_count=[1-9][0-9]*", association) is not None
         and "no environ" in association
     )
@@ -316,7 +316,7 @@ def validate_t01_local_substitute(raw_root: Path, index: str) -> bool:
     mysql_identity_ok = (
         mysql_identities.get("batch") == "T01-local-mysql-substitute-20261106-02"
         and mysql_identities.get("environment_policy") == "explicit-whitelist"
-        and mysql_identities.get("database") == "agentflow_t01_local"
+        and str(mysql_identities.get("database", "")).startswith("af_test_")
         and mysql_identities.get("host") == "127.0.0.1"
         and mysql_identities.get("port") == 3307
         and isinstance(mysql_results, list)
@@ -325,7 +325,7 @@ def validate_t01_local_substitute(raw_root: Path, index: str) -> bool:
         and "status=PASS" in mysql_summary and "exit_code=0" in mysql_summary
         and "batch=T01-local-mysql-substitute-20261106-02" in mysql_summary
         and "environment_policy=explicit-whitelist" in mysql_summary
-        and "service_db_socket=127.0.0.1:3307" in mysql_summary
+        and "database=af_test_" in mysql_summary
         and "read_only_role_select_exit=0" in mysql_summary
         and "read_only_role_write_denied=yes" in mysql_summary
     )
@@ -478,7 +478,7 @@ def validate_t01_index(raw_root: Path, files: list[Path], index_path: Path) -> t
     safe_association = (
         local_substitute_ok
         and "T01-local-service-db-20261106-01" in datasource_record
-        and "database=own local SQLite file" in datasource_record
+        and "database=own disposable MySQL schema" in datasource_record
         and "service_db_fd_count=" in datasource_record
         and "no environ" in datasource_record
     ) or (
@@ -754,12 +754,14 @@ def t02_runtime_route_modules() -> dict[str, set[str]]:
     """Read method/path -> endpoint module from the actual FastAPI route table.
 
     FastAPI currently stores included routers as lazy _IncludedRouter entries;
-    recursively walk their registered APIRoutes. SQLite memory is used only to
-    allow app construction without touching a configured or persistent DB.
+    recursively walk their registered APIRoutes. Route import does not connect
+    to MySQL, so use a syntactically valid non-credentialed URL for configuration.
     """
     backend = Path("backend").resolve()
     old_database_url = os.environ.get("DATABASE_URL")
-    os.environ["DATABASE_URL"] = "sqlite:///:memory:"
+    os.environ["DATABASE_URL"] = os.environ.get(
+        "AGENTFLOW_TEST_DATABASE_URL", "mysql+pymysql://127.0.0.1:3307/agentflow"
+    )
     added_path = str(backend) not in sys.path
     if added_path:
         sys.path.insert(0, str(backend))

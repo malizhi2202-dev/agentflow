@@ -1,27 +1,592 @@
-"""在调用请求内执行可运行的顺序场景并把 END 汇总结果返回调用方。"""
+"""同步执行在线场景；本机运行时离线时持久排队并从节点检查点续跑。"""
 from __future__ import annotations
 
 import json
+import datetime
+import threading
+import time
 from typing import Any
+from uuid import uuid4
 
 import yaml
+from fastapi import HTTPException
+from sqlalchemy import or_, select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from time_utils import utcnow
 from models.agent import Agent
-from models.orchestration import OrchestrationInstance
-from services.encryption_service import decrypt
-from services.llm_providers import get_provider
+from models.conversation import Conversation
+from models.message import Message
+from models.orchestration import OrchestrationInstance, SceneNodeRun, SceneRun
 
 
 class SceneExecutionError(ValueError):
     pass
 
 
+class SceneDeferred(SceneExecutionError):
+    """A scene node is waiting for its local runtime; keep the durable run queued."""
+
+
+class SceneLeaseLost(SceneExecutionError):
+    """Another worker owns this scene run; this worker must discard its writes."""
+
+
+class SceneRunCancelled(SceneExecutionError):
+    """A caller cancelled a scene run; this worker must not start another node."""
+
+
+SCENE_LEASE_SECONDS = 90
+SCENE_HEARTBEAT_SECONDS = 20
+SCENE_SYNC_WAIT_MAX_SECONDS = 150
+
+
+def pending_scene_run_ids(db: Session, limit: int = 4) -> list[int]:
+    """Return queued runs whose deferred chat node has reached a terminal message state."""
+    now = utcnow()
+    queued = (db.query(SceneRun).filter(or_(
+                  SceneRun.status == "queued",
+                  (SceneRun.status == "running") & or_(
+                      SceneRun.lease_expires_at.is_(None), SceneRun.lease_expires_at <= now,
+                  ),
+              ))
+              .order_by(SceneRun.id.asc()).limit(max(1, int(limit)) * 10).all())
+    ready = []
+    for run in queued:
+        if run.cancel_requested_at is not None:
+            ready.append(int(run.id))
+            if len(ready) >= limit:
+                break
+            continue
+        if run.pending_agent_message_id is None:
+            if _scene_runtimes_ready(db, run):
+                ready.append(int(run.id))
+        else:
+            message = (db.query(Message).join(Conversation, Conversation.id == Message.conversation_id)
+                       .filter(Message.id == run.pending_agent_message_id,
+                               Conversation.owner_id == run.caller_id,
+                               Conversation.channel_type == "scene").first())
+            lease_expired = (run.status == "running" and (
+                run.lease_expires_at is None or run.lease_expires_at <= now
+            ))
+            message_recoverable = (
+                message is None or message.status not in ("pending", "processing")
+                or (lease_expired and message.status == "processing")
+            )
+            if message_recoverable and _scene_runtimes_ready(db, run):
+                ready.append(int(run.id))
+        if len(ready) >= limit:
+            break
+    return ready
+
+
+def _scene_runtimes_ready(db: Session, run: SceneRun) -> bool:
+    """Avoid claiming queued work while any not-yet-completed node runtime is offline."""
+    try:
+        spec = (yaml.safe_load(run.scene_yaml_snapshot or "") or {}).get("spec") or {}
+        definitions = spec.get("agents", [])
+    except (yaml.YAMLError, AttributeError, TypeError):
+        return True  # Let the worker record a useful terminal validation error.
+    outputs = run.node_outputs_json or {}
+    from services.chat_queue import runtime_is_offline
+    for item in definitions:
+        name = str(item.get("name") or "")
+        if name in outputs:
+            continue
+        agent_spec = item.get("spec") or {}
+        agent_id = agent_spec.get("agent_id") or agent_spec.get("workflow_id")
+        if not agent_id:
+            continue
+        agent = db.query(Agent).filter(Agent.id == agent_id).first()
+        if agent is not None and runtime_is_offline(db, agent):
+            return False
+    return True
+
+
+def _claim_scene_run(db: Session, run_id: int, lease_owner: str | None = None) -> bool:
+    now = utcnow()
+    lease_owner = lease_owner or uuid4().hex
+    result = db.execute(update(SceneRun).where(
+        SceneRun.id == int(run_id), or_(
+            (SceneRun.status == "queued") & SceneRun.cancel_requested_at.is_(None),
+            (SceneRun.status == "running") & or_(
+                SceneRun.lease_expires_at.is_(None), SceneRun.lease_expires_at <= now,
+            ),
+        ),
+    ).values(status="running", started_at=now, finished_at=None, error="",
+              lease_owner=lease_owner,
+              lease_expires_at=now + datetime.timedelta(seconds=SCENE_LEASE_SECONDS),
+              attempts=SceneRun.attempts + 1))
+    db.commit()
+    return result.rowcount == 1
+
+
+def _scene_lease_heartbeat(run_id: int, lease_owner: str, session_factory,
+                            stop: threading.Event) -> None:
+    while not stop.wait(SCENE_HEARTBEAT_SECONDS):
+        heartbeat_db = session_factory()
+        try:
+            now = utcnow()
+            result = heartbeat_db.execute(update(SceneRun).where(
+                SceneRun.id == int(run_id), SceneRun.status == "running",
+                SceneRun.lease_owner == lease_owner,
+            ).values(lease_expires_at=now + datetime.timedelta(seconds=SCENE_LEASE_SECONDS)))
+            heartbeat_db.commit()
+            if result.rowcount != 1:
+                return
+        except Exception:
+            heartbeat_db.rollback()
+            # A transient DB failure is repaired by the next heartbeat. The lease
+            # deliberately remains finite so another worker can recover the run.
+        finally:
+            heartbeat_db.close()
+
+
+def execute_queued_scene_run(run_id: int, session_factory=None) -> bool:
+    """Claim and resume one persisted scene invocation; duplicate dispatchers safely no-op."""
+    if session_factory is None:
+        from database import SessionLocal
+        session_factory = SessionLocal
+    db = session_factory()
+    lease_owner = uuid4().hex
+    heartbeat_stop = threading.Event()
+    heartbeat = None
+    try:
+        if not _claim_scene_run(db, run_id, lease_owner):
+            return False
+        heartbeat = threading.Thread(
+            target=_scene_lease_heartbeat,
+            args=(run_id, lease_owner, session_factory, heartbeat_stop),
+            name=f"scene-heartbeat-{run_id}", daemon=True,
+        )
+        heartbeat.start()
+        run = db.query(SceneRun).filter(SceneRun.id == int(run_id)).first()
+        scene_row = db.query(OrchestrationInstance).filter(
+            OrchestrationInstance.id == run.scene_id,
+        ).first() if run else None
+        from services.execution_control import ExecutionLeaseLost, current_cancel_event
+        caller_cancel_event = current_cancel_event()
+        if run is not None and caller_cancel_event is not None and caller_cancel_event.is_set():
+            request_scene_run_cancel(db, run.id, run.caller_id)
+            db.expire(run)
+            run = db.query(SceneRun).filter(SceneRun.id == int(run_id)).first()
+        if run is not None and run.cancel_requested_at is not None:
+            try:
+                _finish_scene_run(db, run, "cancelled", lease_owner=lease_owner,
+                                  error="场景运行已取消")
+            except SceneLeaseLost:
+                return False
+            return True
+        if run is None or scene_row is None:
+            if run is not None:
+                try:
+                    _finish_scene_run(db, run, "failed", lease_owner=lease_owner,
+                                      error="场景已删除，无法恢复运行")
+                except SceneLeaseLost:
+                    return False
+            return True
+        scene = type("SceneSnapshot", (), {
+            "id": scene_row.id, "owner_id": scene_row.owner_id,
+            "name": scene_row.name, "visibility": scene_row.visibility,
+            "yaml_raw": run.scene_yaml_snapshot,
+        })()
+        try:
+            result = _execute_scene_steps(
+                db, scene, run.caller_id, run.input_json, run, lease_owner=lease_owner,
+                session_factory=session_factory,
+            )
+            if result.get("queued"):
+                _finish_scene_run(db, run, "queued", lease_owner=lease_owner,
+                                  preserve_error=True)
+            else:
+                run.output_json = result["output"]
+                _finish_scene_run(db, run, "succeeded", lease_owner=lease_owner)
+        except SceneDeferred:
+            try:
+                _finish_scene_run(db, run, "queued", lease_owner=lease_owner,
+                                  preserve_error=True)
+            except SceneLeaseLost:
+                return False
+        except SceneRunCancelled:
+            db.rollback()
+            run = db.query(SceneRun).filter(SceneRun.id == int(run_id)).first()
+            if run is not None:
+                try:
+                    _finish_scene_run(db, run, "cancelled", lease_owner=lease_owner,
+                                      error="场景运行已取消")
+                except SceneLeaseLost:
+                    return False
+        except SceneLeaseLost:
+            db.rollback()
+            return False
+        except ExecutionLeaseLost:
+            db.rollback()
+            return False
+        except Exception as exc:
+            db.rollback()
+            run = db.query(SceneRun).filter(SceneRun.id == int(run_id)).first()
+            if run is not None:
+                try:
+                    cancel_event = current_cancel_event()
+                    cancelled = cancel_event is not None and cancel_event.is_set()
+                    if cancelled:
+                        request_scene_run_cancel(db, run.id, run.caller_id)
+                        db.expire(run)
+                        run = db.query(SceneRun).filter(SceneRun.id == int(run_id)).first()
+                    _finish_scene_run(
+                        db, run, "cancelled" if cancelled else "failed",
+                        lease_owner=lease_owner,
+                        error="场景运行已取消" if cancelled else
+                              str(exc)[:4000] or exc.__class__.__name__,
+                    )
+                except SceneLeaseLost:
+                    return False
+        return True
+    finally:
+        heartbeat_stop.set()
+        if heartbeat is not None:
+            heartbeat.join(timeout=SCENE_HEARTBEAT_SECONDS + 1)
+        db.close()
+
+
+def _commit_scene_checkpoint(db: Session, run_id: int, lease_owner: str | None, *,
+                             allow_cancel_requested: bool = False) -> None:
+    """Lock and verify ownership before flushing any scene checkpoint writes."""
+    if lease_owner is not None:
+        # This locking read must precede ORM autoflush: stale dirty SceneRun
+        # objects must not overwrite a new owner's lease before the fence check.
+        with db.no_autoflush:
+            owner = db.execute(select(SceneRun.lease_owner, SceneRun.lease_expires_at,
+                                      SceneRun.cancel_requested_at).where(
+                SceneRun.id == int(run_id), SceneRun.status == "running",
+            ).with_for_update()).one_or_none()
+        if (owner is None or owner.lease_owner != lease_owner
+                or owner.lease_expires_at is None or owner.lease_expires_at <= utcnow()):
+            db.rollback()
+            raise SceneLeaseLost("场景运行租约已转交给其他 worker")
+        if owner.cancel_requested_at is not None and not allow_cancel_requested:
+            db.rollback()
+            raise SceneRunCancelled("场景运行已取消")
+    db.commit()
+
+
+def _finish_scene_run(db: Session, run: SceneRun, status: str, *,
+                      lease_owner: str | None = None, error: str = "",
+                      preserve_error: bool = False) -> bool:
+    finished_at = None if status == "queued" else utcnow()
+    error_value = run.error if preserve_error else error
+    if lease_owner is not None:
+        now = utcnow()
+        # The row lock serializes cancellation against completion. If cancellation
+        # already won, fence output publication; if completion wins, the requester
+        # will observe a terminal row and cannot retroactively cancel it.
+        with db.no_autoflush:
+            current = db.execute(select(SceneRun.lease_owner, SceneRun.lease_expires_at,
+                                        SceneRun.cancel_requested_at).where(
+                SceneRun.id == int(run.id), SceneRun.status == "running",
+            ).with_for_update()).one_or_none()
+        if (current is None or current.lease_owner != lease_owner
+                or current.lease_expires_at is None or current.lease_expires_at <= now):
+            db.rollback()
+            raise SceneLeaseLost("场景运行租约已转交给其他 worker")
+        scene_access_revoked = False
+        if status == "succeeded":
+            # Serialize final output publication with changing scene visibility.
+            # If revocation commits first, this locking read observes it; if this
+            # lock wins, completion is ordered before the later visibility change.
+            with db.no_autoflush:
+                scene_access = db.execute(select(
+                    OrchestrationInstance.owner_id, OrchestrationInstance.visibility,
+                ).where(OrchestrationInstance.id == int(run.scene_id)).with_for_update()).one_or_none()
+            scene_access_revoked = (
+                scene_access is None
+                or (scene_access.owner_id != run.caller_id and scene_access.visibility != "public")
+            )
+        if current.cancel_requested_at is not None or scene_access_revoked:
+            status = "cancelled"
+            error_value = ("场景公开权限已收回，运行已停止"
+                           if scene_access_revoked else "场景运行已取消")
+            finished_at = now
+            run.output_json = None
+        db.flush()
+        with db.no_autoflush:
+            result = db.execute(update(SceneRun).where(
+                SceneRun.id == int(run.id), SceneRun.status == "running",
+                SceneRun.lease_owner == lease_owner,
+                SceneRun.lease_expires_at > now,
+            ).values(status=status, error=error_value, finished_at=finished_at,
+                     lease_owner=None, lease_expires_at=None,
+                     output_json=run.output_json)
+                .execution_options(synchronize_session=False))
+        if result.rowcount != 1:
+            db.rollback()
+            raise SceneLeaseLost("场景运行租约已转交给其他 worker")
+        db.commit()
+        db.expire(run)
+        return True
+
+    if run.cancel_requested_at is not None and status != "cancelled":
+        status = "cancelled"
+        error_value = "场景运行已取消"
+        run.output_json = None
+        finished_at = utcnow()
+    run.status = status
+    run.error = error_value
+    run.finished_at = finished_at
+    run.lease_owner = None
+    run.lease_expires_at = None
+    db.commit()
+    return True
+
+
+def request_scene_run_cancel(db: Session, run_id: int, caller_id: str) -> bool:
+    """Stop caller-owned queued work immediately and fence an active worker at its next checkpoint."""
+    run = (db.query(SceneRun).filter(
+        SceneRun.id == int(run_id), SceneRun.caller_id == caller_id,
+    ).with_for_update().first())
+    if run is None or run.status not in ("queued", "running"):
+        return False
+    now = utcnow()
+    run.cancel_requested_at = run.cancel_requested_at or now
+    if run.status == "queued":
+        run.status = "cancelled"
+        run.finished_at = now
+        run.error = "场景运行已取消"
+        run.lease_owner = None
+        run.lease_expires_at = None
+    db.commit()
+    return True
+
+
+def _scene_response(scene: OrchestrationInstance, run_id: int, session_factory) -> dict:
+    """Wait for an online synchronous invocation, including a competing dispatcher claim.
+
+    A run remains durable and queued when a runtime is offline or the bounded wait
+    expires. When another dispatcher already owns an online run, the caller waits
+    for that same run rather than receiving a premature queued response.
+    """
+    from config import RSI_CLI_TIMEOUT_SECONDS
+    wait_seconds = max(30, min(int(RSI_CLI_TIMEOUT_SECONDS), SCENE_SYNC_WAIT_MAX_SECONDS))
+    deadline = time.monotonic() + wait_seconds
+    while True:
+        poll_db = session_factory()
+        try:
+            run = poll_db.query(SceneRun).filter(SceneRun.id == int(run_id)).first()
+            if run is None:
+                raise SceneExecutionError("场景运行记录丢失")
+            if run.status == "succeeded":
+                return {"scene_id": scene.id, "scene_name": scene.name,
+                        "output": run.output_json, "node_outputs": run.node_outputs_json or {},
+                        "run_id": run.id, "status": "succeeded", "queued": False}
+            if run.status == "cancelled":
+                return {"scene_id": scene.id, "scene_name": scene.name,
+                        "run_id": run.id, "status": "cancelled", "queued": False}
+            if run.status == "failed":
+                error = run.error or "场景执行失败"
+                raise SceneExecutionError(f"场景执行失败：{error[:500]}")
+            if time.monotonic() >= deadline:
+                break
+
+            if run.status == "queued" and not _scene_runtimes_ready(poll_db, run):
+                return {"scene_id": scene.id, "scene_name": scene.name,
+                        "run_id": run.id, "status": "queued", "queued": True}
+            ready_to_dispatch = run.id in pending_scene_run_ids(poll_db, limit=100)
+        finally:
+            # A fresh session per poll is required with MySQL REPEATABLE READ: the
+            # request transaction may otherwise keep an old snapshot after a worker
+            # commits the scene result.
+            poll_db.close()
+
+        if ready_to_dispatch:
+            execute_queued_scene_run(int(run_id), session_factory=session_factory)
+        time.sleep(0.1)
+
+    final_db = session_factory()
+    try:
+        run = final_db.query(SceneRun).filter(SceneRun.id == int(run_id)).first()
+        if run is None:
+            raise SceneExecutionError("场景运行记录丢失")
+        if run.status == "succeeded":
+            return {"scene_id": scene.id, "scene_name": scene.name,
+                    "output": run.output_json, "node_outputs": run.node_outputs_json or {},
+                    "run_id": run.id, "status": "succeeded", "queued": False}
+        if run.status == "cancelled":
+            return {"scene_id": scene.id, "scene_name": scene.name,
+                    "run_id": run.id, "status": "cancelled", "queued": False}
+        if run.status == "failed":
+            error = run.error or "场景执行失败"
+            raise SceneExecutionError(f"场景执行失败：{error[:500]}")
+        return {"scene_id": scene.id, "scene_name": scene.name, "run_id": run.id,
+                "status": "queued", "queued": True}
+    finally:
+        final_db.close()
+
+
 def execute_scene(db: Session, scene: OrchestrationInstance, caller_id: str,
-                  scene_input: Any) -> dict:
-    """执行 sequential/pipeline 节点；结束节点汇总输出，直接作为调用结果返回。"""
-    if scene.owner_id != caller_id:
+                  scene_input: Any, trigger_source: str = "api",
+                  source_message_id: int | None = None,
+                  project_id: int | None = None,
+                  workspace_id: int | None = None) -> dict:
+    """Execute one scene call and persist a caller-private run record."""
+    if scene.owner_id != caller_id and scene.visibility != "public":
         raise SceneExecutionError("场景不存在或无权调用")
+    if len(json.dumps(scene_input, ensure_ascii=False, default=str).encode("utf-8")) > 64 * 1024:
+        raise SceneExecutionError("场景输入不能超过 64 KiB")
+    if source_message_id is not None and (type(source_message_id) is not int or source_message_id <= 0):
+        raise SceneExecutionError("来源消息编号无效")
+    source = trigger_source if trigger_source in {
+        "api", "agent_tool", "automation", "agent_binding", "project",
+    } else "api"
+
+    # Chat-triggered scene calls inherit the exact caller conversation scope.
+    # Persisting it on SceneRun lets a resumed node reconstruct the same project
+    # context without relying on an in-memory request or elevated Agent identity.
+    from auth import get_user
+    actor = get_user(caller_id)
+    if not actor or not actor.get("active", True):
+        raise SceneExecutionError("场景调用者不存在或已停用")
+    # The executor receives caller identity from auth storage, which does not
+    # carry the workspace selected at the HTTP boundary. Preserve that explicit
+    # caller context for project authorization; user_in_workspace below still
+    # revalidates live membership before a run is persisted.
+    if workspace_id is not None:
+        actor["workspace_id"] = workspace_id
+    if project_id is not None:
+        try:
+            project_id = int(project_id)
+        except (TypeError, ValueError):
+            raise SceneExecutionError("场景项目编号无效")
+        if project_id < 1:
+            raise SceneExecutionError("场景项目编号无效")
+    if workspace_id is not None:
+        try:
+            workspace_id = int(workspace_id)
+        except (TypeError, ValueError):
+            raise SceneExecutionError("场景工作区编号无效")
+        if workspace_id < 1:
+            raise SceneExecutionError("场景工作区编号无效")
+    source_conversation = None
+    if source_message_id is not None:
+        source_conversation = (db.query(Conversation).join(
+            Message, Message.conversation_id == Conversation.id,
+        ).filter(
+            Message.id == source_message_id,
+            Conversation.owner_id == caller_id,
+        ).first())
+    if source_conversation is not None:
+        if project_id is not None and project_id != int(source_conversation.project_id or 0):
+            raise SceneExecutionError("场景项目上下文与来源会话不匹配")
+        if workspace_id is not None and int(workspace_id) != int(source_conversation.workspace_id):
+            raise SceneExecutionError("场景工作区上下文与来源会话不匹配")
+        project_id = source_conversation.project_id
+        workspace_id = source_conversation.workspace_id
+        # A persisted source conversation is an explicit workspace context.
+        # Carry it into the caller ACL before checking the linked Project;
+        # can_read_project still verifies that membership is currently active.
+        actor["workspace_id"] = workspace_id
+    if project_id is not None:
+        from models.project import Project
+        from services.project_access import can_read_project
+        project = db.query(Project).filter(Project.id == int(project_id)).first()
+        if project is None or not can_read_project(db, project, actor):
+            raise SceneExecutionError("项目不存在或当前用户已无权读取")
+        project_id = int(project.id)
+
+    selected_workspace = workspace_id if workspace_id is not None else actor.get("workspace_id")
+    try:
+        from services.workspaces import user_in_workspace
+        actor = user_in_workspace(db, actor, selected_workspace if selected_workspace is not None else 1)
+    except HTTPException as exc:
+        raise SceneExecutionError("场景工作区不存在或当前用户已无权访问") from exc
+    workspace_id = int(actor["workspace_id"])
+
+    # Match workspace teardown's serialization point. Without this lock, a
+    # run can pass membership validation after DELETE has checked for active
+    # runs, then commit an orphaned queued run while the workspace is removed.
+    from models.workspace import Workspace
+    workspace = db.query(Workspace.id).filter_by(id=workspace_id).with_for_update().first()
+    if workspace is None:
+        raise SceneExecutionError("场景工作区不存在或当前用户已无权访问")
+
+    run = None
+    if source_message_id is not None:
+        run = db.query(SceneRun).filter_by(
+            caller_id=caller_id, source_message_id=source_message_id,
+        ).first()
+        if run is not None and run.scene_id != scene.id:
+            raise SceneExecutionError("该聊天消息已关联到另一个场景运行")
+        if run is not None and (run.project_id != project_id or int(run.workspace_id) != workspace_id):
+            raise SceneExecutionError("该聊天消息已关联到不同的项目或工作区上下文")
+
+    if run is None:
+        run = SceneRun(
+            scene_id=scene.id,
+            caller_id=caller_id,
+            project_id=project_id,
+            workspace_id=workspace_id,
+            source_message_id=source_message_id,
+            trigger_source=source,
+            status="queued",
+            scene_yaml_snapshot=scene.yaml_raw or "",
+            input_json=scene_input,
+            node_outputs_json={},
+        )
+        db.add(run)
+        try:
+            db.commit()
+            db.refresh(run)
+        except IntegrityError:
+            db.rollback()
+            if source_message_id is None:
+                raise
+            # A competing retry may have committed the same caller/message key.
+            # Reuse that run after the unique-index fence settles the race.
+            run = db.query(SceneRun).filter_by(
+                caller_id=caller_id, source_message_id=source_message_id,
+            ).first()
+            if run is None:
+                raise
+            if run.scene_id != scene.id:
+                raise SceneExecutionError("该聊天消息已关联到另一个场景运行")
+            if run.project_id != project_id or int(run.workspace_id) != workspace_id:
+                raise SceneExecutionError("该聊天消息已关联到不同的项目或工作区上下文")
+
+    from sqlalchemy.orm import sessionmaker
+    session_factory = sessionmaker(
+        bind=db.get_bind(), autocommit=False, autoflush=False,
+    )
+    execute_queued_scene_run(run.id, session_factory=session_factory)
+    return _scene_response(scene, run.id, session_factory)
+
+
+def _scene_access_is_current(session_factory, scene_id: int, caller_id: str) -> bool:
+    """Read scene access in a fresh transaction so MySQL RR cannot hide revocation."""
+    access_db = session_factory()
+    try:
+        access = access_db.query(
+            OrchestrationInstance.owner_id, OrchestrationInstance.visibility,
+        ).filter(OrchestrationInstance.id == int(scene_id)).one_or_none()
+        return bool(access is not None and (
+            access.owner_id == caller_id or access.visibility == "public"
+        ))
+    finally:
+        access_db.close()
+
+
+def _execute_scene_steps(db: Session, scene: OrchestrationInstance, caller_id: str,
+                         scene_input: Any, run: SceneRun,
+                         lease_owner: str | None = None, session_factory=None) -> dict:
+    """执行 sequential/pipeline 节点；结束节点汇总输出，直接作为调用结果返回。"""
+    if session_factory is None:
+        from sqlalchemy.orm import sessionmaker
+        session_factory = sessionmaker(bind=db.get_bind(), autocommit=False, autoflush=False)
+
+    def assert_scene_access_current():
+        if not _scene_access_is_current(session_factory, scene.id, caller_id):
+            raise SceneRunCancelled("场景公开权限已收回，运行已停止")
+
+    assert_scene_access_current()
     if len(json.dumps(scene_input, ensure_ascii=False, default=str).encode("utf-8")) > 64 * 1024:
         raise SceneExecutionError("场景输入不能超过 64 KiB")
     try:
@@ -103,22 +668,208 @@ def execute_scene(db: Session, scene: OrchestrationInstance, caller_id: str,
 
     from services import execution_contract
     execution_contract.assert_can_execute()
-    outputs: dict[str, str] = {}
+    from auth import get_user
+    from services.chat_service import chat_service
+    actor = get_user(caller_id)
+    if not actor or not actor.get("active", True):
+        raise SceneExecutionError("场景调用者不存在或已停用")
+    try:
+        from services.workspaces import user_in_workspace
+        actor = user_in_workspace(db, actor, run.workspace_id)
+    except HTTPException as exc:
+        raise SceneExecutionError("场景工作区不存在或当前用户已无权访问") from exc
+    outputs: dict[str, str] = dict(run.node_outputs_json or {})
     for name in order:
+        assert_scene_access_current()
+        if name in outputs:
+            continue
         agent = by_name[name]
+        if run.pending_agent_message_id is not None:
+            pending_message = (db.query(Message).join(
+                Conversation, Conversation.id == Message.conversation_id,
+            ).filter(Message.id == run.pending_agent_message_id,
+                      Conversation.owner_id == caller_id,
+                      Conversation.channel_type == "scene").first())
+            if run.pending_node != name:
+                raise SceneExecutionError("场景待恢复节点与运行记录不匹配")
+            if pending_message is None:
+                raise SceneExecutionError("场景待恢复节点的运行消息不存在")
+            pending_node_run = db.query(SceneNodeRun).filter_by(
+                scene_run_id=run.id, node_name=name,
+            ).first()
+            resumable_processing_node = (
+                pending_message.status == "processing"
+                and run.status == "running"
+                and bool(run.lease_owner)
+                and pending_node_run is not None
+                and pending_node_run.status == "running"
+            )
+            if pending_message.status == "pending" or (
+                pending_message.status == "processing" and not resumable_processing_node
+            ):
+                raise SceneDeferred("场景节点等待运行时上线")
+            if pending_message.status == "done":
+                outputs[name] = pending_message.content or ""
+                if pending_node_run is not None:
+                    pending_node_run.status = "succeeded"
+                    pending_node_run.output_text = outputs[name]
+                    pending_node_run.error = ""
+                    pending_node_run.updated_at = utcnow()
+                run.node_outputs_json = dict(outputs)
+                run.pending_node = ""
+                run.pending_agent_message_id = None
+                _commit_scene_checkpoint(db, run.id, lease_owner)
+                continue
+            if pending_message.status not in ("processing",) or not resumable_processing_node:
+                node_run = db.query(SceneNodeRun).filter_by(
+                    scene_run_id=run.id, node_name=name,
+                ).first()
+                if node_run is not None:
+                    node_run.status = "failed"
+                    node_run.error = (pending_message.content or "场景节点执行失败")[:4000]
+                    node_run.updated_at = utcnow()
+                raise SceneExecutionError(pending_message.content or "场景节点执行失败")
+        from services.chat_queue import runtime_is_offline
+        if runtime_is_offline(db, agent):
+            raise SceneDeferred(f"Agent「{agent.name}」运行时离线，场景已排队等待恢复")
         upstream = {source: outputs[source] for source in incoming[name] if source in outputs}
         payload = {"input": scene_input, "upstream": upstream}
-        system_prompt = agent.system_prompt or agent.description or "You are a helpful assistant."
-        messages = [
-            {"role": "system", "content": system_prompt},
-            {"role": "user", "content": json.dumps(payload, ensure_ascii=False, default=str)},
-        ]
-        api_key = decrypt(agent.api_key_encrypted) if agent.api_key_encrypted else ""
-        reply, _usage = get_provider(agent.model_provider, agent.runtime).chat(
-            messages, api_key, agent.model_name or "gpt-3.5-turbo",
-        )
-        outputs[name] = reply
+        node_run = db.query(SceneNodeRun).filter_by(scene_run_id=run.id, node_name=name).first()
+        if node_run is not None:
+            if node_run.status == "succeeded":
+                outputs[name] = node_run.output_text or ""
+                run.node_outputs_json = dict(outputs)
+                _commit_scene_checkpoint(db, run.id, lease_owner)
+                continue
+            if node_run.status == "failed":
+                raise SceneExecutionError(node_run.error or f"Agent「{agent.name}」执行失败")
 
+            prior_reply = (db.query(Message).filter(
+                Message.id == node_run.agent_message_id,
+                Message.conversation_id == node_run.conversation_id,
+                Message.role == "agent",
+            ).first() if node_run.agent_message_id else None)
+            if prior_reply is None:
+                raise SceneExecutionError(f"Agent「{agent.name}」节点检查点缺少回复消息")
+            if prior_reply.status == "done":
+                node_run.status = "succeeded"
+                node_run.output_text = prior_reply.content or ""
+                node_run.updated_at = utcnow()
+                outputs[name] = node_run.output_text
+                run.node_outputs_json = dict(outputs)
+                run.pending_node = ""
+                run.pending_agent_message_id = None
+                _commit_scene_checkpoint(db, run.id, lease_owner)
+                continue
+            if prior_reply.status in ("error", "stopped"):
+                detail = prior_reply.content or f"Agent「{agent.name}」执行失败"
+                node_run.status = "failed"
+                node_run.error = detail[:4000]
+                node_run.updated_at = utcnow()
+                _commit_scene_checkpoint(db, run.id, lease_owner)
+                raise SceneExecutionError(detail)
+            if prior_reply.status == "pending":
+                raise SceneDeferred(f"Agent「{agent.name}」节点仍在等待运行时")
+            node_run.attempts += 1
+            node_run.status = "running"
+            node_run.updated_at = utcnow()
+            conversation_id = node_run.conversation_id
+            resume_message_ids = (node_run.user_message_id, node_run.agent_message_id)
+        else:
+            # Save the node's stable message identity before invoking a provider. If
+            # the process exits mid-call, recovery resumes this same pair instead
+            # of creating another conversation/message for the logical node.
+            conversation = Conversation(owner_id=caller_id, agent_id=agent.id,
+                                        channel_type="scene", title="新对话",
+                                        project_id=run.project_id,
+                                        workspace_id=run.workspace_id)
+            db.add(conversation)
+            db.flush()
+            user_message = Message(
+                conversation_id=conversation.id, role="user",
+                content=json.dumps(payload, ensure_ascii=False, default=str), status="done",
+            )
+            agent_message = Message(conversation_id=conversation.id, role="agent",
+                                    content="", status="processing")
+            db.add_all((user_message, agent_message))
+            db.flush()
+            node_run = SceneNodeRun(
+                scene_run_id=run.id, node_name=name, agent_id=agent.id,
+                conversation_id=conversation.id, user_message_id=user_message.id,
+                agent_message_id=agent_message.id, status="running", attempts=1,
+            )
+            db.add(node_run)
+            conversation_id = conversation.id
+            resume_message_ids = (user_message.id, agent_message.id)
+        run.pending_node = name
+        run.pending_agent_message_id = resume_message_ids[1]
+        _commit_scene_checkpoint(db, run.id, lease_owner)
+        from services.execution_control import scene_node_scope
+        with scene_node_scope(
+                scene_run_id=run.id, scene_node_run_id=node_run.id,
+                agent_message_id=resume_message_ids[1], lease_owner=lease_owner,
+                recovery=node_run.attempts > 1):
+            from services.execution_control import (
+                ExecutionCancelled, register_dynamic_context_guard,
+            )
+
+            def assert_provider_tool_access_current():
+                try:
+                    assert_scene_access_current()
+                except SceneRunCancelled as exc:
+                    raise ExecutionCancelled(str(exc)) from exc
+
+            register_dynamic_context_guard(assert_provider_tool_access_current)
+            result = chat_service.send_message(
+                agent_id=agent.id,
+                content=json.dumps(payload, ensure_ascii=False, default=str),
+                owner_id=caller_id,
+                db=db,
+                conversation_id=conversation_id,
+                channel_type="scene",
+                actor=actor,
+                project_id=run.project_id,
+                _resume_message_ids=resume_message_ids,
+            )
+        node_reply = result.get("agent_message") or {}
+        if result.get("queued"):
+            message_id = node_reply.get("id")
+            if not isinstance(message_id, int):
+                raise SceneExecutionError("场景节点已排队，但无法取得待恢复消息 ID")
+            run.pending_node = name
+            run.pending_agent_message_id = message_id
+            run.node_outputs_json = dict(outputs)
+            node_run.status = "pending"
+            node_run.updated_at = utcnow()
+            _commit_scene_checkpoint(db, run.id, lease_owner)
+            raise SceneDeferred(f"Agent「{agent.name}」节点已排队等待运行时恢复")
+        if node_reply.get("status") == "stopped":
+            node_run.status = "cancelled"
+            node_run.error = str(node_reply.get("content") or "场景节点已停止")[:4000]
+            node_run.updated_at = utcnow()
+            run.cancel_requested_at = run.cancel_requested_at or utcnow()
+            _commit_scene_checkpoint(db, run.id, lease_owner, allow_cancel_requested=True)
+            raise SceneRunCancelled("场景节点已停止")
+        if result.get("error") or node_reply.get("status") != "done":
+            detail = result.get("error") or node_reply.get("content") or "Agent 节点执行失败"
+            db.refresh(node_run)
+            if node_run.status != "outcome_unknown":
+                node_run.status = "failed"
+                node_run.error = str(detail)[:4000]
+                node_run.updated_at = utcnow()
+            _commit_scene_checkpoint(db, run.id, lease_owner)
+            raise SceneExecutionError(f"Agent「{agent.name}」执行失败：{detail}")
+        outputs[name] = node_reply.get("content", "")
+        node_run.status = "succeeded"
+        node_run.output_text = outputs[name]
+        node_run.error = ""
+        node_run.updated_at = utcnow()
+        run.pending_node = ""
+        run.pending_agent_message_id = None
+        run.node_outputs_json = dict(outputs)
+        _commit_scene_checkpoint(db, run.id, lease_owner)
+
+    assert_scene_access_current()
     end_outputs = {name: outputs[name] for name in end_sources if name in outputs}
     result: Any = next(iter(end_outputs.values())) if len(end_outputs) == 1 else end_outputs
     return {"scene_id": scene.id, "scene_name": scene.name, "output": result, "node_outputs": outputs}

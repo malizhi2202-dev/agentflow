@@ -139,7 +139,7 @@ class TestSquadAssignAndAuthz(_BoardBase):
         self.assertEqual(r.status_code, 200, r.text)
         body = r.json()
         self.assertFalse(body["deduped"])
-        self.assertEqual(body["task"]["assignee_kind"], "squad")
+        self.assertEqual(body["task"]["assignee_kind"], "team")
         self.assertEqual(body["leader_task"]["assignee_kind"], "agent")
         self.assertEqual(body["leader_task"]["assignee_id"], str(self.leader_id))
         self.assertEqual(body["leader_task"]["parent_id"], task.id)

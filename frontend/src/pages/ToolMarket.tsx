@@ -72,7 +72,7 @@ export default function ToolMarket({ onSelect }: Props) {
               <div className="resource-row tool-resource-row" key={tool.id}>
                 <div className="resource-row-main">
                   <button type="button" className="resource-row-title-button" onClick={() => onSelect?.(tool)}>{TYPE_ICONS[tool.type]} {tool.name}</button>
-                  <div className="resource-row-detail summary-clamp">{tool.description || '未填写说明'}{(tool.files_count || 0) > 0 ? ` · ${tool.files_count} 个文件` : ''}</div>
+                  <div className="resource-row-detail summary-clamp">{tool.description || '未填写说明'}{(tool.files_count || 0) > 0 && <span className="chip">{tool.files_count} 文件</span>}</div>
                 </div>
                 <div className="tool-resource-meta"><span className="chip">{TYPE_LABELS[tool.type] || tool.type}</span><span className={`chip ${tool.status === 'active' ? 'ok' : ''}`}>{tool.status === 'active' ? '已启用' : '已停用'}</span></div>
                 <div className="tool-resource-usage">{toolStats[tool.name] ? <>近 24 小时 {toolStats[tool.name].calls} 次调用</> : '暂无调用记录'}</div>

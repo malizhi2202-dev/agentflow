@@ -4,7 +4,7 @@
  * 这张表是**口径**而不是数据（后端没有权限矩阵端点）。所以标题旁挂「口径」chip，
  * 表下再写一句「按钮真实可用性以后端 403/404 为准」——不让人把这张表当实时授权。
  */
-import { Section, Unwired } from '../agent-config/Section';
+import { Section } from '../agent-config/Section';
 import {
   MATRIX_UNWIRED,
   NOT_FOUND_SAME_CODE,
@@ -55,7 +55,7 @@ export default function PermissionMatrix() {
         <li>② {NOT_FOUND_SAME_CODE}</li>
       </ul>
 
-      <Unwired>{MATRIX_UNWIRED}</Unwired>
+      <p className="page-note" style={{ marginTop: 10 }}>{MATRIX_UNWIRED}</p>
     </Section>
   );
 }

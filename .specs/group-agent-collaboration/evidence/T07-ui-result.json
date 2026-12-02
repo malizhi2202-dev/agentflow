@@ -1,0 +1,198 @@
+{
+  "passed": true,
+  "mode": "isolated API fixtures; no model execution or provider calls",
+  "url": "http://127.0.0.1:5174/model-qa.html",
+  "checks": [
+    "建议模式真实字段保存并提示明确@也需确认",
+    "路由Agent与每消息预算独立保存",
+    "规则创建和失效目标卡可见",
+    "390px策略表单规则卡无横向溢出",
+    "手机编辑规则并保存",
+    "手机确认撤销规则",
+    "修改设置不会手工创建执行请求"
+  ],
+  "failures": [],
+  "errors": [],
+  "requests": [
+    {
+      "path": "/api/chat/groups/41/members",
+      "method": "GET",
+      "body": null
+    },
+    {
+      "path": "/api/chat/groups/41/agent-grants",
+      "method": "GET",
+      "body": null
+    },
+    {
+      "path": "/api/workspaces/7/members",
+      "method": "GET",
+      "body": null
+    },
+    {
+      "path": "/api/chat/groups/41/policy",
+      "method": "GET",
+      "body": null
+    },
+    {
+      "path": "/api/chat/groups/41/routing-config",
+      "method": "GET",
+      "body": null
+    },
+    {
+      "path": "/api/chat/groups/41/routing-rules",
+      "method": "GET",
+      "body": null
+    },
+    {
+      "path": "/api/chat/groups/41/agent-model-grants",
+      "method": "GET",
+      "body": null
+    },
+    {
+      "path": "/api/chat/groups/41/policy",
+      "method": "PUT",
+      "body": {
+        "mode": "suggest",
+        "revision": 3
+      }
+    },
+    {
+      "path": "/api/chat/groups/41/policy",
+      "method": "GET",
+      "body": null
+    },
+    {
+      "path": "/api/chat/groups/41/routing-config",
+      "method": "GET",
+      "body": null
+    },
+    {
+      "path": "/api/chat/groups/41/routing-rules",
+      "method": "GET",
+      "body": null
+    },
+    {
+      "path": "/api/chat/groups/41/agent-model-grants",
+      "method": "GET",
+      "body": null
+    },
+    {
+      "path": "/api/chat/groups/41/routing-config",
+      "method": "PUT",
+      "body": {
+        "policy_revision": 4,
+        "routing_agent_id": 9,
+        "max_route_tokens": 700
+      }
+    },
+    {
+      "path": "/api/chat/groups/41/policy",
+      "method": "GET",
+      "body": null
+    },
+    {
+      "path": "/api/chat/groups/41/routing-config",
+      "method": "GET",
+      "body": null
+    },
+    {
+      "path": "/api/chat/groups/41/routing-rules",
+      "method": "GET",
+      "body": null
+    },
+    {
+      "path": "/api/chat/groups/41/agent-model-grants",
+      "method": "GET",
+      "body": null
+    },
+    {
+      "path": "/api/chat/groups/41/routing-rules",
+      "method": "POST",
+      "body": {
+        "intent": "summarize",
+        "mime_type": "application/pdf",
+        "target_agent_id": 9,
+        "priority": 50,
+        "policy_revision": 5
+      }
+    },
+    {
+      "path": "/api/chat/groups/41/policy",
+      "method": "GET",
+      "body": null
+    },
+    {
+      "path": "/api/chat/groups/41/routing-config",
+      "method": "GET",
+      "body": null
+    },
+    {
+      "path": "/api/chat/groups/41/routing-rules",
+      "method": "GET",
+      "body": null
+    },
+    {
+      "path": "/api/chat/groups/41/agent-model-grants",
+      "method": "GET",
+      "body": null
+    },
+    {
+      "path": "/api/chat/groups/41/routing-rules/4",
+      "method": "PATCH",
+      "body": {
+        "intent": "summarize",
+        "mime_type": "application/pdf",
+        "target_agent_id": 9,
+        "priority": 80,
+        "policy_revision": 6,
+        "version": 1
+      }
+    },
+    {
+      "path": "/api/chat/groups/41/policy",
+      "method": "GET",
+      "body": null
+    },
+    {
+      "path": "/api/chat/groups/41/routing-config",
+      "method": "GET",
+      "body": null
+    },
+    {
+      "path": "/api/chat/groups/41/routing-rules",
+      "method": "GET",
+      "body": null
+    },
+    {
+      "path": "/api/chat/groups/41/agent-model-grants",
+      "method": "GET",
+      "body": null
+    },
+    {
+      "path": "/api/chat/groups/41/routing-rules/4",
+      "method": "DELETE",
+      "body": null
+    },
+    {
+      "path": "/api/chat/groups/41/policy",
+      "method": "GET",
+      "body": null
+    },
+    {
+      "path": "/api/chat/groups/41/routing-config",
+      "method": "GET",
+      "body": null
+    },
+    {
+      "path": "/api/chat/groups/41/routing-rules",
+      "method": "GET",
+      "body": null
+    },
+    {
+      "path": "/api/chat/groups/41/agent-model-grants",
+      "method": "GET",
+      "body": null
+    }
+  ]
+}

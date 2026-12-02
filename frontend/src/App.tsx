@@ -1,49 +1,66 @@
-import { useState, useEffect } from 'react';
-import { Users, ChevronLeft, PanelLeft, Shield, FileSearch, AlertCircle, Wrench, Bot, Network, FolderKanban, BarChart3, MessageSquare, Radio, Bell, BookOpen, ListTodo, Inbox as InboxIcon, Brain, Timer, Boxes, LayoutDashboard } from 'lucide-react';
-import UserManagement from './pages/UserManagement';
-import Workbench from './pages/Workbench';
-import AuditLog from './pages/AuditLog';
+import { lazy, Suspense, useState, useEffect } from 'react';
 import LoginPage from './pages/LoginPage';
-import UserCenter from './pages/UserCenter';
-import ToolMarket from './pages/ToolMarket';
-import ToolDetail from './pages/ToolDetail';
-import RoleMarket from './pages/RoleMarket';
-import RoleDetail from './pages/RoleDetail';
-import AgentBuilder from './pages/AgentBuilder';
-import AgentDetail from './pages/AgentDetail';
-import OrchestrationPage from './pages/OrchestrationPage';
-import OrchestrationListPage from './pages/OrchestrationListPage';
-import AgentControlPlane from './pages/AgentControlPlane';
-import OrchDocPage from './pages/OrchDocPage';
-import MonitoringDashboard from './pages/MonitoringDashboard';
-import ConversationCenter from './pages/ConversationCenter';
-import ProjectManager from './pages/ProjectManager';
-import ProjectDetail from './pages/ProjectDetail';
-import AlertsPage from './pages/AlertsPage';
-import KnowledgeBase from './pages/KnowledgeBase';
-import ApprovalPage from './pages/ApprovalPage';
-import Tasks from './pages/Tasks';
-import Inbox from './pages/Inbox';
-import Teams from './pages/Teams';
-import Memory from './pages/Memory';
-import DecisionModels from './pages/DecisionModels';
-import Finetune from './pages/Finetune';
-import Isolation from './pages/Isolation';
-import Integration from './pages/Integration';
-import EnvAdvisor from './pages/EnvAdvisor';
-import Automations from './pages/Automations';
-import Runtimes from './pages/Runtimes';
-import TaskDetail from './pages/TaskDetail';
+import CliAuthorization from './components/CliAuthorization';
+import { Users, Settings2, ChevronLeft, PanelLeft, Shield, FileSearch, AlertCircle, Wrench, Bot, Network, FolderKanban, BarChart3, MessageSquare, Radio, Bell, BookOpen, ListTodo, Inbox as InboxIcon, Brain, Timer, Boxes, LayoutDashboard, Plus, Tags, Mail, MessageSquareText } from 'lucide-react';
+const UserManagement = lazy(() => import('./pages/UserManagement'));
+const Workbench = lazy(() => import('./pages/Workbench'));
+const AuditLog = lazy(() => import('./pages/AuditLog'));
+const UserCenter = lazy(() => import('./pages/UserCenter'));
+const ToolMarket = lazy(() => import('./pages/ToolMarket'));
+const ToolDetail = lazy(() => import('./pages/ToolDetail'));
+const AgentBuilder = lazy(() => import('./pages/AgentBuilder'));
+const AgentDetail = lazy(() => import('./pages/AgentDetail'));
+const OrchestrationPage = lazy(() => import('./pages/OrchestrationPage'));
+const OrchestrationListPage = lazy(() => import('./pages/OrchestrationListPage'));
+const AgentControlPlane = lazy(() => import('./pages/AgentControlPlane'));
+const OrchDocPage = lazy(() => import('./pages/OrchDocPage'));
+const MonitoringDashboard = lazy(() => import('./pages/MonitoringDashboard'));
+const ConversationCenter = lazy(() => import('./pages/ConversationCenter'));
+const ProjectManager = lazy(() => import('./pages/ProjectManager'));
+const ProjectDetail = lazy(() => import('./pages/ProjectDetail'));
+const AlertsPage = lazy(() => import('./pages/AlertsPage'));
+const KnowledgeBase = lazy(() => import('./pages/KnowledgeBase'));
+const ApprovalPage = lazy(() => import('./pages/ApprovalPage'));
+const Tasks = lazy(() => import('./pages/Tasks'));
+const TaskStatuses = lazy(() => import('./pages/TaskStatuses'));
+const Inbox = lazy(() => import('./pages/Inbox'));
+const Teams = lazy(() => import('./pages/Teams'));
+const Memory = lazy(() => import('./pages/Memory'));
+const DecisionModels = lazy(() => import('./pages/DecisionModels'));
+const Finetune = lazy(() => import('./pages/Finetune'));
+const Integration = lazy(() => import('./pages/Integration'));
+const Automations = lazy(() => import('./pages/Automations'));
+const Runtimes = lazy(() => import('./pages/Runtimes'));
+const TaskDetail = lazy(() => import('./pages/TaskDetail'));
+const SecurityPage = lazy(() => import('./pages/SecurityPage'));
 import UserArea from './components/UserSelect';
+import WorkspaceMemberDialog from './components/workspace/WorkspaceMemberDialog';
+import WorkspaceSettingsDialog from './components/workspace/WorkspaceSettingsDialog';
+import WorkspaceInvitationsDialog from './components/workspace/WorkspaceInvitationsDialog';
+import FeedbackDialog from './components/FeedbackDialog';
+import ClientUsageReporter from './components/ClientUsageReporter';
+const WorkspaceShareJoinPage = lazy(() => import('./components/workspace/WorkspaceShareJoinPage'));
+const Onboarding = lazy(() => import('./components/Onboarding'));
+import { setActiveWorkspaceId } from './lib/workspaceContext';
+
+interface WorkspaceOption {
+  id: number;
+  name: string;
+  slug: string;
+  issue_prefix: string;
+  role: string;
+}
 import ForcePasswordChange from './components/ForcePasswordChange';
 import ErrorBoundary from './components/ErrorBoundary';
-import { useAuth } from './stores/auth';
+import { startAuthSynchronization, useAuth } from './stores/auth';
 import { useStageConfig } from './stores/stageConfig';
 import { safeFetch } from './utils/requestDedup';
 import AppTopBar from './components/ui/AppTopBar';
 import { useChat } from './stores/chat';
 import { useTeams } from './stores/teams';
 import { useAgents } from './stores/agents';
+import { identify, initAnalytics } from './lib/analytics';
+import { installFreezeWatchdog } from './lib/freezeWatchdog';
 
 function EmptyPerm() {
   return (
@@ -55,7 +72,7 @@ function EmptyPerm() {
   );
 }
 
-type NavItem = { id: string; label: string; icon: React.ReactNode; perm?: string; badge?: 'alerts' };
+type NavItem = { id: string; label: string; icon: React.ReactNode; perm?: string; adminOnly?: boolean; badge?: 'alerts' };
 type NavGroup = { key: string; title: string; items: NavItem[] };
 
 /**
@@ -70,6 +87,7 @@ const NAV_GROUPS: NavGroup[] = [
       { id: 'home', label: '工作台', icon: <LayoutDashboard size={16} /> },
       { id: 'projects', label: '项目', icon: <FolderKanban size={16} /> },
       { id: 'tasks', label: '任务', icon: <ListTodo size={16} /> },
+      { id: 'task-statuses', label: '任务状态', icon: <Tags size={16} /> },
       { id: 'inbox', label: '收件箱', icon: <InboxIcon size={16} /> },
       { id: 'teams', label: '团队', icon: <Users size={16} /> },
       { id: 'chat', label: '💬 对话中心', icon: <MessageSquare size={16} /> },
@@ -79,7 +97,6 @@ const NAV_GROUPS: NavGroup[] = [
     key: 'build', title: '构建', items: [
       { id: 'agents', label: 'Agent', icon: <Bot size={16} /> },
       { id: 'tools', label: '工具库', icon: <Wrench size={16} /> },
-      { id: 'roles-page', label: '角色', icon: <Users size={16} /> },
     ],
   },
   {
@@ -92,7 +109,7 @@ const NAV_GROUPS: NavGroup[] = [
   },
   {
     key: 'observe', title: '观测', items: [
-      { id: 'monitor', label: '监控', icon: <BarChart3 size={16} /> },
+      { id: 'monitor', label: '监控', icon: <BarChart3 size={16} />, adminOnly: true },
       { id: 'alerts', label: '告警中心', icon: <Bell size={16} />, badge: 'alerts' },
     ],
   },
@@ -106,8 +123,6 @@ const NAV_GROUPS: NavGroup[] = [
     key: 'settings', title: '平台配置', items: [
       { id: 'decision-models', label: '决策模型目录', icon: <Brain size={16} /> },
       { id: 'finetune', label: '微调工厂', icon: <Wrench size={16} /> },
-      { id: 'isolation', label: '执行隔离', icon: <Shield size={16} /> },
-      { id: 'env-advisor', label: '环境参谋', icon: <Network size={16} /> },
     ],
   },
   {
@@ -115,6 +130,7 @@ const NAV_GROUPS: NavGroup[] = [
       { id: 'approvals', label: '审批', icon: <Shield size={16} /> },
       { id: 'users', label: '用户管理', icon: <Shield size={16} />, perm: 'user:manage' },
       { id: 'audit', label: '审计日志', icon: <FileSearch size={16} />, perm: 'audit:view' },
+      { id: 'security', label: '安全策略', icon: <Shield size={16} />, adminOnly: true },
     ],
   },
 ];
@@ -139,25 +155,151 @@ export default function App() {
     return 'projects';
   };
   const [nav, setNav] = useState(getInitialNav);
+  const [onboardingConversationId, setOnboardingConversationId] = useState<number | null>(null);
+  const [automationFocusId, setAutomationFocusId] = useState<number | null>(null);
   const [projectDetailId, setProjectDetailId] = useState<number | null>(null);
   const [taskDetailId, setTaskDetailId] = useState<number | null>(null);
-  const [roleDetail, setRoleDetail] = useState<any>(null);
   const [toolDetail, setToolDetail] = useState<any>(null);
   const [agentDetail, setAgentDetail] = useState<any>(null);
   const [agentSaveError, setAgentSaveError] = useState<string | null>(null);
   const [agentAttachment, setAgentAttachment] = useState<{ kind: 'team' | 'squad'; ref: string } | null>(null);
   const [teamFocus, setTeamFocus] = useState<{ kind: 'team' | 'squad'; ref: string } | null>(null);
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = useState(() => window.innerWidth <= 720);
+  useEffect(() => {
+    const compactNavigation = () => { if (window.innerWidth <= 720) setCollapsed(true); };
+    window.addEventListener('resize', compactNavigation);
+    return () => window.removeEventListener('resize', compactNavigation);
+  }, []);
   const { isAdmin, rolePermissions, fetchMe, fetchUsers, loaded, currentUser, mustChangePassword } = useAuth();
   const [alertCount, setAlertCount] = useState(0);
+  const [workspaces, setWorkspaces] = useState<WorkspaceOption[]>([]);
+  const [activeWorkspaceId, setActiveWorkspaceIdState] = useState<number | null>(null);
+  const [unreadWorkspaceIds, setUnreadWorkspaceIds] = useState<Set<number>>(() => new Set());
+  const [workspaceManagerOpen, setWorkspaceManagerOpen] = useState(false);
+  const [workspaceSettingsOpen, setWorkspaceSettingsOpen] = useState(false);
+  const [workspaceInvitationsOpen, setWorkspaceInvitationsOpen] = useState(false);
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
+  const [workspaceReady, setWorkspaceReady] = useState(false);
+  const [workspaceReadyUserId, setWorkspaceReadyUserId] = useState<string | null>(null);
+  const [workspaceCreationDisabled, setWorkspaceCreationDisabled] = useState(false);
+
+  useEffect(() => {
+    installFreezeWatchdog();
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch('/api/config', { cache: 'no-store' })
+      .then(async (response) => response.ok ? response.json() : null)
+      .then((publicConfig) => {
+        initAnalytics(publicConfig ? {
+          key: publicConfig.posthog_key || '',
+          host: publicConfig.posthog_host || '',
+          environment: publicConfig.analytics_environment || '',
+        } : null);
+        if (!cancelled && typeof publicConfig?.workspace_creation_disabled === 'boolean') {
+          setWorkspaceCreationDisabled(publicConfig.workspace_creation_disabled);
+        }
+      })
+      .catch(() => { initAnalytics(null); /* keep the UI available if public config is temporarily unreachable */ });
+    return () => { cancelled = true; };
+  }, []);
+
+  useEffect(() => {
+    if (currentUser) identify(currentUser.id, {
+      email: currentUser.email || '',
+      name: currentUser.name,
+    });
+  }, [currentUser?.id, currentUser?.email, currentUser?.name]);
 
   // 身份真相源：服务端会话（cookie）。挂载时问一次 /api/auth/me
   useEffect(() => {
+    const stopAuthSynchronization = startAuthSynchronization();
     fetchMe().then(() => {
       const state = useAuth.getState();
       if (state.isAdmin) fetchUsers();
     });
+    return stopAuthSynchronization;
   }, []);
+
+  useEffect(() => {
+    if (!loaded || !currentUser) {
+      setActiveWorkspaceId(null);
+      setActiveWorkspaceIdState(null);
+      setWorkspaces([]);
+      setWorkspaceReady(false);
+      setWorkspaceReadyUserId(null);
+      return;
+    }
+    let cancelled = false;
+    const storageKey = `agentflow:workspace:${currentUser.id}`;
+    const stored = Number(localStorage.getItem(storageKey));
+    setActiveWorkspaceId(Number.isInteger(stored) && stored > 0 ? stored : null);
+    setWorkspaceReady(false);
+    fetch('/api/workspaces')
+      .then(async (response) => {
+        if (!response.ok) throw new Error('工作区列表加载失败');
+        return response.json() as Promise<{ workspaces?: WorkspaceOption[] }>;
+      })
+      .then((body) => {
+        if (cancelled) return;
+        const rows = Array.isArray(body.workspaces) ? body.workspaces : [];
+        const selected = rows.find((row) => row.id === stored)
+          || rows.find((row) => row.slug === 'default')
+          || rows[0]
+          || null;
+        setWorkspaces(rows);
+        setActiveWorkspaceIdState(selected?.id ?? null);
+        setActiveWorkspaceId(selected?.id ?? null);
+        if (selected) localStorage.setItem(storageKey, String(selected.id));
+        else localStorage.removeItem(storageKey);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setWorkspaces([]);
+        setActiveWorkspaceIdState(null);
+        setActiveWorkspaceId(null);
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setWorkspaceReadyUserId(currentUser.id);
+          setWorkspaceReady(true);
+        }
+      });
+    return () => { cancelled = true; };
+  }, [loaded, currentUser?.id]);
+
+  useEffect(() => {
+    if (!workspaceReady || activeWorkspaceId === null || !currentUser) {
+      setUnreadWorkspaceIds(new Set());
+      return;
+    }
+    let cancelled = false;
+    const refreshUnreadSummary = async () => {
+      try {
+        const response = await fetch('/api/inbox/unread-summary', { cache: 'no-store' });
+        if (!response.ok) throw new Error('收件箱摘要暂不可用');
+        const rows = await response.json() as Array<{ workspace_id?: string | number; count?: number }>;
+        if (cancelled) return;
+        const ids = Array.isArray(rows)
+          ? rows.filter((row) => Number(row.count) > 0)
+            .map((row) => Number(row.workspace_id))
+            .filter((id) => Number.isInteger(id) && id > 0)
+          : [];
+        setUnreadWorkspaceIds(new Set(ids));
+      } catch {
+        if (!cancelled) setUnreadWorkspaceIds(new Set());
+      }
+    };
+    void refreshUnreadSummary();
+    const interval = window.setInterval(() => { void refreshUnreadSummary(); }, 30_000);
+    window.addEventListener('focus', refreshUnreadSummary);
+    return () => {
+      cancelled = true;
+      window.clearInterval(interval);
+      window.removeEventListener('focus', refreshUnreadSummary);
+    };
+  }, [workspaceReady, activeWorkspaceId, currentUser?.id]);
 
   // 阶段模型：登录后再拉（后端单一事实源，失败回退默认表）
   const fetchStageConfig = useStageConfig((st) => st.fetchStageConfig);
@@ -179,6 +321,11 @@ export default function App() {
   }, [currentUser]);
 
   // 所有 hook 之后再决定渲染哪个壳（不能像旧代码那样在 hook 之间 return）
+  if (loaded && window.location.pathname === '/join' && !mustChangePassword) {
+    return <Suspense fallback={<div>正在读取邀请…</div>}>
+      <WorkspaceShareJoinPage currentUser={currentUser ? { id: currentUser.id, name: currentUser.name } : null} />
+    </Suspense>;
+  }
   if (!loaded) {
     return (
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100vh', width: '100vw', background: 'var(--bg-app)' }}>
@@ -188,6 +335,99 @@ export default function App() {
   }
   if (!currentUser) return <LoginPage />;
   if (mustChangePassword) return <ForcePasswordChange />;
+  if (window.location.pathname === '/auth/cli') {
+    return <CliAuthorization user={currentUser} />;
+  }
+  if (!workspaceReady || workspaceReadyUserId !== currentUser.id) {
+    return <div style={{ display: 'grid', placeItems: 'center', height: '100vh', color: 'var(--text-muted)' }}>
+      正在加载工作区…
+    </div>;
+  }
+
+  const switchWorkspace = (value: string) => {
+    const workspaceId = Number(value);
+    const workspace = workspaces.find((row) => row.id === workspaceId);
+    if (!workspace) return;
+    localStorage.setItem(`agentflow:workspace:${currentUser.id}`, String(workspace.id));
+    setActiveWorkspaceId(workspace.id);
+    setActiveWorkspaceIdState(workspace.id);
+    window.location.reload();
+  };
+
+  const createWorkspace = async () => {
+    const name = window.prompt('工作区名称');
+    if (!name?.trim()) return;
+    const response = await fetch('/api/workspaces', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: name.trim() }),
+    });
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok || !body.workspace) {
+      window.alert(body.detail || '创建工作区失败');
+      return;
+    }
+    const created = body.workspace as WorkspaceOption;
+    localStorage.setItem(`agentflow:workspace:${currentUser.id}`, String(created.id));
+    setActiveWorkspaceId(created.id);
+    window.location.reload();
+  };
+
+  const finishWorkspaceLeave = (workspaceId: number) => {
+    const remaining = workspaces.filter((workspace) => workspace.id !== workspaceId);
+    const storageKey = `agentflow:workspace:${currentUser.id}`;
+    if (remaining[0]) localStorage.setItem(storageKey, String(remaining[0].id));
+    else localStorage.removeItem(storageKey);
+    setWorkspaceManagerOpen(false);
+    window.location.reload();
+  };
+
+  const acceptWorkspaceInvitation = (workspaceId: number) => {
+    localStorage.setItem(`agentflow:workspace:${currentUser.id}`, String(workspaceId));
+    setActiveWorkspaceId(workspaceId);
+    window.location.reload();
+  };
+
+  if (currentUser.onboarded_at === null) {
+    return <Suspense fallback={<div>正在加载首次使用引导…</div>}><Onboarding
+      key={currentUser.id} user={currentUser} workspaces={workspaces} workspaceId={activeWorkspaceId}
+      creationDisabled={workspaceCreationDisabled}
+      onFinished={(updatedUser, workspaceId, conversationId) => {
+        if (workspaceId) {
+          localStorage.setItem(`agentflow:workspace:${currentUser.id}`, String(workspaceId));
+          window.location.reload();
+        } else {
+          useAuth.setState({ currentUser: updatedUser });
+          if (conversationId) {
+            setOnboardingConversationId(conversationId);
+            setNav('chat');
+          }
+        }
+      }} />
+    </Suspense>;
+  }
+
+  if (workspaces.length === 0) {
+    return <main style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', padding: 24,
+      background: 'var(--bg-app)', color: 'var(--text-primary)' }}>
+      <section style={{ maxWidth: 460, padding: 32, border: '1px solid var(--border)',
+        borderRadius: 18, background: 'var(--bg-panel)', textAlign: 'center' }}>
+        <Boxes size={30} color="var(--blue)" />
+        <h1 style={{ margin: '14px 0 8px', fontSize: 22 }}>{workspaceCreationDisabled ? '加入一个工作区' : '先创建或加入一个工作区'}</h1>
+        <p style={{ margin: '0 0 20px', color: 'var(--text-secondary)', lineHeight: 1.6 }}>
+          {workspaceCreationDisabled
+            ? '当前部署已关闭工作区创建，请接受邀请加入现有工作区。'
+            : '工作区成员资格决定任务、运行记录和协作数据的访问范围。'}
+        </p>
+        {!workspaceCreationDisabled && <button type="button" className="btn btn-primary" onClick={() => void createWorkspace()}>
+          <Plus size={15} /> 创建工作区
+        </button>}
+        <button type="button" className="btn btn-ghost" style={{ marginLeft: 8 }}
+          onClick={() => setWorkspaceInvitationsOpen(true)}><Mail size={15} /> 查看邀请</button>
+      </section>
+      {workspaceInvitationsOpen && <WorkspaceInvitationsDialog
+        onClose={() => setWorkspaceInvitationsOpen(false)} onAccepted={acceptWorkspaceInvitation} />}
+    </main>;
+  }
 
   const perm = (p: string) => isAdmin || rolePermissions.includes(p);
 
@@ -196,7 +436,6 @@ export default function App() {
     // 页面级详情覆盖主导航渲染；切换侧栏时必须先清掉旧详情态，否则旧页面会盖住新 nav。
     setTaskDetailId(null);
     setProjectDetailId(null);
-    setRoleDetail(null);
     setToolDetail(null);
     setAgentDetail(null);
     setAgentSaveError(null);
@@ -205,7 +444,7 @@ export default function App() {
   };
 
   const renderContent = () => {
-    if (taskDetailId !== null) return <TaskDetail taskId={taskDetailId} onBack={() => setTaskDetailId(null)} onContinueChat={async (agentId) => {
+    if (taskDetailId !== null) return <TaskDetail taskId={taskDetailId} onBack={() => setTaskDetailId(null)} onOpenTask={(id) => setTaskDetailId(id)} onOpenProject={(id) => { setTaskDetailId(null); setProjectDetailId(id); setNav('projects'); }} onContinueChat={async (agentId) => {
       const chat = useChat.getState();
       await chat.loadConversations();
       const existing = useChat.getState().conversations
@@ -270,39 +509,17 @@ export default function App() {
       };
       return <ToolDetail tool={toolDetail} onBack={() => setToolDetail(null)} onSave={handleSaveTool} onDelete={toolDetail.id ? handleDeleteTool : undefined} />;
     }
-    if (roleDetail) {
-      var builtinTemplates = [
-        { id: 'architect', name: '架构师' }, { id: 'senior-pm', name: '高级产品经理' },
-        { id: 'user-evaluator', name: '资深用户评测员' }, { id: 'security-auditor', name: '安全审计师' },
-        { id: 'domain-expert', name: '领域专家' }, { id: 'ui-designer', name: '资深UI设计师' },
-        { id: 'ux-officer', name: '资深用户体验官' }, { id: 'frontend-architect', name: '前端架构师' },
-        { id: 'a11y-expert', name: '无障碍专家' }, { id: 'eng-efficiency', name: '工程效能专家' },
-        { id: 'dev-lead', name: '研发负责人' }, { id: 'test-engineer', name: '资深测试工程师' },
-      ];
-      var handleSaveRole = function(data: any) {
-        if (data.id) {
-          fetch('/api/roles/custom/' + data.id, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) }).then(function() { setRoleDetail(null); });
-        } else {
-          fetch('/api/roles/custom', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) }).then(function() { setRoleDetail(null); });
-        }
-      };
-      var handleDeleteRole = function() {
-        if (roleDetail.id) {
-          fetch('/api/roles/custom/' + roleDetail.id, { method: 'DELETE' }).then(function() { setRoleDetail(null); });
-        }
-      };
-      return <RoleDetail role={roleDetail} templates={builtinTemplates} onBack={() => setRoleDetail(null)} onSave={handleSaveRole} onDelete={roleDetail.id ? handleDeleteRole : undefined} />;
-    }
     if (projectDetailId) return <ProjectDetail projectId={projectDetailId} onBack={() => setProjectDetailId(null)} onSelectTask={(id) => setTaskDetailId(id)} onNavigateAgent={(agent) => {
       setProjectDetailId(null); setNav('agents'); setAgentDetail(agent);
     }} />;
     switch (nav) {
       case 'users': return perm('user:manage') ? <UserManagement /> : <EmptyPerm />;
       case 'audit': return perm('audit:view') ? <AuditLog /> : <EmptyPerm />;
+      case 'security': return isAdmin ? <SecurityPage /> : <EmptyPerm />;
       case 'tools': return perm('project:read') ? <ToolMarket onSelect={(t) => setToolDetail(t)} /> : <EmptyPerm />;
-      case 'roles-page': return perm('project:read') ? <RoleMarket onSelectRole={(r) => setRoleDetail(r)} /> : <EmptyPerm />;
       case 'agents': return perm('project:read') ? <AgentBuilder onSelect={(a) => setAgentDetail(a)} /> : <EmptyPerm />;
-      case 'chat': return perm('project:read') ? <ConversationCenter /> : <EmptyPerm />;
+      case 'chat': return <ConversationCenter initialConversationId={onboardingConversationId}
+        onInitialConversationSelected={() => setOnboardingConversationId(null)} />;
       case 'control-plane': return <AgentControlPlane />;
       case 'orchestration': {
         if (!perm('project:write')) return <EmptyPerm />;
@@ -315,19 +532,21 @@ export default function App() {
         }
         return <OrchestrationListPage />;
       }
-      case 'monitor': return perm('project:read') ? <MonitoringDashboard /> : <EmptyPerm />;
+      case 'monitor': return isAdmin ? <MonitoringDashboard /> : <EmptyPerm />;
       case 'home': return <Workbench onNavigate={navigate} />;
       case 'projects': return perm('project:read') ? <ProjectManager onSelect={(id) => setProjectDetailId(id)} /> : <EmptyPerm />;
       case 'profile': return <UserCenter onBack={() => navigate('projects')} />;
       case 'alerts': return <AlertsPage />;
       case 'knowledge': return perm('project:read') ? <KnowledgeBase /> : <EmptyPerm />;
       case 'approvals': return perm('project:read') ? <ApprovalPage /> : <EmptyPerm />;
-      case 'tasks': return perm('project:read') ? <Tasks onOpenTask={(id) => setTaskDetailId(id)} /> : <EmptyPerm />;
-      case 'inbox': return <Inbox />;
-      case 'automations': return perm('project:read') ? <Automations /> : <EmptyPerm />;
+      case 'tasks': return perm('project:read') ? <Tasks workspaceId={activeWorkspaceId} onOpenTask={(id) => setTaskDetailId(id)} /> : <EmptyPerm />;
+      case 'task-statuses': return perm('project:read') ? <TaskStatuses canManage={['owner', 'admin'].includes(workspaces.find((workspace) => workspace.id === activeWorkspaceId)?.role || '')} /> : <EmptyPerm />;
+      case 'inbox': return <Inbox onOpenAutomation={(id) => { setAutomationFocusId(id); navigate('automations'); }} />;
+      case 'automations': return perm('project:read') ? <Automations focusId={automationFocusId} onFocusHandled={() => setAutomationFocusId(null)} onOpenTask={(id) => setTaskDetailId(id)} /> : <EmptyPerm />;
       case 'runtimes': return perm('project:read') ? <Runtimes /> : <EmptyPerm />;
       case 'teams': return perm('project:read') ? <Teams
         initialFocus={teamFocus}
+        onOpenTask={(id) => setTaskDetailId(id)}
         onCreateAgent={(target) => {
           setAgentAttachment(target);
           if (target) setTeamFocus(target);
@@ -338,15 +557,14 @@ export default function App() {
       case 'memory': return perm('project:read') ? <Memory /> : <EmptyPerm />;
       case 'decision-models': return perm('project:read') ? <DecisionModels /> : <EmptyPerm />;
       case 'finetune': return perm('project:read') ? <Finetune /> : <EmptyPerm />;
-      case 'isolation': return perm('project:read') ? <Isolation /> : <EmptyPerm />;
       case 'integration': return perm('project:read') ? <Integration /> : <EmptyPerm />;
-      case 'env-advisor': return perm('project:read') ? <EnvAdvisor /> : <EmptyPerm />;
       default: return <ProjectManager onSelect={(id) => setProjectDetailId(id)} />;
     }
   };
 
   return (
     <div className="app-shell" style={{ display: 'flex', height: '100vh', width: '100vw' }}>
+      <ClientUsageReporter userId={currentUser.id} />
       {/* ── 左侧边栏 ── */}
       <aside className="app-sidebar" style={{
         width: collapsed ? 48 : 200,
@@ -361,12 +579,56 @@ export default function App() {
           {!collapsed && <span style={{ fontWeight: 600, fontSize: 14, whiteSpace: 'nowrap' }}>AI 开发平台</span>}
         </div>
 
+        <div style={{ padding: collapsed ? '8px 6px' : '10px 10px', borderBottom: '1px solid var(--border)' }}>
+          {collapsed ? (
+            <>
+              <button type="button" className="btn btn-ghost btn-sm" title={`${workspaces.find((row) => row.id === activeWorkspaceId)?.name || '工作区'}${[...unreadWorkspaceIds].some((id) => id !== activeWorkspaceId) ? ' · 其他工作区有未读通知' : ''}`}
+                onClick={() => setCollapsed(false)} style={{ width: '100%', justifyContent: 'center' }}>
+                <Boxes size={16} />
+              </button>
+              <button type="button" className="btn btn-ghost btn-sm" title="工作区邀请" aria-label="工作区邀请"
+                onClick={() => setWorkspaceInvitationsOpen(true)} style={{ width: '100%', justifyContent: 'center', marginTop: 4 }}>
+                <Mail size={15} />
+              </button>
+            </>
+          ) : <>
+            <label htmlFor="workspace-switcher" style={{ display: 'flex', alignItems: 'center', gap: 5, padding: '0 4px 5px', fontSize: 10, color: 'var(--text-muted)', fontWeight: 700 }}>
+              <span>当前工作区</span>
+              {[...unreadWorkspaceIds].some((id) => id !== activeWorkspaceId) &&
+                <span role="img" aria-label="其他工作区有未读通知" title="其他工作区有未读通知"
+                  style={{ color: 'var(--danger, #ef4444)', fontSize: 12, lineHeight: 1 }}>●</span>}
+            </label>
+            <select id="workspace-switcher" value={activeWorkspaceId ?? ''}
+              onChange={(event) => switchWorkspace(event.target.value)}
+              style={{ width: '100%', minWidth: 0, height: 34, padding: '0 8px', border: '1px solid var(--border)', borderRadius: 8, background: 'var(--bg-panel)', color: 'var(--text-primary)', fontSize: 12 }}>
+              {workspaces.map((workspace) => <option key={workspace.id} value={workspace.id}>{workspace.name}</option>)}
+            </select>
+            <div style={{ display: 'flex', gap: 4, marginTop: 6 }}>
+              {!workspaceCreationDisabled && <button type="button" className="btn btn-ghost btn-sm" onClick={() => void createWorkspace()}
+                style={{ flex: 1, justifyContent: 'center', fontSize: 11 }}><Plus size={13} /> 新建</button>
+              }
+              <button type="button" className="btn btn-ghost btn-sm" title="查看工作区邀请" aria-label="查看工作区邀请"
+                onClick={() => setWorkspaceInvitationsOpen(true)} style={{ padding: '0 8px' }}><Mail size={14} /></button>
+              <button type="button" className="btn btn-ghost btn-sm"
+                onClick={() => setWorkspaceManagerOpen(true)}
+                title="查看和管理工作区成员" aria-label="管理工作区成员"
+                style={{ padding: '0 8px' }}><Users size={14} /></button>
+              {(workspaces.find((row) => row.id === activeWorkspaceId)?.role === 'owner'
+                || workspaces.find((row) => row.id === activeWorkspaceId)?.role === 'admin') &&
+                <button type="button" className="btn btn-ghost btn-sm"
+                  onClick={() => setWorkspaceSettingsOpen(true)}
+                  title="编辑工作区资料和行为设置" aria-label="工作区设置"
+                  style={{ padding: '0 8px' }}><Settings2 size={14} /></button>}
+            </div>
+          </>}
+        </div>
+
         {/* 导航：条目多于视口高度时必须可滚动——aside 是 overflow:hidden，
             不在这里给滚动容器，底部分组会被裁掉看不见。 */}
         <nav style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '8px' }}>
           {NAV_GROUPS.map(group => {
             // 先按权限过滤，组空则整组不渲染（普通成员不会看到空的「治理」之外的空壳）
-            const items = group.items.filter(item => !item.perm || perm(item.perm));
+            const items = group.items.filter(item => item.adminOnly ? isAdmin : (!item.perm || perm(item.perm)));
             if (items.length === 0) return null;
             return (
                   <div key={group.key} role="group" aria-label={group.title} className="app-nav-group" style={{ marginBottom: 8 }}>
@@ -433,13 +695,34 @@ export default function App() {
         {/* 壳层顶栏（原型 .app-top）：页面名 + 上下文 + 右侧 chip/动作。页面自己的动作留在页面工具栏。 */}
         <AppTopBar
           crumb={PAGE_LABELS[nav] || (NAV_GROUPS.flatMap(g => g.items).find(i => i.id === nav)?.label ?? nav)}
-          context={projectDetailId || agentDetail || toolDetail || roleDetail
+          context={projectDetailId || agentDetail || toolDetail
             ? '详情' : undefined}
+          actions={<button type="button" className="btn btn-ghost btn-sm"
+            onClick={() => setFeedbackOpen(true)} aria-label="提交产品反馈">
+            <MessageSquareText size={15} /> 反馈
+          </button>}
         />
         <div style={{ flex: 1, minHeight: 0, overflow: nav === 'chat' ? 'hidden' : 'auto', display: 'flex', flexDirection: 'column' }}>
-          <ErrorBoundary>{renderContent()}</ErrorBoundary>
+          <ErrorBoundary><Suspense fallback={<div role="status" style={{ margin: 24, color: 'var(--text-muted)' }}>正在加载页面…</div>}>{renderContent()}</Suspense></ErrorBoundary>
         </div>
       </main>
+      {workspaceManagerOpen && workspaces.find((workspace) => workspace.id === activeWorkspaceId) &&
+        <WorkspaceMemberDialog
+          workspace={workspaces.find((workspace) => workspace.id === activeWorkspaceId)!}
+          currentUserId={currentUser.id}
+          onClose={() => setWorkspaceManagerOpen(false)}
+          onLeave={finishWorkspaceLeave}
+          onWorkspaceChanged={() => window.location.reload()}
+        />}
+      {workspaceSettingsOpen && workspaces.find((workspace) => workspace.id === activeWorkspaceId) &&
+        <WorkspaceSettingsDialog
+          workspaceId={activeWorkspaceId!}
+          onClose={() => setWorkspaceSettingsOpen(false)}
+          onSaved={() => window.location.reload()}
+        />}
+      {workspaceInvitationsOpen && <WorkspaceInvitationsDialog
+        onClose={() => setWorkspaceInvitationsOpen(false)} onAccepted={acceptWorkspaceInvitation} />}
+      {feedbackOpen && <FeedbackDialog workspaceId={activeWorkspaceId} onClose={() => setFeedbackOpen(false)} />}
     </div>
   );
 }

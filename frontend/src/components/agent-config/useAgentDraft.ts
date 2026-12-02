@@ -112,7 +112,11 @@ export function useAgentDraft(agent: any): AgentDraft {
     const payload: any = {
       name: data.name || '',
       description: data.description || '',
+      visibility: data.visibility || 'private',
       runtime: data.runtime || '',
+      runtime_registry_id: data.runtime_registry_id == null ? null : data.runtime_registry_id,
+      runtime_profile_id: data.runtime_profile_id == null ? null : data.runtime_profile_id,
+      workspace_id: data.workspace_id == null ? null : data.workspace_id,
       model_name: data.model_name || '',
       system_prompt: data.system_prompt || '',
       role_def: data.role_def || '',

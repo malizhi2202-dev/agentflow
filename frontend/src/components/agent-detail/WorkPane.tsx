@@ -11,10 +11,12 @@
  *   看板同款操作集留在 看板 页，不复制一份可写 UI（编辑口唯一纪律）。
  */
 import { useEffect, useState } from 'react';
-import { useCollab, type Task } from '../../stores/collab';
+import { STATUS_LABEL, useCollab, type Task } from '../../stores/collab';
+import Pagination from '../ui/Pagination';
 import { ScheduledTasksSection } from '../agent-config/ExtraSections';
 
 var mono: React.CSSProperties = { fontSize: 11, fontFamily: 'var(--font-mono)' };
+const TASK_PAGE_SIZE = 10;
 
 export default function WorkPane({ agent, onOpenBoard }: {
   agent: any;
@@ -23,25 +25,32 @@ export default function WorkPane({ agent, onOpenBoard }: {
 }) {
   const fetchTasksForAgent = useCollab(function (s) { return s.fetchTasksForAgent; });
   const [tasks, setTasks] = useState<Task[] | null>(null);
+  const [taskTotal, setTaskTotal] = useState(0);
+  const [taskPage, setTaskPage] = useState(1);
   const [err, setErr] = useState<string | null>(null);
 
   useEffect(function () {
     if (!agent?.id) return;
     let alive = true;
-    fetchTasksForAgent(agent.id).then(function (r) {
+    setTasks(null);
+    setErr(null);
+    fetchTasksForAgent(agent.id, TASK_PAGE_SIZE, (taskPage - 1) * TASK_PAGE_SIZE).then(function (r) {
       if (!alive) return;
       if (r.error) { setErr(r.error); setTasks([]); }
-      else { setErr(null); setTasks(r.tasks); }
+      else if (taskPage > 1 && (taskPage - 1) * TASK_PAGE_SIZE >= r.total) {
+        setTaskTotal(r.total);
+        setTaskPage(Math.max(1, Math.ceil(r.total / TASK_PAGE_SIZE)));
+      } else { setErr(null); setTasks(r.tasks); setTaskTotal(r.total); }
     });
     return function () { alive = false; };
-  }, [agent?.id, fetchTasksForAgent]);
+  }, [agent?.id, fetchTasksForAgent, taskPage]);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }} aria-label="工作">
       <div className="panel">
         <div className="toolbar" style={{ marginBottom: 6 }}>
           <span className="section-title" style={{ fontSize: 13 }}>指派给本 Agent 的任务</span>
-          <span className="chip mono">{tasks === null ? '读取中…' : tasks.length + ' 条'}</span>
+          <span className="chip mono">{tasks === null ? '读取中…' : taskTotal + ' 条'}</span>
           <span className="grow" />
           {onOpenBoard && (
             <button type="button" className="btn btn-ghost btn-sm" onClick={onOpenBoard}>打开看板 →</button>
@@ -59,17 +68,20 @@ export default function WorkPane({ agent, onOpenBoard }: {
               return (
                 <tr key={t.id}>
                   <td style={{ fontSize: 12 }}>{t.title}</td>
-                  <td><span className={'chip ' + (t.status_category === 'done' || t.status_category === 'closed' ? 'ok' : t.status === 'blocked' ? 'warn' : t.status_category === 'started' ? 'info' : '')}>{t.status}</span></td>
+                  <td><span className={'chip ' + (t.status === 'done' ? 'ok' : t.status === 'blocked' || t.status === 'cancelled' ? 'warn' : t.status === 'in_progress' || t.status === 'in_review' ? 'info' : '')}>{STATUS_LABEL[t.status]}</span></td>
                   <td style={mono}>{t.assignee_kind === 'agent' ? '本 Agent' : t.assignee_kind || '—'}</td>
                   <td style={mono}>{t.updated_at ? new Date(t.updated_at).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—'}</td>
                 </tr>
               );
             })}
             {tasks !== null && tasks.length === 0 && !err && (
-              <tr><td colSpan={4} style={{ color: 'var(--text-muted)' }}>没有与你相关的、指派给本 Agent 的任务。</td></tr>
+              <tr><td colSpan={4} style={{ color: 'var(--text-muted)' }}>{taskTotal ? '当前页没有任务。' : '没有与你相关的、指派给本 Agent 的任务。'}</td></tr>
             )}
+            {tasks === null && !err && <tr><td colSpan={4} style={{ color: 'var(--text-muted)' }}>正在读取任务…</td></tr>}
           </tbody>
         </table>
+        {!err && tasks !== null && <Pagination page={taskPage} pageCount={Math.max(1, Math.ceil(taskTotal / TASK_PAGE_SIZE))}
+          total={taskTotal} pageSize={TASK_PAGE_SIZE} onPageChange={setTaskPage} />}
       </div>
 
       <ScheduledTasksSection agentId={agent?.id} isNew={!agent?.id} />

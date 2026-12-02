@@ -1,0 +1,52 @@
+.feedback-dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgb(9 15 27 / 56%);
+}
+
+.feedback-dialog {
+  width: min(520px, 100%);
+  max-height: min(88vh, 720px);
+  overflow: auto;
+  padding: 22px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--bg-panel);
+  color: var(--text-primary);
+  box-shadow: 0 24px 72px rgb(0 0 0 / 24%);
+}
+
+.feedback-dialog__header,
+.feedback-dialog__actions {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.feedback-dialog__header h2 { margin: 0; font-size: 19px; }
+.feedback-dialog__header p { margin: 6px 0 18px; color: var(--text-muted); font-size: 13px; }
+.feedback-dialog__field { display: grid; gap: 7px; margin: 14px 0; font-size: 13px; font-weight: 600; }
+.feedback-dialog__field select,
+.feedback-dialog__field textarea {
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--bg-input, var(--bg-panel));
+  color: var(--text-primary);
+  font: inherit;
+  font-weight: 400;
+}
+.feedback-dialog__field select { min-height: 38px; padding: 0 10px; }
+.feedback-dialog__field textarea { resize: vertical; min-height: 132px; padding: 10px; }
+.feedback-dialog__field small { color: var(--text-muted); font-size: 11px; font-weight: 400; }
+.feedback-dialog__error { color: var(--danger, #dc2626); font-size: 13px; }
+.feedback-dialog__actions { justify-content: flex-end; margin-top: 18px; }
+.feedback-dialog__success { display: grid; justify-items: start; gap: 12px; padding: 16px 0 4px; }
+.feedback-dialog__success strong { font-size: 17px; }
+.feedback-dialog__success span { color: var(--text-muted); font-size: 13px; }

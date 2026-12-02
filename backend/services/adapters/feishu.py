@@ -5,7 +5,6 @@ import json
 import time
 import urllib.request
 from services.channel_adapter import ChannelAdapter, UniversalMessage, ChannelMeta
-from services.channel_adapter import nonce_cache
 
 
 class FeishuAdapter(ChannelAdapter):
@@ -13,11 +12,29 @@ class FeishuAdapter(ChannelAdapter):
 
     def validate_request(self, headers: dict, body: bytes, credentials: dict) -> bool:
         """飞书签名校验."""
-        app_secret = credentials.get("app_secret", "")
+        headers = {str(key).lower(): value for key, value in (headers or {}).items()}
+        # Feishu's subscription URL challenge is verified with the configured
+        # verification_token; it is not an ordinary event signature request.
+        try:
+            payload = json.loads(body) if body else {}
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            payload = {}
+        if isinstance(payload, dict) and payload.get("type") == "url_verification":
+            expected = credentials.get("verification_token", "")
+            supplied = payload.get("token", "")
+            return bool(isinstance(expected, str) and expected and isinstance(supplied, str)
+                        and supplied and hmac.compare_digest(expected, supplied))
+
+        # This adapter currently parses plaintext event bodies only. Verify the
+        # encrypted envelope signature, but never treat ciphertext as a message.
+        if not isinstance(payload, dict) or "encrypt" in payload:
+            return False
+
+        encrypt_key = credentials.get("encrypt_key", "")
         timestamp = headers.get("x-lark-request-timestamp", "")
         nonce = headers.get("x-lark-request-nonce", "")
         signature = headers.get("x-lark-signature", "")
-        if not app_secret or not timestamp or not nonce or not signature:
+        if not encrypt_key or not timestamp or not nonce or not signature:
             return False
         try:
             ts = int(timestamp)
@@ -25,12 +42,14 @@ class FeishuAdapter(ChannelAdapter):
                 return False
         except (ValueError, TypeError):
             return False
-        if not nonce_cache.check_and_add(f"feishu:{timestamp}:{nonce}"):
-            return False
         body_str = body.decode("utf-8", errors="replace")
-        sign_str = f"{timestamp}{nonce}{app_secret}{body_str}"
-        computed = hashlib.sha1(sign_str.encode("utf-8")).hexdigest()
-        return hmac.compare_digest(computed, signature)
+        sign_str = f"{timestamp}{nonce}{encrypt_key}{body_str}"
+        computed = hashlib.sha256(sign_str.encode("utf-8")).hexdigest()
+        if not hmac.compare_digest(computed, signature):
+            return False
+        # Authentication is stateless here; durable provider event ids are
+        # deduplicated by channel_callback_receipts in the route.
+        return True
 
     def parse_message(self, raw: dict) -> UniversalMessage:
         """解析飞书事件 JSON → UniversalMessage."""
@@ -63,6 +82,8 @@ class FeishuAdapter(ChannelAdapter):
         """获取飞书 tenant_access_token."""
         app_id = credentials.get("app_id", "")
         app_secret = credentials.get("app_secret", "")
+        if not isinstance(app_id, str) or not app_id.strip() or not isinstance(app_secret, str) or not app_secret.strip():
+            raise ValueError("飞书应用凭据不完整：需要 app_id 和 app_secret")
         body = json.dumps({"app_id": app_id, "app_secret": app_secret}).encode("utf-8")
         req = urllib.request.Request(
             "https://open.feishu.cn/open-apis/auth/v3/tenant_access_token/internal",
@@ -75,6 +96,10 @@ class FeishuAdapter(ChannelAdapter):
         if not token:
             raise RuntimeError(f"飞书获取 token 失败: {data}")
         return token
+
+    def check_connection(self, credentials: dict) -> None:
+        """Verify outbound app credentials by requesting a tenant access token."""
+        self._get_token(credentials)
 
     def send_message(self, msg: UniversalMessage, credentials: dict, conversation_id: str) -> str:
         """通过飞书 API 发送消息."""

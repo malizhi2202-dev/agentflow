@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 把 AgentFlow 装成 systemd **user** 服务（不需要 root）：
-#   agentflow-mysql / agentflow-backend / agentflow-frontend + agentflow.target
+#   agentflow-mysql / agentflow-redis / agentflow-backend / agentflow-frontend + agentflow.target
 #
 # 用法：
 #   bash scripts/systemd_user_install.sh [--restart]
@@ -83,6 +83,33 @@ EOF
   chmod 600 "$ENV_FILE"
 fi
 
+# Redis contains only bounded, disposable group cache and SSE wakeups. A private
+# socket avoids sharing the unrelated Redis instance on localhost:6379.
+REDIS_CONF="$DATA/redis.conf"
+if [ ! -f "$REDIS_CONF" ]; then
+  say "创建私有 Redis 配置 $REDIS_CONF"
+  umask 077
+  cat > "$REDIS_CONF" <<EOF
+port 0
+unixsocket $DATA/redis.sock
+unixsocketperm 700
+save ""
+appendonly no
+maxmemory 64mb
+maxmemory-policy allkeys-lru
+maxclients 512
+client-output-buffer-limit pubsub 8mb 2mb 30
+dir $DATA
+loglevel warning
+EOF
+  chmod 600 "$REDIS_CONF"
+fi
+if ! grep -q '^REDIS_URL=' "$ENV_FILE"; then
+  printf '\nREDIS_URL=unix://%s/redis.sock?db=0\n' "$DATA" >> "$ENV_FILE"
+elif grep -q '^REDIS_URL=$' "$ENV_FILE"; then
+  sed -i "s|^REDIS_URL=$|REDIS_URL=unix://$DATA/redis.sock?db=0|" "$ENV_FILE"
+fi
+
 # 4) 渲染 unit
 say "安装 unit 到 $UNIT_DIR"
 for f in "$REPO"/deploy/systemd/user/*.in; do
@@ -141,5 +168,5 @@ systemctl --user --no-pager status agentflow.target | head -6
 echo
 echo "  局域网前端: http://$LAN_IP:5173/     （admin / e2e-pass-123）"
 echo "  局域网后端: http://$LAN_IP:8000/api/health"
-echo "  管理：systemctl --user {status|restart|stop} agentflow.{target,backend,frontend,mysql}"
+echo "  管理：systemctl --user {status|restart|stop} agentflow.{target,backend,frontend,mysql,redis}"
 echo "  日志：journalctl --user -u agentflow-backend -f"

@@ -30,7 +30,7 @@ export default function KnowledgeBase() {
   const { agents, fetchAgents } = useAgents();
   const { projects, loading: projectsLoading, fetchProjects } = useProjects();
   const {
-    sources, loading, fetchKnowledgeSources, createSource, deleteSource, testSource,
+    sources, loading, fetchKnowledgeSources, createSource, updateSource, deleteSource, testSource, refreshSource,
     uploadFile, getSourceStatus, tags, fetchTags, createTag, addSourceTag, removeSourceTag,
   } = useKnowledge();
 
@@ -41,6 +41,7 @@ export default function KnowledgeBase() {
 
   // 外部源（§3）的临时态
   const [testingId, setTestingId] = useState<number | null>(null);
+  const [refreshingId, setRefreshingId] = useState<number | null>(null);
   const [testResults, setTestResults] = useState<Record<number, { ok: boolean; detail: string }>>({});
   const [uploading, setUploading] = useState(false);
   const [dragOver, setDragOver] = useState(false);
@@ -93,9 +94,17 @@ export default function KnowledgeBase() {
 
   const selectedAgent = agents.find((a) => a.id === selectedAgentId) || null;
 
+  const changeSourceVisibility = async (sourceId: number, visibility: 'private' | 'public') => {
+    if (!selectedAgentId) return;
+    const result = await updateSource(selectedAgentId, sourceId, { visibility });
+    if (!result.ok) setActionError(result.error || '修改公开范围失败');
+    else setActionError('');
+  };
+
   // ── 写操作：失败 detail 原样透传 ───────────────────────────────
   const handleAddSource = async () => {
     setFormError('');
+    if (!selectedAgentId) { setFormError('请先选择 Agent'); return; }
     if (!formName.trim()) { setFormError('请输入外部源名称'); return; }
     if (!formUrl.trim()) { setFormError('请输入 URL'); return; }
     let configJson: Record<string, any> = {};
@@ -127,12 +136,12 @@ export default function KnowledgeBase() {
     }
   };
 
-  const handleFileUpload = useCallback(async (file: File) => {
+  const handleFileUpload = useCallback(async (file: File, replaceSourceId?: number) => {
     if (!selectedAgentId) return;
     setUploadError('');
     setUploading(true);
     try {
-      const res = await uploadFile(selectedAgentId, file, file.name, '');
+      const res = await uploadFile(selectedAgentId, file, file.name, '', replaceSourceId);
       if (!res.ok) {
         // 后端 detail 原样显示（原型口径：400「不支持的文件类型: .exe」/「文件过大: …」）
         setUploadError(res.error || '上传失败');
@@ -141,6 +150,18 @@ export default function KnowledgeBase() {
       setUploading(false);
     }
   }, [selectedAgentId, uploadFile]);
+
+  const handleRefreshSource = async (sourceId: number) => {
+    if (!selectedAgentId) return;
+    setActionError('');
+    setRefreshingId(sourceId);
+    try {
+      const res = await refreshSource(selectedAgentId, sourceId);
+      if (!res.ok) setActionError(res.error || '刷新索引失败');
+    } finally {
+      setRefreshingId(null);
+    }
+  };
 
   const handleDrop = (e: React.DragEvent) => {
     e.preventDefault();
@@ -202,7 +223,7 @@ export default function KnowledgeBase() {
           <span className="chip mono">{scope === 'external' ? `${sources.length} 个外部源` : scope === 'spaces' ? `${projects.length} 个项目` : '公共知识分类'}</span>
           <span className="grow" />
           {showExternal && <>
-            <button className="btn btn-primary btn-sm" onClick={() => { setShowModal(true); setFormError(''); }}><Plus size={13} /> 添加外部源</button>
+            <button className="btn btn-primary btn-sm" disabled={!selectedAgentId} onClick={() => { setShowModal(true); setFormError(''); }}><Plus size={13} /> 添加外部源</button>
             <button className="btn btn-ghost btn-sm" onClick={() => { setShowTagModal(true); setTagError(''); }}><Tag size={13} /> 新建标签</button>
           </>}
         </div>
@@ -255,7 +276,11 @@ export default function KnowledgeBase() {
           testingId={testingId}
           testResults={testResults}
           onTest={handleTest}
+          onRefresh={handleRefreshSource}
+          onReplace={(sourceId, file) => handleFileUpload(file, sourceId)}
+          refreshingId={refreshingId}
           onDelete={(id) => setDeleteId(id)}
+          onVisibilityChange={changeSourceVisibility}
           uploading={uploading}
           dragOver={dragOver}
           onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}

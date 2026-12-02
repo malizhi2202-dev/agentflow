@@ -3,6 +3,7 @@ import os
 import json
 import secrets
 import socket
+import shutil
 
 
 def _env_list(name: str, default: str = "") -> list[str]:
@@ -20,8 +21,21 @@ def _env_bool(name: str, default: bool = False) -> bool:
 HOST: str = os.environ.get("HOST", "127.0.0.1")
 PORT: int = int(os.environ.get("PORT", "8000"))
 SCAN_INTERVAL: int = int(os.environ.get("SCAN_INTERVAL", "5"))
+# Optional group read-cache/notification service. Empty URL uses MySQL only.
+REDIS_URL: str = os.environ.get("REDIS_URL", "").strip()
+GROUP_CACHE_TTL_SECONDS: int = int(os.environ.get("GROUP_CACHE_TTL_SECONDS", "30"))
+GROUP_ATTACHMENT_UPLOAD_ROOT: str = os.path.realpath(os.environ.get(
+    "GROUP_ATTACHMENT_UPLOAD_ROOT", os.path.join(os.path.dirname(__file__), "uploads", "conversation-attachments")))
+GROUP_ATTACHMENT_MAX_BYTES: int = 100 * 1024 * 1024
+GROUP_ATTACHMENT_QUOTA_BYTES: int = int(os.environ.get("GROUP_ATTACHMENT_QUOTA_BYTES", str(1024 * 1024 * 1024)))
 CORS_ORIGIN: str = os.environ.get("CORS_ORIGIN", "http://localhost:5173")
 PROJECT_ROOT: str = os.environ.get("PROJECT_ROOT", os.path.dirname(os.path.dirname(__file__)))
+MEMORY_UPLOAD_ROOT: str = os.path.realpath(os.environ.get(
+    "MEMORY_UPLOAD_ROOT", os.path.join(os.path.dirname(__file__), "uploads", "project-memory")
+))
+TASK_ATTACHMENT_UPLOAD_ROOT: str = os.path.realpath(os.environ.get(
+    "TASK_ATTACHMENT_UPLOAD_ROOT", os.path.join(os.path.dirname(__file__), "uploads", "task-attachments")
+))
 
 # ── 部署模式与可信代理（P0-3）──────────────────────────────
 # localhost   = 仅回环地址可访问（旧行为，默认）
@@ -44,6 +58,14 @@ LOGIN_FAILURE_WINDOW_MINUTES: int = int(os.environ.get("LOGIN_FAILURE_WINDOW_MIN
 # X-User-Id 调试通道：三重 opt-in（env ∧ localhost ∧ admit 白名单），缺一即关闭
 AUTH_DEBUG_HEADER_ENABLED: bool = _env_bool("AGENTFLOW_AUTH_DEBUG_HEADER")
 AUTH_DEBUG_HEADER_ADMIT_USERS: list[str] = _env_list("AGENTFLOW_AUTH_DEBUG_ADMIT")
+# Public deployment capability mirrored to clients; the API enforces the same gate.
+DISABLE_WORKSPACE_CREATION: bool = _env_bool("DISABLE_WORKSPACE_CREATION")
+# Optional client product analytics. Empty key means no SDK initialization or
+# outbound event traffic. This is deliberately separate from usage telemetry.
+POSTHOG_API_KEY: str = os.environ.get("POSTHOG_API_KEY", "").strip()
+POSTHOG_HOST: str = os.environ.get("POSTHOG_HOST", "https://us.i.posthog.com").strip()
+ANALYTICS_ENVIRONMENT: str = os.environ.get("ANALYTICS_ENVIRONMENT", os.environ.get("APP_ENV", "development")).strip()
+ANALYTICS_DISABLED: bool = _env_bool("ANALYTICS_DISABLED")
 
 # ── 执行隔离契约（P2-3）──────────────────────────────────
 # 本版只实现 inproc；选未实现档位 = 启动失败（fail-closed，不静默降级）
@@ -78,7 +100,7 @@ RUNTIME_CMD_TEMPLATES: dict[str, str] = {
         f"node {os.environ.get('RSI_CLI_DSH_BIN', '/home/malizhi/ai/deepseek-harness/apps/cli/lib/bin.js')}"
         " --profile headless {prompt}",
     ).strip(),
-    # codex CLI 本机未安装 → 默认空模板 = fail-closed（挂上 CLI 后配 RUNTIME_CMD_CODEX 即启用）
+    # Codex 使用受限的 CLI provider；通用 runtime_exec 需显式配置模板才会启用。
     "codex": os.environ.get("RUNTIME_CMD_CODEX", "").strip(),
 }
 
@@ -90,10 +112,10 @@ RUNTIME_OFFLINE_AFTER_SECONDS: int = int(os.environ.get("RUNTIME_OFFLINE_AFTER_S
 # 机器级 token 归属的平台用户：daemon 不接受上报体里的 owner（否则谁都自称 admin）
 AF_DAEMON_OWNER: str = os.environ.get("AF_DAEMON_OWNER", "admin").strip() or "admin"
 
-# ── CLI 模型通道（用本地已部署的 hermes / dsh CLI 当 provider）──────────
-# 用途：试运行/本地无 API key 时，直接把 CLI 当模型（judge / L0 抽取都能用）。
+# ── CLI 模型通道（用本地已部署的 Hermes / DSh / Codex / Claude Code CLI 当 provider）──
+# 用途：直接把本机 CLI 当模型；凭据留在运行时机器，不需要 AgentFlow 存厂商 Key。
 # 安全：**不经过 shell**（argv 列表 + shlex 解析），prompt 作为单个参数传入；超时可配。
-RSI_CLI_PROVIDER: str = os.environ.get("RSI_CLI_PROVIDER", "dsh").strip().lower()  # dsh | hermes
+RSI_CLI_PROVIDER: str = os.environ.get("RSI_CLI_PROVIDER", "dsh").strip().lower()  # dsh | hermes | codex | claude_code
 RSI_CLI_TIMEOUT_SECONDS: int = int(os.environ.get("RSI_CLI_TIMEOUT_SECONDS", "180") or 180)
 RSI_CLI_NODE: str = os.environ.get("RSI_CLI_NODE", "node").strip()
 RSI_CLI_DSH_BIN: str = os.environ.get(
@@ -103,6 +125,28 @@ RSI_CLI_DSH_PROFILE: str = os.environ.get("RSI_CLI_DSH_PROFILE", "headless").str
 RSI_CLI_HERMES_BIN: str = os.environ.get(
     "RSI_CLI_HERMES_BIN", "/home/malizhi/.hermes/hermes-agent/venv/bin/hermes"
 ).strip()
+_codex_user_bin = os.path.expanduser("~/.local/bin/codex")
+_codex_default = _codex_user_bin if os.path.isfile(_codex_user_bin) else "codex"
+if _codex_default == "codex":
+    # Codex CLI may be installed by the user's VS Code extension and absent from
+    # systemd's restricted PATH. Prefer the newest executable in that user-owned
+    # extension directory; RSI_CLI_CODEX_BIN remains the explicit override.
+    import glob
+    _codex_extension_bins = [p for p in glob.glob(os.path.expanduser(
+        "~/.vscode-server/extensions/openai.chatgpt-*/bin/linux-x86_64/codex"
+    )) if os.path.isfile(p) and os.access(p, os.X_OK)]
+    if _codex_extension_bins:
+        _codex_default = max(_codex_extension_bins, key=os.path.getmtime)
+RSI_CLI_CODEX_BIN: str = os.environ.get("RSI_CLI_CODEX_BIN", _codex_default).strip() or _codex_default
+_claude_default = shutil.which("claude") or "claude"
+if _claude_default == "claude":
+    import glob
+    _claude_pinned_bins = [p for p in glob.glob(os.path.expanduser(
+        "~/claude-pin/claude-code-*/resources/native-binary/claude"
+    )) if os.path.isfile(p) and os.access(p, os.X_OK)]
+    if _claude_pinned_bins:
+        _claude_default = max(_claude_pinned_bins, key=os.path.getmtime)
+RSI_CLI_CLAUDE_BIN: str = os.environ.get("RSI_CLI_CLAUDE_BIN", _claude_default).strip() or _claude_default
 
 # L0 抽取器用的本地/远端模型（默认空 = 不抽取，只 dry-run 统计）
 RSI_EXTRACTOR_PROVIDER: str = os.environ.get("RSI_EXTRACTOR_PROVIDER", "").strip()
@@ -124,7 +168,7 @@ QUEUE_LEASE_SECONDS: int = int(os.environ.get("QUEUE_LEASE_SECONDS", "60"))
 
 # 项目隔离：每个项目有独立的 .specs/ 和配置
 CURRENT_PROJECT: str = PROJECT_ROOT
-PROJECT_CONFIG_FILE: str = os.path.join(os.path.dirname(__file__), "project_state.json")
+PROJECT_CONFIG_FILE: str = os.environ.get("PROJECT_CONFIG_FILE", os.path.join(os.path.dirname(__file__), "project_state.json"))
 
 # 项目内承载阶段提示词 / 模板 / 参考文档的目录名（相对项目根）
 PROMPTS_DIR_NAME: str = os.environ.get("PROMPTS_DIR_NAME", "prompts")
@@ -187,7 +231,8 @@ def discover_projects(user: dict | None = None) -> list[dict]:
 # 恢复上次项目
 if os.path.exists(PROJECT_CONFIG_FILE):
     try:
-        data = json.load(open(PROJECT_CONFIG_FILE))
+        with open(PROJECT_CONFIG_FILE) as project_state:
+            data = json.load(project_state)
         if os.path.isdir(data.get("project_root", "")):
             CURRENT_PROJECT = data["project_root"]
     except Exception:

@@ -1,0 +1,16 @@
+
+ RUN  v2.1.9 /home/malizhi/ai/agentflow/frontend
+
+stdout | src/__tests__/group-messages.test.tsx > 群消息入口 > 切到资料保留草稿与提及，资料页不清未读
+[requestDedup] all cache cleared
+[requestDedup] new fetch: GET workspace:7 /api/agents
+[requestDedup] new fetch: GET workspace:7 /api/runtimes
+
+ ✓ src/__tests__/group-messages.test.tsx (25 tests | 24 skipped) 589ms
+   ✓ 群消息入口 > 切到资料保留草稿与提及，资料页不清未读 588ms
+
+ Test Files  1 passed (1)
+      Tests  1 passed | 24 skipped (25)
+   Start at  15:21:46
+   Duration  3.64s (transform 709ms, setup 57ms, collect 985ms, tests 589ms, environment 947ms, prepare 101ms)
+

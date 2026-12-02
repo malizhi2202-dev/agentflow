@@ -13,7 +13,9 @@
  */
 import { useState } from 'react';
 
+import type { TaskPriorityLevel } from '../../stores/collab';
 import AssigneePicker, { AssignConfirm, type AssigneeKind } from './AssigneePicker';
+import { TASK_PRIORITY_LABEL, TASK_PRIORITY_OPTIONS } from './axis';
 
 export default function NewTaskForm({
   onCreate,
@@ -21,7 +23,7 @@ export default function NewTaskForm({
   onCancel,
 }: {
   onCreate: (payload: {
-    title: string; priority?: number;
+    title: string; priority_level: TaskPriorityLevel;
     assignee_kind?: AssigneeKind; assignee_id?: string;
   }) => Promise<{ ok: boolean; error?: string; data?: any }>;
   /** 确认层「开始」用（新建流里被停车闸灰置；签名沿卡片 assign）。 */
@@ -30,7 +32,7 @@ export default function NewTaskForm({
   onCancel: () => void;
 }) {
   const [title, setTitle] = useState('');
-  const [priority, setPriority] = useState(50);
+  const [priorityLevel, setPriorityLevel] = useState<TaskPriorityLevel>('none');
   const [kind, setKind] = useState<AssigneeKind>('member');
   const [assigneeId, setAssigneeId] = useState('');
   const [err, setErr] = useState<string | null>(null);
@@ -48,9 +50,9 @@ export default function NewTaskForm({
     }
     setBusy(true);
     const payload: {
-      title: string; priority?: number;
+      title: string; priority_level: TaskPriorityLevel;
       assignee_kind?: AssigneeKind; assignee_id?: string;
-    } = { title: title.trim(), priority };
+    } = { title: title.trim(), priority_level: priorityLevel };
     if (assigneeId.trim()) {
       payload.assignee_kind = kind;
       payload.assignee_id = assigneeId.trim();
@@ -62,7 +64,7 @@ export default function NewTaskForm({
       return;
     }
     const createdId = (out.data?.task?.id ?? out.data?.id) as number | undefined;
-    setTitle(''); setPriority(50);
+    setTitle(''); setPriorityLevel('none');
     if (assigneeId.trim() && kind !== 'member' && createdId) {
       // 负责人 = Agent/小队：保留选择器状态给确认层用，弹「即将开跑谁」
       setConfirmTaskId(createdId);
@@ -79,8 +81,7 @@ export default function NewTaskForm({
     <section className="panel" aria-label="新建任务">
       <p className="section-title">新建任务 · POST /api/tasks</p>
       <p className="page-note" style={{ marginBottom: 8 }}>
-        创建 ≠ 派单：保存只写 work_item 行（状态 = 未开始 unstarted · 受理 = 待受理 untriaged）；
-        要跑 Agent 需另外产生运行请求，且要过受理门与四道门。停在「未开始」= 停车闸，闸内不入队。
+        新任务默认为待开始；创建后可在任务详情里修改状态和负责人。
       </p>
 
       <div className="toolbar">
@@ -92,18 +93,12 @@ export default function NewTaskForm({
           placeholder="任务标题（必填）"
           style={{ flex: '1 1 220px', fontSize: 13, padding: '5px 8px' }}
         />
-        <span className="chip" title="优先级只影响派单池排序与通知，不授予任何行为">
-          优先级 · 可空（默认 50，不授予行为）
-        </span>
-        <input
-          aria-label="优先级"
-          type="number"
-          min={0}
-          max={100}
-          value={priority}
-          onChange={(e) => setPriority(Number(e.target.value))}
-          style={{ fontSize: 12, padding: '5px 8px', width: 72 }}
-        />
+        <label className="chip" htmlFor="new-task-priority"
+          title="优先级只影响派单池排序与通知，不授予任何行为">优先级</label>
+        <select id="new-task-priority" aria-label="任务优先级" value={priorityLevel}
+          onChange={(e) => setPriorityLevel(e.target.value as TaskPriorityLevel)}>
+          {TASK_PRIORITY_OPTIONS.map((level) => <option key={level} value={level}>{TASK_PRIORITY_LABEL[level]}</option>)}
+        </select>
       </div>
 
       <AssigneePicker

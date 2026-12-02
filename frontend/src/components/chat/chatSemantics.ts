@@ -19,7 +19,7 @@ import type { AgentLite, Conversation, Message, RuntimeLite } from './types';
 // ── 一条消息 = 一个 run ────────────────────────────────────────────
 
 /** run 的四个状态（原型口径：queued / running / done / failed）。 */
-export type RunState = 'queued' | 'running' | 'done' | 'failed';
+export type RunState = 'queued' | 'running' | 'done' | 'failed' | 'stopped';
 
 /**
  * 消息状态 → run 状态。
@@ -39,6 +39,9 @@ export function runStateOf(status?: string | null): RunState {
     case 'error':
     case 'failed':
       return 'failed';
+    case 'stopped':
+    case 'cancelled':
+      return 'stopped';
     default:
       return 'done';
   }
@@ -51,6 +54,7 @@ export const RUN_STATE_LABEL: Record<RunState, string> = {
   // 沿用旧实现的口径（原 ChatWindow 失败徽标文案就是「发送失败」），既有回归用例打的是这个字符串；
   // 失败原因单独一行给（后端 detail 原样透传），所以这里不需要再改写成「失败」。
   failed: '发送失败',
+  stopped: '已停止',
 };
 
 /** chip 的语义色类（ui.css 只有 ok/bad/warn/info 四档）。 */
@@ -59,6 +63,7 @@ export const RUN_STATE_TONE: Record<RunState, string> = {
   running: 'info',
   done: 'ok',
   failed: 'bad',
+  stopped: 'warn',
 };
 
 /** 每条消息显示其关联的运行标识。 */
@@ -79,13 +84,6 @@ export const PRIVACY_NOTE =
 
 export const QUEUED_NOTE =
   '运行时离线，消息等待处理。';
-
-/**
- * 队列缺口（如实标注）：chat_service 目前是同步调用，没有排队转 queued 的实现。
- * 不写这句就会让人以为「离线发出去的消息真的在排队」，实际会立刻打到 provider。
- */
-export const QUEUED_GAP_NOTE =
-  '缺口：后端 chat_service 仍是同步直调，「离线转 queued 并自动补发」尚未实现 —— 这里只呈现排队口径与状态位，不假装消息已在队列里。';
 
 export const QUEUED_WAIT_TEXT = '等待上线';
 
@@ -150,7 +148,12 @@ export interface Reachability {
 export function runtimeReachability(
   agentRuntime: string | undefined | null,
   runtimes: RuntimeLite[],
+  executionMode?: 'cli' | 'provider',
 ): Reachability {
+  if (executionMode === 'provider') {
+    return { state: 'unregistered', label: '进程内模型',
+      detail: '此 Agent 由进程内模型处理，CLI 运行时的在线状态不影响发送。' };
+  }
   const cli = (agentRuntime || '').trim();
   if (!cli) {
     return { state: 'unregistered', label: '运行时未登记', detail: 'Agent 没有 runtime 字段，无法判定线上状态。' };
@@ -180,46 +183,49 @@ export function runtimeReachability(
 
 // ── 会话列表分组 ──────────────────────────────────────────────────
 
-export interface ConversationGroup {
-  key: 'running' | 'queued' | 'today' | 'earlier' | 'archived';
+export interface AgentConversationGroup {
+  key: string;
   title: string;
   items: Conversation[];
 }
 
-function dayKey(d: Date): string {
-  return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
-}
-
-/**
- * 列表分组：运行中 / queued 等待上线 / 今天 / 更早 / 已归档。
- *
- * 原型还有「置顶」，但会话表没有 pinned 列（只有 title/updated_at），
- * 造假一个「置顶」入口就会变成存不进去的假按钮 → 这里不摆置顶组，缺口写进报告。
- */
-export function groupConversations(convs: Conversation[], now: Date = new Date()): ConversationGroup[] {
-  const running: Conversation[] = [];
-  const queued: Conversation[] = [];
-  const today: Conversation[] = [];
-  const earlier: Conversation[] = [];
-  const archived: Conversation[] = [];
-  const todayKey = dayKey(now);
-
-  for (const c of convs) {
-    if (c.archived_at) { archived.push(c); continue; }
-    const state = runStateOf(c.last_message?.status);
-    if (state === 'running') { running.push(c); continue; }
-    if (state === 'queued') { queued.push(c); continue; }
-    const stamp = c.updated_at || c.created_at;
-    const d = stamp ? new Date(stamp) : null;
-    if (d && !Number.isNaN(d.getTime()) && dayKey(d) === todayKey) today.push(c);
-    else earlier.push(c);
+/** Group the conversation directory by its current/default Agent, with unassigned legacy rows last. */
+export function groupConversationsByAgent(
+  conversations: Conversation[],
+  agents: Pick<AgentLite, 'id' | 'name'>[],
+): AgentConversationGroup[] {
+  const agentNames = new Map(agents.map((agent) => [agent.id, agent.name]));
+  const buckets = new Map<string, Conversation[]>();
+  for (const conversation of conversations) {
+    const key = conversation.agent_id == null ? 'unassigned' : `agent:${conversation.agent_id}`;
+    const bucket = buckets.get(key) || [];
+    bucket.push(conversation);
+    buckets.set(key, bucket);
   }
 
-  return [
-    { key: 'running' as const, title: '运行中', items: running },
-    { key: 'queued' as const, title: '排队等待上线', items: queued },
-    { key: 'today' as const, title: '今天', items: today },
-    { key: 'earlier' as const, title: '更早', items: earlier },
-    { key: 'archived' as const, title: '已归档', items: archived },
-  ].filter((g) => g.items.length > 0);
+  const latestTimestamp = (items: Conversation[]) => Math.max(...items.map((item) => {
+    const timestamp = Date.parse(item.updated_at || item.created_at || '');
+    return Number.isFinite(timestamp) ? timestamp : 0;
+  }));
+  return Array.from(buckets.entries()).map(([key, items]) => {
+    items.sort((left, right) => {
+      const priority = (item: Conversation) => item.archived_at ? 4
+        : item.pinned || item.pinned_at ? 0
+          : runStateOf(item.last_message?.status) === 'running' ? 1
+            : runStateOf(item.last_message?.status) === 'queued' ? 2 : 3;
+      const byPriority = priority(left) - priority(right);
+      if (byPriority) return byPriority;
+      return latestTimestamp([right]) - latestTimestamp([left]);
+    });
+    const agentId = key.startsWith('agent:') ? Number(key.slice('agent:'.length)) : null;
+    return {
+      key,
+      title: agentId === null ? '未分组' : (agentNames.get(agentId) || `Agent #${agentId}`),
+      items,
+    };
+  }).sort((left, right) => {
+    if (left.key === 'unassigned') return 1;
+    if (right.key === 'unassigned') return -1;
+    return latestTimestamp(right.items) - latestTimestamp(left.items);
+  });
 }

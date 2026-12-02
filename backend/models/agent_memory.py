@@ -1,4 +1,5 @@
 """Agent 跨渠道长期记忆 ORM 模型 — Web/飞书/钉钉/企微/API 共享记忆."""
+from time_utils import utcnow
 import datetime
 from sqlalchemy import String, Integer, DateTime, Text, JSON, ForeignKey
 from sqlalchemy.orm import Mapped, mapped_column
@@ -24,8 +25,8 @@ class AgentMemory(Base):
     priority: Mapped[int] = mapped_column(Integer, default=5)  # 1-10, 检索优先级
     ttl_seconds: Mapped[int | None] = mapped_column(Integer, nullable=True)  # null=永不过期
     expires_at: Mapped[datetime.datetime | None] = mapped_column(DateTime, nullable=True)
-    created_at: Mapped[datetime.datetime] = mapped_column(DateTime, default=datetime.datetime.utcnow)
-    updated_at: Mapped[datetime.datetime] = mapped_column(DateTime, default=datetime.datetime.utcnow)
+    created_at: Mapped[datetime.datetime] = mapped_column(DateTime, default=utcnow)
+    updated_at: Mapped[datetime.datetime] = mapped_column(DateTime, default=utcnow)
 
     def to_dict(self) -> dict:
         import json

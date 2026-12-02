@@ -1,19 +1,66 @@
 """Agent 资料源 + 跨渠道记忆 API."""
-from fastapi import APIRouter, Depends, HTTPException, Request, UploadFile, File, Form
+from time_utils import utcnow
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, UploadFile, File, Form
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 from database import get_db
 from models.knowledge_source import KnowledgeSource, SOURCE_TYPES
 from models.agent_memory import AgentMemory, CHANNELS, MEMORY_TYPES
+from models.memory_space import AgentMemorySpaceMount, MemorySpace
+from models.project import Project
+from models.rsi import AgentRsiMemoryMount, Memory
 import datetime
 import os
 import threading
 
-router = APIRouter(prefix="/api/agents", tags=["agent-knowledge"])
+def _workspace_context(request: Request, db: Session = Depends(get_db)) -> None:
+    user = _user(request)
+    from services.workspaces import user_in_workspace
+    request.state.workspace_user = user_in_workspace(
+        db, user, request.headers.get("X-Workspace-ID") or request.query_params.get("workspace_id")
+    )
+
+
+router = APIRouter(prefix="/api/agents", tags=["agent-knowledge"], dependencies=[Depends(_workspace_context)])
+MEMORY_EXPIRY_CLEANUP_BATCH_SIZE = 500
+MEMORY_API_MAX_LIMIT = 200
+
+
+def _validated_memory_limit(value, default: int) -> int:
+    """Bound user-facing memory reads so callers cannot request unbounded rows."""
+    if value is None:
+        return default
+    if type(value) is not int or not 1 <= value <= MEMORY_API_MAX_LIMIT:
+        raise HTTPException(
+            status_code=422,
+            detail=f"limit 必须是 1 到 {MEMORY_API_MAX_LIMIT} 之间的整数",
+        )
+    return value
+
+
+def _cleanup_expired_memory_batch(db: Session, agent_id: int, owner_id: str,
+                                  now: datetime.datetime) -> int:
+    """Delete a bounded batch of this caller's expired memories for one Agent."""
+    expired_ids = [row[0] for row in db.query(AgentMemory.id).filter(
+        AgentMemory.agent_id == agent_id,
+        AgentMemory.owner_id == owner_id,
+        AgentMemory.expires_at.isnot(None),
+        AgentMemory.expires_at < now,
+    ).order_by(AgentMemory.id.asc()).limit(MEMORY_EXPIRY_CLEANUP_BATCH_SIZE).all()]
+    if not expired_ids:
+        return 0
+    return db.query(AgentMemory).filter(
+        AgentMemory.id.in_(expired_ids),
+        AgentMemory.agent_id == agent_id,
+        AgentMemory.owner_id == owner_id,
+        AgentMemory.expires_at.isnot(None),
+        AgentMemory.expires_at < now,
+    ).delete(synchronize_session=False)
 
 
 def _user(request: Request) -> dict:
     # P0-1：身份只由中间件注入（cookie > Bearer > debug 三重 opt-in）；缺省即 401
-    user = getattr(request.state, "user", None)
+    user = getattr(request.state, "workspace_user", None) or getattr(request.state, "user", None)
     if not user:
         raise HTTPException(status_code=401, detail="未认证")
     return user
@@ -23,11 +70,215 @@ def _uid(request: Request) -> str:
     return _user(request).get("id", "admin")
 
 
+def _source_owner(agent_id: int, request: Request, db: Session) -> str:
+    """调用公开Agent不授予修改其资料源或读取连接配置的权限。"""
+    from models.agent import Agent
+    owner_id = _uid(request)
+    agent = db.query(Agent).filter(Agent.id == agent_id, Agent.owner_id == owner_id).first()
+    if not agent:
+        raise HTTPException(status_code=404, detail="Agent 不存在")
+    return owner_id
+
+
+def _can_use_memory_space(db: Session, space: MemorySpace | None, user: dict) -> bool:
+    """Keep Agent mounts aligned with project-memory read permissions."""
+    if space is None:
+        return False
+    project_query = db.query(Project).filter(Project.id == space.project_id)
+    if user.get("workspace_id") is not None:
+        project_query = project_query.filter(Project.workspace_id == user["workspace_id"])
+    project = project_query.first()
+    if project is None or project.owner_id != space.owner_id:
+        return False
+    if space.visibility == "public":
+        return True
+    from services.project_access import can_use_project
+    return can_use_project(db, project, user)
+
+
+def _memory_space_dict_for_user(db: Session, space: MemorySpace, user: dict) -> dict:
+    """Serialize a readable space without exposing an unreadable parent Project."""
+    result = space.to_dict()
+    project_query = db.query(Project).filter(Project.id == space.project_id)
+    if user.get("workspace_id") is not None:
+        project_query = project_query.filter(Project.workspace_id == user["workspace_id"])
+    project = project_query.first()
+    if project is None or project.owner_id != space.owner_id:
+        result.pop("project_id", None)
+        result.pop("owner_id", None)
+        return result
+
+    from auth import is_admin
+    from services.project_access import can_read_project, is_project_member
+    if not can_read_project(db, project, user):
+        result.pop("project_id", None)
+        result.pop("owner_id", None)
+        return result
+
+    user_id = str(user.get("id") or "")
+    public_outsider = (
+        project.visibility == "public"
+        and not is_admin(user)
+        and project.owner_id != user_id
+        and not is_project_member(db, project.id, user_id)
+    )
+    if public_outsider:
+        result.pop("owner_id", None)
+    return result
+
+
 def _get_agent_domain_id(agent_id: int, db: Session) -> int | None:
     """获取 agent 的 domain_id，用于记忆隔离."""
     from models.agent import Agent
     ag = db.query(Agent).filter(Agent.id == agent_id).first()
     return ag.domain_id if ag else None
+
+
+def _memory_domain_for_agent(agent_id: int, requested_domain_id, db: Session) -> int | None:
+    """Use the Agent's assigned memory domain; callers cannot override it."""
+    actual_domain_id = _get_agent_domain_id(agent_id, db)
+    if requested_domain_id is None:
+        return actual_domain_id
+    if type(requested_domain_id) is not int or requested_domain_id != actual_domain_id:
+        raise HTTPException(status_code=400, detail="domain_id 必须与 Agent 当前记忆域一致")
+    return actual_domain_id
+
+
+def _visibility(value) -> str:
+    if value not in ("private", "public"):
+        raise HTTPException(status_code=400, detail="公开范围只能是 private 或 public")
+    return value
+
+
+@router.get("/{agent_id}/memory-spaces")
+def list_agent_memory_spaces(agent_id: int, request: Request, db: Session = Depends(get_db)):
+    """List explicit Agent mounts; revoked public access remains visible as unavailable."""
+    owner_id = _source_owner(agent_id, request, db)
+    actor = _user(request)
+    mounts = db.query(AgentMemorySpaceMount).filter(
+        AgentMemorySpaceMount.agent_id == agent_id
+    ).order_by(AgentMemorySpaceMount.id.asc()).all()
+    result = []
+    for mount in mounts:
+        space = db.query(MemorySpace).filter(MemorySpace.id == mount.memory_space_id).first()
+        available = _can_use_memory_space(db, space, actor)
+        result.append({
+            "id": mount.id, "agent_id": agent_id, "memory_space_id": mount.memory_space_id,
+            "available": available,
+            "memory_space": _memory_space_dict_for_user(db, space, actor) if available else None,
+            "created_at": mount.created_at.isoformat() if mount.created_at else None,
+        })
+    return result
+
+
+@router.post("/{agent_id}/memory-spaces")
+def mount_agent_memory_space(agent_id: int, payload: dict, request: Request,
+                             db: Session = Depends(get_db)):
+    owner_id = _source_owner(agent_id, request, db)
+    try:
+        space_id = int(payload.get("memory_space_id"))
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=400, detail="memory_space_id 无效")
+    space = db.query(MemorySpace).filter(MemorySpace.id == space_id).first()
+    if not space or not _can_use_memory_space(db, space, _user(request)):
+        raise HTTPException(status_code=404, detail="记忆空间不存在或无权挂载")
+    mount = db.query(AgentMemorySpaceMount).filter(
+        AgentMemorySpaceMount.agent_id == agent_id,
+        AgentMemorySpaceMount.memory_space_id == space.id,
+    ).first()
+    if not mount:
+        mount = AgentMemorySpaceMount(
+            agent_id=agent_id, memory_space_id=space.id, mounted_by=owner_id
+        )
+        db.add(mount)
+        db.commit()
+        db.refresh(mount)
+    return {"id": mount.id, "agent_id": agent_id, "memory_space_id": space.id,
+            "available": True, "memory_space": _memory_space_dict_for_user(db, space, _user(request)),
+            "created_at": mount.created_at.isoformat() if mount.created_at else None}
+
+
+@router.delete("/{agent_id}/memory-spaces/{space_id}")
+def unmount_agent_memory_space(agent_id: int, space_id: int, request: Request,
+                               db: Session = Depends(get_db)):
+    _source_owner(agent_id, request, db)
+    mount = db.query(AgentMemorySpaceMount).filter(
+        AgentMemorySpaceMount.agent_id == agent_id,
+        AgentMemorySpaceMount.memory_space_id == space_id,
+    ).first()
+    if not mount:
+        raise HTTPException(status_code=404, detail="挂载不存在")
+    db.delete(mount)
+    db.commit()
+    return {"ok": True}
+
+
+@router.get("/{agent_id}/mounted-memories")
+def list_agent_mounted_memories(agent_id: int, request: Request,
+                                db: Session = Depends(get_db)):
+    """List an owner's live RSI Memory references; unavailable edges remain visible."""
+    owner_id = _source_owner(agent_id, request, db)
+    from services.rsi_service import memory_dict_for_user, memory_is_usable_by
+
+    mounts = db.query(AgentRsiMemoryMount).filter_by(agent_id=agent_id).order_by(
+        AgentRsiMemoryMount.id.asc()).all()
+    result = []
+    for mount in mounts:
+        memory = db.query(Memory).filter(Memory.id == mount.memory_id).first()
+        available = bool(memory and memory_is_usable_by(
+            memory, owner_id, agent_owner_id=owner_id))
+        result.append({
+            "id": mount.id, "agent_id": agent_id, "memory_id": mount.memory_id,
+            "available": available,
+            "memory": memory_dict_for_user(memory, owner_id) if available else None,
+            "created_at": mount.created_at.isoformat() if mount.created_at else None,
+        })
+    return result
+
+
+@router.post("/{agent_id}/mounted-memories")
+def mount_agent_rsi_memory(agent_id: int, payload: dict, request: Request,
+                           db: Session = Depends(get_db)):
+    """Mount one owned/public promoted RSI Memory as a live reference."""
+    owner_id = _source_owner(agent_id, request, db)
+    try:
+        memory_id = int(payload.get("memory_id"))
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=400, detail="memory_id 无效")
+    memory = db.query(Memory).filter(Memory.id == memory_id).first()
+    from services.rsi_service import memory_dict_for_user, memory_is_usable_by
+    if not memory or not memory_is_usable_by(
+            memory, owner_id, agent_owner_id=owner_id):
+        raise HTTPException(status_code=404, detail="记忆不存在或当前不可挂载")
+    mount = db.query(AgentRsiMemoryMount).filter_by(
+        agent_id=agent_id, memory_id=memory.id,
+    ).first()
+    if mount is None:
+        mount = AgentRsiMemoryMount(agent_id=agent_id, memory_id=memory.id,
+                                    mounted_by=owner_id)
+        db.add(mount)
+        db.commit()
+        db.refresh(mount)
+    return {
+        "id": mount.id, "agent_id": agent_id, "memory_id": memory.id,
+        "available": True, "memory": memory_dict_for_user(memory, owner_id),
+        "created_at": mount.created_at.isoformat() if mount.created_at else None,
+    }
+
+
+@router.delete("/{agent_id}/mounted-memories/{memory_id}")
+def unmount_agent_rsi_memory(agent_id: int, memory_id: int, request: Request,
+                             db: Session = Depends(get_db)):
+    """Remove a mount even after its public source has been revoked."""
+    _source_owner(agent_id, request, db)
+    mount = db.query(AgentRsiMemoryMount).filter_by(
+        agent_id=agent_id, memory_id=memory_id,
+    ).first()
+    if mount is None:
+        raise HTTPException(status_code=404, detail="挂载不存在")
+    db.delete(mount)
+    db.commit()
+    return {"ok": True}
 
 
 # ═══════════════════════════════════════════
@@ -37,7 +288,7 @@ def _get_agent_domain_id(agent_id: int, db: Session) -> int | None:
 @router.get("/{agent_id}/knowledge-sources")
 def list_sources(agent_id: int, request: Request, tag: str | None = None, db: Session = Depends(get_db)):
     """获取 Agent 的所有资料源，支持按标签过滤."""
-    owner_id = _uid(request)
+    owner_id = _source_owner(agent_id, request, db)
     q = db.query(KnowledgeSource).filter(
         KnowledgeSource.agent_id == agent_id,
         KnowledgeSource.owner_id == owner_id,
@@ -63,7 +314,7 @@ def list_sources(agent_id: int, request: Request, tag: str | None = None, db: Se
     # 附加标签信息
     result = []
     for s in sources:
-        d = s.to_dict()
+        d = _source_dict(s, agent_id)
         # 查询标签
         from models.knowledge_tag import KnowledgeTag, KnowledgeSourceTag
         tag_rows = db.query(KnowledgeTag).join(
@@ -77,10 +328,11 @@ def list_sources(agent_id: int, request: Request, tag: str | None = None, db: Se
 @router.post("/{agent_id}/knowledge-sources")
 def create_source(agent_id: int, payload: dict, request: Request, db: Session = Depends(get_db)):
     """为 Agent 添加资料源."""
-    owner_id = _uid(request)
+    owner_id = _source_owner(agent_id, request, db)
     stype = payload.get("source_type", "http_api")
     if stype not in SOURCE_TYPES:
         raise HTTPException(status_code=400, detail=f"不支持的类型: {stype}，支持: {SOURCE_TYPES}")
+    visibility = _visibility(payload.get("visibility", "private"))
 
     ks = KnowledgeSource(
         agent_id=agent_id,
@@ -91,47 +343,93 @@ def create_source(agent_id: int, payload: dict, request: Request, db: Session = 
         config_json=payload.get("config_json", {}),
         enabled=payload.get("enabled", True),
         description=payload.get("description", ""),
+        visibility=visibility,
     )
     db.add(ks)
     db.commit()
     db.refresh(ks)
-    return {"ok": True, "source": ks.to_dict()}
+    return {"ok": True, "source": _source_dict(ks, agent_id)}
 
 
 @router.put("/{agent_id}/knowledge-sources/{source_id}")
 def update_source(agent_id: int, source_id: int, payload: dict, request: Request, db: Session = Depends(get_db)):
     """更新资料源配置."""
-    owner_id = _uid(request)
+    owner_id = _source_owner(agent_id, request, db)
     ks = db.query(KnowledgeSource).filter(
         KnowledgeSource.id == source_id,
         KnowledgeSource.agent_id == agent_id,
         KnowledgeSource.owner_id == owner_id,
-    ).first()
+    ).with_for_update().first()
     if not ks:
         raise HTTPException(status_code=404, detail="资料源不存在")
 
-    for field in ["name", "source_type", "url", "config_json", "enabled", "description"]:
+    index_inputs_changed = any(
+        field in payload and getattr(ks, field) != payload[field]
+        for field in ("source_type", "url", "config_json")
+    )
+    visibility_changed = "visibility" in payload and ks.visibility != payload["visibility"]
+    if "visibility" in payload:
+        payload["visibility"] = _visibility(payload["visibility"])
+        visibility_changed = ks.visibility != payload["visibility"]
+    enabled_changed = "enabled" in payload and ks.enabled != payload["enabled"]
+    for field in ["name", "source_type", "url", "config_json", "enabled", "description", "visibility"]:
         if field in payload:
             setattr(ks, field, payload[field])
-    ks.updated_at = datetime.datetime.utcnow()
+    # A source's cached AgentMemory chunks are only valid for the source
+    # configuration that produced them. There is no in-place refresh endpoint
+    # for connection edits; stop exposing that old snapshot until re-indexed.
+    if index_inputs_changed:
+        ks.status = "stale"
+    if index_inputs_changed or enabled_changed or visibility_changed:
+        ks.index_generation += 1
+        if enabled_changed and ks.status in ("uploading", "processing", "indexing"):
+            ks.status = "stale"
+    ks.updated_at = utcnow()
     db.commit()
     db.refresh(ks)
-    return {"ok": True, "source": ks.to_dict()}
+    return {"ok": True, "source": _source_dict(ks, agent_id)}
 
 
 @router.delete("/{agent_id}/knowledge-sources/{source_id}")
 def delete_source(agent_id: int, source_id: int, request: Request, db: Session = Depends(get_db)):
     """删除资料源."""
-    owner_id = _uid(request)
+    import json
+
+    owner_id = _source_owner(agent_id, request, db)
     ks = db.query(KnowledgeSource).filter(
         KnowledgeSource.id == source_id,
         KnowledgeSource.agent_id == agent_id,
         KnowledgeSource.owner_id == owner_id,
-    ).first()
+    ).with_for_update().first()
     if not ks:
         raise HTTPException(status_code=404, detail="资料源不存在")
+    retained_path = _retained_upload_path(ks, agent_id)
+    cleanup_id = None
+    if retained_path:
+        from services.agent_upload_cleanup import enqueue_cleanup
+        cleanup_id = enqueue_cleanup(db, agent_id, retained_path)
+    from models.agent_memory import AgentMemory
+    chunks = db.query(AgentMemory).filter(
+        AgentMemory.agent_id == agent_id,
+        AgentMemory.owner_id == owner_id,
+        AgentMemory.memory_type == "document",
+    ).all()
+    for chunk in chunks:
+        try:
+            belongs_to_source = int(json.loads(chunk.value or "{}").get("source_id") or 0) == source_id
+        except (TypeError, ValueError, json.JSONDecodeError, AttributeError):
+            belongs_to_source = False
+        if belongs_to_source:
+            db.delete(chunk)
     db.delete(ks)
     db.commit()
+    if cleanup_id is not None:
+        try:
+            from services.agent_upload_cleanup import process_pending_cleanup
+            process_pending_cleanup(db, limit=1, cleanup_ids=[cleanup_id])
+        except Exception as exc:
+            db.rollback()
+            print(f"[knowledge-source] 上传文件清理已持久排队，稍后重试: {exc}")
     return {"ok": True}
 
 
@@ -141,7 +439,7 @@ def test_source(agent_id: int, source_id: int, request: Request, db: Session = D
     import urllib.request
     import json as _json
 
-    owner_id = _uid(request)
+    owner_id = _source_owner(agent_id, request, db)
     ks = db.query(KnowledgeSource).filter(
         KnowledgeSource.id == source_id,
         KnowledgeSource.agent_id == agent_id,
@@ -180,7 +478,7 @@ def test_source(agent_id: int, source_id: int, request: Request, db: Session = D
         ok = False
         detail = str(e)[:200]
 
-    ks.last_test_at = datetime.datetime.utcnow()
+    ks.last_test_at = utcnow()
     ks.last_test_ok = ok
     db.commit()
     return {"ok": ok, "detail": detail}
@@ -195,120 +493,98 @@ MAX_UPLOAD_SIZE = 10 * 1024 * 1024  # 10MB
 UPLOAD_BASE_DIR = os.path.join(os.path.dirname(__file__), "..", "uploads")
 
 
+def _retained_upload_path(source: KnowledgeSource, agent_id: int) -> str | None:
+    """Return only an existing upload owned by this Agent and unchanged URL."""
+    raw_path = source.file_path
+    if (source.source_type != "local_file" or not raw_path
+            or source.url != f"file://{raw_path}" or os.path.islink(raw_path)):
+        return None
+    upload_root = os.path.realpath(os.path.join(UPLOAD_BASE_DIR, str(agent_id)))
+    real_path = os.path.realpath(raw_path)
+    try:
+        if os.path.commonpath((upload_root, real_path)) != upload_root:
+            return None
+    except ValueError:
+        return None
+    if not os.path.isfile(real_path):
+        return None
+    if os.path.getsize(real_path) > MAX_UPLOAD_SIZE:
+        return None
+    if os.path.splitext(real_path)[1].lower() not in ALLOWED_EXTENSIONS:
+        return None
+    return real_path
+
+
+def _source_dict(source: KnowledgeSource, agent_id: int) -> dict:
+    result = source.to_dict()
+    result["refreshable"] = _retained_upload_path(source, agent_id) is not None
+    return result
+
+
+@router.post("/{agent_id}/knowledge-sources/{source_id}/refresh")
+def refresh_source(agent_id: int, source_id: int, request: Request,
+                   background: BackgroundTasks, db: Session = Depends(get_db)):
+    """Rebuild an uploaded local document from its retained, Agent-scoped file."""
+    owner_id = _source_owner(agent_id, request, db)
+    source = db.query(KnowledgeSource).filter(
+        KnowledgeSource.id == source_id,
+        KnowledgeSource.agent_id == agent_id,
+        KnowledgeSource.owner_id == owner_id,
+    ).with_for_update().first()
+    if not source:
+        raise HTTPException(status_code=404, detail="资料源不存在")
+    if source.status in ("uploading", "processing", "indexing"):
+        raise HTTPException(status_code=409, detail="资料源正在处理，请稍后刷新状态")
+    file_path = _retained_upload_path(source, agent_id)
+    if not file_path:
+        raise HTTPException(status_code=409,
+                            detail="原文件无法安全重建索引，请上传替换文件")
+    source.index_generation += 1
+    source.status = "uploading"
+    source.updated_at = utcnow()
+    db.commit()
+    db.refresh(source)
+    background.add_task(_process_document_async, source.id, agent_id, file_path,
+                        source.index_generation)
+    return {"ok": True, "source": _source_dict(source, agent_id)}
+
+
+from services.document_ingestion import sanitize_filename as _shared_sanitize_filename
+from services.document_ingestion import extract_text as _shared_extract_text
+from services.document_ingestion import chunk_text as _shared_chunk_text
+
+
 def _sanitize_filename(filename: str) -> str:
-    """防止路径遍历攻击：去除路径分隔符和危险字符."""
-    import re
-    # 只保留文件名部分（去除路径）
-    basename = os.path.basename(filename)
-    # 去除所有路径分隔符和特殊字符，只保留字母数字中文下划线连字符点
-    safe = re.sub(r'[^\w\u4e00-\u9fff\-.]', '_', basename)
-    # 去除连续下划线
-    safe = re.sub(r'_+', '_', safe)
-    # 去除开头结尾的下划线/点
-    safe = safe.strip('_.')
-    if not safe:
-        safe = "unnamed_file"
-    return safe
+    return _shared_sanitize_filename(filename)
 
 
 def _extract_text(file_path: str, ext: str) -> str:
-    """从文件中提取文本内容."""
-    if ext in (".txt", ".md", ".py", ".js", ".json"):
-        with open(file_path, "r", encoding="utf-8", errors="replace") as f:
-            return f.read()
-    elif ext == ".pdf":
-        try:
-            from PyPDF2 import PdfReader
-            reader = PdfReader(file_path)
-            text = ""
-            for page in reader.pages:
-                page_text = page.extract_text()
-                if page_text:
-                    text += page_text + "\n"
-            return text.strip()
-        except Exception as e:
-            raise RuntimeError(f"PDF 解析失败: {str(e)}")
-    elif ext == ".docx":
-        try:
-            from docx import Document
-            doc = Document(file_path)
-            paragraphs = [p.text for p in doc.paragraphs if p.text.strip()]
-            return "\n\n".join(paragraphs)
-        except Exception as e:
-            raise RuntimeError(f"DOCX 解析失败: {str(e)}")
-    else:
-        raise RuntimeError(f"不支持的文件类型: {ext}")
+    return _shared_extract_text(file_path, ext)
 
 
 def _chunk_text(text: str, filename: str, max_chars: int = 2000) -> list[tuple[str, str]]:
-    """按段落分块，每块最大 max_chars 字符.
-    
-    返回 [(key, chunk_text), ...] 列表.
-    """
-    # 按空行分割段落
-    paragraphs = text.split("\n\n")
-    
-    chunks: list[tuple[str, str]] = []
-    current_chunk: list[str] = []
-    current_len = 0
-    chunk_idx = 0
-    
-    for para in paragraphs:
-        para = para.strip()
-        if not para:
-            continue
-        
-        para_len = len(para)
-        
-        # 如果单个段落超过 max_chars，强制分割
-        if para_len > max_chars:
-            # 先保存当前 chunk
-            if current_chunk:
-                key = f"{filename}_chunk_{chunk_idx}"
-                chunks.append((key, "\n\n".join(current_chunk)))
-                chunk_idx += 1
-                current_chunk = []
-                current_len = 0
-            
-            # 对超长段落按字符分割
-            for i in range(0, para_len, max_chars):
-                sub = para[i:i + max_chars]
-                key = f"{filename}_chunk_{chunk_idx}"
-                chunks.append((key, sub))
-                chunk_idx += 1
-            continue
-        
-        # 如果加入后超过限制，先保存当前 chunk
-        if current_len + para_len + (2 if current_chunk else 0) > max_chars:
-            key = f"{filename}_chunk_{chunk_idx}"
-            chunks.append((key, "\n\n".join(current_chunk)))
-            chunk_idx += 1
-            current_chunk = [para]
-            current_len = para_len
-        else:
-            current_chunk.append(para)
-            current_len += para_len + (2 if current_chunk else 0)
-    
-    # 保存最后一个 chunk
-    if current_chunk:
-        key = f"{filename}_chunk_{chunk_idx}"
-        chunks.append((key, "\n\n".join(current_chunk)))
-    
-    return chunks
+    return [(f"{filename}_chunk_{index}", chunk)
+            for index, chunk in enumerate(_shared_chunk_text(text, max_chars))]
 
 
-def _process_document_async(ks_id: int, agent_id: int, file_path: str):
+def _process_document_async(ks_id: int, agent_id: int, file_path: str,
+                            generation: int | None = None):
     """后台处理文档：提取文本 → 分块 → 存储到 agent_memories."""
     from database import SessionLocal
     db = SessionLocal()
     try:
-        ks = db.query(KnowledgeSource).filter(KnowledgeSource.id == ks_id).first()
-        if not ks:
+        ks = db.query(KnowledgeSource).filter(KnowledgeSource.id == ks_id).with_for_update().first()
+        if not ks or ks.status == "stale" or not ks.enabled:
             return
+        if generation is None:
+            generation = ks.index_generation
+        if ks.index_generation != generation:
+            return
+        cfg = dict(ks.config_json or {})
         
         # ── 阶段 1: 文本提取 ──
         ks.status = "processing"
-        ks.updated_at = datetime.datetime.utcnow()
+        ks.updated_at = utcnow()
         db.commit()
         
         ext = os.path.splitext(file_path)[1].lower()
@@ -316,32 +592,50 @@ def _process_document_async(ks_id: int, agent_id: int, file_path: str):
         if not text or not text.strip():
             raise RuntimeError("提取的文本内容为空")
         
+        # A concurrent source edit, disable, or replacement invalidates this job.
+        db.refresh(ks, with_for_update=True)
+        if ks.status == "stale" or not ks.enabled or ks.index_generation != generation:
+            return
+
         # ── 阶段 2: 分块 + 索引存储 ──
         ks.status = "indexing"
-        ks.updated_at = datetime.datetime.utcnow()
+        ks.updated_at = utcnow()
         db.commit()
         
-        cfg = ks.config_json or {}
         original_filename = cfg.get("filename", os.path.basename(file_path))
         chunks = _chunk_text(text, original_filename)
+        import json as _json
         
         # 获取 domain_id
         from models.agent import Agent
         ag = db.query(Agent).filter(Agent.id == agent_id).first()
         dom_id = ag.domain_id if ag else None
         
-        # 删除该文件之前的旧 chunks
+        # Publish chunks and the indexed status in the same source-row-fenced
+        # transaction. A stale worker must never write after a newer generation
+        # has become active or interleave its chunks with the replacement.
+        db.refresh(ks, with_for_update=True)
+        if (ks.status != "indexing" or not ks.enabled
+                or ks.index_generation != generation):
+            return
+
+        # Replace only this source's chunks. Filenames are not unique within an
+        # Agent, so deleting by key prefix can erase another source's index.
         old_chunks = db.query(AgentMemory).filter(
             AgentMemory.agent_id == agent_id,
+            AgentMemory.owner_id == ks.owner_id,
             AgentMemory.memory_type == "document",
-            AgentMemory.key.like(f"{original_filename}_chunk_%"),
         ).all()
         for oc in old_chunks:
-            db.delete(oc)
-        db.commit()
+            try:
+                payload = _json.loads(oc.value or "{}")
+                belongs_to_source = int(payload.get("source_id") or 0) == ks_id
+            except (TypeError, ValueError, AttributeError):
+                belongs_to_source = False
+            if belongs_to_source:
+                db.delete(oc)
         
         # 存入新 chunks
-        import json as _json
         for key, chunk_text in chunks:
             mem = AgentMemory(
                 agent_id=agent_id,
@@ -354,8 +648,7 @@ def _process_document_async(ks_id: int, agent_id: int, file_path: str):
                 priority=5,
             )
             db.add(mem)
-        db.commit()
-        
+
         # ── 阶段 3: 完成 ──
         ks.status = "indexed"
         ks.config_json = {
@@ -363,7 +656,7 @@ def _process_document_async(ks_id: int, agent_id: int, file_path: str):
             "chunks": len(chunks),
             "total_chars": len(text),
         }
-        ks.updated_at = datetime.datetime.utcnow()
+        ks.updated_at = utcnow()
         db.commit()
         print(f"[upload] 文件处理完成: {file_path}, 分块数: {len(chunks)}, 总字符: {len(text)}")
         
@@ -371,15 +664,70 @@ def _process_document_async(ks_id: int, agent_id: int, file_path: str):
         print(f"[upload] 文件处理失败: {e}")
         try:
             ks = db.query(KnowledgeSource).filter(KnowledgeSource.id == ks_id).first()
-            if ks:
+            if (ks and ks.index_generation == generation
+                    and ks.status in ("processing", "indexing")):
                 ks.status = "failed"
                 ks.description = f"处理失败: {str(e)[:200]}"
-                ks.updated_at = datetime.datetime.utcnow()
+                ks.updated_at = utcnow()
                 db.commit()
         except Exception:
             pass
     finally:
         db.close()
+
+
+def recover_interrupted_document_indexes() -> int:
+    """Requeue durable local-file index state left by a process restart.
+
+    The source row and ``index_generation`` fence concurrent app replicas: each
+    recovery increments the generation under a row lock, so only the newest
+    scheduled worker can publish chunks. Unsafe or missing retained uploads are
+    made visibly failed instead of leaving a source stuck forever.
+    """
+    from database import SessionLocal
+
+    db = SessionLocal()
+    jobs: list[tuple[int, int, str, int]] = []
+    try:
+        source_ids = [row[0] for row in db.query(KnowledgeSource.id).filter(
+            KnowledgeSource.source_type == "local_file",
+            KnowledgeSource.enabled.is_(True),
+            KnowledgeSource.status.in_(("uploading", "processing", "indexing")),
+        ).order_by(KnowledgeSource.id.asc()).all()]
+        for source_id in source_ids:
+            source = db.query(KnowledgeSource).filter(
+                KnowledgeSource.id == source_id,
+            ).with_for_update().first()
+            if (not source or source.source_type != "local_file" or not source.enabled
+                    or source.status not in ("uploading", "processing", "indexing")):
+                db.rollback()
+                continue
+            file_path = _retained_upload_path(source, source.agent_id)
+            if not file_path:
+                source.status = "failed"
+                source.description = "处理失败: 重启恢复时原文件不存在或路径不安全"
+                source.updated_at = utcnow()
+                db.commit()
+                continue
+            source.index_generation = int(source.index_generation or 0) + 1
+            source.status = "uploading"
+            source.updated_at = utcnow()
+            jobs.append((source.id, source.agent_id, file_path, source.index_generation))
+            db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    finally:
+        db.close()
+
+    for source_id, agent_id, file_path, generation in jobs:
+        threading.Thread(
+            target=_process_document_async,
+            args=(source_id, agent_id, file_path, generation),
+            daemon=True,
+            name=f"knowledge-index-recovery-{source_id}-{generation}",
+        ).start()
+    return len(jobs)
 
 
 @router.post("/{agent_id}/knowledge-sources/upload")
@@ -389,10 +737,11 @@ def upload_file(
     file: UploadFile = File(...),
     name: str = Form(default=""),
     description: str = Form(default=""),
+    replace_source_id: int | None = Form(default=None),
     db: Session = Depends(get_db),
 ):
     """上传本地文件作为知识源（PDF/DOCX/TXT/MD/PY/JS/JSON），最大 10MB."""
-    owner_id = _uid(request)
+    owner_id = _source_owner(agent_id, request, db)
 
     # 验证文件扩展名
     if not file.filename:
@@ -415,9 +764,21 @@ def upload_file(
     if len(contents) == 0:
         raise HTTPException(status_code=400, detail="文件内容为空")
 
+    replacement = None
+    if replace_source_id is not None:
+        replacement = db.query(KnowledgeSource).filter(
+            KnowledgeSource.id == replace_source_id,
+            KnowledgeSource.agent_id == agent_id,
+            KnowledgeSource.owner_id == owner_id,
+        ).with_for_update().first()
+        if not replacement:
+            raise HTTPException(status_code=404, detail="待替换资料源不存在")
+        if replacement.status != "stale":
+            raise HTTPException(status_code=409, detail="仅索引已过期的资料源可以就地替换")
+
     # 安全文件名（防止路径遍历）
     safe_filename = _sanitize_filename(file.filename)
-    timestamp = int(datetime.datetime.utcnow().timestamp())
+    timestamp = int(utcnow().timestamp())
     stored_filename = f"{timestamp}_{safe_filename}"
 
     # 确保上传目录存在
@@ -437,34 +798,46 @@ def upload_file(
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"文件保存失败: {str(e)}")
 
-    # 创建知识源记录
-    ks = KnowledgeSource(
-        agent_id=agent_id,
-        owner_id=owner_id,
-        name=name or safe_filename,
-        source_type="local_file",
-        url=f"file://{file_path}",
-        config_json={"filename": safe_filename, "size_bytes": len(contents), "extension": ext},
-        enabled=True,
-        description=description,
-        status="uploading",
-        file_path=file_path,
-    )
-    db.add(ks)
+    if replacement:
+        ks = replacement
+        ks.index_generation += 1
+        ks.name = name or safe_filename
+        ks.source_type = "local_file"
+        ks.url = f"file://{file_path}"
+        ks.config_json = {"filename": safe_filename, "size_bytes": len(contents), "extension": ext}
+        ks.description = description
+        ks.status = "uploading"
+        ks.file_path = file_path
+        ks.updated_at = utcnow()
+    else:
+        ks = KnowledgeSource(
+            agent_id=agent_id,
+            owner_id=owner_id,
+            name=name or safe_filename,
+            source_type="local_file",
+            url=f"file://{file_path}",
+            config_json={"filename": safe_filename, "size_bytes": len(contents), "extension": ext},
+            enabled=True,
+            description=description,
+            status="uploading",
+            file_path=file_path,
+        )
+        db.add(ks)
     db.commit()
     db.refresh(ks)
 
     # 启动后台处理
-    t = threading.Thread(target=_process_document_async, args=(ks.id, agent_id, file_path), daemon=True)
+    t = threading.Thread(target=_process_document_async,
+                         args=(ks.id, agent_id, file_path, ks.index_generation), daemon=True)
     t.start()
 
-    return {"ok": True, "source": ks.to_dict()}
+    return {"ok": True, "source": _source_dict(ks, agent_id)}
 
 
 @router.get("/{agent_id}/knowledge-sources/{source_id}/status")
 def get_source_status(agent_id: int, source_id: int, request: Request, db: Session = Depends(get_db)):
     """查询资料源的索引/处理状态."""
-    owner_id = _uid(request)
+    owner_id = _source_owner(agent_id, request, db)
     ks = db.query(KnowledgeSource).filter(
         KnowledgeSource.id == source_id,
         KnowledgeSource.agent_id == agent_id,
@@ -485,6 +858,7 @@ def get_source_status(agent_id: int, source_id: int, request: Request, db: Sessi
         "chunks": chunks_count,
         "filename": cfg.get("filename", ks.name),
         "file_path": ks.file_path,
+        "refreshable": _retained_upload_path(ks, agent_id) is not None,
         "created_at": ks.created_at.isoformat() if ks.created_at else None,
         "updated_at": ks.updated_at.isoformat() if ks.updated_at else None,
     }
@@ -508,17 +882,19 @@ def list_memories(
 ):
     """获取 Agent 的记忆列表，支持按渠道/会话/类型/key/域过滤."""
     owner_id = _uid(request)
+    limit = _validated_memory_limit(limit, 50)
+    now = utcnow()
     q = db.query(AgentMemory).filter(
         AgentMemory.agent_id == agent_id,
         AgentMemory.owner_id == owner_id,
+        (AgentMemory.expires_at.is_(None) | (AgentMemory.expires_at > now)),
     )
-    # 域隔离：优先用参数 domain_id，否则自动从 agent 获取
-    if domain_id is not None:
-        q = q.filter(AgentMemory.domain_id == domain_id)
+    # Even an explicit query parameter must match the Agent's configured domain.
+    ag_domain = _memory_domain_for_agent(agent_id, domain_id, db)
+    if ag_domain is not None:
+        q = q.filter(AgentMemory.domain_id == ag_domain)
     else:
-        ag_domain = _get_agent_domain_id(agent_id, db)
-        if ag_domain is not None:
-            q = q.filter(AgentMemory.domain_id == ag_domain)
+        q = q.filter(AgentMemory.domain_id.is_(None))
     if channel:
         q = q.filter(AgentMemory.channel == channel)
     if session_id:
@@ -529,15 +905,8 @@ def list_memories(
         q = q.filter(AgentMemory.key == key)
 
     # 清理已过期记忆
-    now = datetime.datetime.utcnow()
-    expired = db.query(AgentMemory).filter(
-        AgentMemory.agent_id == agent_id,
-        AgentMemory.expires_at.isnot(None),
-        AgentMemory.expires_at < now,
-    ).all()
-    for e in expired:
-        db.delete(e)
-    if expired:
+    cleaned = _cleanup_expired_memory_batch(db, agent_id, owner_id, now)
+    if cleaned:
         db.commit()
 
     memories = q.order_by(AgentMemory.priority.desc(), AgentMemory.updated_at.desc()).limit(limit).all()
@@ -565,10 +934,8 @@ def upsert_memory(agent_id: int, payload: dict, request: Request, db: Session = 
     value = payload["value"] if isinstance(payload["value"], str) else _json.dumps(payload["value"], ensure_ascii=False)
     ttl = payload.get("ttl_seconds")
 
-    # 自动获取 domain_id（优先使用 payload 中的，否则从 agent 获取）
-    dom_id = payload.get("domain_id")
-    if dom_id is None:
-        dom_id = _get_agent_domain_id(agent_id, db)
+    # Memory rows stay inside the Agent's configured domain; don't trust caller scope.
+    dom_id = _memory_domain_for_agent(agent_id, payload.get("domain_id"), db)
 
     # upsert: 同 agent + key 去重
     existing = db.query(AgentMemory).filter(
@@ -584,9 +951,9 @@ def upsert_memory(agent_id: int, payload: dict, request: Request, db: Session = 
         existing.domain_id = dom_id
         existing.priority = payload.get("priority", existing.priority)
         existing.ttl_seconds = ttl
-        existing.expires_at = (datetime.datetime.utcnow() + datetime.timedelta(seconds=ttl)) if ttl else None
+        existing.expires_at = (utcnow() + datetime.timedelta(seconds=ttl)) if ttl else None
         existing.session_id = payload.get("session_id", existing.session_id)
-        existing.updated_at = datetime.datetime.utcnow()
+        existing.updated_at = utcnow()
         mem = existing
     else:
         mem = AgentMemory(
@@ -600,7 +967,7 @@ def upsert_memory(agent_id: int, payload: dict, request: Request, db: Session = 
             memory_type=mtype,
             priority=payload.get("priority", 5),
             ttl_seconds=ttl,
-            expires_at=(datetime.datetime.utcnow() + datetime.timedelta(seconds=ttl)) if ttl else None,
+            expires_at=(utcnow() + datetime.timedelta(seconds=ttl)) if ttl else None,
         )
         db.add(mem)
 
@@ -629,22 +996,31 @@ def delete_memory(agent_id: int, memory_id: int, request: Request, db: Session =
 def memory_channels(agent_id: int, request: Request, db: Session = Depends(get_db)):
     """获取该 Agent 的跨渠道记忆统计（按域隔离）."""
     owner_id = _uid(request)
-    q = db.query(AgentMemory).filter(
+    now = utcnow()
+    q = db.query(
+        AgentMemory.channel, AgentMemory.memory_type, func.count(AgentMemory.id),
+    ).filter(
         AgentMemory.agent_id == agent_id,
         AgentMemory.owner_id == owner_id,
+        (AgentMemory.expires_at.is_(None) | (AgentMemory.expires_at > now)),
     )
     ag_domain = _get_agent_domain_id(agent_id, db)
     if ag_domain is not None:
         q = q.filter(AgentMemory.domain_id == ag_domain)
-    memories = q.all()
+    else:
+        q = q.filter(AgentMemory.domain_id.is_(None))
+    grouped_counts = q.group_by(AgentMemory.channel, AgentMemory.memory_type).all()
     stats = {}
-    for m in memories:
-        ch = m.channel
+    total = 0
+    for channel, memory_type, count in grouped_counts:
+        ch = channel
         if ch not in stats:
             stats[ch] = {"total": 0, "types": {}}
-        stats[ch]["total"] += 1
-        stats[ch]["types"][m.memory_type] = stats[ch]["types"].get(m.memory_type, 0) + 1
-    return {"agent_id": agent_id, "channels": stats, "total": len(memories)}
+        count = int(count)
+        stats[ch]["total"] += count
+        stats[ch]["types"][memory_type] = count
+        total += count
+    return {"agent_id": agent_id, "channels": stats, "total": total}
 
 
 @router.post("/{agent_id}/memory/search")
@@ -653,23 +1029,23 @@ def search_memory(agent_id: int, payload: dict, request: Request, db: Session = 
     import json as _json
 
     owner_id = _uid(request)
+    now = utcnow()
     q_text = payload.get("query", "")
     channel = payload.get("channel")
     mtype = payload.get("memory_type")
-    limit = payload.get("limit", 10)
+    limit = _validated_memory_limit(payload.get("limit"), 10)
 
     q = db.query(AgentMemory).filter(
         AgentMemory.agent_id == agent_id,
         AgentMemory.owner_id == owner_id,
+        (AgentMemory.expires_at.is_(None) | (AgentMemory.expires_at > now)),
     )
-    # 域隔离
-    dom_id = payload.get("domain_id")
-    if dom_id is not None:
-        q = q.filter(AgentMemory.domain_id == dom_id)
+    # Domain cannot be selected per request; it is an Agent-level boundary.
+    ag_domain = _memory_domain_for_agent(agent_id, payload.get("domain_id"), db)
+    if ag_domain is not None:
+        q = q.filter(AgentMemory.domain_id == ag_domain)
     else:
-        ag_domain = _get_agent_domain_id(agent_id, db)
-        if ag_domain is not None:
-            q = q.filter(AgentMemory.domain_id == ag_domain)
+        q = q.filter(AgentMemory.domain_id.is_(None))
     if channel:
         q = q.filter(AgentMemory.channel == channel)
     if mtype:
@@ -680,12 +1056,9 @@ def search_memory(agent_id: int, payload: dict, request: Request, db: Session = 
         )
 
     # 清理过期
-    now = datetime.datetime.utcnow()
-    db.query(AgentMemory).filter(
-        AgentMemory.expires_at.isnot(None),
-        AgentMemory.expires_at < now,
-    ).delete()
-    db.commit()
+    cleaned = _cleanup_expired_memory_batch(db, agent_id, owner_id, now)
+    if cleaned:
+        db.commit()
 
     results = q.order_by(AgentMemory.priority.desc()).limit(limit).all()
     return {
@@ -714,35 +1087,14 @@ def load_recent_memories(agent_id: int, payload: dict | None = None, request: Re
     if not ag:
         raise HTTPException(status_code=404, detail="Agent 不存在")
 
-    recent_since = datetime.utcnow() - timedelta(days=days)
+    recent_since = utcnow() - timedelta(days=days)
     capabilities = (ag.model_config_json or {}).get("capabilities", [])
 
-    # 同 domain_id（含 null）的最近记忆
-    mem_q = db.query(AgentMemory).filter(
-        AgentMemory.owner_id == owner_id,
-        AgentMemory.created_at >= recent_since,
+    from services.recent_memory_query import recent_capability_memories
+    loaded_memories = recent_capability_memories(
+        db, owner_id=owner_id, domain_id=ag.domain_id,
+        capabilities=capabilities, recent_since=recent_since, limit=limit,
     )
-    if ag.domain_id is not None:
-        mem_q = mem_q.filter(
-            (AgentMemory.domain_id == ag.domain_id) | (AgentMemory.domain_id.is_(None))
-        )
-    else:
-        mem_q = mem_q.filter(AgentMemory.domain_id.is_(None))
-
-    loaded_memories = mem_q.order_by(
-        AgentMemory.priority.desc(), AgentMemory.created_at.desc()
-    ).limit(limit).all()
-
-    # 按 capability 过滤：记忆的 key/value 包含 capability 关键词
-    if capabilities:
-        filtered = []
-        for m in loaded_memories:
-            search_text = (m.key + " " + (m.value or "")).lower()
-            for cap in capabilities:
-                if cap.lower() in search_text:
-                    filtered.append(m)
-                    break
-        loaded_memories = filtered
 
     results = [m.to_dict() for m in loaded_memories]
     return {

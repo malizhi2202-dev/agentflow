@@ -1,6 +1,7 @@
 """Agent ORM 模型."""
+from time_utils import utcnow
 import datetime
-from sqlalchemy import String, Integer, DateTime, Text, JSON, ForeignKey
+from sqlalchemy import String, Integer, DateTime, Text, JSON, ForeignKey, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 from models import Base
 
@@ -9,12 +10,15 @@ from models import Base
 # langchain/langgraph/autogen/crewai 已从白名单清除（v24-doc-refresh D8）——
 # 它们不再作为运行时表述；存量行读侧不受影响（白名单只在创建/更新的**写路径**校验）。
 SUPPORTED_RUNTIMES = frozenset({
-    "hermes", "dsh", "codex", "custom",
+    "hermes", "dsh", "codex", "claude_code", "custom",
 })
 
 
 class Agent(Base):
     __tablename__ = "agents"
+    __table_args__ = (
+        UniqueConstraint("workspace_id", "system_key", name="ux_agents_workspace_system_key"),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     owner_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
@@ -25,6 +29,19 @@ class Agent(Base):
     description: Mapped[str] = mapped_column(Text, default="")
     # D8：默认不再是 langgraph（旧宇宙）；留空=未选，创建 API 必填校验。
     runtime: Mapped[str] = mapped_column(String(32), default="")
+    # Optional concrete discovered machine/CLI row; not yet exposed in UI until
+    # the remote executor can complete and report task runs end to end.
+    runtime_registry_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
+    # Optional explicit workspace runtime profile. Legacy Agents remain unscoped.
+    workspace_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("workspaces.id", ondelete="SET NULL"), nullable=True, index=True,
+    )
+    # Built-in workspace identity. Display names are editable; this key is not.
+    system_key: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    runtime_profile_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("workspace_runtime_profiles.id", ondelete="RESTRICT"),
+        nullable=True, index=True,
+    )
     model_provider: Mapped[str] = mapped_column(String(64), nullable=False)
     model_name: Mapped[str] = mapped_column(String(128), nullable=False)
     model_config_json: Mapped[dict] = mapped_column(JSON, default=dict)
@@ -54,15 +71,19 @@ class Agent(Base):
     thinking_level: Mapped[str | None] = mapped_column(String(16), nullable=True)
     service_tier: Mapped[str | None] = mapped_column(String(16), nullable=True)
     composio_toolkit_allowlist: Mapped[list | None] = mapped_column(JSON, nullable=True)
-    visibility: Mapped[str] = mapped_column(String(16), default="private")
+    visibility: Mapped[str] = mapped_column(String(16), default="private", server_default="private")
     project_count: Mapped[int] = mapped_column(Integer, default=0)
-    created_at: Mapped[datetime.datetime] = mapped_column(DateTime, default=datetime.datetime.utcnow)
-    updated_at: Mapped[datetime.datetime] = mapped_column(DateTime, default=datetime.datetime.utcnow)
+    created_at: Mapped[datetime.datetime] = mapped_column(DateTime, default=utcnow)
+    updated_at: Mapped[datetime.datetime] = mapped_column(DateTime, default=utcnow)
 
     def to_dict(self) -> dict:
         return {
             "id": self.id, "owner_id": self.owner_id, "name": self.name,
             "description": self.description, "runtime": self.runtime,
+            "runtime_registry_id": self.runtime_registry_id,
+            "workspace_id": self.workspace_id,
+            "system_key": self.system_key,
+            "runtime_profile_id": self.runtime_profile_id,
             "model_provider": self.model_provider, "model_name": self.model_name,
             "model_config_json": self.model_config_json or {},
             "workflow_id": self.workflow_id,

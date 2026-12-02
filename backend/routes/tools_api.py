@@ -5,6 +5,7 @@ import zipfile
 from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 from database import get_db
+from models.tool import Tool
 from services.tool_service import (
     ToolPayloadError, create_tool, get_tool, list_tools, update_tool, delete_tool, disable_tool,
 )
@@ -33,6 +34,28 @@ def api_list_tools(type: str | None = None, status: str | None = None, request: 
     tools = list_tools(db, _user(request), type, status)
     # 列表不带 files_json（技能包会让响应到 MB 级），只给 files_count；详情接口再取全文
     return {"tools": [t.to_dict(with_files=False) for t in tools], "total": len(tools)}
+
+
+@router.get("/catalog")
+def api_tool_catalog(type: str | None = None, request: Request = None,
+                     db: Session = Depends(get_db)):
+    """Safe picker catalog for tools the current user may mount on their own Agent."""
+    user = _user(request)
+    query = db.query(Tool).filter(Tool.status == "active")
+    if type:
+        query = query.filter(Tool.type == type)
+    if user.get("role") != "admin":
+        from services.agent_execution_context import tool_access_filter
+        query = query.filter(tool_access_filter(db, user["id"]))
+    tools = query.order_by(Tool.name.asc(), Tool.id.asc()).all()
+    # Never use Tool.to_dict here: its normal owner view contains MCP host
+    # credentials, permissions and configuration that a mount picker does not need.
+    return {"tools": [{
+        "id": tool.id,
+        "name": tool.name,
+        "type": tool.type,
+        "description": tool.description or "",
+    } for tool in tools], "total": len(tools)}
 
 
 @router.post("")

@@ -10,8 +10,8 @@
  * 一次点击不落库。
  */
 import { useState } from 'react';
-import { Trash2, Copy } from 'lucide-react';
-import { Section, Unwired } from './Section';
+import { Trash2 } from 'lucide-react';
+import { Section } from './Section';
 import { F } from './fields';
 import AgentProbePanel from '../AgentProbePanel';
 import ConfirmDialog from '../ConfirmDialog';
@@ -24,9 +24,6 @@ export function ProbeSection() {
       extra={<span className="chip info">数据源 · /api/control-plane/probes</span>}
     >
       <AgentProbePanel />
-      <Unwired>
-        探活配置暂不支持修改；系统会按服务地址自动推导健康检查。
-      </Unwired>
     </Section>
   );
 }
@@ -80,24 +77,10 @@ export function DangerSection({ agentId, agentName, onDelete }: {
               </button>
             </td>
           </tr>
-          <tr>
-            <td>复制为新 Agent</td>
-            <td>拷 persona / 指令 / 闸门；env 值与 MCP 配置从不复制（敏感值属各自所有权）。</td>
-            <td><span className="chip">不影响本实例</span></td>
-            <td style={{ textAlign: 'right' }}>
-              <button type="button" className="btn btn-sm" disabled title="后端无复制端点">
-                <Copy size={12} /> 复制
-              </button>
-            </td>
-          </tr>
         </tbody>
       </table>
 
       {error ? <p role="alert" style={F.err}>{error}</p> : null}
-
-      <Unwired>
-        归档与「删除前检查」暂不支持；本区只提供真实的删除动作。
-      </Unwired>
 
       <ConfirmDialog
         open={confirming}

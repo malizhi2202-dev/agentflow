@@ -3,10 +3,11 @@ import os
 import json
 from fastapi import APIRouter, Depends, Request, HTTPException, Response
 from sqlalchemy.orm import Session
-from config import get_prompts_dir, set_current_project, discover_projects, CURRENT_PROJECT
+from config import get_prompts_dir, get_specs_dir, set_current_project, discover_projects, CURRENT_PROJECT
 from auth import get_current_user, has_permission, write_audit, is_admin
 from database import get_db
 from services import declarative
+from time_utils import utcnow
 
 router = APIRouter()
 
@@ -16,7 +17,7 @@ def _prompts_dir() -> str:
 
 
 def _roles_file() -> str:
-    return os.path.join(_specs_parent(), "roles.json")
+    return os.path.join(os.path.dirname(get_specs_dir()), ".specs", "roles.json")
 
 
 # ═══════════════════════════════════════════
@@ -170,14 +171,66 @@ _security_config = dict(DEFAULT_SECURITY)
 
 
 @router.get("/api/admin/security-config")
-def api_get_security_config(request: Request = None):
+def api_get_security_config(request: Request):
+    get_current_user(request)
     return {"config": _security_config}
 
 
 @router.put("/api/admin/security-config")
-def api_update_security_config(payload: dict, request: Request = None):
+def api_update_security_config(payload: dict, request: Request):
     global _security_config
+    user = get_current_user(request)
+    if not is_admin(user):
+        raise HTTPException(status_code=403, detail="仅管理员可以修改全局安全配置")
     for k, v in payload.items():
         if k in _security_config:
             _security_config[k] = v
     return {"config": _security_config, "status": "saved"}
+
+
+@router.get("/api/admin/task-identifier-config")
+def get_task_identifier_config(request: Request, db: Session = Depends(get_db)):
+    """Read the shared task prefix; identifiers are safe to show to all users."""
+    user = get_current_user(request)
+    from models.workspace import Workspace
+    from models.task_identifier_config import TaskIdentifierConfig
+    from services.task_identifiers import DEFAULT_TASK_IDENTIFIER_PREFIX
+
+    workspace = db.query(Workspace).filter_by(slug="default").first()
+    row = db.query(TaskIdentifierConfig).filter_by(id=1).first()
+    return {"prefix": workspace.issue_prefix if workspace else
+            row.prefix if row else DEFAULT_TASK_IDENTIFIER_PREFIX,
+            "can_edit": is_admin(user)}
+
+
+@router.put("/api/admin/task-identifier-config")
+def update_task_identifier_config(payload: dict, request: Request,
+                                  db: Session = Depends(get_db)):
+    user = get_current_user(request)
+    if not is_admin(user):
+        raise HTTPException(status_code=403, detail="仅管理员可以修改任务编号前缀")
+    from models.collab import WorkItem
+    from models.task_identifier_config import TaskIdentifierConfig
+    from services.task_identifiers import validate_task_identifier_prefix
+    from services.workspaces import lock_default_workspace
+
+    try:
+        prefix = validate_task_identifier_prefix(payload.get("prefix"))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    row = db.query(TaskIdentifierConfig).filter_by(id=1).with_for_update().first()
+    if row is None:
+        row = TaskIdentifierConfig(id=1, prefix=prefix, updated_by=user["id"])
+        db.add(row)
+    else:
+        row.prefix = prefix
+        row.updated_by = user["id"]
+    row.updated_at = utcnow()
+    workspace = lock_default_workspace(db)
+    workspace.issue_prefix = prefix
+    db.query(WorkItem).filter_by(workspace_id=workspace.id).update(
+        {WorkItem.identifier_prefix: prefix}, synchronize_session=False)
+    db.commit()
+    write_audit(user, "project:write", "task-identifier-prefix", "config",
+                f"更新任务编号前缀为 {prefix}", request=request)
+    return {"prefix": prefix, "can_edit": True, "status": "saved"}

@@ -9,9 +9,7 @@ from unittest.mock import patch
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 os.environ.setdefault("ENCRYPTION_KEY", "test-key-for-ci-32bytes!!")
 
-from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
-from sqlalchemy.pool import StaticPool
 
 import auth
 import config
@@ -19,8 +17,9 @@ import database
 from models import Base
 from models.agent import Agent
 from passwords import hash_password
-from services import agent_card, cluster_store, session_service
+from services import agent_card, cluster_store, session_service, user_store
 from services.encryption_service import encrypt
+from tests._mysql_harness import reset_mysql_test_engine
 
 PW = "correct-horse-battery-staple"
 SECRET = "sk-super-secret-should-never-leak"
@@ -37,16 +36,14 @@ class _Base(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.users_file = os.path.join(self.tmp.name, "users.json")
         self.audit_file = os.path.join(self.tmp.name, "audit.jsonl")
-        self.engine = create_engine(
-            "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
-        )
-        Base.metadata.create_all(self.engine)
+        self.engine = reset_mysql_test_engine()
         self.Session = sessionmaker(bind=self.engine, autocommit=False, autoflush=False)
         self._patchers = [
             patch.object(auth, "_users_file", return_value=self.users_file),
             patch.object(auth, "_audit_file", return_value=self.audit_file),
             patch.object(session_service, "SessionLocal", self.Session),
             patch.object(cluster_store, "SessionLocal", self.Session),
+            patch.object(user_store, "SessionLocal", self.Session),
             patch.object(database, "SessionLocal", self.Session),
             patch.object(config, "DEPLOY_MODE", "localhost"),
             patch.object(config, "AUTH_DEBUG_HEADER_ENABLED", False),
@@ -75,7 +72,6 @@ class _Base(unittest.TestCase):
         self._app.dependency_overrides.pop(self._get_db, None)
         for p in reversed(self._patchers):
             p.stop()
-        self.engine.dispose()
         self.tmp.cleanup()
 
     def _agent(self, owner="alice", name="写作助手", status="standby"):
@@ -129,6 +125,9 @@ class TestCardShape(_Base):
 
 
 class TestCardRoute(_Base):
+    def test_login_user_store_uses_the_isolated_test_database(self):
+        self.assertIs(user_store.SessionLocal, self.Session)
+
     def test_requires_identity(self):
         from fastapi.testclient import TestClient
         from main import app as app_

@@ -1,0 +1,237 @@
+INFO:     Started server process [2258473]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+INFO:     Uvicorn running on http://127.0.0.1:35437 (Press CTRL+C to quit)
+[exec] 执行隔离契约：{'tier': 'inproc', 'ttl_seconds': 300, 'retain': False, 'egress_allowlist': [], 'cpu_limit': None, 'memory_mb': None, 'egress_enforced': False}
+[deploy] 模式=localhost · 可信代理=无 · 网段=无 · TLS=False · 会话 cookie=af_session
+[deploy] ⚠ 非 TLS：会话 cookie 退化为 af_session（__Host- 前缀需要 Secure）
+[monitor] 启动中... 数据源: .specs/ 扫描间隔: 5s
+[migrate] 已应用 208 个迁移: 001_agent_memories_domain_id, 002_knowledge_sources_status_file_path, 003_knowledge_tags, 004_knowledge_source_tags, 005_scheduled_tasks, 006_auth_sessions, 007_cluster_state, 008_alerts_and_queue_merge, 009_collab_layer, 010_teams_and_squads, 011_trace_spans_observability, 012_declarative_api, 013_rsi_governance, 014_rsi_review_and_switches, 015_attribution_columns, 016_domain_attribution_policy, 017_agent_prompt_fields, 018_users_and_audit_tables, 019_decision_and_finetune, 019_runtime_registry, 020_tool_skill_files, 021_tool_skill_files_longtext, 022_tool_config_and_squad_role, 023_agent_extra_fields, 024_agent_tools, 025_automations_center, 026_memory_dimensions_and_manifests, 027_improvement_proposals_rename, 028_governance_ledgers, 029_automation_kind_and_keys, 030_golden_sets, 031_rsi_switch_reason, 032_rsi_global_switch, 033_squad_shape, 034_queue_shape, 035_automation_shape, 036_collab_receipts, 037_im_bindings, 038_decision_model_base_url, 039_project_tasks_and_lead, 040_team_execution_profile, 041_migrate_squads_into_teams, 042_agent_scene_binding, 043_unified_team_agent_roster, 044_remove_known_mysql_test_teams, 045_work_item_comments, 046_agent_action_receipts, 047_team_display_names, 048_human_team_roles, 049_unique_task_run_id, 050_task_run_conversation, 051_task_run_cancellation, 052_task_status_events, 053_resource_visibility, 054_conversation_project, 055_task_run_lease, 056_message_tool_trace, 057_task_run_state_intent, 058_conversation_archive, 059_chat_runs, 060_chat_run_cancellation, 061_project_memory_spaces, 062_memory_space_entries, 063_project_memory_documents, 064_decision_model_scope_and_secret, 065_message_chat_triage, 066_chat_run_execution_mode, 067_chat_events, 068_scene_runs, 069_project_members, 070_work_item_comment_threads, 071_work_item_run_leases, 072_project_resources, 073_runtime_executor_identity, 074_remote_execution_leases, 075_execution_events, 076_local_directory_resources, 077_editable_task_comments, 078_coalesced_comment_inputs, 079_automation_run_inputs, 080_scene_offline_queue, 081_automation_offline_queue, 082_domain_finetune_opt_in, 083_project_resource_identity_hash, 084_finetune_dataset_snapshot, 085_scene_node_checkpoints, 086_automation_schedule_retries, 087_automation_inbox_reference, 088_finetune_execution, 089_project_file_operations, 090_finetune_evaluation, 091_finetune_evaluation_sets, 092_decision_model_versions, 093_domain_scoped_decision_eval_sets, 094_automation_collaborators_and_originators, 095_work_item_child_stages, 096_automation_run_idempotency, 097_team_legacy_squad_identity, 098_task_saved_views, 099_task_metadata, 100_project_planning, 101_team_run_provenance, 102_task_start_date, 103_task_position, 104_task_priority_level, 105_task_revision, 106_knowledge_source_index_generation, 107_scene_chat_message_idempotency, 108_scene_run_cancellation, 109_scene_node_tool_receipts, 110_task_page_sort_indexes, 111_agent_rsi_memory_mounts, 112_rsi_memory_run_snapshots, 113_memory_source_run_fingerprints, 114_remote_executor_prompt_sources, 115_channel_callback_receipts, 116_channel_conversation_identity, 117_automation_delivery_replay, 118_channel_callback_claims, 119_channel_outbound_deliveries, 120_task_identifier_prefix, 121_workspace_scoped_task_identifiers, 122_conversation_workspace_context, 123_approval_workspace_context, 124_automation_run_workspace_context, 125_public_knowledge_source_mounts, 126_scene_run_project_workspace_context, 127_automation_delivery_workspace_context, 128_task_status_catalog, 129_user_profile_preferences, 130_notification_preferences, 131_workspace_editable_details, 132_workspace_invitations, 133_workspace_share_links, 134_task_run_transcript_project_snapshot, 135_automation_workspace_ownership, 136_automation_replay_idempotency, 137_automation_manual_run_idempotency_bytes, 138_agent_visibility, 139_inbox_actor_snapshot, 140_project_workspace_scope, 141_workspace_file_cleanup_ledger, 142_scene_run_workspace_fence, 143_inbox_notification_events, 144_chat_session_pinning, 145_chat_unread_cursor, 146_work_item_comment_reactions, 147_work_item_reactions, 148_agent_tool_enabled, 149_workspace_mcp, 150_agent_upload_cleanup_ledger, 151_finetune_source_consent, 152_finetune_artifact_cleanup_ledger, 153_finetune_training_labels, 154_chat_agent_pinning, 155_chat_turn_agent, 156_chat_run_priority, 157_chat_run_clear_history, 158_chat_draft_restores, 159_chat_run_draft_restore_reason, 160_workspace_runtime_profiles, 161_agent_workspace_runtime_profile, 162_runtime_registry_profile_identity, 163_workspace_quick_actions, 164_comment_quick_action_attribution, 165_product_feedback, 166_chat_decision_model_opt_in, 167_decision_probe_latency, 168_work_item_run_runtime_identity, 169_cli_login_grants, 170_task_view_preferences, 171_remote_runtime_usage, 172_runtime_custom_name, 173_conversation_swarms, 174_client_usage_daily, 175_instance_telemetry_state, 176_instance_telemetry_run_indexes, 177_runtime_model_discovery, 178_task_attachments, 179_project_resource_labels_positions, 180_work_item_source_contexts, 181_work_item_comment_attachments, 182_work_item_source_attachment_copies, 183_work_item_source_context_request_keys, 184_work_item_run_action_scope, 185_work_item_source_context_object_intents, 186_runtime_update_requests, 187_runtime_local_skill_requests, 188_runtime_local_skill_import_actions, 189_user_onboarding, 190_workspace_system_agent_identity, 191_workspace_plugin_packages, 192_chat_run_runtime_attribution, 193_group_conversation_members, 194_chat_message_quick_actions, 195_chat_agent_workspace_pins, 196_plugin_installation_lifecycle, 197_group_message_identity, 198_group_access_grants, 199_group_message_mention_all, 200_group_request_nodes, 201_group_execution_scope, 202_conversation_attachments, 203_group_routing, 204_group_model_connections, 205_automation_project_binding, 206_group_auto_routing, 207_group_decisions
+[auth] 已将 2 个旧账号导入 MySQL
+[monitor] 数据库表已就绪
+[monitor] 默认域 '默认域' 已创建
+[runtime-watcher] 启动，监控 /tmp/agentflow-group-real-x8e2_oy8/workspace/.specs
+[alert_service] 告警服务已启动（每30s检测，告警落表）
+[telemetry] self-host instance snapshots disabled via DO_NOT_TRACK
+[cron] 定时任务调度器已启动，每 30s 检查一次
+INFO:     127.0.0.1:51228 - "GET /api/auth/me HTTP/1.1" 401 Unauthorized
+INFO:     127.0.0.1:36308 - "GET /api/auth/me HTTP/1.1" 401 Unauthorized
+INFO:     127.0.0.1:36326 - "GET /api/auth/me HTTP/1.1" 401 Unauthorized
+INFO:     127.0.0.1:36298 - "GET /api/config HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36342 - "GET /api/config HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36318 - "GET /api/config HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36352 - "GET /api/config HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36368 - "GET /api/auth/list HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36380 - "POST /api/auth/login HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36384 - "GET /api/config HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36396 - "GET /api/auth/me HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36412 - "GET /api/config HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36420 - "GET /api/auth/me HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36464 - "GET /api/alerts/count HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36448 - "GET /api/admin/workflow HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36434 - "GET /api/workspaces HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36466 - "POST /api/client-usage HTTP/1.1" 204 No Content
+INFO:     127.0.0.1:36498 - "GET /api/agents HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36484 - "GET /api/projects HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36506 - "GET /api/tasks?limit=500&offset=0 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36480 - "GET /api/inbox/unread-summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36530 - "GET /api/chat/groups HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36516 - "GET /api/chat/pending-runs?offset=0&limit=20 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36548 - "GET /api/runtimes HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36546 - "GET /api/chat/conversations HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36562 - "GET /api/chat/pinned-agents HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36584 - "GET /api/chat/pending-runs?offset=0&limit=20 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36574 - "GET /api/chat/groups HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36596 - "GET /api/chat/conversations HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36606 - "GET /api/chat/pinned-agents HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36616 - "GET /api/auth/me HTTP/1.1" 401 Unauthorized
+INFO:     127.0.0.1:36632 - "GET /api/auth/me HTTP/1.1" 401 Unauthorized
+INFO:     127.0.0.1:36610 - "GET /api/config HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36620 - "GET /api/config HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36652 - "GET /api/config HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36642 - "GET /api/config HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36666 - "GET /api/auth/list HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36680 - "POST /api/auth/login HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36692 - "GET /api/config HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36700 - "GET /api/auth/me HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36718 - "GET /api/auth/me HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36712 - "GET /api/config HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36760 - "GET /api/alerts/count HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36746 - "GET /api/admin/workflow HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36734 - "GET /api/workspaces HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36762 - "POST /api/client-usage HTTP/1.1" 204 No Content
+INFO:     127.0.0.1:36770 - "GET /api/inbox/unread-summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36778 - "GET /api/projects HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36788 - "GET /api/agents HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36804 - "GET /api/tasks?limit=500&offset=0 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36816 - "POST /api/agents HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36852 - "GET /api/runtimes HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36824 - "GET /api/chat/pending-runs?offset=0&limit=20 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36840 - "GET /api/chat/conversations HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36858 - "GET /api/chat/pinned-agents HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36838 - "GET /api/chat/groups HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36874 - "GET /api/chat/groups HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36922 - "GET /api/auth/me HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36936 - "GET /api/auth/me HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36906 - "GET /api/config HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36928 - "GET /api/config HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36878 - "GET /api/chat/pending-runs?offset=0&limit=20 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36890 - "GET /api/chat/pinned-agents HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36886 - "GET /api/chat/conversations HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36960 - "GET /api/alerts/count HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36944 - "GET /api/admin/workflow HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36940 - "GET /api/workspaces HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36966 - "GET /api/inbox/unread-summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36986 - "GET /api/agents HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36970 - "GET /api/projects HTTP/1.1" 200 OK
+INFO:     127.0.0.1:37000 - "GET /api/tasks?limit=500&offset=0 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:37044 - "GET /api/runtimes HTTP/1.1" 200 OK
+INFO:     127.0.0.1:37004 - "GET /api/chat/pending-runs?offset=0&limit=20 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:37032 - "GET /api/chat/conversations HTTP/1.1" 200 OK
+INFO:     127.0.0.1:37016 - "GET /api/chat/groups HTTP/1.1" 200 OK
+INFO:     127.0.0.1:37048 - "GET /api/chat/pinned-agents HTTP/1.1" 200 OK
+INFO:     127.0.0.1:37058 - "GET /api/chat/groups HTTP/1.1" 200 OK
+INFO:     127.0.0.1:37068 - "GET /api/chat/pending-runs?offset=0&limit=20 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:37070 - "GET /api/chat/conversations HTTP/1.1" 200 OK
+INFO:     127.0.0.1:37078 - "GET /api/chat/pinned-agents HTTP/1.1" 200 OK
+INFO:     127.0.0.1:37086 - "POST /api/chat/groups HTTP/1.1" 201 Created
+INFO:     127.0.0.1:37098 - "GET /api/workspaces/1/members HTTP/1.1" 200 OK
+INFO:     127.0.0.1:37126 - "GET /api/workspaces/1/members HTTP/1.1" 200 OK
+INFO:     127.0.0.1:37110 - "GET /api/chat/groups/1/members HTTP/1.1" 200 OK
+INFO:     127.0.0.1:37116 - "GET /api/chat/groups/1/agent-grants HTTP/1.1" 200 OK
+INFO:     127.0.0.1:44744 - "GET /api/chat/groups/1/members HTTP/1.1" 200 OK
+INFO:     127.0.0.1:44758 - "GET /api/chat/groups/1/agent-grants HTTP/1.1" 200 OK
+INFO:     127.0.0.1:44772 - "GET /api/chat/groups HTTP/1.1" 200 OK
+INFO:     127.0.0.1:37120 - "GET /api/chat/groups/1/unread HTTP/1.1" 200 OK
+INFO:     127.0.0.1:37106 - "GET /api/chat/groups/1/messages?limit=50 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:37132 - "GET /api/chat/groups/1/messages?limit=50 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:44766 - "GET /api/chat/groups/1/unread HTTP/1.1" 200 OK
+INFO:     127.0.0.1:44784 - "POST /api/chat/groups/1/members HTTP/1.1" 201 Created
+INFO:     127.0.0.1:44792 - "GET /api/chat/groups/1/events?workspace_id=1&since_id=0 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:44796 - "POST /api/chat/groups/1/members HTTP/1.1" 201 Created
+INFO:     127.0.0.1:44802 - "PUT /api/chat/groups/1/agent-grants/1 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:44804 - "GET /api/chat/groups/1/policy HTTP/1.1" 200 OK
+INFO:     127.0.0.1:44818 - "PUT /api/chat/groups/1/policy HTTP/1.1" 200 OK
+INFO:     127.0.0.1:44830 - "GET /api/chat/groups/1/routing-config HTTP/1.1" 200 OK
+INFO:     127.0.0.1:44832 - "PUT /api/chat/groups/1/routing-config HTTP/1.1" 200 OK
+INFO:     127.0.0.1:44848 - "POST /api/chat/groups/1/messages HTTP/1.1" 201 Created
+INFO:     127.0.0.1:44858 - "GET /api/chat/groups/1/messages?limit=100 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:44890 - "GET /api/chat/groups/1/members HTTP/1.1" 200 OK
+INFO:     127.0.0.1:44904 - "GET /api/chat/groups/1/agent-grants HTTP/1.1" 200 OK
+INFO:     127.0.0.1:44882 - "GET /api/chat/groups/1/unread HTTP/1.1" 200 OK
+INFO:     127.0.0.1:44874 - "POST /api/chat/groups/1/messages HTTP/1.1" 201 Created
+INFO:     127.0.0.1:44914 - "PUT /api/chat/groups/1/read HTTP/1.1" 200 OK
+INFO:     127.0.0.1:44916 - "GET /api/chat/groups/1/messages?limit=100&after_id=1 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:44920 - "GET /api/chat/groups/1/unread HTTP/1.1" 200 OK
+INFO:     127.0.0.1:44928 - "GET /api/chat/groups/1/members HTTP/1.1" 200 OK
+INFO:     127.0.0.1:44940 - "GET /api/chat/groups/1/agent-grants HTTP/1.1" 200 OK
+INFO:     127.0.0.1:44958 - "GET /api/chat/groups/1/requests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:44962 - "GET /api/chat/groups/1/routing-jobs HTTP/1.1" 200 OK
+INFO:     127.0.0.1:44966 - "GET /api/chat/groups/1/requests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:44970 - "GET /api/chat/groups/1/routing-jobs HTTP/1.1" 200 OK
+INFO:     127.0.0.1:44948 - "PUT /api/chat/groups/1/read HTTP/1.1" 200 OK
+INFO:     127.0.0.1:44984 - "GET /api/chat/groups/1/messages?limit=100&after_id=2 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:44996 - "GET /api/chat/groups/1/unread HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45000 - "GET /api/chat/groups/1/members HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45008 - "GET /api/chat/groups/1/agent-grants HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45026 - "GET /api/chat/conversations HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45016 - "GET /api/chat/groups HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45034 - "GET /api/chat/groups/1/unread HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45098 - "GET /api/workspaces/1/members HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45040 - "GET /api/workspaces/1/members HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45048 - "GET /api/chat/groups/1/messages?limit=50 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45062 - "GET /api/chat/groups/1/members HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45086 - "GET /api/chat/groups/1/unread HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45106 - "GET /api/chat/groups/1/members HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45072 - "GET /api/chat/groups/1/agent-grants HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45102 - "GET /api/chat/groups/1/messages?limit=50 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45112 - "GET /api/chat/groups/1/agent-grants HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45142 - "GET /api/chat/groups HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45146 - "GET /api/chat/conversations HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45114 - "GET /api/chat/groups/1/unread HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45126 - "GET /api/chat/groups/1/requests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45162 - "GET /api/chat/groups/1/routing-jobs HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45158 - "GET /api/chat/groups/1/requests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45148 - "GET /api/chat/groups/1/routing-jobs HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45166 - "GET /api/chat/groups/1/unread HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45180 - "GET /api/chat/groups/1/events?workspace_id=1&since_id=8 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45196 - "POST /api/chat/groups/1/requests/1/confirm HTTP/1.1" 403 Forbidden
+INFO:     127.0.0.1:45208 - "GET /api/chat/groups/1/messages?limit=100&after_id=2 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45228 - "GET /api/chat/groups/1/members HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45224 - "GET /api/chat/groups/1/unread HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45236 - "GET /api/chat/groups/1/agent-grants HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45246 - "POST /api/chat/groups/1/requests/1/confirm HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45278 - "GET /api/chat/groups/1/routing-jobs HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45262 - "GET /api/chat/groups/1/requests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45294 - "POST /api/chat/groups/1/requests/1/confirm HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45304 - "POST /api/chat/groups/1/requests/2/cancel HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45320 - "POST /api/chat/groups/1/requests/2/confirm HTTP/1.1" 409 Conflict
+INFO:     127.0.0.1:45336 - "GET /api/chat/groups/1/requests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45348 - "GET /api/chat/groups/1/routing-jobs HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45364 - "POST /api/chat/groups/1/requests/1/cancel HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45366 - "GET /api/chat/groups/1/requests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45376 - "GET /api/chat/groups/1/routing-jobs HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45382 - "POST /api/chat/groups/1/messages HTTP/1.1" 201 Created
+INFO:     127.0.0.1:45406 - "GET /api/chat/groups/1/messages?limit=100&after_id=2 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45396 - "GET /api/chat/groups/1/requests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45404 - "GET /api/chat/groups/1/messages?limit=100&after_id=2 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45398 - "GET /api/chat/groups/1/routing-jobs HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45414 - "GET /api/chat/groups/1/unread HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45422 - "GET /api/chat/groups/1/members HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45432 - "GET /api/chat/groups/1/agent-grants HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45440 - "GET /api/config HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45454 - "GET /api/auth/me HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45462 - "GET /api/auth/me HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45458 - "GET /api/config HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45472 - "GET /api/alerts/count HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45470 - "GET /api/admin/workflow HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45468 - "GET /api/workspaces HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45474 - "GET /api/inbox/unread-summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45500 - "GET /api/agents HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45484 - "GET /api/projects HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45502 - "GET /api/tasks?limit=500&offset=0 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45542 - "GET /api/runtimes HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45530 - "GET /api/chat/conversations HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45556 - "GET /api/chat/pinned-agents HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45512 - "GET /api/chat/pending-runs?offset=0&limit=20 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45522 - "GET /api/chat/groups HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45558 - "GET /api/chat/groups HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45560 - "GET /api/chat/conversations HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45564 - "GET /api/chat/pinned-agents HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45568 - "GET /api/chat/pending-runs?offset=0&limit=20 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45570 - "GET /api/chat/groups/1/unread HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45580 - "GET /api/workspaces/1/members HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45630 - "GET /api/workspaces/1/members HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45606 - "GET /api/chat/groups/1/members HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45608 - "GET /api/chat/groups/1/agent-grants HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45592 - "GET /api/chat/groups/1/messages?limit=50 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45620 - "GET /api/chat/groups/1/unread HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45682 - "GET /api/chat/conversations HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45644 - "GET /api/chat/groups/1/members HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45640 - "GET /api/chat/groups/1/messages?limit=50 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45708 - "GET /api/chat/pending-runs?offset=0&limit=20 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45666 - "GET /api/chat/groups HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45658 - "GET /api/chat/groups/1/agent-grants HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45692 - "GET /api/chat/groups/1/unread HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45706 - "GET /api/chat/groups/1/requests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45716 - "GET /api/chat/groups/1/routing-jobs HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45724 - "GET /api/chat/groups/1/requests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45740 - "GET /api/chat/groups/1/routing-jobs HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45748 - "GET /api/chat/groups/1/unread HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45756 - "GET /api/chat/groups/1/events?workspace_id=1&since_id=13 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45770 - "GET /api/chat/groups/1/requests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45782 - "GET /api/chat/groups/1/routing-jobs HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45798 - "POST /api/chat/groups/1/routing-jobs/1/confirm HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45802 - "GET /api/chat/groups/1/requests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45816 - "GET /api/chat/groups/1/routing-jobs HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45830 - "GET /api/chat/groups/1/messages?limit=100&after_id=3 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45822 - "POST /api/chat/groups/1/routing-jobs/1/confirm HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45856 - "GET /api/chat/groups/1/members HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45844 - "GET /api/chat/groups/1/unread HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45878 - "GET /api/chat/groups/1/requests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45872 - "GET /api/chat/groups/1/agent-grants HTTP/1.1" 200 OK
+INFO:     127.0.0.1:37588 - "GET /api/chat/groups/1/messages HTTP/1.1" 200 OK
+INFO:     Shutting down
+INFO:     Waiting for application shutdown.
+INFO:     Application shutdown complete.
+INFO:     Finished server process [2258473]

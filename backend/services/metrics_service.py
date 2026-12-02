@@ -1,4 +1,5 @@
 """监控聚合服务 — MySQL 明细 + Redis 5min bucket."""
+from time_utils import utcnow
 import json
 import time
 from sqlalchemy.orm import Session
@@ -22,10 +23,18 @@ def record_metric(db: Session, entity_type: str, entity_id: int, owner_id: str, 
         pass
 
 
-def get_metrics(db: Session, entity_type: str, entity_id: int, minutes: int = 60) -> dict:
+def get_metrics(db: Session, entity_type: str, entity_id: int, minutes: int = 60,
+                owner_id: str | None = None) -> dict:
     from datetime import datetime, timedelta
-    since = datetime.utcnow() - timedelta(minutes=minutes)
-    rows = db.query(MetricRaw).filter(MetricRaw.entity_type == entity_type, MetricRaw.entity_id == entity_id, MetricRaw.timestamp >= since).order_by(MetricRaw.timestamp.asc()).all()
+    since = utcnow() - timedelta(minutes=minutes)
+    query = db.query(MetricRaw).filter(
+        MetricRaw.entity_type == entity_type,
+        MetricRaw.entity_id == entity_id,
+        MetricRaw.timestamp >= since,
+    )
+    if owner_id is not None:
+        query = query.filter(MetricRaw.owner_id == owner_id)
+    rows = query.order_by(MetricRaw.timestamp.asc()).all()
     buckets = {}
     model_totals: dict[str, int] = {}
     for r in rows:
@@ -44,7 +53,7 @@ def get_metrics(db: Session, entity_type: str, entity_id: int, minutes: int = 60
 
 def get_global_metrics(db: Session, minutes: int = 60) -> dict:
     from datetime import datetime, timedelta
-    since = datetime.utcnow() - timedelta(minutes=minutes)
+    since = utcnow() - timedelta(minutes=minutes)
     rows = db.query(MetricRaw).filter(MetricRaw.timestamp >= since).all()
     by_user: dict[str, int] = {}
     by_entity: dict[str, int] = {}

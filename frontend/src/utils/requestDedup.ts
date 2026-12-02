@@ -7,6 +7,8 @@
  *   3. 手动穿透：invalidateCache() 强制刷新
  */
 
+import { getActiveWorkspaceId } from '../lib/workspaceContext';
+
 // ── 类型 ──────────────────────────────────────────────
 
 interface CacheEntry {
@@ -40,6 +42,20 @@ const inFlight = new Map<string, InFlightEntry>();
  * 用代际标记让旧代际的响应既不写缓存、也不被后续请求当作 in-flight 复用。
  */
 let generation = 0;
+let identityGeneration = 0;
+
+/** Invalidate data and pending results when the shared-cookie identity changes. */
+export function invalidateUserRequests(): void {
+  identityGeneration += 1;
+  generation += 1;
+  cache.clear();
+  inFlight.clear();
+}
+
+function requireCurrentIdentity(response: Response, identity: number): Response {
+  if (identity !== identityGeneration) throw new Error('Authentication changed');
+  return response;
+}
 
 /** 缓存 Map：key=标准化 URL → { promise, timestamp } */
 const cache = new Map<string, CacheEntry>();
@@ -65,6 +81,21 @@ function canonicalUrl(url: string): string {
   const raw = u.slice(qIdx + 1);
   const params = raw.split('&').filter(Boolean).sort();
   return base + '?' + params.join('&');
+}
+
+function workspaceCacheScope(url: string): string {
+  const workspaceId = getActiveWorkspaceId();
+  if (workspaceId === null) return '';
+  try {
+    const parsed = new URL(url, window.location.href);
+    if (parsed.origin === window.location.origin && parsed.pathname.startsWith('/api/')) {
+      return `workspace:${workspaceId} `;
+    }
+  } catch {
+    // Invalid or non-URL inputs fall back to the URL-only key; fetch will
+    // report the actual request error.
+  }
+  return '';
 }
 
 // ── LRU 淘汰 ──────────────────────────────────────────
@@ -93,14 +124,20 @@ export function dedupedFetch(url: string, options?: RequestInit): Promise<Respon
   // 缓存键必须带 method：GET /api/tasks 与 POST /api/tasks 是两件事。
   // 只用 URL 做键会让「写」命中「读」的缓存 → 写请求根本没发出去却返回成功（v20-ui-collab 用例抓到）。
   const method = (options?.method || 'GET').toUpperCase();
-  const key = `${method} ${canonicalUrl(url)}`;
-  const cacheable = method === 'GET';
+  // The workspace context wrapper injects X-Workspace-ID at fetch time, after
+  // this layer's de-duplication decision. Partition same-origin API caches by
+  // the selected workspace so a workspace switch cannot reuse an old result.
+  const key = `${method} ${workspaceCacheScope(url)}${canonicalUrl(url)}`;
+  const identity = identityGeneration;
+  const cacheable = method === 'GET' && options?.cache !== 'no-store';
+  // 写动作不能按URL合并：相同入口可能是两条独立任务/评论/派发。
+  if (!cacheable) return window.fetch(url, options).then(response => requireCurrentIdentity(response, identity));
 
   // 1. 查缓存（未过期；只对 GET 生效；旧代际一律视为失效）
   const cached = cacheable ? cache.get(key) : undefined;
   if (cached && cached.gen === generation && Date.now() - cached.timestamp < CACHE_TTL) {
     if (IS_DEV) console.debug(`[requestDedup] cache hit: ${key}`);
-    return cached.promise.then(r => r.clone());
+    return cached.promise.then(r => requireCurrentIdentity(r, identity).clone());
   }
   // 过期则清除
   if (cached) cache.delete(key);
@@ -109,7 +146,7 @@ export function dedupedFetch(url: string, options?: RequestInit): Promise<Respon
   const flying = inFlight.get(key);
   if (flying && flying.gen === generation) {
     if (IS_DEV) console.debug(`[requestDedup] in-flight hit: ${key}`);
-    return flying.promise.then(r => r.clone());
+    return flying.promise.then(r => requireCurrentIdentity(r, identity).clone());
   }
   if (flying) inFlight.delete(key);
 
@@ -123,9 +160,9 @@ export function dedupedFetch(url: string, options?: RequestInit): Promise<Respon
 
   // 完成后：移入缓存，移出 in-flight（仅在代际未变时；被 invalidate 过的响应作废）
   promise
-    .then(() => {
+    .then((response) => {
       if (inFlight.get(key)?.promise === promise) inFlight.delete(key);
-      if (cacheable && gen === generation) {
+      if (response.ok && gen === generation) {
         cache.set(key, { promise, timestamp: Date.now(), gen });
         evictIfNeeded();
       }
@@ -135,7 +172,7 @@ export function dedupedFetch(url: string, options?: RequestInit): Promise<Respon
       // 不缓存失败的请求
     });
 
-  return promise.then(r => r.clone());
+  return promise.then(r => requireCurrentIdentity(r, identity).clone());
 }
 
 /**
@@ -147,6 +184,7 @@ export async function safeFetch(
   options?: RequestInit,
   opts?: { redirectOn401?: boolean },
 ): Promise<SafeFetchResult> {
+  const identity = identityGeneration;
   try {
     const res = await dedupedFetch(url, options);
 
@@ -163,10 +201,14 @@ export async function safeFetch(
 
     if (!res.ok) {
       // 非 200，返回结构化错误
-      return { ok: false, status: res.status, error: `Server error: ${res.status}` };
+      const data = await res.json().catch(() => null);
+      requireCurrentIdentity(res, identity);
+      const detail = typeof data?.detail === 'string' ? data.detail : null;
+      return { ok: false, status: res.status, error: detail || `Server error: ${res.status}` };
     }
 
     const data = await res.json();
+    requireCurrentIdentity(res, identity);
     return { ok: true, status: res.status, data };
   } catch (err: any) {
     // 网络错误或 JSON 解析错误

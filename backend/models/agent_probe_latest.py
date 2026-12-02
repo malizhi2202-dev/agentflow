@@ -1,4 +1,5 @@
 """AgentProbeLatest 模型 — 每个 agent+probe_type 只存最新一条探针状态."""
+from time_utils import utcnow
 
 import datetime
 from sqlalchemy import String, Integer, DateTime, Text, ForeignKey
@@ -16,4 +17,4 @@ class AgentProbeLatest(Base):
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="unknown")
     detail: Mapped[str] = mapped_column(Text, default="")
     consecutive_failures: Mapped[int] = mapped_column(Integer, default=0)
-    created_at: Mapped[datetime.datetime] = mapped_column(DateTime, default=datetime.datetime.utcnow)
+    created_at: Mapped[datetime.datetime] = mapped_column(DateTime, default=utcnow)

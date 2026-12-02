@@ -7,6 +7,7 @@
 - `resource_conditions`：K8s 式 `conditions` + `observedGeneration`——区分「没处理」
   与「处理了但结果未变」。
 """
+from time_utils import utcnow
 import datetime
 
 from sqlalchemy import DateTime, Integer, String, Text, UniqueConstraint
@@ -29,7 +30,7 @@ class ChangeLog(Base):
     after_hash: Mapped[str] = mapped_column(String(64), default="")
     payload_json: Mapped[str] = mapped_column(Text, default="{}")
     created_at: Mapped[datetime.datetime] = mapped_column(
-        DateTime, default=datetime.datetime.utcnow, index=True
+        DateTime, default=utcnow, index=True
     )
 
     def to_event(self) -> dict:
@@ -66,7 +67,7 @@ class ResourceCondition(Base):
     generation: Mapped[int] = mapped_column(Integer, default=1)
     observed_generation: Mapped[int] = mapped_column(Integer, default=0)
     last_transition_at: Mapped[datetime.datetime] = mapped_column(
-        DateTime, default=datetime.datetime.utcnow
+        DateTime, default=utcnow
     )
 
     def to_dict(self) -> dict:

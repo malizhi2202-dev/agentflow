@@ -1,0 +1,31 @@
+
+ RUN  v2.1.9 /home/malizhi/ai/agentflow/frontend
+
+stdout | src/__tests__/group-decisions.test.tsx > 群决定资料页 > 非管理成员只读，显示确认人并定位来源
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-decisions.test.tsx > 群决定资料页 > 含附件消息必须选定确切附件，双击创建只提交一次
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-decisions.test.tsx > 群决定资料页 > 响应丢失卸载重开仍以同operation_id重试且不能编辑待确认正文
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-decisions.test.tsx > 群决定资料页 > 编辑携带revision，409刷新并要求重新编辑
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-decisions.test.tsx > 群决定资料页 > 撤销须明确确认，服务器返回决定状态而非删除历史
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-decisions.test.tsx > 群决定资料页 > 来源失效仍显示审计正文但移除附件下载和编辑入口
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-decisions.test.tsx > 群决定资料页 > 切账号清理待确认操作，旧响应不进入新账号
+[requestDedup] all cache cleared
+
+ ✓ src/__tests__/group-decisions.test.tsx (7 tests) 671ms
+
+ Test Files  1 passed (1)
+      Tests  7 passed (7)
+   Start at  15:20:06
+   Duration  3.57s (transform 351ms, setup 118ms, collect 631ms, tests 671ms, environment 1.68s, prepare 77ms)
+

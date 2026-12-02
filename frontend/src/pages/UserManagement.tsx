@@ -24,7 +24,7 @@ export default function UserManagement() {
   const [editForm, setEditForm] = useState<any>({});
   const [showAdd, setShowAdd] = useState(false);
   const [newUser, setNewUser] = useState({
-    id: '', name: '', role: 'user', password: '123456',
+    id: '', name: '', email: '', role: 'user', password: '123456',
     project_ids: [] as string[],
     custom_permissions: [] as string[],
   });
@@ -40,7 +40,7 @@ export default function UserManagement() {
   const startEdit = (u: UserInfo) => {
     setEditing(u.id);
     setEditForm({
-      name: u.name, role: u.role,
+      name: u.name, email: u.email || '', role: u.role,
       project_ids: [...(u.project_ids || [])],
       custom_permissions: [...((u as any).custom_permissions || [])],
       active: u.active,
@@ -72,7 +72,7 @@ export default function UserManagement() {
     const data = await res.json();
     if (data.ok) {
       setShowAdd(false);
-      setNewUser({ id: '', name: '', role: 'user', password: '123456', project_ids: [], custom_permissions: [] });
+      setNewUser({ id: '', name: '', email: '', role: 'user', password: '123456', project_ids: [], custom_permissions: [] });
       await fetchUsers();
     } else {
       alert(data.detail || '创建失败');
@@ -114,6 +114,8 @@ export default function UserManagement() {
               onChange={e => setNewUser({ ...newUser, id: e.target.value })} style={{ minWidth: 140 }} />
             <input placeholder="显示名称" value={newUser.name}
               onChange={e => setNewUser({ ...newUser, name: e.target.value })} style={{ minWidth: 140, flex: 1 }} />
+            <input type="email" placeholder="账号邮箱（用于工作区邀请）" value={newUser.email}
+              onChange={e => setNewUser({ ...newUser, email: e.target.value })} style={{ minWidth: 220 }} />
             <select value={newUser.role} onChange={e => setNewUser({ ...newUser, role: e.target.value })} style={{ minWidth: 100 }}>
               <option value="user">普通用户</option>
               <option value="admin">管理员</option>
@@ -221,6 +223,9 @@ export default function UserManagement() {
                     <input value={editForm.name || ''}
                       onChange={e => setEditForm({ ...editForm, name: e.target.value })}
                       style={{ minWidth: 120, fontSize: 12 }} placeholder="名称" />
+                    <input type="email" value={editForm.email || ''}
+                      onChange={e => setEditForm({ ...editForm, email: e.target.value })}
+                      style={{ minWidth: 180, fontSize: 12 }} placeholder="账号邮箱" />
                     <select value={editForm.role || 'user'}
                       onChange={e => setEditForm({ ...editForm, role: e.target.value })}
                       style={{ minWidth: 100, fontSize: 12 }}>
@@ -301,6 +306,12 @@ export default function UserManagement() {
                     ) : (
                       <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>未分配</span>
                     )}
+                  </div>
+                  <div style={{ marginBottom: 4 }}>
+                    <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>邮箱: </span>
+                    <span style={{ fontSize: 11, color: u.email ? 'var(--text-secondary)' : 'var(--text-muted)' }}>
+                      {u.email || '未设置'}
+                    </span>
                   </div>
                   <div>
                     <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>权限: </span>

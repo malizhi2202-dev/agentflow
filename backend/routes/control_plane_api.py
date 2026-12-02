@@ -1,4 +1,5 @@
 """控制面 API — Agent 探针状态、调度队列、审计调和、Agent 重启、调度配置."""
+from time_utils import utcnow
 
 import datetime
 
@@ -39,6 +40,19 @@ def _admin_check(request: Request):
     return user
 
 
+def _manageable_agent(request: Request, db: Session, agent_id: int) -> Agent:
+    """Only an Agent owner or administrator may control that Agent."""
+    user = _user(request)
+    query = db.query(Agent).filter(Agent.id == agent_id)
+    if not is_admin(user):
+        query = query.filter(Agent.owner_id == str(user.get("id", "")))
+    agent = query.first()
+    if not agent:
+        # Hide other users' private Agents in the same way as missing Agents.
+        raise HTTPException(status_code=404, detail=f"Agent {agent_id} 不存在")
+    return agent
+
+
 # ── 限流（落库 · P1-7）─────────────────────────────────────
 # 原实现是模块级 `_rate_limit_store` + 锁：重启清零、多副本各算各的。现在固定窗口
 # 计数写在 rate_limit_windows 表里，控制面三件写操作（restart/reschedule/pause）
@@ -67,7 +81,13 @@ def _enforce_rate_limit(request: Request) -> None:
 @router.get("/probes")
 def list_probes(request: Request, db: Session = Depends(get_db)):
     """查询所有 Agent 最新探针状态（从 agent_probe_latest 表，无 GROUP BY）"""
-    latest_probes = db.query(AgentProbeLatest).all()
+    user = _user(request)
+    query = db.query(AgentProbeLatest)
+    if not is_admin(user):
+        query = query.join(Agent, Agent.id == AgentProbeLatest.agent_id).filter(
+            Agent.owner_id == str(user.get("id", ""))
+        )
+    latest_probes = query.all()
 
     agents_map: dict[int, dict] = {}
     for p in latest_probes:
@@ -105,6 +125,7 @@ def list_probes(request: Request, db: Session = Depends(get_db)):
 @router.get("/queue")
 def list_queue(request: Request, db: Session = Depends(get_db)):
     """调度队列状态（落库的活跃任务，含租约/心跳）"""
+    _admin_check(request)
     from models.scheduler_queue import SchedulerQueue
 
     items = (
@@ -122,9 +143,9 @@ def list_queue(request: Request, db: Session = Depends(get_db)):
 @router.get("/cluster")
 def cluster_status(request: Request, db: Session = Depends(get_db)):
     """副本与单例循环的真相（P0-9 + P1-7）：谁在跑、队列多深、还剩哪些单进程语义。"""
-    _user(request)
+    _admin_check(request)
     leases = {row["name"]: row for row in cluster_store.list_leases(db=db)}
-    now = datetime.datetime.utcnow()
+    now = utcnow()
     return {
         "instance_id": config.INSTANCE_ID,
         "deploy_mode": config.DEPLOY_MODE,
@@ -145,6 +166,7 @@ def cluster_status(request: Request, db: Session = Depends(get_db)):
 @router.get("/reconcile")
 def list_reconcile_events(request: Request):
     """查询审计日志中的 reconcile 事件"""
+    _admin_check(request)
     events = read_audit(limit=200, action="reconcile")
     return events
 
@@ -154,10 +176,8 @@ def list_reconcile_events(request: Request):
 @router.post("/agent/{agent_id}/restart")
 def restart_agent(agent_id: int, request: Request, db: Session = Depends(get_db)):
     """触发 Agent 重启 — 调用探针服务重新探测"""
+    agent = _manageable_agent(request, db, agent_id)
     _enforce_rate_limit(request)
-    agent = db.query(Agent).filter(Agent.id == agent_id).first()
-    if not agent:
-        raise HTTPException(status_code=404, detail=f"Agent {agent_id} 不存在")
 
     # 记录审计日志
     user = _user(request)
@@ -195,10 +215,8 @@ def restart_agent(agent_id: int, request: Request, db: Session = Depends(get_db)
 @router.post("/agent/{agent_id}/reschedule")
 def reschedule_agent(agent_id: int, request: Request, db: Session = Depends(get_db)):
     """重新调度 Agent 上的等待任务到其他空闲 Agent"""
+    agent = _manageable_agent(request, db, agent_id)
     _enforce_rate_limit(request)
-    agent = db.query(Agent).filter(Agent.id == agent_id).first()
-    if not agent:
-        raise HTTPException(status_code=404, detail=f"Agent {agent_id} 不存在")
 
     user = _user(request)
     ip = request.client.host if request.client else "127.0.0.1"
@@ -225,10 +243,8 @@ def reschedule_agent(agent_id: int, request: Request, db: Session = Depends(get_
 @router.post("/agent/{agent_id}/pause")
 def pause_agent(agent_id: int, request: Request, db: Session = Depends(get_db)):
     """暂停 Agent 接收新任务"""
+    agent = _manageable_agent(request, db, agent_id)
     _enforce_rate_limit(request)
-    agent = db.query(Agent).filter(Agent.id == agent_id).first()
-    if not agent:
-        raise HTTPException(status_code=404, detail=f"Agent {agent_id} 不存在")
 
     user = _user(request)
     ip = request.client.host if request.client else "127.0.0.1"

@@ -307,7 +307,7 @@ echo ""
 echo "--- TEST 11: Migration idempotency ---"
 # The domain_id column should already exist. Adding it again should not error.
 # We check by querying the schema
-# Use SQLite or whatever DB. Check schema has domain_id in agents
+# Database schema is MySQL-only; check the migrated API shape.
 RESP=$(curl -s -H "X-User-Id: admin" "$BASE/api/agents" | python3 -c "
 import sys, json
 data = json.load(sys.stdin)

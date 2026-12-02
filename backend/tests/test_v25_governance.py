@@ -12,26 +12,22 @@ import unittest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 os.environ.setdefault("ENCRYPTION_KEY", "test-key-for-ci-32bytes!!")
 
-from sqlalchemy import create_engine  # noqa: E402
 from sqlalchemy.orm import sessionmaker  # noqa: E402
-from sqlalchemy.pool import StaticPool  # noqa: E402
 
-from models import Base  # noqa: E402
 from models.automation import Automation, AutomationDelivery, AutomationTrigger  # noqa: E402
 from models.rsi import RSI_CATEGORIES, SurfaceManifest  # noqa: E402
 from services import automation_service as svc  # noqa: E402
 from services import rsi_service as rsi  # noqa: E402
 from tests._auth_harness import AuthHarness  # noqa: E402
+from tests._mysql_harness import reset_mysql_test_engine  # noqa: E402
 
 
 class TestGlobalGate(unittest.TestCase):
     """R25-7：全局一行总闸——off 短路一切类目（判定收在转换层一处）。"""
 
     def setUp(self):
-        engine = create_engine("sqlite://", connect_args={"check_same_thread": False},
-                               poolclass=StaticPool)
-        Base.metadata.create_all(engine)
-        self.db = sessionmaker(bind=engine)()
+        self.engine = reset_mysql_test_engine()
+        self.db = sessionmaker(bind=self.engine)()
 
     def tearDown(self):
         self.db.close()
@@ -79,10 +75,11 @@ class TestStructureRulesGate(unittest.TestCase):
     """R25-2：surface 声明结构四列从「存而不判」进 assert_editable。"""
 
     def setUp(self):
-        engine = create_engine("sqlite://", connect_args={"check_same_thread": False},
-                               poolclass=StaticPool)
-        Base.metadata.create_all(engine)
-        self.db = sessionmaker(bind=engine)()
+        self.engine = reset_mysql_test_engine()
+        self.db = sessionmaker(bind=self.engine)()
+
+    def tearDown(self):
+        self.db.close()
 
     def _surface(self, **over):
         kw = dict(path_pattern="", cap_bytes=None, structure_rules=None, exclusions=None)
@@ -183,7 +180,7 @@ class TestWebhookHmac(AuthHarness, unittest.TestCase):
 
     def test_valid_signature_accepted_marked_hmac(self):
         c, secret = self._add_webhook()
-        r = c.post(secret["webhook_url"], data=self.BODY, headers={
+        r = c.post(secret["webhook_url"], content=self.BODY, headers={
             "Content-Type": "application/json",
             "X-Webhook-Signature": self._sign(secret["signing_secret"], self.BODY)})
         self.assertEqual(r.status_code, 202, r.text)
@@ -191,7 +188,7 @@ class TestWebhookHmac(AuthHarness, unittest.TestCase):
 
     def test_invalid_signature_401_and_delivery_records_reason(self):
         c, secret = self._add_webhook()
-        r = c.post(secret["webhook_url"], data=self.BODY, headers={
+        r = c.post(secret["webhook_url"], content=self.BODY, headers={
             "Content-Type": "application/json",
             "X-Webhook-Signature": self._sign("deadbeef", self.BODY)})
         self.assertEqual(r.status_code, 401, r.text)
@@ -204,7 +201,7 @@ class TestWebhookHmac(AuthHarness, unittest.TestCase):
     def test_no_signature_header_falls_back_to_token_channel(self):
         """双通道过渡：不带签名头 = 旧 token 通道，如实记 legacy_token，不断道。"""
         c, secret = self._add_webhook()
-        r = c.post(secret["webhook_url"], data=self.BODY,
+        r = c.post(secret["webhook_url"], content=self.BODY,
                    headers={"Content-Type": "application/json"})
         self.assertEqual(r.status_code, 202, r.text)
         self.assertEqual(r.json()["auth"], "legacy_token")
@@ -215,7 +212,7 @@ class TestWebhookHmac(AuthHarness, unittest.TestCase):
         row = self._trigger_row(secret["token"])
         row.signing_secret = ""
         self.db.commit()
-        r = c.post(secret["webhook_url"], data=self.BODY, headers={
+        r = c.post(secret["webhook_url"], content=self.BODY, headers={
             "Content-Type": "application/json",
             "X-Webhook-Signature": self._sign(secret["signing_secret"], self.BODY)})
         self.assertEqual(r.status_code, 401)
@@ -229,7 +226,7 @@ class TestWebhookHmac(AuthHarness, unittest.TestCase):
         new = r.json()["secret"]
         self.assertNotEqual(new["signing_secret"], secret["signing_secret"])
         # 旧签名对新 URL：token 已换 → 404；同 URL 用旧密钥签名 → invalid（下例钉签名面）
-        r = c.post(secret["webhook_url"], data=self.BODY, headers={
+        r = c.post(secret["webhook_url"], content=self.BODY, headers={
             "Content-Type": "application/json",
             "X-Webhook-Signature": self._sign(secret["signing_secret"], self.BODY)})
         self.assertEqual(r.status_code, 404)  # 旧 URL 立即失效

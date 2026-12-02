@@ -1,0 +1,127 @@
+{
+  "passed": true,
+  "mode": "isolated API fixtures; no paid API; component integration, not production backend E2E",
+  "url": "http://127.0.0.1:5174/model-qa.html",
+  "checks": [
+    "连接及模型授权明确执行通道待验",
+    "群主可撤销别人 Agent 的模型授权",
+    "390px 无横向溢出",
+    "错误体密钥不回显且提交后立即清空输入",
+    "读取目录期间切换连接后可重新读取",
+    "切换后只显示新连接模型目录",
+    "撤销 chat grant 自动刷新模型授权为失效",
+    "未获群调用授权的 Agent 不列入新授权候选",
+    "普通成员可撤销自己已失效的旧模型授权",
+    "父组件身份 key 切账号后密码输入为空",
+    "卸载再挂载不恢复密钥",
+    "密钥未写入浏览器持久存储"
+  ],
+  "failures": [],
+  "errors": [],
+  "requests": [
+    {
+      "path": "/api/chat/groups/41/members",
+      "method": "GET"
+    },
+    {
+      "path": "/api/chat/groups/41/agent-grants",
+      "method": "GET"
+    },
+    {
+      "path": "/api/workspaces/7/members",
+      "method": "GET"
+    },
+    {
+      "path": "/api/group-model-connections",
+      "method": "GET"
+    },
+    {
+      "path": "/api/chat/groups/41/agent-model-grants",
+      "method": "GET"
+    },
+    {
+      "path": "/api/group-model-connections",
+      "method": "POST"
+    },
+    {
+      "path": "/api/group-model-connections/5/models",
+      "method": "GET"
+    },
+    {
+      "path": "/api/group-model-connections/6/models",
+      "method": "GET"
+    },
+    {
+      "path": "/api/chat/groups/41/agent-grants/9",
+      "method": "DELETE"
+    },
+    {
+      "path": "/api/chat/groups/41/members",
+      "method": "GET"
+    },
+    {
+      "path": "/api/chat/groups/41/agent-grants",
+      "method": "GET"
+    },
+    {
+      "path": "/api/group-model-connections",
+      "method": "GET"
+    },
+    {
+      "path": "/api/chat/groups/41/agent-model-grants",
+      "method": "GET"
+    },
+    {
+      "path": "/api/chat/groups/41/members",
+      "method": "GET"
+    },
+    {
+      "path": "/api/chat/groups/41/agent-grants",
+      "method": "GET"
+    },
+    {
+      "path": "/api/workspaces/7/members",
+      "method": "GET"
+    },
+    {
+      "path": "/api/chat/groups/41/members",
+      "method": "GET"
+    },
+    {
+      "path": "/api/chat/groups/41/agent-grants",
+      "method": "GET"
+    },
+    {
+      "path": "/api/workspaces/7/members",
+      "method": "GET"
+    },
+    {
+      "path": "/api/group-model-connections",
+      "method": "GET"
+    },
+    {
+      "path": "/api/chat/groups/41/agent-model-grants",
+      "method": "GET"
+    },
+    {
+      "path": "/api/chat/groups/41/members",
+      "method": "GET"
+    },
+    {
+      "path": "/api/chat/groups/41/agent-grants",
+      "method": "GET"
+    },
+    {
+      "path": "/api/workspaces/7/members",
+      "method": "GET"
+    },
+    {
+      "path": "/api/group-model-connections",
+      "method": "GET"
+    },
+    {
+      "path": "/api/chat/groups/41/agent-model-grants",
+      "method": "GET"
+    }
+  ]
+}

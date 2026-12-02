@@ -5,14 +5,16 @@ import json
 import time
 import urllib.request
 from services.channel_adapter import ChannelAdapter, UniversalMessage, ChannelMeta
-from services.channel_adapter import nonce_cache
 
 
 class SlackAdapter(ChannelAdapter):
     """Slack Bolt API 适配器，含签名校验."""
 
+    API_BASE_URL = "https://slack.com/api"
+
     def validate_request(self, headers: dict, body: bytes, credentials: dict) -> bool:
         """Slack signing secret 校验."""
+        headers = {str(key).lower(): value for key, value in (headers or {}).items()}
         signing_secret = credentials.get("signing_secret", "")
         if not signing_secret:
             return False
@@ -20,12 +22,9 @@ class SlackAdapter(ChannelAdapter):
         signature = headers.get("x-slack-signature", "")
         try:
             ts = int(timestamp)
-            if abs(time.time() - ts) > 60:
+            if abs(time.time() - ts) > 300:
                 return False
         except (ValueError, TypeError):
-            return False
-        nonce = f"slack:{timestamp}"
-        if not nonce_cache.check_and_add(nonce):
             return False
         sig_basestring = f"v0:{timestamp}:{body.decode('utf-8', errors='replace')}"
         computed = "v0=" + hmac.new(
@@ -33,7 +32,11 @@ class SlackAdapter(ChannelAdapter):
             sig_basestring.encode("utf-8"),
             hashlib.sha256,
         ).hexdigest()
-        return hmac.compare_digest(computed, signature)
+        if not hmac.compare_digest(computed, signature):
+            return False
+        # Authentication is stateless here; durable provider event ids are
+        # deduplicated by channel_callback_receipts in the route.
+        return True
 
     def parse_message(self, raw: dict) -> UniversalMessage:
         """解析 Slack Event JSON → UniversalMessage."""
@@ -52,7 +55,7 @@ class SlackAdapter(ChannelAdapter):
             raise ValueError("Slack bot_token 未配置")
         body = json.dumps({"channel": conversation_id, "text": msg.content}).encode("utf-8")
         req = urllib.request.Request(
-            "https://slack.com/api/chat.postMessage",
+            f"{self.API_BASE_URL.rstrip('/')}/chat.postMessage",
             data=body,
             headers={"Authorization": f"Bearer {bot_token}", "Content-Type": "application/json"},
         )

@@ -1,0 +1,26 @@
+
+ RUN  v2.1.9 /home/malizhi/ai/agentflow/frontend
+
+ ✓ src/__tests__/group-attachments.test.tsx (11 tests) 1248ms
+   ✓ 群文件发送 > 文件选择入口和上传状态可见，正在上传时不能发送 340ms
+   ✓ 群文件发送 > 引用纯附件消息时显示文件名，避免只有空作者标签 607ms
+ ✓ src/__tests__/group-voice-recorder.test.tsx (11 tests) 3613ms
+   ✓ 群语音附件录制生命周期 > 权限拒绝给出可重试提示，不回显浏览器原始错误 1269ms
+   ✓ 群语音附件录制生命周期 > 停止即释放设备，试听确认前不上传，音频文件经现有上传回调提交一次 476ms
+   ✓ 群语音附件录制生命周期 > 取消后可重复录音，试听卸载时销毁对象 URL 312ms
+   ✓ 群语音附件录制生命周期 > 录音和试听期间阻止按钮及 Enter 发送已有文字，取消后恢复草稿发送 650ms
+stdout | src/__tests__/group-work-panel.test.tsx > 群工作面板 > 显示每个 Agent 的实际阻塞原因并能定位来源消息
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-work-panel.test.tsx > 群工作面板 > 撤权或请求失败时清空旧工作数据，错误可见
+[requestDedup] all cache cleared
+
+ ✓ src/__tests__/group-work-panel.test.tsx (2 tests) 1437ms
+   ✓ 群工作面板 > 显示每个 Agent 的实际阻塞原因并能定位来源消息 887ms
+   ✓ 群工作面板 > 撤权或请求失败时清空旧工作数据，错误可见 549ms
+
+ Test Files  3 passed (3)
+      Tests  24 passed (24)
+   Start at  14:08:53
+   Duration  23.87s (transform 759ms, setup 756ms, collect 2.31s, tests 6.30s, environment 9.96s, prepare 1.32s)
+

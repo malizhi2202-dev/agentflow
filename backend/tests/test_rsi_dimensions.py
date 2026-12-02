@@ -8,20 +8,15 @@ D2：补 `content` / `confidence` / `quarantine_until`（静置期）/ 来源链
 D3：`surface_manifests` 补设计要求的四个结构字段。
 """
 import os
-import sqlite3
 import sys
-import tempfile
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 os.environ.setdefault("ENCRYPTION_KEY", "test-key-for-ci-32bytes!!")
 
-from sqlalchemy import create_engine, event
 from sqlalchemy.orm import sessionmaker
-from sqlalchemy.pool import StaticPool
 
 import migrations
-from models import Base
 from models.rsi import (
     MEMORY_DOMAINS,
     MEMORY_LIFE_STATUSES,
@@ -29,27 +24,20 @@ from models.rsi import (
     SurfaceManifest,
 )
 from services import rsi_service as rsi
+from tests._mysql_harness import reset_mysql_test_engine, disposable_mysql_database
+from tests.test_migrations import MySQLConnection
 
 EV = [{"ref": "TEST.md", "note": "复现"}]
 
 
 class _Base(unittest.TestCase):
     def setUp(self):
-        self.engine = create_engine(
-            "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
-        )
-        # SQLite 默认不执行外键；生产引擎（backend/database.py）已开 PRAGMA foreign_keys=ON，
-        # 测试引擎必须同口径，否则「真外键」这条断言会假绿。
-        @event.listens_for(self.engine, "connect")
-        def _fk_on(dbapi_connection, connection_record):
-            dbapi_connection.cursor().execute("PRAGMA foreign_keys=ON")
-        Base.metadata.create_all(self.engine)
+        self.engine = reset_mysql_test_engine()
         self.Session = sessionmaker(bind=self.engine, autocommit=False, autoflush=False)
         self.db = self.Session()
 
     def tearDown(self):
         self.db.close()
-        self.engine.dispose()
 
     def _promote(self, **kw):
         payload = dict(layer="L1", cue="遇到 X", lesson="先看日志", evidence=EV,
@@ -58,39 +46,34 @@ class _Base(unittest.TestCase):
         return rsi.propose_memory(self.db, **payload)
 
 
-class TestMigration026(_Base):
-    """迁移 026：加列必须落到真实 SQLite 库（幂等 + 可重复）。"""
+class TestMigration026(unittest.TestCase):
+    """迁移 026：用真实 MySQL 表验证补列与重复执行幂等。"""
 
-    def test_026_adds_memory_dimensions_columns(self):
-        conn = sqlite3.connect(tempfile.mktemp(suffix=".db"))
-        applied = migrations.apply_migrations(conn, "sqlite")
-        self.assertIn("026_memory_dimensions_and_manifests", applied)
-        cols = {r[1] for r in conn.execute("PRAGMA table_info(memories)")}
-        for c in ("domain", "life_status", "content", "confidence",
-                  "quarantine_until", "source_run_id", "source_conversation_id"):
-            self.assertIn(c, cols)
-        # 幂等：重跑不再应用
-        self.assertEqual(migrations.apply_migrations(conn, "sqlite"), [])
-        conn.close()
-
-    def test_026_adds_manifest_structure_columns(self):
-        conn = sqlite3.connect(tempfile.mktemp(suffix=".db"))
-        migrations.apply_migrations(conn, "sqlite")
-        cols = {r[1] for r in conn.execute("PRAGMA table_info(surface_manifests)")}
-        for c in ("path_pattern", "cap_bytes", "structure_rules", "exclusions"):
-            self.assertIn(c, cols)
-        conn.close()
-
-    def test_026_is_idempotent_on_existing_db(self):
-        """老库已有 memories 表时，026 只加列不改旧列。"""
-        conn = sqlite3.connect(tempfile.mktemp(suffix=".db"))
-        conn.execute("CREATE TABLE memories (id INTEGER PRIMARY KEY, status VARCHAR(16))")
-        conn.commit()
-        migrations.apply_migrations(conn, "sqlite")
-        cols = {r[1] for r in conn.execute("PRAGMA table_info(memories)")}
-        self.assertIn("domain", cols)
-        self.assertIn("status", cols)
-        conn.close()
+    def test_026_adds_memory_and_manifest_columns_idempotently(self):
+        with disposable_mysql_database() as engine:
+            conn = MySQLConnection(engine.raw_connection())
+            conn.execute("CREATE TABLE work_item_runs (id INT AUTO_INCREMENT PRIMARY KEY)")
+            conn.execute("CREATE TABLE conversations (id INT AUTO_INCREMENT PRIMARY KEY)")
+            conn.execute("CREATE TABLE memories (id INT AUTO_INCREMENT PRIMARY KEY, status VARCHAR(16))")
+            conn.execute("CREATE TABLE surface_manifests (id INT AUTO_INCREMENT PRIMARY KEY)")
+            migrations.m026_memory_dimensions_and_manifests(conn, "mysql")
+            migrations.m026_memory_dimensions_and_manifests(conn, "mysql")
+            for table, expected in {
+                "memories": ("domain", "life_status", "content", "confidence",
+                             "quarantine_until", "source_run_id", "source_conversation_id", "status"),
+                "surface_manifests": ("path_pattern", "cap_bytes", "structure_rules", "exclusions"),
+            }.items():
+                actual = {r[0] for r in conn.execute(
+                    "SELECT COLUMN_NAME FROM information_schema.COLUMNS "
+                    "WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=%s", (table,)).fetchall()}
+                self.assertTrue(set(expected).issubset(actual), (table, set(expected) - actual))
+            fk_count = conn.execute(
+                "SELECT COUNT(*) FROM information_schema.table_constraints "
+                "WHERE constraint_schema=DATABASE() AND table_name='memories' "
+                "AND constraint_type='FOREIGN KEY'"
+            ).fetchone()[0]
+            self.assertEqual(fk_count, 2)
+            conn.close()
 
 
 class TestMemoryDimensions(_Base):

@@ -14,8 +14,10 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import AgentControlPlane from '../pages/AgentControlPlane';
 import { useControlPlane } from '../stores/controlPlane';
+import { useAuth } from '../stores/auth';
 import { useDomains } from '../stores/domains';
 import { invalidateCache } from '../utils/requestDedup';
+import { flushImmediateEffects } from './flush-immediate-effects';
 
 // ── 夹具：全部照后端真实返回形状 ──────────────────────────
 
@@ -138,6 +140,7 @@ function baseRoutes(over: Record<string, { status?: number; body: any }> = {}) {
 
 /** RSI 卡（用 aria-label 定位到这一块，避免和别处的「未接入」串门） */
 function rsiCard(): HTMLElement {
+  fireEvent.click(screen.getByRole('tab', { name: '改进开关' }));
   return screen.getByLabelText('自动化改进（RSI 开关）');
 }
 
@@ -151,10 +154,23 @@ beforeEach(() => {
     rsiError: null, rsiNotice: null, rsiLoading: false,
   });
   useDomains.setState({ domains: [], loading: false, autoRoute: {}, queueCounts: {} });
+  useAuth.setState({ isAdmin: true });
 });
 
 // ── ① RSI 开关卡组 ────────────────────────────────────────
 describe('① RSI 开关卡组', () => {
+  it('普通成员只请求并展示自己 Agent 的状态，不加载全局控制面数据', async () => {
+    useAuth.setState({ isAdmin: false });
+    const calls = mockApi(baseRoutes());
+    render(<AgentControlPlane />);
+
+    expect(await screen.findByRole('tab', { name: 'Agent 状态' })).toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: '调度队列' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: '隔离域' })).not.toBeInTheDocument();
+    await waitFor(() => expect(calls.some((call) => call.url.includes('/api/control-plane/probes'))).toBe(true));
+    expect(calls.some((call) => /\/api\/control-plane\/(queue|cluster|reconcile)|\/api\/domains/.test(call.url))).toBe(false);
+  });
+
   it('四类目开关与总闸可见，类目标签随接口返回（不是写死的常量）', async () => {
     mockApi(baseRoutes());
     render(<AgentControlPlane />);
@@ -169,9 +185,22 @@ describe('① RSI 开关卡组', () => {
     for (const label of ['知识记忆', '技能', '编排配置', '决策微模型权重']) {
       expect(within(table).getByText(label)).toBeInTheDocument();
     }
-    expect(within(card).getByText(/白名单制（禁改区成文）/)).toBeInTheDocument();   // 四类之外禁止自动化
-    expect(within(card).getByText(/永久出白名单/)).toBeInTheDocument();
+    expect(card).not.toHaveTextContent(/禁改区成文|永久出白名单|R16|状态转换层|规划态|演示数值|surface_manifests|IMMUTABLE_PREFIXES/);
+    expect(within(card).getByText('自动改进')).toBeVisible();
     expect(within(card).getByText(/部分停用（2 关 \/ 2 开）/)).toBeInTheDocument();   // 总闸态由接口派生
+  });
+
+  it('全局停用时类目保留开关设置，但不得显示仍在运行', async () => {
+    mockApi(baseRoutes({ 'GET /api/rsi/switches': { body: {
+      switches: [{ category: 'global', enabled: false }, { category: 'skill', enabled: true, label: '自动体运行中' }],
+      categories: ['skill'],
+    } } }));
+    render(<AgentControlPlane />);
+    const card = rsiCard();
+    await waitFor(() => expect(within(card).getByText('全局已暂停')).toBeVisible());
+    expect(within(card).getByLabelText('停用「技能」自动改进')).toBeVisible();
+    expect(within(card).queryByText('运行中')).toBeNull();
+    expect(card).not.toHaveTextContent('自动体运行中');
   });
 
   it('SurfaceSpec 四列齐全：v25 R25-2 起声明结构真值来自接口，未配置项如实标「—（未配置）」', async () => {
@@ -226,6 +255,7 @@ describe('① RSI 开关卡组', () => {
     expect(post.body).toEqual({ enabled: false, reason: '评测回流疑似污染' });
     await waitFor(() => expect(within(card).getByRole('status'))
       .toHaveTextContent(/已暂停「技能」自动改进/));
+    expect(within(card).getByRole('status')).not.toHaveTextContent(/审计记|转换层|存量在途/);
   });
 
   it('总闸 = global 真行：一键全停单发 /api/rsi/switches/global（v25 R25-7 落表）', async () => {
@@ -250,9 +280,9 @@ describe('① RSI 开关卡组', () => {
     });
     render(<AgentControlPlane />);
     const card = rsiCard();
-    await waitFor(() => expect(within(card).getByLabelText('总闸 · 一键全停（全局总闸·短路一切类目）')).toBeInTheDocument());
+    await waitFor(() => expect(within(card).getByLabelText('总闸 · 一键全停')).toBeInTheDocument());
 
-    fireEvent.click(within(card).getByLabelText('总闸 · 一键全停（全局总闸·短路一切类目）'));
+    fireEvent.click(within(card).getByLabelText('总闸 · 一键全停'));
     fireEvent.change(within(card).getByLabelText('停用原因（必填）'),
                      { target: { value: '发布窗口冻结自动体' } });
     fireEvent.click(within(card).getByText('确认停用'));
@@ -275,7 +305,7 @@ describe('① RSI 开关卡组', () => {
     render(<AgentControlPlane />);
     const card = rsiCard();
     // 无 global 行、部分停用 → 派生总闸文案含「派生 ·」前缀，且无「短路一切类目」
-    await waitFor(() => expect(within(card).getByText(/派生 · 部分停用/)).toBeInTheDocument());
+    await waitFor(() => expect(within(card).getByText(/部分停用/)).toBeInTheDocument());
     // 恢复按钮（部分停用态下 masterOn=false → 只显「总闸 · 恢复」）
     const restore = within(card).getByText('总闸 · 恢复');
     expect(restore).toBeInTheDocument();
@@ -314,97 +344,114 @@ describe('① RSI 开关卡组', () => {
     const card = rsiCard();
     await waitFor(() => expect(within(card).getByRole('alert'))
       .toHaveTextContent(/可改面读取失败：需要管理员查看可改面声明/));
-    expect(within(card).getByText(/未接入 · 后端 surface_manifests 暂无声明行/)).toBeInTheDocument();
+    expect(within(card).getByText('暂无修改范围，自动改进不会写入。')).toBeVisible();
   });
 });
 
 // ── ② 调度底座卡组 ────────────────────────────────────────
 describe('② 调度底座卡组', () => {
-  it('五个子块都在：双通道坦白句 / 过期双条件 / reclaim / 重试政策 / 并发上限', async () => {
+  it('展示接口调度事实，不展示研发说明或未实施政策承诺', async () => {
     mockApi(baseRoutes());
     render(<AgentControlPlane />);
+    fireEvent.click(screen.getByRole('tab', { name: '调度配置' }));
     const card = screen.getByLabelText('调度底座');
-    for (const title of [
-      '双通道坦白句（先说清楚，别让人信错东西）',
-      '排队 run 的过期判定 · 双条件（机器忙 ≠ 机器没了）',
-      'Runtime 回收与清理（reclaim）',
-      '重试政策（自动只给环境抖动类）',
-      '并发上限（人话版）',
-    ]) {
-      expect(within(card).getByText(title)).toBeInTheDocument();
-    }
-    expect(within(card).getByText(/推送通道（WebSocket）只负责快/)).toBeInTheDocument();
-    expect(within(card).getByText(/生效 = 两者取小/)).toBeInTheDocument();
+    await waitFor(() => expect(within(card).getByText('i-abc123')).toBeVisible());
+    expect(card).not.toHaveTextContent(/双通道坦白句|人话版|政策口径|R25|run_only|该字段后端未提供/);
+    expect(within(card).getByText('调度概况')).toBeVisible();
   });
 
   it('副本事实是真数据：instance_id / 部署模式 / 队列深度 / 租约 TTL / 租约行', async () => {
     mockApi(baseRoutes());
     render(<AgentControlPlane />);
+    fireEvent.click(screen.getByRole('tab', { name: '调度配置' }));
     const card = screen.getByLabelText('调度底座');
     await waitFor(() => expect(within(card).getByText('i-abc123')).toBeInTheDocument());
     expect(within(card).getByText('localhost')).toBeInTheDocument();
     expect(within(card).getByText(/4 条（执行中 1）/)).toBeInTheDocument();
-    expect(within(card).getByText(/90s（过期可被其它副本重取）/)).toBeInTheDocument();
-    const leaseTable = within(card).getByRole('table', { name: '单例循环租约（来自 /api/control-plane/cluster）' });
+    expect(within(card).getByText(/90 秒/)).toBeInTheDocument();
+    const leaseTable = within(card).getByRole('table', { name: '循环租约' });
     expect(within(leaseTable).getByText('调和循环')).toBeInTheDocument();
     expect(within(leaseTable).getByText('i-abc123:4242')).toBeInTheDocument();
   });
 
-  it('后端没给的字段一律标「该字段后端未提供」（不许拿原型演示值冒充）', async () => {
-    mockApi(baseRoutes());
+  it('零队列和空租约是有效空态，不提供未接线的配置控件', async () => {
+    mockApi(baseRoutes({ 'GET /api/control-plane/cluster': { body: {
+      ...CLUSTER, leases: {}, queue: { total: 0, leased: 0, by_label: {} },
+    } } }));
     render(<AgentControlPlane />);
+    fireEvent.click(screen.getByRole('tab', { name: '调度配置' }));
     const card = screen.getByLabelText('调度底座');
-    // 宽限期 / 队列行判定字段 / runtime_recovery / 心跳 / 离线清理 / 重试政策三项 / 两个并发上限
-    expect(within(card).getAllByText(/该字段后端未提供/).length).toBeGreaterThanOrEqual(10);
-    expect(within(card).getByText(/重连宽限期/)).toBeInTheDocument();
-    expect(within(card).getByText(/单 daemon 上限/)).toBeInTheDocument();
-    // 政策句在，但数字不在：不许出现原型里的 20 / 6 / 15s / 7 天 这组编造值
-    expect(within(card).queryByText(/20 默认全机同时在跑/)).toBeNull();
-    expect(within(card).queryByText(/离线 >7 天/)).toBeNull();
+    await waitFor(() => expect(within(card).getByText('i-abc123')).toBeVisible());
+    expect(within(card).getByText('0 条（执行中 0）')).toBeVisible();
+    expect(within(card).getByText('暂无循环租约。')).toBeVisible();
+    expect(within(card).queryByRole('alert')).toBeNull();
+    expect(within(card).queryByRole('spinbutton')).toBeNull();
   });
 
   it('读不到 /cluster 时整块标未接入，不静默显示空数据', async () => {
     mockApi(baseRoutes({ 'GET /api/control-plane/cluster': { status: 500, body: { detail: '内部错误' } } }));
     render(<AgentControlPlane />);
+    fireEvent.click(screen.getByRole('tab', { name: '调度配置' }));
     const card = screen.getByLabelText('调度底座');
     await waitFor(() => expect(within(card).getByRole('alert'))
-      .toHaveTextContent(/未接入 · 未读到 \/api\/control-plane\/cluster 的副本事实/));
+      .toHaveTextContent(/暂无调度信息/));
   });
 });
 
 // ── ③ 维护作业区 ──────────────────────────────────────────
-describe('③ 维护作业区', () => {
-  it('纪律成文：调和只做状态收敛、全库级批量写一律人批；入口按钮显式未接入且禁用', async () => {
+describe('③ 管控页不展示未实现的维护作业占位页', () => {
+  it('维护作业未实现时不显示入口，调和历史留在调和记录页', async () => {
     mockApi(baseRoutes());
     render(<AgentControlPlane />);
-    const card = screen.getByLabelText('维护作业');
-    expect(within(card).getByText(/与上方自动调和并列成文/)).toBeInTheDocument();
-    expect(within(card).getByText(/自动的那一路永不写大批历史数据，写大批历史数据的那一路永不自动/)).toBeInTheDocument();
-    expect(within(card).getByText(/新幂等键/)).toBeInTheDocument();
-    expect(within(card).getByText(/人工担保旗标/)).toBeInTheDocument();
-
-    expect(within(card).getByLabelText('跑一次 dry-run（未接入）')).toBeDisabled();
-    expect(within(card).getByLabelText('转 apply（未接入）')).toBeDisabled();
+    await flushImmediateEffects(globalThis.fetch as any);
+    expect(screen.queryByRole('tab', { name: '维护作业' })).toBeNull();
+    fireEvent.click(screen.getByRole('tab', { name: /调和记录/ }));
+    expect(screen.getByRole('tabpanel', { name: /调和记录/ })).toBeVisible();
   });
 
   it('最近一次调和结果读真端点（/api/control-plane/reconcile）', async () => {
     mockApi(baseRoutes());
     render(<AgentControlPlane />);
-    const card = screen.getByLabelText('维护作业');
+    fireEvent.click(screen.getByRole('tab', { name: /调和记录/ }));
+    const card = screen.getByRole('tabpanel', { name: /调和记录/ });
     await waitFor(() => expect(within(card).getByText(/探针连续 3 次失败 → 退避后自动重启 → 复探通过/)).toBeInTheDocument());
-    expect(within(card).getByText(/调和循环/)).toBeInTheDocument();
+    expect(within(card).getByText('调和循环')).toBeInTheDocument();
   });
 
-  it('没有调和记录时显示「未接入」，不放 0 条假数据', async () => {
+  it('没有调和记录时显示空态，不制造成功记录', async () => {
     mockApi(baseRoutes({ 'GET /api/control-plane/reconcile': { body: [] } }));
     render(<AgentControlPlane />);
-    const card = screen.getByLabelText('维护作业');
-    await waitFor(() => expect(within(card).getByText(/未接入 · 未读到 reconcile 事件/)).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('tab', { name: /调和记录/ }));
+    const card = screen.getByRole('tabpanel', { name: /调和记录/ });
+    await waitFor(() => expect(within(card).getByText('暂无 Reconcile 日志')).toBeInTheDocument());
   });
 });
 
 // ── ④ 既有行为不退化 ──────────────────────────────────────
 describe('④ 既有三层树不退化', () => {
+  it('分页签支持方向键、Home和End，焦点与选中页保持一致', async () => {
+    mockApi(baseRoutes());
+    render(<AgentControlPlane />);
+    await flushImmediateEffects(globalThis.fetch as any);
+    const tabs = screen.getAllByRole('tab');
+    expect(tabs.filter((tab) => tab.tabIndex === 0)).toHaveLength(1);
+    tabs[0].focus();
+    fireEvent.keyDown(tabs[0], { key: 'ArrowRight' });
+    expect(tabs[1]).toHaveFocus();
+    expect(tabs[1]).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tabpanel', { name: /调度队列/ })).toBeVisible();
+    fireEvent.keyDown(tabs[1], { key: 'End' });
+    expect(tabs[tabs.length - 1]).toHaveFocus();
+    fireEvent.keyDown(tabs[tabs.length - 1], { key: 'ArrowRight' });
+    expect(tabs[0]).toHaveFocus();
+    fireEvent.keyDown(tabs[0], { key: 'ArrowLeft' });
+    expect(tabs[tabs.length - 1]).toHaveFocus();
+    fireEvent.keyDown(tabs[tabs.length - 1], { key: 'Home' });
+    expect(tabs[0]).toHaveFocus();
+    expect(tabs[0]).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getAllByRole('tabpanel')).toHaveLength(1);
+  });
+
   it('域 → 能力组 → Agent：同一 Agent 多标签会同时出现在两个能力组里', async () => {
     mockApi(baseRoutes());
     render(<AgentControlPlane />);
@@ -418,14 +465,14 @@ describe('④ 既有三层树不退化', () => {
     // 展开两个能力组：同一 Agent 在两组里各出现一次（多层归属，不是重复渲染）
     fireEvent.click(screen.getByText('📦 code-review'));
     fireEvent.click(screen.getByText('📦 python'));
-    await waitFor(() => expect(screen.getAllByText('审查 Agent · 标准')).toHaveLength(2));
-    expect(screen.getAllByText('审查 Agent · 标准')[0]).toBeInTheDocument();
+    await waitFor(() => expect(within(screen.getByRole('tabpanel', { name: '隔离域' })).getAllByText('审查 Agent · 标准')).toHaveLength(2));
+    expect(within(screen.getByRole('tabpanel', { name: '隔离域' })).getAllByText('审查 Agent · 标准')[0]).toBeInTheDocument();
   });
 
   it('页面内不写页级 h1/h2（页名由壳层 .crumb 承担）', async () => {
     mockApi(baseRoutes());
     const { container } = render(<AgentControlPlane />);
-    await waitFor(() => expect(screen.getByLabelText('维护作业')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole('tab', { name: '调和记录' })).toBeVisible());
     expect(container.querySelectorAll('h1, h2')).toHaveLength(0);
   });
 });

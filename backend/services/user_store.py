@@ -11,9 +11,40 @@
 from __future__ import annotations
 
 import json
+import hashlib
 
 from models.user import AppUser
-from database import SessionLocal
+from database import SessionLocal, engine
+from time_utils import utcnow
+
+
+def bootstrap_legacy_users() -> int:
+    """Move a file-backed installation into MySQL once, before serving requests."""
+    raw = engine.raw_connection()
+    cursor = raw.cursor()
+    lock_name = "af_users_" + hashlib.sha256(str(engine.url.database).encode()).hexdigest()[:40]
+    try:
+        cursor.execute("SELECT GET_LOCK(%s, 30)", (lock_name,))
+        if cursor.fetchone()[0] != 1:
+            raise RuntimeError("user store bootstrap lock timed out")
+        if available():
+            return 0
+        from auth import load_users
+        users = load_users().get("users", [])
+        if not users:
+            raise RuntimeError("user store bootstrap found no accounts")
+        replace_all(users)
+        with SessionLocal() as db:
+            db.query(AppUser).filter(AppUser.onboarded_at.is_(None)).update(
+                {AppUser.onboarded_at: utcnow()}, synchronize_session=False)
+            db.commit()
+        return len(users)
+    finally:
+        try:
+            cursor.execute("SELECT RELEASE_LOCK(%s)", (lock_name,))
+        finally:
+            cursor.close()
+            raw.close()
 
 
 def _session(db=None):
@@ -65,12 +96,16 @@ def upsert(user: dict, db=None) -> None:
             row = AppUser(id=user["id"])
             s.add(row)
         row.name = user.get("name", "")
+        row.email = (user.get("email") or "").strip().lower() or None
         row.role = user.get("role", "member")
         row.password_hash = user.get("password_hash", "")
         row.must_change_password = bool(user.get("must_change_password", False))
         row.project_ids = list(user.get("project_ids") or [])
         row.custom_permissions = list(user.get("custom_permissions") or [])
         row.active = bool(user.get("active", True))
+        row.language = user.get("language") or None
+        row.timezone = user.get("timezone") or None
+        row.profile_description = user.get("profile_description", "") or ""
         row.created_at = user.get("created_at", "") or row.created_at or ""
         s.commit()
     finally:
@@ -90,12 +125,16 @@ def replace_all(users: list[dict], db=None) -> dict:
                 row = AppUser(id=u["id"])
                 s.add(row)
             row.name = u.get("name", "")
+            row.email = (u.get("email") or "").strip().lower() or None
             row.role = u.get("role", "member")
             row.password_hash = u.get("password_hash", "")
             row.must_change_password = bool(u.get("must_change_password", False))
             row.project_ids = list(u.get("project_ids") or [])
             row.custom_permissions = list(u.get("custom_permissions") or [])
             row.active = bool(u.get("active", True))
+            row.language = u.get("language") or None
+            row.timezone = u.get("timezone") or None
+            row.profile_description = u.get("profile_description", "") or ""
             row.created_at = u.get("created_at", "") or row.created_at or ""
         deleted = 0
         for gone in existing - wanted:

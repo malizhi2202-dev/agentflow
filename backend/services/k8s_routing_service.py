@@ -38,6 +38,8 @@ def _agent_to_scheduler_dict(agent_row) -> dict:
     return {
         "agent_id": d["id"],
         "agent_name": d["name"],
+        "description": d.get("description", ""),
+        "role_def": d.get("role_def", ""),
         "capability_tags": caps,
         "current_load": cfg.get("current_load", 0) if isinstance(cfg, dict) else 0,
         "max_concurrency": cfg.get("max_concurrency", 5) if isinstance(cfg, dict) else 5,
@@ -45,7 +47,8 @@ def _agent_to_scheduler_dict(agent_row) -> dict:
     }
 
 
-def route_to_agent(agents: list, capability: str) -> dict:
+def route_to_agent(agents: list, capability: str, *, db=None, owner_id: str | None = None,
+                   domain_id: int | None = None, question: str = "") -> dict:
     """在 Agent 列表中按 capability 过滤，选负载最低的；满载则入队（落库）。
 
     Returns:
@@ -62,8 +65,20 @@ def route_to_agent(agents: list, capability: str) -> dict:
     if not matched:
         return {"status": "queued", "position": 0, "detail": f"没有找到具备 '{capability}' 能力的 Agent"}
 
-    # 选负载最低的
-    best = _scheduler.pick_least_loaded(matched)
+    # 决策小模型只能在以上已过滤候选中排序；不可用时沿用确定性最低负载策略。
+    # 满载候选不交给模型，避免模型将任务路由到不能承接的 Agent。
+    available = [item for item in matched if
+                 item.get("current_load", 0) < max(1, item.get("max_concurrency", 5))]
+    selected = None
+    if available and db is not None and owner_id:
+        from services.decision_inference import choose_candidate
+        selected = choose_candidate(
+            db, owner_id=owner_id, domain_id=domain_id, question=question or capability,
+            candidates=available,
+        )
+    best = next((item for item in available if selected and item["agent_id"] == selected.agent_id), None)
+    if best is None:
+        best = _scheduler.pick_least_loaded(available)
     if best:
         cl = best.get("current_load", 0)
         mc = best.get("max_concurrency", 5)
@@ -72,6 +87,12 @@ def route_to_agent(agents: list, capability: str) -> dict:
             "agent_name": best["agent_name"],
             "load": f"{cl}/{mc}",
             "status": "routed",
+            **({"decision": {
+                "model_id": selected.model_id,
+                "primary_model_id": selected.primary_model_id,
+                "confidence": selected.confidence,
+                "escalated": selected.escalated,
+            }} if selected else {}),
         }
 
     # 全部繁忙 → 入队（一行一条，重启/多副本都在同一张表里）

@@ -1,0 +1,100 @@
+
+ RUN  v2.1.9 /home/malizhi/ai/agentflow/frontend
+
+stdout | src/__tests__/group-members.test.tsx > 群成员操作 > 独立显示人类和 Agent，未授权状态明确且群主不能直接退出
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-members.test.tsx > 群成员操作 > 模型连接设置由成员主动展开，区分连接和群模型授权
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-members.test.tsx > 群成员操作 > 邀请人和 Agent 使用各自真实身份字段
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-members.test.tsx > 群成员操作 > 授权需确认，可撤销，状态来自刷新后的 API
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-members.test.tsx > 群成员操作 > 群主不能授予他人 Agent 权限，普通成员不能管理其他成员
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-members.test.tsx > 群成员操作 > 邀请候选仅保留同工作区或未绑定工作区的可用 Agent
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-members.test.tsx > 群成员操作 > 转让给人类成员后才能退出，取消不发送写请求
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-members.test.tsx > 群成员操作 > 移除成员有确认且使用群成员 ID
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-members.test.tsx > 群成员操作 > 撤权后刷新清除旧成员与管理按钮，失败可见
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-members.test.tsx > 群列表与私聊隔离 > 显示服务端授权的群，即使当前用户不是群主
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-members.test.tsx > 群列表与私聊隔离 > 选择群清空私聊选择，轮询不能访问私聊消息入口
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-members.test.tsx > 群列表与私聊隔离 > 丢弃切工作区后返回的旧群列表
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-members.test.tsx > 群列表与私聊隔离 > 建群失败保留错误且不制造本地群
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-members.test.tsx > 群列表与私聊隔离 > 创建群后选中服务端群 ID，清除私聊并不带入旧工作区群
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-members.test.tsx > 群列表与私聊隔离 > 退出登录清除群内存且旧账号响应不能恢复群
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-members.test.tsx > 群列表与私聊隔离 > 成员资格被撤销后列表刷新取消选中并显示原因
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-members.test.tsx > 群列表与私聊隔离 > 会话中心提供建群入口和群/私聊分区
+[requestDedup] all cache cleared
+[requestDedup] new fetch: GET workspace:7 /api/agents
+[requestDedup] new fetch: GET workspace:7 /api/runtimes
+
+ ✓ src/__tests__/group-members.test.tsx (17 tests) 4381ms
+   ✓ 群成员操作 > 独立显示人类和 Agent，未授权状态明确且群主不能直接退出 1009ms
+   ✓ 群成员操作 > 转让给人类成员后才能退出，取消不发送写请求 926ms
+   ✓ 群成员操作 > 移除成员有确认且使用群成员 ID 450ms
+   ✓ 群列表与私聊隔离 > 会话中心提供建群入口和群/私聊分区 800ms
+stdout | src/__tests__/group-settings.test.tsx > 群策略与规则设置 > 三种模式明确展示，普通成员只读且不能提交规则
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-settings.test.tsx > 群策略与规则设置 > 修改触发模式附带当前版本，不暗示已具备模型执行资格
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-settings.test.tsx > 群策略与规则设置 > 路由候选需要两层授权，预算按合同保存，关闭使用null和0
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-settings.test.tsx > 群策略与规则设置 > 创建规则只提交合法字段和策略版本
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-settings.test.tsx > 群策略与规则设置 > 编辑与撤销携带规则版本及最新策略版本；撤销先确认
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-settings.test.tsx > 群策略与规则设置 > 409冲突不重试写入，要求重新读取后再确认
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-settings.test.tsx > 群策略与规则设置 > 读取失败清空旧规则并关闭修改入口
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-settings.test.tsx > 群策略与规则设置 > 策略、路由和规则版本不一致时不能用混合快照写入
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-settings.test.tsx > 群策略与规则设置 > 非法文件类型显示可纠正的提示而不静默失败或提交
+[requestDedup] all cache cleared
+
+ ✓ src/__tests__/group-settings.test.tsx (9 tests) 3705ms
+   ✓ 群策略与规则设置 > 三种模式明确展示，普通成员只读且不能提交规则 1224ms
+   ✓ 群策略与规则设置 > 修改触发模式附带当前版本，不暗示已具备模型执行资格 636ms
+   ✓ 群策略与规则设置 > 路由候选需要两层授权，预算按合同保存，关闭使用null和0 584ms
+   ✓ 群策略与规则设置 > 创建规则只提交合法字段和策略版本 552ms
+   ✓ 群策略与规则设置 > 编辑与撤销携带规则版本及最新策略版本；撤销先确认 456ms
+
+ Test Files  2 passed (2)
+      Tests  26 passed (26)
+   Start at  14:30:24
+   Duration  26.37s (transform 2.55s, setup 404ms, collect 4.92s, tests 8.09s, environment 9.61s, prepare 665ms)
+

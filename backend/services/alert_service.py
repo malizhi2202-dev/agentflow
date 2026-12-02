@@ -6,6 +6,7 @@
 - 确认（ack）落库并记 `acknowledged_at / acknowledged_by`；
 - 不再做环形裁剪 —— 保留全部历史（按需由运维清理，别让「重启即丢」再来一次）。
 """
+from time_utils import utcnow
 import datetime
 import json
 import threading
@@ -32,7 +33,7 @@ class Alert:
         self.entity_type = entity_type
         self.entity_id = entity_id
         self.metadata = metadata or {}
-        self.timestamp = datetime.datetime.utcnow()
+        self.timestamp = utcnow()
 
     def to_dict(self) -> dict:
         return {
@@ -182,7 +183,7 @@ class AlertService:
         """检测执行失败告警（最近 5 分钟错误率）."""
         db = SessionLocal()
         try:
-            since = datetime.datetime.utcnow() - datetime.timedelta(minutes=5)
+            since = utcnow() - datetime.timedelta(minutes=5)
             recent = db.query(SessionMetric).filter(
                 SessionMetric.timestamp >= since,
             ).all()
@@ -277,7 +278,7 @@ class AlertService:
                 return False
             if not row.acknowledged:
                 row.acknowledged = 1
-                row.acknowledged_at = datetime.datetime.utcnow()
+                row.acknowledged_at = utcnow()
                 row.acknowledged_by = by
                 db.commit()
             return True
@@ -288,7 +289,7 @@ class AlertService:
         """确认所有未确认告警，返回本次确认条数."""
         db = SessionLocal()
         try:
-            now = datetime.datetime.utcnow()
+            now = utcnow()
             count = db.query(AlertRow).filter(AlertRow.acknowledged == 0).update(
                 {
                     "acknowledged": 1,

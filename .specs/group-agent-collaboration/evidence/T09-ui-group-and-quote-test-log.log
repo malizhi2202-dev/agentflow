@@ -1,0 +1,1495 @@
+
+ RUN  v2.1.9 /home/malizhi/ai/agentflow/frontend
+
+stdout | src/__tests__/group-messages.test.tsx > 群消息入口 > 选择群显示真实作者和消息正文，并提供群消息输入
+[requestDedup] all cache cleared
+[requestDedup] new fetch: GET workspace:7 /api/agents
+[requestDedup] new fetch: GET workspace:7 /api/runtimes
+
+stdout | src/__tests__/group-messages.test.tsx > 群消息入口 > 发送消息只走群入口，不自报作者，并携带幂等键
+[requestDedup] all cache cleared
+[requestDedup] new fetch: GET workspace:7 /api/agents
+[requestDedup] new fetch: GET workspace:7 /api/runtimes
+
+stdout | src/__tests__/group-messages.test.tsx > 群消息入口 > 后台不标已读；阅读较早位置时新消息不抢滚动，回最新后再标已读
+[requestDedup] all cache cleared
+[requestDedup] new fetch: GET workspace:7 /api/agents
+[requestDedup] new fetch: GET workspace:7 /api/runtimes
+
+stdout | src/__tests__/group-messages.test.tsx > 结构化提及与中文输入 > 搜索候选并按 Enter 选择，发送成员ID和引用ID而非猜作者
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-messages.test.tsx > 结构化提及与中文输入 > 未授权Agent不可选；所有人与单独提及互斥；Escape返回输入
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-messages.test.tsx > 结构化提及与中文输入 > 输入法选字及Shift+Enter不会发送，组合结束后的Enter才发送
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-messages.test.tsx > 群消息持久化与游标 > 网络失败重试保持同一个client key和内容，事件补查后也不重复
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-messages.test.tsx > 群消息持久化与游标 > 网络未确认可放弃冻结草稿，放弃不发请求且重新编辑采用新key
+[requestDedup] all cache cleared
+[requestDedup] new fetch: GET workspace:7 /api/agents
+[requestDedup] new fetch: GET workspace:7 /api/runtimes
+
+stdout | src/__tests__/group-messages.test.tsx > 群消息持久化与游标 > 明确4xx拒绝后能放弃并编辑，不显示网络结果不明提示
+[requestDedup] all cache cleared
+[requestDedup] new fetch: GET workspace:7 /api/agents
+[requestDedup] new fetch: GET workspace:7 /api/runtimes
+
+stdout | src/__tests__/group-messages.test.tsx > 群消息持久化与游标 > 超时待确认经过成员页往返仍沿用原key重试
+[requestDedup] all cache cleared
+[requestDedup] new fetch: GET workspace:7 /api/agents
+[requestDedup] new fetch: GET workspace:7 /api/runtimes
+
+stdout | src/__tests__/group-messages.test.tsx > 群消息持久化与游标 > 切群和清空内存模拟刷新后，从会话存储恢复原草稿与key
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-messages.test.tsx > 群消息持久化与游标 > 超时但服务端已提交，重新进入时对账清草稿且不再次POST
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-messages.test.tsx > 群消息持久化与游标 > 切账号与登出清除旧账号会话草稿
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-messages.test.tsx > 群消息持久化与游标 > 对账不能用其他作者相同client key清除当前用户草稿
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-messages.test.tsx > 群消息持久化与游标 > 会话存储无法保存时不发送POST，避免留下不可恢复的提交
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-messages.test.tsx > 群消息持久化与游标 > 损坏草稿不能静默生成新key，显式放弃后才解除发送阻止
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-messages.test.tsx > 群消息持久化与游标 > 发送回执不能跳过同时到达的他人消息，也不能提前标为已读
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-messages.test.tsx > 群消息持久化与游标 > 逐人已读不能被旧水位响应倒退，且不会调用私聊已读API
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-messages.test.tsx > 群消息持久化与游标 > 切群丢弃旧异步响应，退出账号清除消息
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-messages.test.tsx > 群消息持久化与游标 > 撤权时清除消息和提及候选并禁用发送
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-messages.test.tsx > 群消息持久化与游标 > 历史分页合并去重，并保留新消息补查游标
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-messages.test.tsx > 群事件重连 > 携带水位/工作区重连，重复与跨群事件不触发，关闭释放连接
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-messages.test.tsx > 群事件重连 > 瞬时回源失败后继续有界重连，旧连接事件不能污染新连接
+[requestDedup] all cache cleared
+
+ ✓ src/__tests__/group-messages.test.tsx (23 tests) 7980ms
+   ✓ 群消息入口 > 选择群显示真实作者和消息正文，并提供群消息输入 1013ms
+   ✓ 群消息入口 > 发送消息只走群入口，不自报作者，并携带幂等键 358ms
+   ✓ 群消息入口 > 后台不标已读；阅读较早位置时新消息不抢滚动，回最新后再标已读 883ms
+   ✓ 群消息持久化与游标 > 网络未确认可放弃冻结草稿，放弃不发请求且重新编辑采用新key 1666ms
+   ✓ 群消息持久化与游标 > 明确4xx拒绝后能放弃并编辑，不显示网络结果不明提示 1305ms
+   ✓ 群消息持久化与游标 > 超时待确认经过成员页往返仍沿用原key重试 1633ms
+ ❯ src/__tests__/group-attachments.test.tsx (11 tests | 1 failed) 3199ms
+   ✓ 群文件发送 > 文件选择入口和上传状态可见，正在上传时不能发送 1190ms
+   ✓ 群文件发送 > 纯附件提交来自已上传条目，并且失败发送期间不能移除文件 455ms
+   ✓ 群文件发送 > 图片预览失败保留下载；PDF/MD/音频/视频显示文件下载且不嵌入活动内容 318ms
+   × 群文件发送 > 引用纯附件消息时显示文件名，避免只有空作者标签 1073ms
+     → Unable to find role="button" and name "回复消息 1"
+
+Ignored nodes: comments, script, style
+[36m<body>[39m
+  [36m<div>[39m
+    [36m<section[39m
+      [33maria-label[39m=[32m"群聊"[39m
+      [33mclass[39m=[32m"group-chat panel"[39m
+    [36m>[39m
+      [36m<header[39m
+        [33mclass[39m=[32m"group-chat-heading"[39m
+      [36m>[39m
+        [36m<div>[39m
+          [36m<h2>[39m
+            [0m附件群[0m
+          [36m</h2>[39m
+          [36m<p[39m
+            [33mclass[39m=[32m"group-muted"[39m
+          [36m>[39m
+            [0m0[0m
+            [0m 位人类 · [0m
+            [0m [0m
+            [0m0[0m
+            [0m 位 Agent · 群成员可见[0m
+          [36m</p>[39m
+        [36m</div>[39m
+        [36m<div[39m
+          [33mclass[39m=[32m"group-member-actions"[39m
+        [36m>[39m
+          [36m<button[39m
+            [33mclass[39m=[32m"btn btn-sm"[39m
+          [36m>[39m
+            [0m成员[0m
+          [36m</button>[39m
+          [36m<button[39m
+            [33mclass[39m=[32m"btn btn-ghost btn-sm"[39m
+          [36m>[39m
+            [0m返回会话列表[0m
+          [36m</button>[39m
+        [36m</div>[39m
+      [36m</header>[39m
+      [36m<nav[39m
+        [33maria-label[39m=[32m"群工作导航"[39m
+        [33mclass[39m=[32m"group-tabs"[39m
+      [36m>[39m
+        [36m<button[39m
+          [33maria-current[39m=[32m"page"[39m
+          [33mclass[39m=[32m"group-tab active"[39m
+        [36m>[39m
+          [36m<svg[39m
+            [33maria-hidden[39m=[32m"true"[39m
+            [33mclass[39m=[32m"lucide lucide-message-square"[39m
+            [33mfill[39m=[32m"none"[39m
+            [33mheight[39m=[32m"16"[39m
+            [33mstroke[39m=[32m"currentColor"[39m
+            [33mstroke-linecap[39m=[32m"round"[39m
+            [33mstroke-linejoin[39m=[32m"round"[39m
+            [33mstroke-width[39m=[32m"2"[39m
+            [33mviewBox[39m=[32m"0 0 24 24"[39m
+            [33mwidth[39m=[32m"16"[39m
+            [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+          [36m>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z"[39m
+            [36m/>[39m
+          [36m</svg>[39m
+          [0m 群聊[0m
+        [36m</button>[39m
+        [36m<button[39m
+          [33mclass[39m=[32m"group-tab"[39m
+          [33mdisabled[39m=[32m""[39m
+          [33mtitle[39m=[32m"工作面板将在任务协作接入后开放"[39m
+        [36m>[39m
+          [36m<svg[39m
+            [33maria-hidden[39m=[32m"true"[39m
+            [33mclass[39m=[32m"lucide lucide-briefcase"[39m
+            [33mfill[39m=[32m"none"[39m
+            [33mheight[39m=[32m"16"[39m
+            [33mstroke[39m=[32m"currentColor"[39m
+            [33mstroke-linecap[39m=[32m"round"[39m
+            [33mstroke-linejoin[39m=[32m"round"[39m
+            [33mstroke-width[39m=[32m"2"[39m
+            [33mviewBox[39m=[32m"0 0 24 24"[39m
+            [33mwidth[39m=[32m"16"[39m
+            [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+          [36m>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M16 20V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"[39m
+            [36m/>[39m
+            [36m<rect[39m
+              [33mheight[39m=[32m"14"[39m
+              [33mrx[39m=[32m"2"[39m
+              [33mwidth[39m=[32m"20"[39m
+              [33mx[39m=[32m"2"[39m
+              [33my[39m=[32m"6"[39m
+            [36m/>[39m
+          [36m</svg>[39m
+          [0m 工作[0m
+        [36m</button>[39m
+        [36m<button[39m
+          [33mclass[39m=[32m"group-tab"[39m
+          [33mdisabled[39m=[32m""[39m
+          [33mtitle[39m=[32m"资料面板将在文件接入后开放"[39m
+        [36m>[39m
+          [36m<svg[39m
+            [33maria-hidden[39m=[32m"true"[39m
+            [33mclass[39m=[32m"lucide lucide-files"[39m
+            [33mfill[39m=[32m"none"[39m
+            [33mheight[39m=[32m"16"[39m
+            [33mstroke[39m=[32m"currentColor"[39m
+            [33mstroke-linecap[39m=[32m"round"[39m
+            [33mstroke-linejoin[39m=[32m"round"[39m
+            [33mstroke-width[39m=[32m"2"[39m
+            [33mviewBox[39m=[32m"0 0 24 24"[39m
+            [33mwidth[39m=[32m"16"[39m
+            [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+          [36m>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M15 2h-4a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V8"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M16.706 2.706A2.4 2.4 0 0 0 15 2v5a1 1 0 0 0 1 1h5a2.4 2.4 0 0 0-.706-1.706z"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M5 7a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h8a2 2 0 0 0 1.732-1"[39m
+            [36m/>[39m
+          [36m</svg>[39m
+          [0m 资料[0m
+        [36m</button>[39m
+        [36m<button[39m
+          [33mclass[39m=[32m"group-tab"[39m
+          [33mdisabled[39m=[32m""[39m
+          [33mtitle[39m=[32m"待我处理将在任务协作接入后开放"[39m
+        [36m>[39m
+          [36m<svg[39m
+            [33maria-hidden[39m=[32m"true"[39m
+            [33mclass[39m=[32m"lucide lucide-inbox"[39m
+            [33mfill[39m=[32m"none"[39m
+            [33mheight[39m=[32m"16"[39m
+            [33mstroke[39m=[32m"currentColor"[39m
+            [33mstroke-linecap[39m=[32m"round"[39m
+            [33mstroke-linejoin[39m=[32m"round"[39m
+            [33mstroke-width[39m=[32m"2"[39m
+            [33mviewBox[39m=[32m"0 0 24 24"[39m
+            [33mwidth[39m=[32m"16"[39m
+            [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+          [36m>[39m
+            [36m<polyline[39m
+              [33mpoints[39m=[32m"22 12 16 12 14 15 10 15 8 12 2 12"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"[39m
+            [36m/>[39m
+          [36m</svg>[39m
+          [0m 待我处理[0m
+        [36m</button>[39m
+      [36m</nav>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"group-chat-body"[39m
+      [36m>[39m
+        [36m<div[39m
+          [33mclass[39m=[32m"group-chat-main"[39m
+        [36m>[39m
+          [36m<div[39m
+            [33mclass[39m=[32m"group-context-bar"[39m
+          [36m>[39m
+            [36m<span>[39m
+              [0m群内交流 · 可点名人类或 Agent[0m
+            [36m</span>[39m
+            [36m<span[39m
+              [33mrole[39m=[32m"status"[39m
+            [36m>[39m
+              [0m正在连接[0m
+            [36m</span>[39m
+          [36m</div>[39m
+          [36m<div[39m
+            [33mclass[39m=[32m"group-error"[39m
+            [33mrole[39m=[32m"alert"[39m
+          [36m>[39m
+            [0mwindow.fetch(...).then is not a function[0m
+            [36m<button[39m
+              [33mclass[39m=[32m"btn btn-sm"[39m
+            [36m>[39m
+              [0m重新加载群[0m
+            [36m</button>[39m
+          [36m</div>[39m
+          [36m<div[39m
+            [33maria-label[39m=[32m"群消息记录"[39m
+            [33maria-live[39m=[32m"off"[39m
+            [33mclass[39m=[32m"group-message-scroll"[39m
+            [33mrole[39m=[32m"log"[39m
+          [36m/>[39m
+          [36m<form[39m
+            [33mclass[39m=[32m"group-composer"[39m
+          [36m>[39m
+            [36m<textarea[39m
+              [33maria-label[39m=[32m"输入群消息"[39m
+              [33mdisabled[39m=[32m""[39m
+              [33mmaxlength[39m=[32m"4000"[39m
+              [33mplaceholder[39m=[32m"发消息、@群成员，说说你想做什么…"[39m
+            [36m/>[39m
+            [36m<div[39m
+              [33mclass[39m=[32m"group-compose-footer"[39m
+            [36m>[39m
+              [36m<input[39m
+                [33maria-label[39m=[32m"选择群附件"[39m
+                [33mclass[39m=[32m"group-file-input"[39m
+                [33mdisabled[39m=[32m""[39m
+                [33mmultiple[39m=[32m""[39m
+                [33mtabindex[39m=[32m"-1"[39m
+                [33mtype[39m=[32m"file"[39m
+              [36m/>[39m
+              [36m<button[39m
+                [33maria-label[39m=[32m"添加附件"[39m
+                [33mclass[39m=[32m"btn btn-ghost btn-sm"[39m
+                [33mdisabled[39m=[32m""[39m
+                [33mtitle[39m=[32m"每条消息最多 10 个附件；图片最大 20 MiB，其他文件最大 100 MiB"[39m
+                [33mtype[39m=[32m"button"[39m
+              [36m>[39m
+                [36m<svg[39m
+                  [33maria-hidden[39m=[32m"true"[39m
+                  [33mclass[39m=[32m"lucide lucide-paperclip"[39m
+                  [33mfill[39m=[32m"none"[39m
+                  [33mheight[39m=[32m"16"[39m
+                  [33mstroke[39m=[32m"currentColor"[39m
+                  [33mstroke-linecap[39m=[32m"round"[39m
+                  [33mstroke-linejoin[39m=[32m"round"[39m
+                  [33mstroke-width[39m=[32m"2"[39m
+                  [33mviewBox[39m=[32m"0 0 24 24"[39m
+                  [33mwidth[39m=[32m"16"[39m
+                  [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+                [36m>[39m
+                  [36m<path[39m
+                    [33md[39m=[32m"m16 6-8.414 8.586a2 2 0 0 0 2.829 2.829l8.414-8.586a4 4 0 1 0-5.657-5.657l-8.379 8.551a6 6 0 1 0 8.485 8.485l8.379-8.551"[39m
+                  [36m/>[39m
+                [36m</svg>[39m
+                [36m<span>[39m
+                  [0m附件[0m
+                [36m</span>[39m
+              [36m</button>[39m
+              [36m<button[39m
+                [33maria-expanded[39m=[32m"false"[39m
+                [33mclass[39m=[32m"btn btn-ghost btn-sm"[39m
+                [33mdisabled[39m=[32m""[39m
+                [33mtype[39m=[32m"button"[39m
+              [36m>[39m
+                [36m<svg[39m
+                  [33maria-hidden[39m=[32m"true"[39m
+                  [33mclass[39m=[32m"lucide lucide-at-sign"[39m
+                  [33mfill[39m=[32m"none"[39m
+                  [33mheight[39m=[32m"16"[39m
+                  [33mstroke[39m=[32m"currentColor"[39m
+                  [33mstroke-linecap[39m=[32m"round"[39m
+                  [33mstroke-linejoin[39m=[32m"round"[39m
+                  [33mstroke-width[39m=[32m"2"[39m
+                  [33mviewBox[39m=[32m"0 0 24 24"[39m
+                  [33mwidth[39m=[32m"16"[39m
+                  [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+                [36m>[39m
+                  [36m<circle[39m
+                    [33mcx[39m=[32m"12"[39m
+                    [33mcy[39m=[32m"12"[39m
+                    [33mr[39m=[32m"4"[39m
+                  [36m/>[39m
+                  [36m<path[39m
+                    [33md[39m=[32m"M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8"[39m
+                  [36m/>[39m
+                [36m</svg>[39m
+                [0m 提及成员[0m
+              [36m</button>[39m
+              [36m<span[39m
+                [33mclass[39m=[32m"group-muted"[39m
+              [36m>[39m
+                [0mEnter 发送 · Shift+Enter 换行[0m
+              [36m</span>[39m
+              [36m<button[39m
+                [33maria-label[39m=[32m"发送群消息"[39m
+                [33mclass[39m=[32m"btn btn-primary"[39m
+                [33mdisabled[39m=[32m""[39m
+                [33mtype[39m=[32m"submit"[39m
+              [36m>[39m
+                [36m<svg[39m
+                  [33maria-hidden[39m=[32m"true"[39m
+                  [33mclass[39m=[32m"lucide lucide-send"[39m
+                  [33mfill[39m=[32m"none"[39m
+                  [33mheight[39m=[32m"16"[39m
+                  [33mstroke[39m=[32m"currentColor"[39m
+                  [33mstroke-linecap[39m=[32m"round"[39m
+                  [33mstroke-linejoin[39m=[32m"round"[39m
+                  [33mstroke-width[39m=[32m"2"[39m
+                  [33mviewBox[39m=[32m"0 0 24 24"[39m
+                  [33mwidth[39m=[32m"16"[39m
+                  [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+                [36m>[39m
+                  [36m<path[39m
+                    [33md[39m=[32m"M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z"[39m
+                  [36m/>[39m
+                  [36m<path[39m
+                    [33md[39m=[32m"m21.854 2.147-10.94 10.939"[39m
+                  [36m/>[39m
+                [36m</svg>[39m
+                [0m [0m
+                [0m发送[0m
+              [36m</button>[39m
+            [36m</div>[39m
+          [36m</form>[39m
+        [36m</div>[39m
+        [36m<aside[39m
+          [33maria-label[39m=[32m"群工作空间"[39m
+          [33mclass[39m=[32m"group-chat-context"[39m
+        [36m>[39m
+          [36m<h3>[39m
+            [0m群工作空间[0m
+          [36m</h3>[39m
+          [36m<p[39m
+            [33mclass[39m=[32m"group-muted"[39m
+          [36m>[39m
+            [0m当前群成员[0m
+          [36m</p>[39m
+          [36m<button[39m
+            [33mclass[39m=[32m"btn btn-sm"[39m
+          [36m>[39m
+            [0m管理成员与授权[0m
+          [36m</button>[39m
+          [36m<div[39m
+            [33mclass[39m=[32m"group-unread-summary"[39m
+          [36m>[39m
+            [36m<h3>[39m
+              [0m我的未读[0m
+            [36m</h3>[39m
+            [36m<p>[39m
+              [0m0[0m
+              [0m 条[0m
+            [36m</p>[39m
+            [36m<p[39m
+              [33mclass[39m=[32m"group-muted"[39m
+            [36m>[39m
+              [0m阅读到最新消息时，更新你的已读位置。[0m
+            [36m</p>[39m
+          [36m</div>[39m
+        [36m</aside>[39m
+      [36m</div>[39m
+    [36m</section>[39m
+  [36m</div>[39m
+[36m</body>[39m
+
+Ignored nodes: comments, script, style
+[36m<body>[39m
+  [36m<div>[39m
+    [36m<section[39m
+      [33maria-label[39m=[32m"群聊"[39m
+      [33mclass[39m=[32m"group-chat panel"[39m
+    [36m>[39m
+      [36m<header[39m
+        [33mclass[39m=[32m"group-chat-heading"[39m
+      [36m>[39m
+        [36m<div>[39m
+          [36m<h2>[39m
+            [0m附件群[0m
+          [36m</h2>[39m
+          [36m<p[39m
+            [33mclass[39m=[32m"group-muted"[39m
+          [36m>[39m
+            [0m0[0m
+            [0m 位人类 · [0m
+            [0m [0m
+            [0m0[0m
+            [0m 位 Agent · 群成员可见[0m
+          [36m</p>[39m
+        [36m</div>[39m
+        [36m<div[39m
+          [33mclass[39m=[32m"group-member-actions"[39m
+        [36m>[39m
+          [36m<button[39m
+            [33mclass[39m=[32m"btn btn-sm"[39m
+          [36m>[39m
+            [0m成员[0m
+          [36m</button>[39m
+          [36m<button[39m
+            [33mclass[39m=[32m"btn btn-ghost btn-sm"[39m
+          [36m>[39m
+            [0m返回会话列表[0m
+          [36m</button>[39m
+        [36m</div>[39m
+      [36m</header>[39m
+      [36m<nav[39m
+        [33maria-label[39m=[32m"群工作导航"[39m
+        [33mclass[39m=[32m"group-tabs"[39m
+      [36m>[39m
+        [36m<button[39m
+          [33maria-current[39m=[32m"page"[39m
+          [33mclass[39m=[32m"group-tab active"[39m
+        [36m>[39m
+          [36m<svg[39m
+            [33maria-hidden[39m=[32m"true"[39m
+            [33mclass[39m=[32m"lucide lucide-message-square"[39m
+            [33mfill[39m=[32m"none"[39m
+            [33mheight[39m=[32m"16"[39m
+            [33mstroke[39m=[32m"currentColor"[39m
+            [33mstroke-linecap[39m=[32m"round"[39m
+            [33mstroke-linejoin[39m=[32m"round"[39m
+            [33mstroke-width[39m=[32m"2"[39m
+            [33mviewBox[39m=[32m"0 0 24 24"[39m
+            [33mwidth[39m=[32m"16"[39m
+            [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+          [36m>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z"[39m
+            [36m/>[39m
+          [36m</svg>[39m
+          [0m 群聊[0m
+        [36m</button>[39m
+        [36m<button[39m
+          [33mclass[39m=[32m"group-tab"[39m
+          [33mdisabled[39m=[32m""[39m
+          [33mtitle[39m=[32m"工作面板将在任务协作接入后开放"[39m
+        [36m>[39m
+          [36m<svg[39m
+            [33maria-hidden[39m=[32m"true"[39m
+            [33mclass[39m=[32m"lucide lucide-briefcase"[39m
+            [33mfill[39m=[32m"none"[39m
+            [33mheight[39m=[32m"16"[39m
+            [33mstroke[39m=[32m"currentColor"[39m
+            [33mstroke-linecap[39m=[32m"round"[39m
+            [33mstroke-linejoin[39m=[32m"round"[39m
+            [33mstroke-width[39m=[32m"2"[39m
+            [33mviewBox[39m=[32m"0 0 24 24"[39m
+            [33mwidth[39m=[32m"16"[39m
+            [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+          [36m>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M16 20V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"[39m
+            [36m/>[39m
+            [36m<rect[39m
+              [33mheight[39m=[32m"14"[39m
+              [33mrx[39m=[32m"2"[39m
+              [33mwidth[39m=[32m"20"[39m
+              [33mx[39m=[32m"2"[39m
+              [33my[39m=[32m"6"[39m
+            [36m/>[39m
+          [36m</svg>[39m
+          [0m 工作[0m
+        [36m</button>[39m
+        [36m<button[39m
+          [33mclass[39m=[32m"group-tab"[39m
+          [33mdisabled[39m=[32m""[39m
+          [33mtitle[39m=[32m"资料面板将在文件接入后开放"[39m
+        [36m>[39m
+          [36m<svg[39m
+            [33maria-hidden[39m=[32m"true"[39m
+            [33mclass[39m=[32m"lucide lucide-files"[39m
+            [33mfill[39m=[32m"none"[39m
+            [33mheight[39m=[32m"16"[39m
+            [33mstroke[39m=[32m"currentColor"[39m
+            [33mstroke-linecap[39m=[32m"round"[39m
+            [33mstroke-linejoin[39m=[32m"round"[39m
+            [33mstroke-width[39m=[32m"2"[39m
+            [33mviewBox[39m=[32m"0 0 24 24"[39m
+            [33mwidth[39m=[32m"16"[39m
+            [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+          [36m>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M15 2h-4a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V8"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M16.706 2.706A2.4 2.4 0 0 0 15 2v5a1 1 0 0 0 1 1h5a2.4 2.4 0 0 0-.706-1.706z"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M5 7a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h8a2 2 0 0 0 1.732-1"[39m
+            [36m/>[39m
+          [36m</svg>[39m
+          [0m 资料[0m
+        [36m</button>[39m
+        [36m<button[39m
+          [33mclass[39m=[32m"group-tab"[39m
+          [33mdisabled[39m=[32m""[39m
+          [33mtitle[39m=[32m"待我处理将在任务协作接入后开放"[39m
+        [36m>[39m
+          [36m<svg[39m
+            [33maria-hidden[39m=[32m"true"[39m
+            [33mclass[39m=[32m"lucide lucide-inbox"[39m
+            [33mfill[39m=[32m"none"[39m
+            [33mheight[39m=[32m"16"[39m
+            [33mstroke[39m=[32m"currentColor"[39m
+            [33mstroke-linecap[39m=[32m"round"[39m
+            [33mstroke-linejoin[39m=[32m"round"[39m
+            [33mstroke-width[39m=[32m"2"[39m
+            [33mviewBox[39m=[32m"0 0 24 24"[39m
+            [33mwidth[39m=[32m"16"[39m
+            [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+          [36m>[39m
+            [36m<polyline[39m
+              [33mpoints[39m=[32m"22 12 16 12 14 15 10 15 8 12 2 12"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"[39m
+            [36m/>[39m
+          [36m</svg>[39m
+          [0m 待我处理[0m
+        [36m</button>[39m
+      [36m</nav>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"group-chat-body"[39m
+      [36m>[39m
+        [36m<div[39m
+          [33mclass[39m=[32m"group-chat-main"[39m
+        [36m>[39m
+          [36m<div[39m
+            [33mclass[39m=[32m"group-context-bar"[39m
+          [36m>[39m
+            [36m<span>[39m
+              [0m群内交流 · 可点名人类或 Agent[0m
+            [36m</span>[39m
+            [36m<span[39m
+              [33mrole[39m=[32m"status"[39m
+            [36m>[39m
+              [0m正在连接[0m
+            [36m</span>[39m
+          [36m</div>[39m
+          [36m<div[39m
+            [33mclass[39m=[32m"group-error"[39m
+            [33mrole[39m=[32m"alert"[39m
+          [36m>[39m
+            [0mwindow.fetch(...).then is not a function[0m
+            [36m<button[39m
+              [33mclass[39m=[32m"btn btn-sm"[39m
+            [36m>[39m
+              [0m重新加载群[0m
+            [36m</button>[39m
+          [36m</div>[39m
+          [36m<div[39m
+            [33maria-label[39m=[32m"群消息记录"[39m
+            [33maria-live[39m=[32m"off"[39m
+            [33mclass[39m=[32m"group-message-scroll"[39m
+            [33mrole[39m=[32m"log"[39m
+          [36m/>[39m
+          [36m<form[39m
+            [33mclass[39m=[32m"group-composer"[39m
+          [36m>[39m
+            [36m<textarea[39m
+              [33maria-label[39m=[32m"输入群消息"[39m
+              [33mdisabled[39m=[32m""[39m
+              [33mmaxlength[39m=[32m"4000"[39m
+              [33mplaceholder[39m=[32m"发消息、@群成员，说说你想做什么…"[39m
+            [36m/>[39m
+            [36m<div[39m
+              [33mclass[39m=[32m"group-compose-footer"[39m
+            [36m>[39m
+              [36m<input[39m
+                [33maria-label[39m=[32m"选择群附件"[39m
+                [33mclass[39m=[32m"group-file-input"[39m
+                [33mdisabled[39m=[32m""[39m
+                [33mmultiple[39m=[32m""[39m
+                [33mtabindex[39m=[32m"-1"[39m
+                [33mtype[39m=[32m"file"[39m
+              [36m/>[39m
+              [36m<button[39m
+                [33maria-label[39m=[32m"添加附件"[39m
+                [33mclass[39m=[32m"btn btn-ghost btn-sm"[39m
+                [33mdisabled[39m=[32m""[39m
+                [33mtitle[39m=[32m"每条消息最多 10 个附件；图片最大 20 MiB，其他文件最大 100 MiB"[39m
+                [33mtype[39m=[32m"button"[39m
+              [36m>[39m
+                [36m<svg[39m
+                  [33maria-hidden[39m=[32m"true"[39m
+                  [33mclass[39m=[32m"lucide lucide-paperclip"[39m
+                  [33mfill[39m=[32m"none"[39m
+                  [33mheight[39m=[32m"16"[39m
+                  [33mstroke[39m=[32m"currentColor"[39m
+                  [33mstroke-linecap[39m=[32m"round"[39m
+                  [33mstroke-linejoin[39m=[32m"round"[39m
+                  [33mstroke-width[39m=[32m"2"[39m
+                  [33mviewBox[39m=[32m"0 0 24 24"[39m
+                  [33mwidth[39m=[32m"16"[39m
+                  [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+                [36m>[39m
+                  [36m<path[39m
+                    [33md[39m=[32m"m16 6-8.414 8.586a2 2 0 0 0 2.829 2.829l8.414-8.586a4 4 0 1 0-5.657-5.657l-8.379 8.551a6 6 0 1 0 8.485 8.485l8.379-8.551"[39m
+                  [36m/>[39m
+                [36m</svg>[39m
+                [36m<span>[39m
+                  [0m附件[0m
+                [36m</span>[39m
+              [36m</button>[39m
+              [36m<button[39m
+                [33maria-expanded[39m=[32m"false"[39m
+                [33mclass[39m=[32m"btn btn-ghost btn-sm"[39m
+                [33mdisabled[39m=[32m""[39m
+                [33mtype[39m=[32m"button"[39m
+              [36m>[39m
+                [36m<svg[39m
+                  [33maria-hidden[39m=[32m"true"[39m
+                  [33mclass[39m=[32m"lucide lucide-at-sign"[39m
+                  [33mfill[39m=[32m"none"[39m
+                  [33mheight[39m=[32m"16"[39m
+                  [33mstroke[39m=[32m"currentColor"[39m
+                  [33mstroke-linecap[39m=[32m"round"[39m
+                  [33mstroke-linejoin[39m=[32m"round"[39m
+                  [33mstroke-width[39m=[32m"2"[39m
+                  [33mviewBox[39m=[32m"0 0 24 24"[39m
+                  [33mwidth[39m=[32m"16"[39m
+                  [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+                [36m>[39m
+                  [36m<circle[39m
+                    [33mcx[39m=[32m"12"[39m
+                    [33mcy[39m=[32m"12"[39m
+                    [33mr[39m=[32m"4"[39m
+                  [36m/>[39m
+                  [36m<path[39m
+                    [33md[39m=[32m"M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8"[39m
+                  [36m/>[39m
+                [36m</svg>[39m
+                [0m 提及成员[0m
+              [36m</button>[39m
+              [36m<span[39m
+                [33mclass[39m=[32m"group-muted"[39m
+              [36m>[39m
+                [0mEnter 发送 · Shift+Enter 换行[0m
+              [36m</span>[39m
+              [36m<button[39m
+                [33maria-label[39m=[32m"发送群消息"[39m
+                [33mclass[39m=[32m"btn btn-primary"[39m
+                [33mdisabled[39m=[32m""[39m
+                [33mtype[39m=[32m"submit"[39m
+              [36m>[39m
+                [36m<svg[39m
+                  [33maria-hidden[39m=[32m"true"[39m
+                  [33mclass[39m=[32m"lucide lucide-send"[39m
+                  [33mfill[39m=[32m"none"[39m
+                  [33mheight[39m=[32m"16"[39m
+                  [33mstroke[39m=[32m"currentColor"[39m
+                  [33mstroke-linecap[39m=[32m"round"[39m
+                  [33mstroke-linejoin[39m=[32m"round"[39m
+                  [33mstroke-width[39m=[32m"2"[39m
+                  [33mviewBox[39m=[32m"0 0 24 24"[39m
+                  [33mwidth[39m=[32m"16"[39m
+                  [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+                [36m>[39m
+                  [36m<path[39m
+                    [33md[39m=[32m"M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z"[39m
+                  [36m/>[39m
+                  [36m<path[39m
+                    [33md[39m=[32m"m21.854 2.147-10.94 10.939"[39m
+                  [36m/>[39m
+                [36m</svg>[39m
+                [0m [0m
+                [0m发送[0m
+              [36m</button>[39m
+            [36m</div>[39m
+          [36m</form>[39m
+        [36m</div>[39m
+        [36m<aside[39m
+          [33maria-label[39m=[32m"群工作空间"[39m
+          [33mclass[39m=[32m"group-chat-context"[39m
+        [36m>[39m
+          [36m<h3>[39m
+            [0m群工作空间[0m
+          [36m</h3>[39m
+          [36m<p[39m
+            [33mclass[39m=[32m"group-muted"[39m
+          [36m>[39m
+            [0m当前群成员[0m
+          [36m</p>[39m
+          [36m<button[39m
+            [33mclass[39m=[32m"btn btn-sm"[39m
+          [36m>[39m
+            [0m管理成员与授权[0m
+          [36m</button>[39m
+          [36m<div[39m
+            [33mclass[39m=[32m"group-unread-summary"[39m
+          [36m>[39m
+            [36m<h3>[39m
+              [0m我的未读[0m
+            [36m</h3>[39m
+            [36m<p>[39m
+              [0m0[0m
+              [0m 条[0m
+            [36m</p>[39m
+            [36m<p[39m
+              [33mclass[39m=[32m"group-muted"[39m
+            [36m>[39m
+              [0m阅读到最新消息时，更新你的已读位置。[0m
+            [36m</p>[39m
+          [36m</div>[39m
+        [36m</aside>[39m
+      [36m</div>[39m
+    [36m</section>[39m
+  [36m</div>[39m
+[36m</body>[39m
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/__tests__/group-attachments.test.tsx > 群文件发送 > 引用纯附件消息时显示文件名，避免只有空作者标签
+TestingLibraryElementError: Unable to find role="button" and name "回复消息 1"
+
+Ignored nodes: comments, script, style
+[36m<body>[39m
+  [36m<div>[39m
+    [36m<section[39m
+      [33maria-label[39m=[32m"群聊"[39m
+      [33mclass[39m=[32m"group-chat panel"[39m
+    [36m>[39m
+      [36m<header[39m
+        [33mclass[39m=[32m"group-chat-heading"[39m
+      [36m>[39m
+        [36m<div>[39m
+          [36m<h2>[39m
+            [0m附件群[0m
+          [36m</h2>[39m
+          [36m<p[39m
+            [33mclass[39m=[32m"group-muted"[39m
+          [36m>[39m
+            [0m0[0m
+            [0m 位人类 · [0m
+            [0m [0m
+            [0m0[0m
+            [0m 位 Agent · 群成员可见[0m
+          [36m</p>[39m
+        [36m</div>[39m
+        [36m<div[39m
+          [33mclass[39m=[32m"group-member-actions"[39m
+        [36m>[39m
+          [36m<button[39m
+            [33mclass[39m=[32m"btn btn-sm"[39m
+          [36m>[39m
+            [0m成员[0m
+          [36m</button>[39m
+          [36m<button[39m
+            [33mclass[39m=[32m"btn btn-ghost btn-sm"[39m
+          [36m>[39m
+            [0m返回会话列表[0m
+          [36m</button>[39m
+        [36m</div>[39m
+      [36m</header>[39m
+      [36m<nav[39m
+        [33maria-label[39m=[32m"群工作导航"[39m
+        [33mclass[39m=[32m"group-tabs"[39m
+      [36m>[39m
+        [36m<button[39m
+          [33maria-current[39m=[32m"page"[39m
+          [33mclass[39m=[32m"group-tab active"[39m
+        [36m>[39m
+          [36m<svg[39m
+            [33maria-hidden[39m=[32m"true"[39m
+            [33mclass[39m=[32m"lucide lucide-message-square"[39m
+            [33mfill[39m=[32m"none"[39m
+            [33mheight[39m=[32m"16"[39m
+            [33mstroke[39m=[32m"currentColor"[39m
+            [33mstroke-linecap[39m=[32m"round"[39m
+            [33mstroke-linejoin[39m=[32m"round"[39m
+            [33mstroke-width[39m=[32m"2"[39m
+            [33mviewBox[39m=[32m"0 0 24 24"[39m
+            [33mwidth[39m=[32m"16"[39m
+            [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+          [36m>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z"[39m
+            [36m/>[39m
+          [36m</svg>[39m
+          [0m 群聊[0m
+        [36m</button>[39m
+        [36m<button[39m
+          [33mclass[39m=[32m"group-tab"[39m
+          [33mdisabled[39m=[32m""[39m
+          [33mtitle[39m=[32m"工作面板将在任务协作接入后开放"[39m
+        [36m>[39m
+          [36m<svg[39m
+            [33maria-hidden[39m=[32m"true"[39m
+            [33mclass[39m=[32m"lucide lucide-briefcase"[39m
+            [33mfill[39m=[32m"none"[39m
+            [33mheight[39m=[32m"16"[39m
+            [33mstroke[39m=[32m"currentColor"[39m
+            [33mstroke-linecap[39m=[32m"round"[39m
+            [33mstroke-linejoin[39m=[32m"round"[39m
+            [33mstroke-width[39m=[32m"2"[39m
+            [33mviewBox[39m=[32m"0 0 24 24"[39m
+            [33mwidth[39m=[32m"16"[39m
+            [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+          [36m>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M16 20V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"[39m
+            [36m/>[39m
+            [36m<rect[39m
+              [33mheight[39m=[32m"14"[39m
+              [33mrx[39m=[32m"2"[39m
+              [33mwidth[39m=[32m"20"[39m
+              [33mx[39m=[32m"2"[39m
+              [33my[39m=[32m"6"[39m
+            [36m/>[39m
+          [36m</svg>[39m
+          [0m 工作[0m
+        [36m</button>[39m
+        [36m<button[39m
+          [33mclass[39m=[32m"group-tab"[39m
+          [33mdisabled[39m=[32m""[39m
+          [33mtitle[39m=[32m"资料面板将在文件接入后开放"[39m
+        [36m>[39m
+          [36m<svg[39m
+            [33maria-hidden[39m=[32m"true"[39m
+            [33mclass[39m=[32m"lucide lucide-files"[39m
+            [33mfill[39m=[32m"none"[39m
+            [33mheight[39m=[32m"16"[39m
+            [33mstroke[39m=[32m"currentColor"[39m
+            [33mstroke-linecap[39m=[32m"round"[39m
+            [33mstroke-linejoin[39m=[32m"round"[39m
+            [33mstroke-width[39m=[32m"2"[39m
+            [33mviewBox[39m=[32m"0 0 24 24"[39m
+            [33mwidth[39m=[32m"16"[39m
+            [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+          [36m>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M15 2h-4a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V8"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M16.706 2.706A2.4 2.4 0 0 0 15 2v5a1 1 0 0 0 1 1h5a2.4 2.4 0 0 0-.706-1.706z"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M5 7a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h8a2 2 0 0 0 1.732-1"[39m
+            [36m/>[39m
+          [36m</svg>[39m
+          [0m 资料[0m
+        [36m</button>[39m
+        [36m<button[39m
+          [33mclass[39m=[32m"group-tab"[39m
+          [33mdisabled[39m=[32m""[39m
+          [33mtitle[39m=[32m"待我处理将在任务协作接入后开放"[39m
+        [36m>[39m
+          [36m<svg[39m
+            [33maria-hidden[39m=[32m"true"[39m
+            [33mclass[39m=[32m"lucide lucide-inbox"[39m
+            [33mfill[39m=[32m"none"[39m
+            [33mheight[39m=[32m"16"[39m
+            [33mstroke[39m=[32m"currentColor"[39m
+            [33mstroke-linecap[39m=[32m"round"[39m
+            [33mstroke-linejoin[39m=[32m"round"[39m
+            [33mstroke-width[39m=[32m"2"[39m
+            [33mviewBox[39m=[32m"0 0 24 24"[39m
+            [33mwidth[39m=[32m"16"[39m
+            [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+          [36m>[39m
+            [36m<polyline[39m
+              [33mpoints[39m=[32m"22 12 16 12 14 15 10 15 8 12 2 12"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"[39m
+            [36m/>[39m
+          [36m</svg>[39m
+          [0m 待我处理[0m
+        [36m</button>[39m
+      [36m</nav>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"group-chat-body"[39m
+      [36m>[39m
+        [36m<div[39m
+          [33mclass[39m=[32m"group-chat-main"[39m
+        [36m>[39m
+          [36m<div[39m
+            [33mclass[39m=[32m"group-context-bar"[39m
+          [36m>[39m
+            [36m<span>[39m
+              [0m群内交流 · 可点名人类或 Agent[0m
+            [36m</span>[39m
+            [36m<span[39m
+              [33mrole[39m=[32m"status"[39m
+            [36m>[39m
+              [0m正在连接[0m
+            [36m</span>[39m
+          [36m</div>[39m
+          [36m<div[39m
+            [33mclass[39m=[32m"group-error"[39m
+            [33mrole[39m=[32m"alert"[39m
+          [36m>[39m
+            [0mwindow.fetch(...).then is not a function[0m
+            [36m<button[39m
+              [33mclass[39m=[32m"btn btn-sm"[39m
+            [36m>[39m
+              [0m重新加载群[0m
+            [36m</button>[39m
+          [36m</div>[39m
+          [36m<div[39m
+            [33maria-label[39m=[32m"群消息记录"[39m
+            [33maria-live[39m=[32m"off"[39m
+            [33mclass[39m=[32m"group-message-scroll"[39m
+            [33mrole[39m=[32m"log"[39m
+          [36m/>[39m
+          [36m<form[39m
+            [33mclass[39m=[32m"group-composer"[39m
+          [36m>[39m
+            [36m<textarea[39m
+              [33maria-label[39m=[32m"输入群消息"[39m
+              [33mdisabled[39m=[32m""[39m
+              [33mmaxlength[39m=[32m"4000"[39m
+              [33mplaceholder[39m=[32m"发消息、@群成员，说说你想做什么…"[39m
+            [36m/>[39m
+            [36m<div[39m
+              [33mclass[39m=[32m"group-compose-footer"[39m
+            [36m>[39m
+              [36m<input[39m
+                [33maria-label[39m=[32m"选择群附件"[39m
+                [33mclass[39m=[32m"group-file-input"[39m
+                [33mdisabled[39m=[32m""[39m
+                [33mmultiple[39m=[32m""[39m
+                [33mtabindex[39m=[32m"-1"[39m
+                [33mtype[39m=[32m"file"[39m
+              [36m/>[39m
+              [36m<button[39m
+                [33maria-label[39m=[32m"添加附件"[39m
+                [33mclass[39m=[32m"btn btn-ghost btn-sm"[39m
+                [33mdisabled[39m=[32m""[39m
+                [33mtitle[39m=[32m"每条消息最多 10 个附件；图片最大 20 MiB，其他文件最大 100 MiB"[39m
+                [33mtype[39m=[32m"button"[39m
+              [36m>[39m
+                [36m<svg[39m
+                  [33maria-hidden[39m=[32m"true"[39m
+                  [33mclass[39m=[32m"lucide lucide-paperclip"[39m
+                  [33mfill[39m=[32m"none"[39m
+                  [33mheight[39m=[32m"16"[39m
+                  [33mstroke[39m=[32m"currentColor"[39m
+                  [33mstroke-linecap[39m=[32m"round"[39m
+                  [33mstroke-linejoin[39m=[32m"round"[39m
+                  [33mstroke-width[39m=[32m"2"[39m
+                  [33mviewBox[39m=[32m"0 0 24 24"[39m
+                  [33mwidth[39m=[32m"16"[39m
+                  [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+                [36m>[39m
+                  [36m<path[39m
+                    [33md[39m=[32m"m16 6-8.414 8.586a2 2 0 0 0 2.829 2.829l8.414-8.586a4 4 0 1 0-5.657-5.657l-8.379 8.551a6 6 0 1 0 8.485 8.485l8.379-8.551"[39m
+                  [36m/>[39m
+                [36m</svg>[39m
+                [36m<span>[39m
+                  [0m附件[0m
+                [36m</span>[39m
+              [36m</button>[39m
+              [36m<button[39m
+                [33maria-expanded[39m=[32m"false"[39m
+                [33mclass[39m=[32m"btn btn-ghost btn-sm"[39m
+                [33mdisabled[39m=[32m""[39m
+                [33mtype[39m=[32m"button"[39m
+              [36m>[39m
+                [36m<svg[39m
+                  [33maria-hidden[39m=[32m"true"[39m
+                  [33mclass[39m=[32m"lucide lucide-at-sign"[39m
+                  [33mfill[39m=[32m"none"[39m
+                  [33mheight[39m=[32m"16"[39m
+                  [33mstroke[39m=[32m"currentColor"[39m
+                  [33mstroke-linecap[39m=[32m"round"[39m
+                  [33mstroke-linejoin[39m=[32m"round"[39m
+                  [33mstroke-width[39m=[32m"2"[39m
+                  [33mviewBox[39m=[32m"0 0 24 24"[39m
+                  [33mwidth[39m=[32m"16"[39m
+                  [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+                [36m>[39m
+                  [36m<circle[39m
+                    [33mcx[39m=[32m"12"[39m
+                    [33mcy[39m=[32m"12"[39m
+                    [33mr[39m=[32m"4"[39m
+                  [36m/>[39m
+                  [36m<path[39m
+                    [33md[39m=[32m"M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8"[39m
+                  [36m/>[39m
+                [36m</svg>[39m
+                [0m 提及成员[0m
+              [36m</button>[39m
+              [36m<span[39m
+                [33mclass[39m=[32m"group-muted"[39m
+              [36m>[39m
+                [0mEnter 发送 · Shift+Enter 换行[0m
+              [36m</span>[39m
+              [36m<button[39m
+                [33maria-label[39m=[32m"发送群消息"[39m
+                [33mclass[39m=[32m"btn btn-primary"[39m
+                [33mdisabled[39m=[32m""[39m
+                [33mtype[39m=[32m"submit"[39m
+              [36m>[39m
+                [36m<svg[39m
+                  [33maria-hidden[39m=[32m"true"[39m
+                  [33mclass[39m=[32m"lucide lucide-send"[39m
+                  [33mfill[39m=[32m"none"[39m
+                  [33mheight[39m=[32m"16"[39m
+                  [33mstroke[39m=[32m"currentColor"[39m
+                  [33mstroke-linecap[39m=[32m"round"[39m
+                  [33mstroke-linejoin[39m=[32m"round"[39m
+                  [33mstroke-width[39m=[32m"2"[39m
+                  [33mviewBox[39m=[32m"0 0 24 24"[39m
+                  [33mwidth[39m=[32m"16"[39m
+                  [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+                [36m>[39m
+                  [36m<path[39m
+                    [33md[39m=[32m"M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z"[39m
+                  [36m/>[39m
+                  [36m<path[39m
+                    [33md[39m=[32m"m21.854 2.147-10.94 10.939"[39m
+                  [36m/>[39m
+                [36m</svg>[39m
+                [0m [0m
+                [0m发送[0m
+              [36m</button>[39m
+            [36m</div>[39m
+          [36m</form>[39m
+        [36m</div>[39m
+        [36m<aside[39m
+          [33maria-label[39m=[32m"群工作空间"[39m
+          [33mclass[39m=[32m"group-chat-context"[39m
+        [36m>[39m
+          [36m<h3>[39m
+            [0m群工作空间[0m
+          [36m</h3>[39m
+          [36m<p[39m
+            [33mclass[39m=[32m"group-muted"[39m
+          [36m>[39m
+            [0m当前群成员[0m
+          [36m</p>[39m
+          [36m<button[39m
+            [33mclass[39m=[32m"btn btn-sm"[39m
+          [36m>[39m
+            [0m管理成员与授权[0m
+          [36m</button>[39m
+          [36m<div[39m
+            [33mclass[39m=[32m"group-unread-summary"[39m
+          [36m>[39m
+            [36m<h3>[39m
+              [0m我的未读[0m
+            [36m</h3>[39m
+            [36m<p>[39m
+              [0m0[0m
+              [0m 条[0m
+            [36m</p>[39m
+            [36m<p[39m
+              [33mclass[39m=[32m"group-muted"[39m
+            [36m>[39m
+              [0m阅读到最新消息时，更新你的已读位置。[0m
+            [36m</p>[39m
+          [36m</div>[39m
+        [36m</aside>[39m
+      [36m</div>[39m
+    [36m</section>[39m
+  [36m</div>[39m
+[36m</body>[39m
+
+Ignored nodes: comments, script, style
+[36m<body>[39m
+  [36m<div>[39m
+    [36m<section[39m
+      [33maria-label[39m=[32m"群聊"[39m
+      [33mclass[39m=[32m"group-chat panel"[39m
+    [36m>[39m
+      [36m<header[39m
+        [33mclass[39m=[32m"group-chat-heading"[39m
+      [36m>[39m
+        [36m<div>[39m
+          [36m<h2>[39m
+            [0m附件群[0m
+          [36m</h2>[39m
+          [36m<p[39m
+            [33mclass[39m=[32m"group-muted"[39m
+          [36m>[39m
+            [0m0[0m
+            [0m 位人类 · [0m
+            [0m [0m
+            [0m0[0m
+            [0m 位 Agent · 群成员可见[0m
+          [36m</p>[39m
+        [36m</div>[39m
+        [36m<div[39m
+          [33mclass[39m=[32m"group-member-actions"[39m
+        [36m>[39m
+          [36m<button[39m
+            [33mclass[39m=[32m"btn btn-sm"[39m
+          [36m>[39m
+            [0m成员[0m
+          [36m</button>[39m
+          [36m<button[39m
+            [33mclass[39m=[32m"btn btn-ghost btn-sm"[39m
+          [36m>[39m
+            [0m返回会话列表[0m
+          [36m</button>[39m
+        [36m</div>[39m
+      [36m</header>[39m
+      [36m<nav[39m
+        [33maria-label[39m=[32m"群工作导航"[39m
+        [33mclass[39m=[32m"group-tabs"[39m
+      [36m>[39m
+        [36m<button[39m
+          [33maria-current[39m=[32m"page"[39m
+          [33mclass[39m=[32m"group-tab active"[39m
+        [36m>[39m
+          [36m<svg[39m
+            [33maria-hidden[39m=[32m"true"[39m
+            [33mclass[39m=[32m"lucide lucide-message-square"[39m
+            [33mfill[39m=[32m"none"[39m
+            [33mheight[39m=[32m"16"[39m
+            [33mstroke[39m=[32m"currentColor"[39m
+            [33mstroke-linecap[39m=[32m"round"[39m
+            [33mstroke-linejoin[39m=[32m"round"[39m
+            [33mstroke-width[39m=[32m"2"[39m
+            [33mviewBox[39m=[32m"0 0 24 24"[39m
+            [33mwidth[39m=[32m"16"[39m
+            [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+          [36m>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z"[39m
+            [36m/>[39m
+          [36m</svg>[39m
+          [0m 群聊[0m
+        [36m</button>[39m
+        [36m<button[39m
+          [33mclass[39m=[32m"group-tab"[39m
+          [33mdisabled[39m=[32m""[39m
+          [33mtitle[39m=[32m"工作面板将在任务协作接入后开放"[39m
+        [36m>[39m
+          [36m<svg[39m
+            [33maria-hidden[39m=[32m"true"[39m
+            [33mclass[39m=[32m"lucide lucide-briefcase"[39m
+            [33mfill[39m=[32m"none"[39m
+            [33mheight[39m=[32m"16"[39m
+            [33mstroke[39m=[32m"currentColor"[39m
+            [33mstroke-linecap[39m=[32m"round"[39m
+            [33mstroke-linejoin[39m=[32m"round"[39m
+            [33mstroke-width[39m=[32m"2"[39m
+            [33mviewBox[39m=[32m"0 0 24 24"[39m
+            [33mwidth[39m=[32m"16"[39m
+            [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+          [36m>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M16 20V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"[39m
+            [36m/>[39m
+            [36m<rect[39m
+              [33mheight[39m=[32m"14"[39m
+              [33mrx[39m=[32m"2"[39m
+              [33mwidth[39m=[32m"20"[39m
+              [33mx[39m=[32m"2"[39m
+              [33my[39m=[32m"6"[39m
+            [36m/>[39m
+          [36m</svg>[39m
+          [0m 工作[0m
+        [36m</button>[39m
+        [36m<button[39m
+          [33mclass[39m=[32m"group-tab"[39m
+          [33mdisabled[39m=[32m""[39m
+          [33mtitle[39m=[32m"资料面板将在文件接入后开放"[39m
+        [36m>[39m
+          [36m<svg[39m
+            [33maria-hidden[39m=[32m"true"[39m
+            [33mclass[39m=[32m"lucide lucide-files"[39m
+            [33mfill[39m=[32m"none"[39m
+            [33mheight[39m=[32m"16"[39m
+            [33mstroke[39m=[32m"currentColor"[39m
+            [33mstroke-linecap[39m=[32m"round"[39m
+            [33mstroke-linejoin[39m=[32m"round"[39m
+            [33mstroke-width[39m=[32m"2"[39m
+            [33mviewBox[39m=[32m"0 0 24 24"[39m
+            [33mwidth[39m=[32m"16"[39m
+            [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+          [36m>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M15 2h-4a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V8"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M16.706 2.706A2.4 2.4 0 0 0 15 2v5a1 1 0 0 0 1 1h5a2.4 2.4 0 0 0-.706-1.706z"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M5 7a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h8a2 2 0 0 0 1.732-1"[39m
+            [36m/>[39m
+          [36m</svg>[39m
+          [0m 资料[0m
+        [36m</button>[39m
+        [36m<button[39m
+          [33mclass[39m=[32m"group-tab"[39m
+          [33mdisabled[39m=[32m""[39m
+          [33mtitle[39m=[32m"待我处理将在任务协作接入后开放"[39m
+        [36m>[39m
+          [36m<svg[39m
+            [33maria-hidden[39m=[32m"true"[39m
+            [33mclass[39m=[32m"lucide lucide-inbox"[39m
+            [33mfill[39m=[32m"none"[39m
+            [33mheight[39m=[32m"16"[39m
+            [33mstroke[39m=[32m"currentColor"[39m
+            [33mstroke-linecap[39m=[32m"round"[39m
+            [33mstroke-linejoin[39m=[32m"round"[39m
+            [33mstroke-width[39m=[32m"2"[39m
+            [33mviewBox[39m=[32m"0 0 24 24"[39m
+            [33mwidth[39m=[32m"16"[39m
+            [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+          [36m>[39m
+            [36m<polyline[39m
+              [33mpoints[39m=[32m"22 12 16 12 14 15 10 15 8 12 2 12"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"[39m
+            [36m/>[39m
+          [36m</svg>[39m
+          [0m 待我处理[0m
+        [36m</button>[39m
+      [36m</nav>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"group-chat-body"[39m
+      [36m>[39m
+        [36m<div[39m
+          [33mclass[39m=[32m"group-chat-main"[39m
+        [36m>[39m
+          [36m<div[39m
+            [33mclass[39m=[32m"group-context-bar"[39m
+          [36m>[39m
+            [36m<span>[39m
+              [0m群内交流 · 可点名人类或 Agent[0m
+            [36m</span>[39m
+            [36m<span[39m
+              [33mrole[39m=[32m"status"[39m
+            [36m>[39m
+              [0m正在连接[0m
+            [36m</span>[39m
+          [36m</div>[39m
+          [36m<div[39m
+            [33mclass[39m=[32m"group-error"[39m
+            [33mrole[39m=[32m"alert"[39m
+          [36m>[39m
+            [0mwindow.fetch(...).then is not a function[0m
+            [36m<button[39m
+              [33mclass[39m=[32m"btn btn-sm"[39m
+            [36m>[39m
+              [0m重新加载群[0m
+            [36m</button>[39m
+          [36m</div>[39m
+          [36m<div[39m
+            [33maria-label[39m=[32m"群消息记录"[39m
+            [33maria-live[39m=[32m"off"[39m
+            [33mclass[39m=[32m"group-message-scroll"[39m
+            [33mrole[39m=[32m"log"[39m
+          [36m/>[39m
+          [36m<form[39m
+            [33mclass[39m=[32m"group-composer"[39m
+          [36m>[39m
+            [36m<textarea[39m
+              [33maria-label[39m=[32m"输入群消息"[39m
+              [33mdisabled[39m=[32m""[39m
+              [33mmaxlength[39m=[32m"4000"[39m
+              [33mplaceholder[39m=[32m"发消息、@群成员，说说你想做什么…"[39m
+            [36m/>[39m
+            [36m<div[39m
+              [33mclass[39m=[32m"group-compose-footer"[39m
+            [36m>[39m
+              [36m<input[39m
+                [33maria-label[39m=[32m"选择群附件"[39m
+                [33mclass[39m=[32m"group-file-input"[39m
+                [33mdisabled[39m=[32m""[39m
+                [33mmultiple[39m=[32m""[39m
+                [33mtabindex[39m=[32m"-1"[39m
+                [33mtype[39m=[32m"file"[39m
+              [36m/>[39m
+              [36m<button[39m
+                [33maria-label[39m=[32m"添加附件"[39m
+                [33mclass[39m=[32m"btn btn-ghost btn-sm"[39m
+                [33mdisabled[39m=[32m""[39m
+                [33mtitle[39m=[32m"每条消息最多 10 个附件；图片最大 20 MiB，其他文件最大 100 MiB"[39m
+                [33mtype[39m=[32m"button"[39m
+              [36m>[39m
+                [36m<svg[39m
+                  [33maria-hidden[39m=[32m"true"[39m
+                  [33mclass[39m=[32m"lucide lucide-paperclip"[39m
+                  [33mfill[39m=[32m"none"[39m
+                  [33mheight[39m=[32m"16"[39m
+                  [33mstroke[39m=[32m"currentColor"[39m
+                  [33mstroke-linecap[39m=[32m"round"[39m
+                  [33mstroke-linejoin[39m=[32m"round"[39m
+                  [33mstroke-width[39m=[32m"2"[39m
+                  [33mviewBox[39m=[32m"0 0 24 24"[39m
+                  [33mwidth[39m=[32m"16"[39m
+                  [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+                [36m>[39m
+                  [36m<path[39m
+                    [33md[39m=[32m"m16 6-8.414 8.586a2 2 0 0 0 2.829 2.829l8.414-8.586a4 4 0 1 0-5.657-5.657l-8.379 8.551a6 6 0 1 0 8.485 8.485l8.379-8.551"[39m
+                  [36m/>[39m
+                [36m</svg>[39m
+                [36m<span>[39m
+                  [0m附件[0m
+                [36m</span>[39m
+              [36m</button>[39m
+              [36m<button[39m
+                [33maria-expanded[39m=[32m"false"[39m
+                [33mclass[39m=[32m"btn btn-ghost btn-sm"[39m
+                [33mdisabled[39m=[32m""[39m
+                [33mtype[39m=[32m"button"[39m
+              [36m>[39m
+                [36m<svg[39m
+                  [33maria-hidden[39m=[32m"true"[39m
+                  [33mclass[39m=[32m"lucide lucide-at-sign"[39m
+                  [33mfill[39m=[32m"none"[39m
+                  [33mheight[39m=[32m"16"[39m
+                  [33mstroke[39m=[32m"currentColor"[39m
+                  [33mstroke-linecap[39m=[32m"round"[39m
+                  [33mstroke-linejoin[39m=[32m"round"[39m
+                  [33mstroke-width[39m=[32m"2"[39m
+                  [33mviewBox[39m=[32m"0 0 24 24"[39m
+                  [33mwidth[39m=[32m"16"[39m
+                  [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+                [36m>[39m
+                  [36m<circle[39m
+                    [33mcx[39m=[32m"12"[39m
+                    [33mcy[39m=[32m"12"[39m
+                    [33mr[39m=[32m"4"[39m
+                  [36m/>[39m
+                  [36m<path[39m
+                    [33md[39m=[32m"M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8"[39m
+                  [36m/>[39m
+                [36m</svg>[39m
+                [0m 提及成员[0m
+              [36m</button>[39m
+              [36m<span[39m
+                [33mclass[39m=[32m"group-muted"[39m
+              [36m>[39m
+                [0mEnter 发送 · Shift+Enter 换行[0m
+              [36m</span>[39m
+              [36m<button[39m
+                [33maria-label[39m=[32m"发送群消息"[39m
+                [33mclass[39m=[32m"btn btn-primary"[39m
+                [33mdisabled[39m=[32m""[39m
+                [33mtype[39m=[32m"submit"[39m
+              [36m>[39m
+                [36m<svg[39m
+                  [33maria-hidden[39m=[32m"true"[39m
+                  [33mclass[39m=[32m"lucide lucide-send"[39m
+                  [33mfill[39m=[32m"none"[39m
+                  [33mheight[39m=[32m"16"[39m
+                  [33mstroke[39m=[32m"currentColor"[39m
+                  [33mstroke-linecap[39m=[32m"round"[39m
+                  [33mstroke-linejoin[39m=[32m"round"[39m
+                  [33mstroke-width[39m=[32m"2"[39m
+                  [33mviewBox[39m=[32m"0 0 24 24"[39m
+                  [33mwidth[39m=[32m"16"[39m
+                  [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+                [36m>[39m
+                  [36m<path[39m
+                    [33md[39m=[32m"M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z"[39m
+                  [36m/>[39m
+                  [36m<path[39m
+                    [33md[39m=[32m"m21.854 2.147-10.94 10.939"[39m
+                  [36m/>[39m
+                [36m</svg>[39m
+                [0m [0m
+                [0m发送[0m
+              [36m</button>[39m
+            [36m</div>[39m
+          [36m</form>[39m
+        [36m</div>[39m
+        [36m<aside[39m
+          [33maria-label[39m=[32m"群工作空间"[39m
+          [33mclass[39m=[32m"group-chat-context"[39m
+        [36m>[39m
+          [36m<h3>[39m
+            [0m群工作空间[0m
+          [36m</h3>[39m
+          [36m<p[39m
+            [33mclass[39m=[32m"group-muted"[39m
+          [36m>[39m
+            [0m当前群成员[0m
+          [36m</p>[39m
+          [36m<button[39m
+            [33mclass[39m=[32m"btn btn-sm"[39m
+          [36m>[39m
+            [0m管理成员与授权[0m
+          [36m</button>[39m
+          [36m<div[39m
+            [33mclass[39m=[32m"group-unread-summary"[39m
+          [36m>[39m
+            [36m<h3>[39m
+              [0m我的未读[0m
+            [36m</h3>[39m
+            [36m<p>[39m
+              [0m0[0m
+              [0m 条[0m
+            [36m</p>[39m
+            [36m<p[39m
+              [33mclass[39m=[32m"group-muted"[39m
+            [36m>[39m
+              [0m阅读到最新消息时，更新你的已读位置。[0m
+            [36m</p>[39m
+          [36m</div>[39m
+        [36m</aside>[39m
+      [36m</div>[39m
+    [36m</section>[39m
+  [36m</div>[39m
+[36m</body>[39m
+ ❯ waitForWrapper node_modules/@testing-library/dom/dist/wait-for.js:163:27
+ ❯ node_modules/@testing-library/dom/dist/query-helpers.js:86:33
+ ❯ src/__tests__/group-attachments.test.tsx:181:34
+    179|         mentions: [], created_at: '2026-11-30T10:00:00Z' }], has_more:…
+    180|     render(<GroupChat group={group} userId="alice" agents={[]} onBack=…
+    181|     fireEvent.click(await screen.findByRole('button', { name: '回复消…
+       |                                  ^
+    182|     expect(screen.getByText('回复 #1：brief.md')).toBeInTheDocument();
+    183|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+ Test Files  1 failed | 1 passed (2)
+      Tests  1 failed | 33 passed (34)
+   Start at  13:21:25
+   Duration  36.69s (transform 1.49s, setup 279ms, collect 3.84s, tests 11.18s, environment 17.81s, prepare 886ms)
+

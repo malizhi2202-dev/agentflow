@@ -9,7 +9,7 @@
  * 不在表里的（别名、visibility、team_id、status）一律只读或标「未接入」，不做「能点但存不进去」的假入口。
  */
 import { useEffect } from 'react';
-import { Section, ReadRow, Unwired } from './Section';
+import { Section, ReadRow } from './Section';
 import { F } from './fields';
 import { showValue } from './model';
 import { useDomains } from '../../stores/domains';
@@ -30,7 +30,7 @@ export function IdentitySection({ data, patch, isNew }: SectProps) {
   return (
     <Section
       id="sec1" no={1} title="标识"
-      note="名称、ID、状态、归属人与创建时间由系统记录；别名暂不支持。"
+      note="名称和描述可编辑；ID、状态、归属人与时间由系统记录。"
       extra={<span className="chip">{isNew ? '新建 · 未落库' : 'ID ' + showValue(data.id)}</span>}
     >
       <div style={F.grid2}>
@@ -60,7 +60,6 @@ export function IdentitySection({ data, patch, isNew }: SectProps) {
         <ReadRow label="更新时间" value={fmtTime(data.updated_at)} />
       </div>
 
-      <Unwired>别名（列表中的短显示名）暂不支持。</Unwired>
     </Section>
   );
 }
@@ -102,34 +101,33 @@ export function DomainSection({ data, patch }: SectProps) {
           <p style={F.hint}>换团队是「转移动作」（Admin 确认 + 必填原因），不是普通字段编辑，故本区只读。</p>
         </div>
       </div>
-      <Unwired>
-        归属团队 / owner_kind：`GET /api/agents/{'{id}'}` 的 to_dict 未返回 team_id，`PUT` 也不收该字段 ——
-        接口不返回的值不做前端推断（不按 owner_id 猜团队）。
-      </Unwired>
     </Section>
   );
 }
 
-export function AccessSection({ data }: SectProps) {
+export function AccessSection({ data, patch }: SectProps) {
   return (
     <Section
       id="sec13" no={13} title="Access"
       note="可见性 ≠ 可运行：可见性只决定「能不能在列表里选到 / 被画布引用」，起 run 仍过执行与闸门判定。"
-      extra={<span className="chip warn">只读</span>}
+      extra={<span className="chip info">可设置</span>}
     >
       <div style={F.grid2}>
         <div>
           <ReadRow label="归属人" value={showValue(data.owner_id)} mono />
-          <ReadRow label="可见性" value={<span className="chip">{data.visibility || 'private'}</span>} />
+          <label style={F.label} htmlFor="agent-visibility">可见性</label>
+          <select id="agent-visibility" value={data.visibility || 'private'} style={F.full}
+            onChange={function (e) { patch({ visibility: e.target.value }); }}>
+            <option value="private">仅自己</option>
+            <option value="public">所有用户可对话</option>
+          </select>
         </div>
         <div>
           <ReadRow label="归属团队" value={showValue(data.team_id)} mono />
           <ReadRow label="状态" value={<span className="chip">{data.status || 'standby'}</span>} />
         </div>
       </div>
-      <Unwired>
-        可见性与团队归属暂不支持在本页修改；团队转移请到「团队与小队」页操作。
-      </Unwired>
+      <p style={{ fontSize: 11, color: 'var(--text-dim)' }}>公开后所有用户可发起独立会话；工作区操作仍按发消息者本人的权限校验。</p>
     </Section>
   );
 }

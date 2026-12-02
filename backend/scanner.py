@@ -91,7 +91,8 @@ def _count_tasks(content: Optional[str] = None, change_dir: str = '') -> tuple[i
             task_file = os.path.join(change_dir, 'TASK.md')
             if not os.path.exists(task_file):
                 return 0, 0, 0, 0
-            content = open(task_file).read()
+            with open(task_file, encoding='utf-8') as stream:
+                content = stream.read()
         if not content:
             return 0, 0, 0, 0
         total = len(re.findall(r'status="(pending|in_progress|done|blocked)"', content))
@@ -110,7 +111,8 @@ def _check_interrupted(specs_dir: str, change_id: str) -> tuple[bool, Optional[s
     state_file = os.path.join(specs_dir, '..', 'STATE.md')
     if not os.path.exists(state_file): return False, None
     try:
-        content = open(state_file).read()
+        with open(state_file, encoding='utf-8') as stream:
+            content = stream.read()
         if change_id in content and ('中断任务' in content or 'interrupted' in content.lower()):
             m = re.search(r'中断任务.*?[:：]\s*(\S+)', content)
             return True, m.group(1) if m else 'unknown'
@@ -205,7 +207,8 @@ class FileScanner:
             task_file = os.path.join(path, 'TASK.md')
             if os.path.exists(task_file):
                 try:
-                    task_content = open(task_file, encoding='utf-8').read()
+                    with open(task_file, encoding='utf-8') as stream:
+                        task_content = stream.read()
                 except: pass
             total, done, in_prog, blocked = _count_tasks(content=task_content)
             interrupted, interrupted_task = _check_interrupted(self.specs_dir, entry)
@@ -229,26 +232,30 @@ class FileScanner:
             # 元信息
             change_content = ''
             if os.path.exists(os.path.join(path, 'CHANGE.md')):
-                change_content = open(os.path.join(path, 'CHANGE.md'), encoding='utf-8').read()
+                with open(os.path.join(path, 'CHANGE.md'), encoding='utf-8') as stream:
+                    change_content = stream.read()
             title = _read_kv(change_content, 'Change ID') or entry
             author = _read_kv(change_content, '创建日期') or ''
             priority = _read_kv(change_content, '路径建议') or ''
             # 范围
             v1, v2, out = [], [], []
             if os.path.exists(os.path.join(path, 'REQUIREMENT.md')):
-                req = open(os.path.join(path, 'REQUIREMENT.md'), encoding='utf-8').read()
+                with open(os.path.join(path, 'REQUIREMENT.md'), encoding='utf-8') as stream:
+                    req = stream.read()
                 v1, v2, out = _parse_v1_v2_out(req)
             # 风险
             risks = []
             if os.path.exists(os.path.join(path, 'DESIGN.md')):
-                design = open(os.path.join(path, 'DESIGN.md'), encoding='utf-8').read()
+                with open(os.path.join(path, 'DESIGN.md'), encoding='utf-8') as stream:
+                    design = stream.read()
                 risks = _parse_risks(design)
             # 门禁统计（只扫描 SUMMARY 和 REVIEW/TEST，跳过已读的大文件）
             gate_stats = {'total': 0, 'passed': 0, 'rejected': 0, 'conditional': 0, 'pending': 0}
             for fname in artifacts:
                 if fname.endswith('-SUMMARY.md') or fname in ('REVIEW.md', 'TEST.md'):
                     try:
-                        content = open(os.path.join(path, fname), encoding='utf-8').read()
+                        with open(os.path.join(path, fname), encoding='utf-8') as stream:
+                            content = stream.read()
                         for m in re.finditer(r'结果[:：]\s*(.+?)(?:\n|$)', content):
                             r = m.group(1).strip()
                             gate_stats['total'] += 1

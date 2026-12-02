@@ -1,12 +1,13 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import Memory from '../pages/Memory';
-import { useRsi } from '../stores/rsi';
+import { useRsi, type Memory as MemoryRecord } from '../stores/rsi';
 import { useAuth } from '../stores/auth';
 import { invalidateCache } from '../utils/requestDedup';
 
-const MEM = (over: Partial<any> = {}) => ({
+const MEM = (over: Partial<MemoryRecord> = {}): MemoryRecord => ({
   id: 1, layer: 'L1', kind: 'positive', scope: 'agent', owner_id: 'alice',
+  visibility: 'private',
   cue: '构建失败时先看 tsc', lesson: '先定位第一个类型错误',
   evidence: [{ ref: 'log-1' }], source_ref: 'sess-1', status: 'promoted',
   confounded: false, source_seq: 5, cites_seq: 4, pollution_flagged: false,
@@ -89,6 +90,35 @@ describe('记忆 tab', () => {
     // 状态筛选下拉里也有 promoted/no_entry，这里只断言"列表里出现了" 
     expect(screen.getAllByText('promoted').length).toBeGreaterThan(0);
     expect(screen.getAllByText('no_entry').length).toBeGreaterThan(0);
+  });
+
+  it('记忆拥有者可以切换公开范围，其他查看者只能看到当前范围', async () => {
+    useAuth.setState({ currentUser: { id: 'alice' } as any, isAdmin: false });
+    const calls = mockApi({
+      'GET /api/rsi/memories': { body: { memories: [MEM()] } },
+      'GET /api/rsi/memories/decay': { body: { candidates: [] } },
+      'PUT /api/rsi/memories/1/visibility': { body: { memory: MEM({ visibility: 'public' }) } },
+      ...GOV,
+    });
+    const ownerView = render(<Memory />);
+    const scope = await screen.findByRole('combobox', { name: '记忆 1 公开范围' });
+    fireEvent.change(scope, { target: { value: 'public' } });
+    await waitFor(() => expect(calls).toContainEqual({
+      url: '/api/rsi/memories/1/visibility', method: 'PUT', body: { visibility: 'public' },
+    }));
+    expect(await screen.findByRole('combobox', { name: '记忆 1 公开范围' })).toHaveValue('public');
+
+    ownerView.unmount();
+    useAuth.setState({ currentUser: { id: 'bob' } as any, isAdmin: false });
+    useRsi.setState({ memories: [MEM({ visibility: 'public' })] });
+    mockApi({
+      'GET /api/rsi/memories': { body: { memories: [MEM({ visibility: 'public' })] } },
+      'GET /api/rsi/memories/decay': { body: { candidates: [] } },
+      ...GOV,
+    });
+    render(<Memory />);
+    expect(await screen.findByText('公开')).toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: '记忆 1 公开范围' })).not.toBeInTheDocument();
   });
 
   it('三字段缺一 → no_entry 且明确说明"合法结论"', async () => {

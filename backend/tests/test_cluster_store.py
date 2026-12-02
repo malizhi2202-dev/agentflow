@@ -1,7 +1,7 @@
 """P1-7 跨进程状态：任务队列（租约/心跳）· 限流 · 调和退避 · 单例租约 · 监控偏移。
 
-全部用例只在内存 SQLite 上跑：每个用例一个新库，等价于「换一个副本」——
-同一份数据被不同 session 读到，正是这层要保证的事。
+全部用例在临时 MySQL schema 上跑；每个用例开始前清空表，再由不同 session 共享，
+覆盖队列/租约跨连接可见的真实数据库行为。
 """
 import datetime
 import os
@@ -12,9 +12,7 @@ from unittest.mock import patch
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 os.environ.setdefault("ENCRYPTION_KEY", "test-key-for-ci-32bytes!!")
 
-from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
-from sqlalchemy.pool import StaticPool
 
 from models import Base
 from services import cluster_store
@@ -24,9 +22,8 @@ T0 = datetime.datetime(2026, 10, 24, 8, 0, 0)
 
 class _StoreTestBase(unittest.TestCase):
     def setUp(self):
-        self.engine = create_engine(
-            "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
-        )
+        from tests._mysql_harness import reset_mysql_test_engine
+        self.engine = reset_mysql_test_engine()
         Base.metadata.create_all(self.engine)
         self.Session = sessionmaker(bind=self.engine, autocommit=False, autoflush=False)
         self._p = patch.object(cluster_store, "SessionLocal", self.Session)

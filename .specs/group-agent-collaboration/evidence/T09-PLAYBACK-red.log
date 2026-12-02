@@ -1,0 +1,1244 @@
+
+ RUN  v2.1.9 /home/malizhi/ai/agentflow/frontend
+
+ ❯ src/__tests__/group-media-playback.test.tsx (6 tests | 5 failed) 73ms
+   × 群音视频附件原生回放 > 音频视频均有controls和metadata预加载，长文件不自动播放，保留下载及未分析标识 46ms
+     → Unable to find a label with the text of: 音频播放：voice.webm
+
+Ignored nodes: comments, script, style
+[36m<body>[39m
+  [36m<div>[39m
+    [36m<div[39m
+      [33maria-label[39m=[32m"消息附件"[39m
+      [33mclass[39m=[32m"group-attachments"[39m
+    [36m>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"group-attachment-card"[39m
+      [36m>[39m
+        [36m<div[39m
+          [33mclass[39m=[32m"group-attachment-info"[39m
+        [36m>[39m
+          [36m<svg[39m
+            [33maria-hidden[39m=[32m"true"[39m
+            [33mclass[39m=[32m"lucide lucide-music"[39m
+            [33mfill[39m=[32m"none"[39m
+            [33mheight[39m=[32m"20"[39m
+            [33mstroke[39m=[32m"currentColor"[39m
+            [33mstroke-linecap[39m=[32m"round"[39m
+            [33mstroke-linejoin[39m=[32m"round"[39m
+            [33mstroke-width[39m=[32m"2"[39m
+            [33mviewBox[39m=[32m"0 0 24 24"[39m
+            [33mwidth[39m=[32m"20"[39m
+            [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+          [36m>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M9 18V5l12-2v13"[39m
+            [36m/>[39m
+            [36m<circle[39m
+              [33mcx[39m=[32m"6"[39m
+              [33mcy[39m=[32m"18"[39m
+              [33mr[39m=[32m"3"[39m
+            [36m/>[39m
+            [36m<circle[39m
+              [33mcx[39m=[32m"18"[39m
+              [33mcy[39m=[32m"16"[39m
+              [33mr[39m=[32m"3"[39m
+            [36m/>[39m
+          [36m</svg>[39m
+          [36m<span>[39m
+            [36m<strong>[39m
+              [0mvoice.webm[0m
+            [36m</strong>[39m
+            [36m<small[39m
+              [33mclass[39m=[32m"group-muted"[39m
+            [36m>[39m
+              [0m1 KiB[0m
+            [36m</small>[39m
+            [36m<small[39m
+              [33mclass[39m=[32m"group-muted"[39m
+            [36m>[39m
+              [0m音频未转写[0m
+            [36m</small>[39m
+          [36m</span>[39m
+          [36m<a[39m
+            [33maria-label[39m=[32m"下载 voice.webm"[39m
+            [33mclass[39m=[32m"btn btn-ghost btn-sm"[39m
+            [33mdownload[39m=[32m"voice.webm"[39m
+            [33mhref[39m=[32m"http://localhost:3000/api/chat/groups/41/attachments/00000000-0000-0000-0000-000000000001?workspace_id=7"[39m
+          [36m>[39m
+            [36m<svg[39m
+              [33maria-hidden[39m=[32m"true"[39m
+              [33mclass[39m=[32m"lucide lucide-download"[39m
+              [33mfill[39m=[32m"none"[39m
+              [33mheight[39m=[32m"16"[39m
+              [33mstroke[39m=[32m"currentColor"[39m
+              [33mstroke-linecap[39m=[32m"round"[39m
+              [33mstroke-linejoin[39m=[32m"round"[39m
+              [33mstroke-width[39m=[32m"2"[39m
+              [33mviewBox[39m=[32m"0 0 24 24"[39m
+              [33mwidth[39m=[32m"16"[39m
+              [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+            [36m>[39m
+              [36m<path[39m
+                [33md[39m=[32m"M12 15V3"[39m
+              [36m/>[39m
+              [36m<path[39m
+                [33md[39m=[32m"M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"[39m
+              [36m/>[39m
+              [36m<path[39m
+                [33md[39m=[32m"m7 10 5 5 5-5"[39m
+              [36m/>[39m
+            [36m</svg>[39m
+            [0m 下载[0m
+          [36m</a>[39m
+        [36m</div>[39m
+      [36m</div>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"group-attachment-card"[39m
+      [36m>[39m
+        [36m<div[39m
+          [33mclass[39m=[32m"group-attachment-info"[39m
+        [36m>[39m
+          [36m<svg[39m
+            [33maria-hidden[39m=[32m"true"[39m
+            [33mclass[39m=[32m"lucide lucide-film"[39m
+            [33mfill[39m=[32m"none"[39m
+            [33mheight[39m=[32m"20"[39m
+            [33mstroke[39m=[32m"currentColor"[39m
+            [33mstroke-linecap[39m=[32m"round"[39m
+            [33mstroke-linejoin[39m=[32m"round"[39m
+            [33mstroke-width[39m=[32m"2"[39m
+            [33mviewBox[39m=[32m"0 0 24 24"[39m
+            [33mwidth[39m=[32m"20"[39m
+            [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+          [36m>[39m
+            [36m<rect[39m
+              [33mheight[39m=[32m"18"[39m
+              [33mrx[39m=[32m"2"[39m
+              [33mwidth[39m=[32m"18"[39m
+              [33mx[39m=[32m"3"[39m
+              [33my[39m=[32m"3"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M7 3v18"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M3 7.5h4"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M3 12h18"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M3 16.5h4"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M17 3v18"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M17 7.5h4"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M17 16.5h4"[39m
+            [36m/>[39m
+          [36m</svg>[39m
+          [36m<span>[39m
+            [36m<strong>[39m
+              [0mdemo.webm[0m
+            [36m</strong>[39m
+            [36m<small[39m
+              [33mclass[39m=[32m"group-muted"[39m
+            [36m>[39m
+              [0m90.0 MiB[0m
+            [36m</small>[39m
+          [36m</span>[39m
+          [36m<a[39m
+            [33maria-label[39m=[32m"下载 demo.webm"[39m
+            [33mclass[39m=[32m"btn btn-ghost btn-sm"[39m
+            [33mdownload[39m=[32m"demo.webm"[39m
+            [33mhref[39m=[32m"http://localhost:3000/api/chat/groups/41/attachments/00000000-0000-0000-0000-000000000002?workspace_id=7"[39m
+          [36m>[39m
+            [36m<svg[39m
+              [33maria-hidden[39m=[32m"true"[39m
+              [33mclass[39m=[32m"lucide lucide-download"[39m
+              [33mfill[39m=[32m"none"[39m
+              [33mheight[39m=[32m"16"[39m
+              [33mstroke[39m=[32m"currentColor"[39m
+              [33mstroke-linecap[39m=[32m"round"[39m
+              [33mstroke-linejoin[39m=[32m"round"[39m
+              [33mstroke-width[39m=[32m"2"[39m
+              [33mviewBox[39m=[32m"0 0 24 24"[39m
+              [33mwidth[39m=[32m"16"[39m
+              [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+            [36m>[39m
+              [36m<path[39m
+                [33md[39m=[32m"M12 15V3"[39m
+              [36m/>[39m
+              [36m<path[39m
+                [33md[39m=[32m"M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"[39m
+              [36m/>[39m
+              [36m<path[39m
+                [33md[39m=[32m"m7 10 5 5 5-5"[39m
+              [36m/>[39m
+            [36m</svg>[39m
+            [0m 下载[0m
+          [36m</a>[39m
+        [36m</div>[39m
+      [36m</div>[39m
+    [36m</div>[39m
+  [36m</div>[39m
+[36m</body>[39m
+   × 群音视频附件原生回放 > 播放中的附件删除会暂停、清src和网络资源并卸载播放器 3ms
+     → Unable to find a label with the text of: 音频播放：voice.webm
+
+Ignored nodes: comments, script, style
+[36m<body>[39m
+  [36m<div>[39m
+    [36m<div[39m
+      [33maria-label[39m=[32m"消息附件"[39m
+      [33mclass[39m=[32m"group-attachments"[39m
+    [36m>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"group-attachment-card"[39m
+      [36m>[39m
+        [36m<div[39m
+          [33mclass[39m=[32m"group-attachment-info"[39m
+        [36m>[39m
+          [36m<svg[39m
+            [33maria-hidden[39m=[32m"true"[39m
+            [33mclass[39m=[32m"lucide lucide-music"[39m
+            [33mfill[39m=[32m"none"[39m
+            [33mheight[39m=[32m"20"[39m
+            [33mstroke[39m=[32m"currentColor"[39m
+            [33mstroke-linecap[39m=[32m"round"[39m
+            [33mstroke-linejoin[39m=[32m"round"[39m
+            [33mstroke-width[39m=[32m"2"[39m
+            [33mviewBox[39m=[32m"0 0 24 24"[39m
+            [33mwidth[39m=[32m"20"[39m
+            [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+          [36m>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M9 18V5l12-2v13"[39m
+            [36m/>[39m
+            [36m<circle[39m
+              [33mcx[39m=[32m"6"[39m
+              [33mcy[39m=[32m"18"[39m
+              [33mr[39m=[32m"3"[39m
+            [36m/>[39m
+            [36m<circle[39m
+              [33mcx[39m=[32m"18"[39m
+              [33mcy[39m=[32m"16"[39m
+              [33mr[39m=[32m"3"[39m
+            [36m/>[39m
+          [36m</svg>[39m
+          [36m<span>[39m
+            [36m<strong>[39m
+              [0mvoice.webm[0m
+            [36m</strong>[39m
+            [36m<small[39m
+              [33mclass[39m=[32m"group-muted"[39m
+            [36m>[39m
+              [0m1 KiB[0m
+            [36m</small>[39m
+            [36m<small[39m
+              [33mclass[39m=[32m"group-muted"[39m
+            [36m>[39m
+              [0m音频未转写[0m
+            [36m</small>[39m
+          [36m</span>[39m
+          [36m<a[39m
+            [33maria-label[39m=[32m"下载 voice.webm"[39m
+            [33mclass[39m=[32m"btn btn-ghost btn-sm"[39m
+            [33mdownload[39m=[32m"voice.webm"[39m
+            [33mhref[39m=[32m"http://localhost:3000/api/chat/groups/41/attachments/00000000-0000-0000-0000-000000000001?workspace_id=7"[39m
+          [36m>[39m
+            [36m<svg[39m
+              [33maria-hidden[39m=[32m"true"[39m
+              [33mclass[39m=[32m"lucide lucide-download"[39m
+              [33mfill[39m=[32m"none"[39m
+              [33mheight[39m=[32m"16"[39m
+              [33mstroke[39m=[32m"currentColor"[39m
+              [33mstroke-linecap[39m=[32m"round"[39m
+              [33mstroke-linejoin[39m=[32m"round"[39m
+              [33mstroke-width[39m=[32m"2"[39m
+              [33mviewBox[39m=[32m"0 0 24 24"[39m
+              [33mwidth[39m=[32m"16"[39m
+              [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+            [36m>[39m
+              [36m<path[39m
+                [33md[39m=[32m"M12 15V3"[39m
+              [36m/>[39m
+              [36m<path[39m
+                [33md[39m=[32m"M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"[39m
+              [36m/>[39m
+              [36m<path[39m
+                [33md[39m=[32m"m7 10 5 5 5-5"[39m
+              [36m/>[39m
+            [36m</svg>[39m
+            [0m 下载[0m
+          [36m</a>[39m
+        [36m</div>[39m
+      [36m</div>[39m
+    [36m</div>[39m
+  [36m</div>[39m
+[36m</body>[39m
+   × 群音视频附件原生回放 > 群撤权后父层清空消息或离开群时停止并卸载视频 5ms
+     → Unable to find a label with the text of: 视频播放：demo.webm
+
+Ignored nodes: comments, script, style
+[36m<body>[39m
+  [36m<div>[39m
+    [36m<div[39m
+      [33maria-label[39m=[32m"消息附件"[39m
+      [33mclass[39m=[32m"group-attachments"[39m
+    [36m>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"group-attachment-card"[39m
+      [36m>[39m
+        [36m<div[39m
+          [33mclass[39m=[32m"group-attachment-info"[39m
+        [36m>[39m
+          [36m<svg[39m
+            [33maria-hidden[39m=[32m"true"[39m
+            [33mclass[39m=[32m"lucide lucide-film"[39m
+            [33mfill[39m=[32m"none"[39m
+            [33mheight[39m=[32m"20"[39m
+            [33mstroke[39m=[32m"currentColor"[39m
+            [33mstroke-linecap[39m=[32m"round"[39m
+            [33mstroke-linejoin[39m=[32m"round"[39m
+            [33mstroke-width[39m=[32m"2"[39m
+            [33mviewBox[39m=[32m"0 0 24 24"[39m
+            [33mwidth[39m=[32m"20"[39m
+            [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+          [36m>[39m
+            [36m<rect[39m
+              [33mheight[39m=[32m"18"[39m
+              [33mrx[39m=[32m"2"[39m
+              [33mwidth[39m=[32m"18"[39m
+              [33mx[39m=[32m"3"[39m
+              [33my[39m=[32m"3"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M7 3v18"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M3 7.5h4"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M3 12h18"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M3 16.5h4"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M17 3v18"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M17 7.5h4"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M17 16.5h4"[39m
+            [36m/>[39m
+          [36m</svg>[39m
+          [36m<span>[39m
+            [36m<strong>[39m
+              [0mdemo.webm[0m
+            [36m</strong>[39m
+            [36m<small[39m
+              [33mclass[39m=[32m"group-muted"[39m
+            [36m>[39m
+              [0m1 KiB[0m
+            [36m</small>[39m
+          [36m</span>[39m
+          [36m<a[39m
+            [33maria-label[39m=[32m"下载 demo.webm"[39m
+            [33mclass[39m=[32m"btn btn-ghost btn-sm"[39m
+            [33mdownload[39m=[32m"demo.webm"[39m
+            [33mhref[39m=[32m"http://localhost:3000/api/chat/groups/41/attachments/00000000-0000-0000-0000-000000000002?workspace_id=7"[39m
+          [36m>[39m
+            [36m<svg[39m
+              [33maria-hidden[39m=[32m"true"[39m
+              [33mclass[39m=[32m"lucide lucide-download"[39m
+              [33mfill[39m=[32m"none"[39m
+              [33mheight[39m=[32m"16"[39m
+              [33mstroke[39m=[32m"currentColor"[39m
+              [33mstroke-linecap[39m=[32m"round"[39m
+              [33mstroke-linejoin[39m=[32m"round"[39m
+              [33mstroke-width[39m=[32m"2"[39m
+              [33mviewBox[39m=[32m"0 0 24 24"[39m
+              [33mwidth[39m=[32m"16"[39m
+              [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+            [36m>[39m
+              [36m<path[39m
+                [33md[39m=[32m"M12 15V3"[39m
+              [36m/>[39m
+              [36m<path[39m
+                [33md[39m=[32m"M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"[39m
+              [36m/>[39m
+              [36m<path[39m
+                [33md[39m=[32m"m7 10 5 5 5-5"[39m
+              [36m/>[39m
+            [36m</svg>[39m
+            [0m 下载[0m
+          [36m</a>[39m
+        [36m</div>[39m
+      [36m</div>[39m
+    [36m</div>[39m
+  [36m</div>[39m
+[36m</body>[39m
+   × 群音视频附件原生回放 > 地址资格变化立即清理旧播放器 2ms
+     → Unable to find a label with the text of: 音频播放：voice.webm
+
+Ignored nodes: comments, script, style
+[36m<body>[39m
+  [36m<div>[39m
+    [36m<div[39m
+      [33maria-label[39m=[32m"消息附件"[39m
+      [33mclass[39m=[32m"group-attachments"[39m
+    [36m>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"group-attachment-card"[39m
+      [36m>[39m
+        [36m<div[39m
+          [33mclass[39m=[32m"group-attachment-info"[39m
+        [36m>[39m
+          [36m<svg[39m
+            [33maria-hidden[39m=[32m"true"[39m
+            [33mclass[39m=[32m"lucide lucide-music"[39m
+            [33mfill[39m=[32m"none"[39m
+            [33mheight[39m=[32m"20"[39m
+            [33mstroke[39m=[32m"currentColor"[39m
+            [33mstroke-linecap[39m=[32m"round"[39m
+            [33mstroke-linejoin[39m=[32m"round"[39m
+            [33mstroke-width[39m=[32m"2"[39m
+            [33mviewBox[39m=[32m"0 0 24 24"[39m
+            [33mwidth[39m=[32m"20"[39m
+            [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+          [36m>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M9 18V5l12-2v13"[39m
+            [36m/>[39m
+            [36m<circle[39m
+              [33mcx[39m=[32m"6"[39m
+              [33mcy[39m=[32m"18"[39m
+              [33mr[39m=[32m"3"[39m
+            [36m/>[39m
+            [36m<circle[39m
+              [33mcx[39m=[32m"18"[39m
+              [33mcy[39m=[32m"16"[39m
+              [33mr[39m=[32m"3"[39m
+            [36m/>[39m
+          [36m</svg>[39m
+          [36m<span>[39m
+            [36m<strong>[39m
+              [0mvoice.webm[0m
+            [36m</strong>[39m
+            [36m<small[39m
+              [33mclass[39m=[32m"group-muted"[39m
+            [36m>[39m
+              [0m1 KiB[0m
+            [36m</small>[39m
+            [36m<small[39m
+              [33mclass[39m=[32m"group-muted"[39m
+            [36m>[39m
+              [0m音频未转写[0m
+            [36m</small>[39m
+          [36m</span>[39m
+          [36m<a[39m
+            [33maria-label[39m=[32m"下载 voice.webm"[39m
+            [33mclass[39m=[32m"btn btn-ghost btn-sm"[39m
+            [33mdownload[39m=[32m"voice.webm"[39m
+            [33mhref[39m=[32m"http://localhost:3000/api/chat/groups/41/attachments/00000000-0000-0000-0000-000000000001?workspace_id=7"[39m
+          [36m>[39m
+            [36m<svg[39m
+              [33maria-hidden[39m=[32m"true"[39m
+              [33mclass[39m=[32m"lucide lucide-download"[39m
+              [33mfill[39m=[32m"none"[39m
+              [33mheight[39m=[32m"16"[39m
+              [33mstroke[39m=[32m"currentColor"[39m
+              [33mstroke-linecap[39m=[32m"round"[39m
+              [33mstroke-linejoin[39m=[32m"round"[39m
+              [33mstroke-width[39m=[32m"2"[39m
+              [33mviewBox[39m=[32m"0 0 24 24"[39m
+              [33mwidth[39m=[32m"16"[39m
+              [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+            [36m>[39m
+              [36m<path[39m
+                [33md[39m=[32m"M12 15V3"[39m
+              [36m/>[39m
+              [36m<path[39m
+                [33md[39m=[32m"M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"[39m
+              [36m/>[39m
+              [36m<path[39m
+                [33md[39m=[32m"m7 10 5 5 5-5"[39m
+              [36m/>[39m
+            [36m</svg>[39m
+            [0m 下载[0m
+          [36m</a>[39m
+        [36m</div>[39m
+      [36m</div>[39m
+    [36m</div>[39m
+  [36m</div>[39m
+[36m</body>[39m
+   × 群音视频附件原生回放 > 解码或下载失败卸载播放器并显示可下载的失败态 5ms
+     → Unable to find a label with the text of: 视频播放：demo.webm
+
+Ignored nodes: comments, script, style
+[36m<body>[39m
+  [36m<div>[39m
+    [36m<div[39m
+      [33maria-label[39m=[32m"消息附件"[39m
+      [33mclass[39m=[32m"group-attachments"[39m
+    [36m>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"group-attachment-card"[39m
+      [36m>[39m
+        [36m<div[39m
+          [33mclass[39m=[32m"group-attachment-info"[39m
+        [36m>[39m
+          [36m<svg[39m
+            [33maria-hidden[39m=[32m"true"[39m
+            [33mclass[39m=[32m"lucide lucide-film"[39m
+            [33mfill[39m=[32m"none"[39m
+            [33mheight[39m=[32m"20"[39m
+            [33mstroke[39m=[32m"currentColor"[39m
+            [33mstroke-linecap[39m=[32m"round"[39m
+            [33mstroke-linejoin[39m=[32m"round"[39m
+            [33mstroke-width[39m=[32m"2"[39m
+            [33mviewBox[39m=[32m"0 0 24 24"[39m
+            [33mwidth[39m=[32m"20"[39m
+            [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+          [36m>[39m
+            [36m<rect[39m
+              [33mheight[39m=[32m"18"[39m
+              [33mrx[39m=[32m"2"[39m
+              [33mwidth[39m=[32m"18"[39m
+              [33mx[39m=[32m"3"[39m
+              [33my[39m=[32m"3"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M7 3v18"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M3 7.5h4"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M3 12h18"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M3 16.5h4"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M17 3v18"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M17 7.5h4"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M17 16.5h4"[39m
+            [36m/>[39m
+          [36m</svg>[39m
+          [36m<span>[39m
+            [36m<strong>[39m
+              [0mdemo.webm[0m
+            [36m</strong>[39m
+            [36m<small[39m
+              [33mclass[39m=[32m"group-muted"[39m
+            [36m>[39m
+              [0m1 KiB[0m
+            [36m</small>[39m
+          [36m</span>[39m
+          [36m<a[39m
+            [33maria-label[39m=[32m"下载 demo.webm"[39m
+            [33mclass[39m=[32m"btn btn-ghost btn-sm"[39m
+            [33mdownload[39m=[32m"demo.webm"[39m
+            [33mhref[39m=[32m"http://localhost:3000/api/chat/groups/41/attachments/00000000-0000-0000-0000-000000000002?workspace_id=7"[39m
+          [36m>[39m
+            [36m<svg[39m
+              [33maria-hidden[39m=[32m"true"[39m
+              [33mclass[39m=[32m"lucide lucide-download"[39m
+              [33mfill[39m=[32m"none"[39m
+              [33mheight[39m=[32m"16"[39m
+              [33mstroke[39m=[32m"currentColor"[39m
+              [33mstroke-linecap[39m=[32m"round"[39m
+              [33mstroke-linejoin[39m=[32m"round"[39m
+              [33mstroke-width[39m=[32m"2"[39m
+              [33mviewBox[39m=[32m"0 0 24 24"[39m
+              [33mwidth[39m=[32m"16"[39m
+              [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+            [36m>[39m
+              [36m<path[39m
+                [33md[39m=[32m"M12 15V3"[39m
+              [36m/>[39m
+              [36m<path[39m
+                [33md[39m=[32m"M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"[39m
+              [36m/>[39m
+              [36m<path[39m
+                [33md[39m=[32m"m7 10 5 5 5-5"[39m
+              [36m/>[39m
+            [36m</svg>[39m
+            [0m 下载[0m
+          [36m</a>[39m
+        [36m</div>[39m
+      [36m</div>[39m
+    [36m</div>[39m
+  [36m</div>[39m
+[36m</body>[39m
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 5 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/__tests__/group-media-playback.test.tsx > 群音视频附件原生回放 > 音频视频均有controls和metadata预加载，长文件不自动播放，保留下载及未分析标识
+TestingLibraryElementError: Unable to find a label with the text of: 音频播放：voice.webm
+
+Ignored nodes: comments, script, style
+[36m<body>[39m
+  [36m<div>[39m
+    [36m<div[39m
+      [33maria-label[39m=[32m"消息附件"[39m
+      [33mclass[39m=[32m"group-attachments"[39m
+    [36m>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"group-attachment-card"[39m
+      [36m>[39m
+        [36m<div[39m
+          [33mclass[39m=[32m"group-attachment-info"[39m
+        [36m>[39m
+          [36m<svg[39m
+            [33maria-hidden[39m=[32m"true"[39m
+            [33mclass[39m=[32m"lucide lucide-music"[39m
+            [33mfill[39m=[32m"none"[39m
+            [33mheight[39m=[32m"20"[39m
+            [33mstroke[39m=[32m"currentColor"[39m
+            [33mstroke-linecap[39m=[32m"round"[39m
+            [33mstroke-linejoin[39m=[32m"round"[39m
+            [33mstroke-width[39m=[32m"2"[39m
+            [33mviewBox[39m=[32m"0 0 24 24"[39m
+            [33mwidth[39m=[32m"20"[39m
+            [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+          [36m>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M9 18V5l12-2v13"[39m
+            [36m/>[39m
+            [36m<circle[39m
+              [33mcx[39m=[32m"6"[39m
+              [33mcy[39m=[32m"18"[39m
+              [33mr[39m=[32m"3"[39m
+            [36m/>[39m
+            [36m<circle[39m
+              [33mcx[39m=[32m"18"[39m
+              [33mcy[39m=[32m"16"[39m
+              [33mr[39m=[32m"3"[39m
+            [36m/>[39m
+          [36m</svg>[39m
+          [36m<span>[39m
+            [36m<strong>[39m
+              [0mvoice.webm[0m
+            [36m</strong>[39m
+            [36m<small[39m
+              [33mclass[39m=[32m"group-muted"[39m
+            [36m>[39m
+              [0m1 KiB[0m
+            [36m</small>[39m
+            [36m<small[39m
+              [33mclass[39m=[32m"group-muted"[39m
+            [36m>[39m
+              [0m音频未转写[0m
+            [36m</small>[39m
+          [36m</span>[39m
+          [36m<a[39m
+            [33maria-label[39m=[32m"下载 voice.webm"[39m
+            [33mclass[39m=[32m"btn btn-ghost btn-sm"[39m
+            [33mdownload[39m=[32m"voice.webm"[39m
+            [33mhref[39m=[32m"http://localhost:3000/api/chat/groups/41/attachments/00000000-0000-0000-0000-000000000001?workspace_id=7"[39m
+          [36m>[39m
+            [36m<svg[39m
+              [33maria-hidden[39m=[32m"true"[39m
+              [33mclass[39m=[32m"lucide lucide-download"[39m
+              [33mfill[39m=[32m"none"[39m
+              [33mheight[39m=[32m"16"[39m
+              [33mstroke[39m=[32m"currentColor"[39m
+              [33mstroke-linecap[39m=[32m"round"[39m
+              [33mstroke-linejoin[39m=[32m"round"[39m
+              [33mstroke-width[39m=[32m"2"[39m
+              [33mviewBox[39m=[32m"0 0 24 24"[39m
+              [33mwidth[39m=[32m"16"[39m
+              [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+            [36m>[39m
+              [36m<path[39m
+                [33md[39m=[32m"M12 15V3"[39m
+              [36m/>[39m
+              [36m<path[39m
+                [33md[39m=[32m"M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"[39m
+              [36m/>[39m
+              [36m<path[39m
+                [33md[39m=[32m"m7 10 5 5 5-5"[39m
+              [36m/>[39m
+            [36m</svg>[39m
+            [0m 下载[0m
+          [36m</a>[39m
+        [36m</div>[39m
+      [36m</div>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"group-attachment-card"[39m
+      [36m>[39m
+        [36m<div[39m
+          [33mclass[39m=[32m"group-attachment-info"[39m
+        [36m>[39m
+          [36m<svg[39m
+            [33maria-hidden[39m=[32m"true"[39m
+            [33mclass[39m=[32m"lucide lucide-film"[39m
+            [33mfill[39m=[32m"none"[39m
+            [33mheight[39m=[32m"20"[39m
+            [33mstroke[39m=[32m"currentColor"[39m
+            [33mstroke-linecap[39m=[32m"round"[39m
+            [33mstroke-linejoin[39m=[32m"round"[39m
+            [33mstroke-width[39m=[32m"2"[39m
+            [33mviewBox[39m=[32m"0 0 24 24"[39m
+            [33mwidth[39m=[32m"20"[39m
+            [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+          [36m>[39m
+            [36m<rect[39m
+              [33mheight[39m=[32m"18"[39m
+              [33mrx[39m=[32m"2"[39m
+              [33mwidth[39m=[32m"18"[39m
+              [33mx[39m=[32m"3"[39m
+              [33my[39m=[32m"3"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M7 3v18"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M3 7.5h4"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M3 12h18"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M3 16.5h4"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M17 3v18"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M17 7.5h4"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M17 16.5h4"[39m
+            [36m/>[39m
+          [36m</svg>[39m
+          [36m<span>[39m
+            [36m<strong>[39m
+              [0mdemo.webm[0m
+            [36m</strong>[39m
+            [36m<small[39m
+              [33mclass[39m=[32m"group-muted"[39m
+            [36m>[39m
+              [0m90.0 MiB[0m
+            [36m</small>[39m
+          [36m</span>[39m
+          [36m<a[39m
+            [33maria-label[39m=[32m"下载 demo.webm"[39m
+            [33mclass[39m=[32m"btn btn-ghost btn-sm"[39m
+            [33mdownload[39m=[32m"demo.webm"[39m
+            [33mhref[39m=[32m"http://localhost:3000/api/chat/groups/41/attachments/00000000-0000-0000-0000-000000000002?workspace_id=7"[39m
+          [36m>[39m
+            [36m<svg[39m
+              [33maria-hidden[39m=[32m"true"[39m
+              [33mclass[39m=[32m"lucide lucide-download"[39m
+              [33mfill[39m=[32m"none"[39m
+              [33mheight[39m=[32m"16"[39m
+              [33mstroke[39m=[32m"currentColor"[39m
+              [33mstroke-linecap[39m=[32m"round"[39m
+              [33mstroke-linejoin[39m=[32m"round"[39m
+              [33mstroke-width[39m=[32m"2"[39m
+              [33mviewBox[39m=[32m"0 0 24 24"[39m
+              [33mwidth[39m=[32m"16"[39m
+              [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+            [36m>[39m
+              [36m<path[39m
+                [33md[39m=[32m"M12 15V3"[39m
+              [36m/>[39m
+              [36m<path[39m
+                [33md[39m=[32m"M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"[39m
+              [36m/>[39m
+              [36m<path[39m
+                [33md[39m=[32m"m7 10 5 5 5-5"[39m
+              [36m/>[39m
+            [36m</svg>[39m
+            [0m 下载[0m
+          [36m</a>[39m
+        [36m</div>[39m
+      [36m</div>[39m
+    [36m</div>[39m
+  [36m</div>[39m
+[36m</body>[39m
+ ❯ Object.getElementError node_modules/@testing-library/dom/dist/config.js:37:19
+ ❯ getAllByLabelText node_modules/@testing-library/dom/dist/queries/label-text.js:111:38
+ ❯ node_modules/@testing-library/dom/dist/query-helpers.js:52:17
+ ❯ node_modules/@testing-library/dom/dist/query-helpers.js:95:19
+ ❯ src/__tests__/group-media-playback.test.tsx:21:29
+     19|     render(<GroupAttachments conversationId={41} attachments={[audio, …
+     20|     for (const label of ['音频播放：voice.webm', '视频播放：demo.webm'…
+     21|       const player = screen.getByLabelText(label);
+       |                             ^
+     22|       expect(player).toHaveAttribute('controls'); expect(player).toHav…
+     23|       expect(player).not.toHaveAttribute('autoplay');
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/5]⎯
+
+ FAIL  src/__tests__/group-media-playback.test.tsx > 群音视频附件原生回放 > 播放中的附件删除会暂停、清src和网络资源并卸载播放器
+TestingLibraryElementError: Unable to find a label with the text of: 音频播放：voice.webm
+
+Ignored nodes: comments, script, style
+[36m<body>[39m
+  [36m<div>[39m
+    [36m<div[39m
+      [33maria-label[39m=[32m"消息附件"[39m
+      [33mclass[39m=[32m"group-attachments"[39m
+    [36m>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"group-attachment-card"[39m
+      [36m>[39m
+        [36m<div[39m
+          [33mclass[39m=[32m"group-attachment-info"[39m
+        [36m>[39m
+          [36m<svg[39m
+            [33maria-hidden[39m=[32m"true"[39m
+            [33mclass[39m=[32m"lucide lucide-music"[39m
+            [33mfill[39m=[32m"none"[39m
+            [33mheight[39m=[32m"20"[39m
+            [33mstroke[39m=[32m"currentColor"[39m
+            [33mstroke-linecap[39m=[32m"round"[39m
+            [33mstroke-linejoin[39m=[32m"round"[39m
+            [33mstroke-width[39m=[32m"2"[39m
+            [33mviewBox[39m=[32m"0 0 24 24"[39m
+            [33mwidth[39m=[32m"20"[39m
+            [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+          [36m>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M9 18V5l12-2v13"[39m
+            [36m/>[39m
+            [36m<circle[39m
+              [33mcx[39m=[32m"6"[39m
+              [33mcy[39m=[32m"18"[39m
+              [33mr[39m=[32m"3"[39m
+            [36m/>[39m
+            [36m<circle[39m
+              [33mcx[39m=[32m"18"[39m
+              [33mcy[39m=[32m"16"[39m
+              [33mr[39m=[32m"3"[39m
+            [36m/>[39m
+          [36m</svg>[39m
+          [36m<span>[39m
+            [36m<strong>[39m
+              [0mvoice.webm[0m
+            [36m</strong>[39m
+            [36m<small[39m
+              [33mclass[39m=[32m"group-muted"[39m
+            [36m>[39m
+              [0m1 KiB[0m
+            [36m</small>[39m
+            [36m<small[39m
+              [33mclass[39m=[32m"group-muted"[39m
+            [36m>[39m
+              [0m音频未转写[0m
+            [36m</small>[39m
+          [36m</span>[39m
+          [36m<a[39m
+            [33maria-label[39m=[32m"下载 voice.webm"[39m
+            [33mclass[39m=[32m"btn btn-ghost btn-sm"[39m
+            [33mdownload[39m=[32m"voice.webm"[39m
+            [33mhref[39m=[32m"http://localhost:3000/api/chat/groups/41/attachments/00000000-0000-0000-0000-000000000001?workspace_id=7"[39m
+          [36m>[39m
+            [36m<svg[39m
+              [33maria-hidden[39m=[32m"true"[39m
+              [33mclass[39m=[32m"lucide lucide-download"[39m
+              [33mfill[39m=[32m"none"[39m
+              [33mheight[39m=[32m"16"[39m
+              [33mstroke[39m=[32m"currentColor"[39m
+              [33mstroke-linecap[39m=[32m"round"[39m
+              [33mstroke-linejoin[39m=[32m"round"[39m
+              [33mstroke-width[39m=[32m"2"[39m
+              [33mviewBox[39m=[32m"0 0 24 24"[39m
+              [33mwidth[39m=[32m"16"[39m
+              [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+            [36m>[39m
+              [36m<path[39m
+                [33md[39m=[32m"M12 15V3"[39m
+              [36m/>[39m
+              [36m<path[39m
+                [33md[39m=[32m"M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"[39m
+              [36m/>[39m
+              [36m<path[39m
+                [33md[39m=[32m"m7 10 5 5 5-5"[39m
+              [36m/>[39m
+            [36m</svg>[39m
+            [0m 下载[0m
+          [36m</a>[39m
+        [36m</div>[39m
+      [36m</div>[39m
+    [36m</div>[39m
+  [36m</div>[39m
+[36m</body>[39m
+ ❯ Object.getElementError node_modules/@testing-library/dom/dist/config.js:37:19
+ ❯ getAllByLabelText node_modules/@testing-library/dom/dist/queries/label-text.js:111:38
+ ❯ node_modules/@testing-library/dom/dist/query-helpers.js:52:17
+ ❯ node_modules/@testing-library/dom/dist/query-helpers.js:95:19
+ ❯ src/__tests__/group-media-playback.test.tsx:39:27
+     37|   it('播放中的附件删除会暂停、清src和网络资源并卸载播放器', () => {
+     38|     const { rerender } = render(<GroupAttachments conversationId={41} …
+     39|     const player = screen.getByLabelText('音频播放：voice.webm') as HT…
+       |                           ^
+     40|     const { pause, load } = playing(player);
+     41|     rerender(<GroupAttachments conversationId={41} attachments={[{ ...…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/5]⎯
+
+ FAIL  src/__tests__/group-media-playback.test.tsx > 群音视频附件原生回放 > 群撤权后父层清空消息或离开群时停止并卸载视频
+TestingLibraryElementError: Unable to find a label with the text of: 视频播放：demo.webm
+
+Ignored nodes: comments, script, style
+[36m<body>[39m
+  [36m<div>[39m
+    [36m<div[39m
+      [33maria-label[39m=[32m"消息附件"[39m
+      [33mclass[39m=[32m"group-attachments"[39m
+    [36m>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"group-attachment-card"[39m
+      [36m>[39m
+        [36m<div[39m
+          [33mclass[39m=[32m"group-attachment-info"[39m
+        [36m>[39m
+          [36m<svg[39m
+            [33maria-hidden[39m=[32m"true"[39m
+            [33mclass[39m=[32m"lucide lucide-film"[39m
+            [33mfill[39m=[32m"none"[39m
+            [33mheight[39m=[32m"20"[39m
+            [33mstroke[39m=[32m"currentColor"[39m
+            [33mstroke-linecap[39m=[32m"round"[39m
+            [33mstroke-linejoin[39m=[32m"round"[39m
+            [33mstroke-width[39m=[32m"2"[39m
+            [33mviewBox[39m=[32m"0 0 24 24"[39m
+            [33mwidth[39m=[32m"20"[39m
+            [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+          [36m>[39m
+            [36m<rect[39m
+              [33mheight[39m=[32m"18"[39m
+              [33mrx[39m=[32m"2"[39m
+              [33mwidth[39m=[32m"18"[39m
+              [33mx[39m=[32m"3"[39m
+              [33my[39m=[32m"3"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M7 3v18"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M3 7.5h4"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M3 12h18"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M3 16.5h4"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M17 3v18"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M17 7.5h4"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M17 16.5h4"[39m
+            [36m/>[39m
+          [36m</svg>[39m
+          [36m<span>[39m
+            [36m<strong>[39m
+              [0mdemo.webm[0m
+            [36m</strong>[39m
+            [36m<small[39m
+              [33mclass[39m=[32m"group-muted"[39m
+            [36m>[39m
+              [0m1 KiB[0m
+            [36m</small>[39m
+          [36m</span>[39m
+          [36m<a[39m
+            [33maria-label[39m=[32m"下载 demo.webm"[39m
+            [33mclass[39m=[32m"btn btn-ghost btn-sm"[39m
+            [33mdownload[39m=[32m"demo.webm"[39m
+            [33mhref[39m=[32m"http://localhost:3000/api/chat/groups/41/attachments/00000000-0000-0000-0000-000000000002?workspace_id=7"[39m
+          [36m>[39m
+            [36m<svg[39m
+              [33maria-hidden[39m=[32m"true"[39m
+              [33mclass[39m=[32m"lucide lucide-download"[39m
+              [33mfill[39m=[32m"none"[39m
+              [33mheight[39m=[32m"16"[39m
+              [33mstroke[39m=[32m"currentColor"[39m
+              [33mstroke-linecap[39m=[32m"round"[39m
+              [33mstroke-linejoin[39m=[32m"round"[39m
+              [33mstroke-width[39m=[32m"2"[39m
+              [33mviewBox[39m=[32m"0 0 24 24"[39m
+              [33mwidth[39m=[32m"16"[39m
+              [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+            [36m>[39m
+              [36m<path[39m
+                [33md[39m=[32m"M12 15V3"[39m
+              [36m/>[39m
+              [36m<path[39m
+                [33md[39m=[32m"M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"[39m
+              [36m/>[39m
+              [36m<path[39m
+                [33md[39m=[32m"m7 10 5 5 5-5"[39m
+              [36m/>[39m
+            [36m</svg>[39m
+            [0m 下载[0m
+          [36m</a>[39m
+        [36m</div>[39m
+      [36m</div>[39m
+    [36m</div>[39m
+  [36m</div>[39m
+[36m</body>[39m
+ ❯ Object.getElementError node_modules/@testing-library/dom/dist/config.js:37:19
+ ❯ getAllByLabelText node_modules/@testing-library/dom/dist/queries/label-text.js:111:38
+ ❯ node_modules/@testing-library/dom/dist/query-helpers.js:52:17
+ ❯ node_modules/@testing-library/dom/dist/query-helpers.js:95:19
+ ❯ src/__tests__/group-media-playback.test.tsx:47:27
+     45|   it('群撤权后父层清空消息或离开群时停止并卸载视频', () => {
+     46|     const { rerender } = render(<GroupAttachments conversationId={41} …
+     47|     const player = screen.getByLabelText('视频播放：demo.webm') as HTM…
+       |                           ^
+     48|     const { pause, load } = playing(player);
+     49|     rerender(<GroupAttachments conversationId={41} attachments={[]} />…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/5]⎯
+
+ FAIL  src/__tests__/group-media-playback.test.tsx > 群音视频附件原生回放 > 地址资格变化立即清理旧播放器
+TestingLibraryElementError: Unable to find a label with the text of: 音频播放：voice.webm
+
+Ignored nodes: comments, script, style
+[36m<body>[39m
+  [36m<div>[39m
+    [36m<div[39m
+      [33maria-label[39m=[32m"消息附件"[39m
+      [33mclass[39m=[32m"group-attachments"[39m
+    [36m>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"group-attachment-card"[39m
+      [36m>[39m
+        [36m<div[39m
+          [33mclass[39m=[32m"group-attachment-info"[39m
+        [36m>[39m
+          [36m<svg[39m
+            [33maria-hidden[39m=[32m"true"[39m
+            [33mclass[39m=[32m"lucide lucide-music"[39m
+            [33mfill[39m=[32m"none"[39m
+            [33mheight[39m=[32m"20"[39m
+            [33mstroke[39m=[32m"currentColor"[39m
+            [33mstroke-linecap[39m=[32m"round"[39m
+            [33mstroke-linejoin[39m=[32m"round"[39m
+            [33mstroke-width[39m=[32m"2"[39m
+            [33mviewBox[39m=[32m"0 0 24 24"[39m
+            [33mwidth[39m=[32m"20"[39m
+            [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+          [36m>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M9 18V5l12-2v13"[39m
+            [36m/>[39m
+            [36m<circle[39m
+              [33mcx[39m=[32m"6"[39m
+              [33mcy[39m=[32m"18"[39m
+              [33mr[39m=[32m"3"[39m
+            [36m/>[39m
+            [36m<circle[39m
+              [33mcx[39m=[32m"18"[39m
+              [33mcy[39m=[32m"16"[39m
+              [33mr[39m=[32m"3"[39m
+            [36m/>[39m
+          [36m</svg>[39m
+          [36m<span>[39m
+            [36m<strong>[39m
+              [0mvoice.webm[0m
+            [36m</strong>[39m
+            [36m<small[39m
+              [33mclass[39m=[32m"group-muted"[39m
+            [36m>[39m
+              [0m1 KiB[0m
+            [36m</small>[39m
+            [36m<small[39m
+              [33mclass[39m=[32m"group-muted"[39m
+            [36m>[39m
+              [0m音频未转写[0m
+            [36m</small>[39m
+          [36m</span>[39m
+          [36m<a[39m
+            [33maria-label[39m=[32m"下载 voice.webm"[39m
+            [33mclass[39m=[32m"btn btn-ghost btn-sm"[39m
+            [33mdownload[39m=[32m"voice.webm"[39m
+            [33mhref[39m=[32m"http://localhost:3000/api/chat/groups/41/attachments/00000000-0000-0000-0000-000000000001?workspace_id=7"[39m
+          [36m>[39m
+            [36m<svg[39m
+              [33maria-hidden[39m=[32m"true"[39m
+              [33mclass[39m=[32m"lucide lucide-download"[39m
+              [33mfill[39m=[32m"none"[39m
+              [33mheight[39m=[32m"16"[39m
+              [33mstroke[39m=[32m"currentColor"[39m
+              [33mstroke-linecap[39m=[32m"round"[39m
+              [33mstroke-linejoin[39m=[32m"round"[39m
+              [33mstroke-width[39m=[32m"2"[39m
+              [33mviewBox[39m=[32m"0 0 24 24"[39m
+              [33mwidth[39m=[32m"16"[39m
+              [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+            [36m>[39m
+              [36m<path[39m
+                [33md[39m=[32m"M12 15V3"[39m
+              [36m/>[39m
+              [36m<path[39m
+                [33md[39m=[32m"M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"[39m
+              [36m/>[39m
+              [36m<path[39m
+                [33md[39m=[32m"m7 10 5 5 5-5"[39m
+              [36m/>[39m
+            [36m</svg>[39m
+            [0m 下载[0m
+          [36m</a>[39m
+        [36m</div>[39m
+      [36m</div>[39m
+    [36m</div>[39m
+  [36m</div>[39m
+[36m</body>[39m
+ ❯ Object.getElementError node_modules/@testing-library/dom/dist/config.js:37:19
+ ❯ getAllByLabelText node_modules/@testing-library/dom/dist/queries/label-text.js:111:38
+ ❯ node_modules/@testing-library/dom/dist/query-helpers.js:52:17
+ ❯ node_modules/@testing-library/dom/dist/query-helpers.js:95:19
+ ❯ src/__tests__/group-media-playback.test.tsx:55:27
+     53|   it('地址资格变化立即清理旧播放器', () => {
+     54|     const { rerender } = render(<GroupAttachments conversationId={41} …
+     55|     const player = screen.getByLabelText('音频播放：voice.webm') as HT…
+       |                           ^
+     56|     const { pause } = playing(player);
+     57|     rerender(<GroupAttachments conversationId={42} attachments={[audio…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/5]⎯
+
+ FAIL  src/__tests__/group-media-playback.test.tsx > 群音视频附件原生回放 > 解码或下载失败卸载播放器并显示可下载的失败态
+TestingLibraryElementError: Unable to find a label with the text of: 视频播放：demo.webm
+
+Ignored nodes: comments, script, style
+[36m<body>[39m
+  [36m<div>[39m
+    [36m<div[39m
+      [33maria-label[39m=[32m"消息附件"[39m
+      [33mclass[39m=[32m"group-attachments"[39m
+    [36m>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"group-attachment-card"[39m
+      [36m>[39m
+        [36m<div[39m
+          [33mclass[39m=[32m"group-attachment-info"[39m
+        [36m>[39m
+          [36m<svg[39m
+            [33maria-hidden[39m=[32m"true"[39m
+            [33mclass[39m=[32m"lucide lucide-film"[39m
+            [33mfill[39m=[32m"none"[39m
+            [33mheight[39m=[32m"20"[39m
+            [33mstroke[39m=[32m"currentColor"[39m
+            [33mstroke-linecap[39m=[32m"round"[39m
+            [33mstroke-linejoin[39m=[32m"round"[39m
+            [33mstroke-width[39m=[32m"2"[39m
+            [33mviewBox[39m=[32m"0 0 24 24"[39m
+            [33mwidth[39m=[32m"20"[39m
+            [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+          [36m>[39m
+            [36m<rect[39m
+              [33mheight[39m=[32m"18"[39m
+              [33mrx[39m=[32m"2"[39m
+              [33mwidth[39m=[32m"18"[39m
+              [33mx[39m=[32m"3"[39m
+              [33my[39m=[32m"3"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M7 3v18"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M3 7.5h4"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M3 12h18"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M3 16.5h4"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M17 3v18"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M17 7.5h4"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M17 16.5h4"[39m
+            [36m/>[39m
+          [36m</svg>[39m
+          [36m<span>[39m
+            [36m<strong>[39m
+              [0mdemo.webm[0m
+            [36m</strong>[39m
+            [36m<small[39m
+              [33mclass[39m=[32m"group-muted"[39m
+            [36m>[39m
+              [0m1 KiB[0m
+            [36m</small>[39m
+          [36m</span>[39m
+          [36m<a[39m
+            [33maria-label[39m=[32m"下载 demo.webm"[39m
+            [33mclass[39m=[32m"btn btn-ghost btn-sm"[39m
+            [33mdownload[39m=[32m"demo.webm"[39m
+            [33mhref[39m=[32m"http://localhost:3000/api/chat/groups/41/attachments/00000000-0000-0000-0000-000000000002?workspace_id=7"[39m
+          [36m>[39m
+            [36m<svg[39m
+              [33maria-hidden[39m=[32m"true"[39m
+              [33mclass[39m=[32m"lucide lucide-download"[39m
+              [33mfill[39m=[32m"none"[39m
+              [33mheight[39m=[32m"16"[39m
+              [33mstroke[39m=[32m"currentColor"[39m
+              [33mstroke-linecap[39m=[32m"round"[39m
+              [33mstroke-linejoin[39m=[32m"round"[39m
+              [33mstroke-width[39m=[32m"2"[39m
+              [33mviewBox[39m=[32m"0 0 24 24"[39m
+              [33mwidth[39m=[32m"16"[39m
+              [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+            [36m>[39m
+              [36m<path[39m
+                [33md[39m=[32m"M12 15V3"[39m
+              [36m/>[39m
+              [36m<path[39m
+                [33md[39m=[32m"M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"[39m
+              [36m/>[39m
+              [36m<path[39m
+                [33md[39m=[32m"m7 10 5 5 5-5"[39m
+              [36m/>[39m
+            [36m</svg>[39m
+            [0m 下载[0m
+          [36m</a>[39m
+        [36m</div>[39m
+      [36m</div>[39m
+    [36m</div>[39m
+  [36m</div>[39m
+[36m</body>[39m
+ ❯ Object.getElementError node_modules/@testing-library/dom/dist/config.js:37:19
+ ❯ getAllByLabelText node_modules/@testing-library/dom/dist/queries/label-text.js:111:38
+ ❯ node_modules/@testing-library/dom/dist/query-helpers.js:52:17
+ ❯ node_modules/@testing-library/dom/dist/query-helpers.js:95:19
+ ❯ src/__tests__/group-media-playback.test.tsx:62:27
+     60|   it('解码或下载失败卸载播放器并显示可下载的失败态', () => {
+     61|     render(<GroupAttachments conversationId={41} attachments={[video]}…
+     62|     const player = screen.getByLabelText('视频播放：demo.webm') as HTM…
+       |                           ^
+     63|     const { pause } = playing(player); fireEvent.error(player);
+     64|     expect(screen.queryByLabelText('视频播放：demo.webm')).not.toBeInT…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/5]⎯
+
+ Test Files  1 failed (1)
+      Tests  5 failed | 1 passed (6)
+   Start at  14:38:19
+   Duration  5.99s (transform 127ms, setup 179ms, collect 532ms, tests 73ms, environment 2.54s, prepare 428ms)
+

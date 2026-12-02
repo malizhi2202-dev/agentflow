@@ -45,7 +45,7 @@ function mockApi(routes: Record<string, { status?: number; body: any }>) {
 beforeEach(() => {
   invalidateCache();
   vi.clearAllMocks();
-  useAuth.setState({ currentUser: { id: 'alice', name: 'alice', role: 'admin' } as any });
+  useAuth.setState({ currentUser: { id: 'alice', name: 'alice', role: 'admin' } as any, isAdmin: true });
   useRuntimes.setState({ summary: null, stats: null, sessions: [], error: null, loading: false });
   useReplay.setState({ taskId: null, runs: [], error: null, loading: false });
   useAgents.setState({ agents: [{ id: 7, name: '巡检助手' } as any], loading: false });

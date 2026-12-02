@@ -9,10 +9,11 @@
 `now: datetime | None`。
 
 shortcut: 队列 claim 是「先查后有条件更新」，不是 SELECT ... FOR UPDATE SKIP LOCKED
-          （SQLite 没有）。条件更新失败即重试，够用到多写并发成为瓶颈；届时按
+          （MySQL 条件更新）。条件更新失败即重试，够用到多写并发成为瓶颈；届时按
           MySQL 换 SKIP LOCKED。限流同理：单条 UPDATE 递增，原子性由数据库保证。
 """
 from __future__ import annotations
+from time_utils import utcnow
 
 import datetime
 
@@ -33,7 +34,7 @@ ACTIVE_STATUSES = ("queued", "leased")
 
 
 def _now() -> datetime.datetime:
-    return datetime.datetime.utcnow()
+    return utcnow()
 
 
 def _session(db: Session | None) -> tuple[Session, bool]:
@@ -289,6 +290,27 @@ def _window_start(now: datetime.datetime, window_seconds: int) -> int:
     return epoch - (epoch % max(1, window_seconds))
 
 
+def _increment_rate_limit_window(db: Session, scope: str, start: int,
+                                 now: datetime.datetime):
+    same_window = RateLimitWindow.window_start == start
+    # MySQL evaluates UPDATE assignments left-to-right. Set count before changing
+    # window_start so the CASE observes the previous window value and resets to 1.
+    return db.execute(
+        update(RateLimitWindow)
+        .where(RateLimitWindow.scope == scope)
+        .ordered_values(
+            (RateLimitWindow.count, case(
+                (same_window, RateLimitWindow.count + 1), else_=1,
+            )),
+            (RateLimitWindow.window_start, case(
+                (same_window, RateLimitWindow.window_start), else_=start,
+            )),
+            (RateLimitWindow.updated_at, now),
+        )
+        .execution_options(synchronize_session=False)
+    )
+
+
 def consume(scope: str, window_seconds: int, max_hits: int,
             db: Session | None = None, now: datetime.datetime | None = None) -> tuple[int, bool]:
     """记一次并返回 (窗口内累计次数, 是否放行)。
@@ -300,22 +322,7 @@ def consume(scope: str, window_seconds: int, max_hits: int,
     s = db or SessionLocal()
     try:
         # 一条 UPDATE 完成「同窗口 +1 / 换窗口重置」，跨进程不会各算各的
-        result = s.execute(
-            update(RateLimitWindow)
-            .where(RateLimitWindow.scope == scope)
-            .values(
-                count=case(
-                    (RateLimitWindow.window_start == start, RateLimitWindow.count + 1),
-                    else_=1,
-                ),
-                window_start=case(
-                    (RateLimitWindow.window_start == start, RateLimitWindow.window_start),
-                    else_=start,
-                ),
-                updated_at=now,
-            )
-            .execution_options(synchronize_session=False)
-        )
+        result = _increment_rate_limit_window(s, scope, start, now)
         if result.rowcount == 0:
             s.add(RateLimitWindow(scope=scope, window_start=start, count=1, updated_at=now))
             try:
@@ -324,22 +331,7 @@ def consume(scope: str, window_seconds: int, max_hits: int,
             except IntegrityError:
                 # 另一个进程刚插进来：回滚后走 UPDATE 分支（并发首击）
                 s.rollback()
-                result = s.execute(
-                    update(RateLimitWindow)
-                    .where(RateLimitWindow.scope == scope)
-                    .values(
-                        count=case(
-                            (RateLimitWindow.window_start == start, RateLimitWindow.count + 1),
-                            else_=1,
-                        ),
-                        window_start=case(
-                            (RateLimitWindow.window_start == start, RateLimitWindow.window_start),
-                            else_=start,
-                        ),
-                        updated_at=now,
-                    )
-                    .execution_options(synchronize_session=False)
-                )
+                result = _increment_rate_limit_window(s, scope, start, now)
         s.commit()
         row = s.query(RateLimitWindow).filter(RateLimitWindow.scope == scope).first()
         count = int(row.count) if row else 1

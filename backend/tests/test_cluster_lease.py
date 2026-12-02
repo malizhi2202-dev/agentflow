@@ -1,22 +1,21 @@
 """多副本单例租约（v21 T-06）：两个独立会话 = 两个副本，同一份库。
 
 口径（P1-7）：拿到租约的副本干活，其余待命；租约到期可被接管；只有持有者能续/释放。
-用**文件型 SQLite**（非 StaticPool）保证两个会话看到同一份数据，接近多副本真实形态。
+用独立 MySQL schema 中的两个会话保证副本共享同一份数据，覆盖多副本竞争。
 """
 import datetime
 import os
 import sys
-import tempfile
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 os.environ.setdefault("ENCRYPTION_KEY", "test-key-for-ci-32bytes!!")
 
-from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
 from models import Base
 from services import cluster_store, l0_job
+from tests._mysql_harness import disposable_mysql_database
 
 NAME = "l0-extract"
 T0 = datetime.datetime(2026, 10, 24, 12, 0, 0)
@@ -24,9 +23,8 @@ T0 = datetime.datetime(2026, 10, 24, 12, 0, 0)
 
 class TestMultiReplicaLease(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        path = os.path.join(self.tmp.name, "cluster.db")
-        self.engine = create_engine(f"sqlite:///{path}", connect_args={"check_same_thread": False})
+        self._database = disposable_mysql_database()
+        self.engine = self._database.__enter__()
         Base.metadata.create_all(self.engine)
         self.Session = sessionmaker(bind=self.engine, autocommit=False, autoflush=False)
         self.replica_a = self.Session()
@@ -35,8 +33,7 @@ class TestMultiReplicaLease(unittest.TestCase):
     def tearDown(self):
         self.replica_a.close()
         self.replica_b.close()
-        self.engine.dispose()
-        self.tmp.cleanup()
+        self._database.__exit__(None, None, None)
 
     def _acquire(self, db, owner, now=T0, ttl=90):
         return cluster_store.acquire_lease(NAME, ttl, owner=owner, db=db, now=now)

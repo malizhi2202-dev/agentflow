@@ -51,6 +51,7 @@ const ROUTES = {
   'GET /api/workflows': { body: { workflows: [] } },
   'GET /api/runtimes': { body: { runtimes: [] } },
   'GET /api/tools': { body: { tools: ALL_SKILLS } },
+  'GET /api/tools/catalog': { body: { tools: ALL_SKILLS } },
   'GET /api/agents/7/tools': { body: { tools: BOUND } },
   'GET /api/agents/7/knowledge-sources': { body: [] },
   'GET /api/agents/7/scheduled-tasks': { body: [] },
@@ -105,6 +106,21 @@ describe('Agent 能力 · 技能', () => {
     expect(listCalls.length).toBeGreaterThanOrEqual(2);
   });
 
+  it('AS-06 暂停技能时保留绑定并提交 enabled=false', async () => {
+    const calls = mockApi({
+      ...ROUTES,
+      'PUT /api/agents/7/tools/11/enabled': { body: { ok: true, tool_id: 11, enabled: false } },
+    });
+    render(<AgentDetail agent={AGENT()} onBack={() => {}} onSave={() => {}} />);
+    gotoSkill();
+    await waitFor(() => expect(screen.getByText('code-review')).toBeTruthy());
+    fireEvent.click(screen.getByRole('checkbox', { name: '启用 code-review' }));
+    await waitFor(() => expect(calls.some((call) => call.method === 'PUT'
+      && call.url === '/api/agents/7/tools/11/enabled'
+      && call.body?.enabled === false)).toBe(true));
+    expect(screen.getByText('code-review')).toBeTruthy();
+  });
+
   // AS-04：新建（无 id）→ 提示先保存，且不发绑定相关请求
   it('AS-04 新建时提示先保存，不发绑定请求', async () => {
     const calls = mockApi(ROUTES);
@@ -112,5 +128,21 @@ describe('Agent 能力 · 技能', () => {
     gotoSkill();
     await waitFor(() => expect(screen.getByText(/先保存 Agent/)).toBeTruthy());
     expect(calls.some((c) => c.url.indexOf('/tools') >= 0 && c.method !== 'GET')).toBe(false);
+  });
+
+  it('AS-05 从安全技能目录发现可挂载的公开技能', async () => {
+    const calls = mockApi({
+      ...ROUTES,
+      // 旧 owner-only 工具列表不可作为跨用户挂载目录。
+      'GET /api/tools': { body: { tools: [] } },
+      'GET /api/tools/catalog': {
+        body: { tools: [{ id: 19, name: 'shared-review', type: 'skill', visibility: 'public' }] },
+      },
+    });
+    render(<AgentDetail agent={AGENT()} onBack={() => {}} onSave={() => {}} />);
+    gotoSkill();
+    const select = await screen.findByLabelText('选择要绑定的技能') as HTMLSelectElement;
+    await waitFor(() => expect(Array.from(select.options).some((o) => o.value === '19')).toBe(true));
+    expect(calls.some((c) => c.method === 'GET' && c.url === '/api/tools/catalog?type=skill')).toBe(true);
   });
 });

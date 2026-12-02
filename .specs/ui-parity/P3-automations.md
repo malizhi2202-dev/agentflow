@@ -1,6 +1,6 @@
 # P3-1 · 自动化中心 9 节（原型 6.31 / `automations.html`）
 
-- **状态**：✅ 已实现（前端 18 例 + 后端 26 例 + E2E 入口）
+- **状态**：核心流程已实现；协作者授权为 2026-11-17 新补齐，自动化模块仍在全量兼容与运行身份验收中。
 - **实现**：`backend/models/automation.py`、`backend/services/automation_service.py`、`backend/routes/automations_api.py`、迁移 **025**（四表）、`frontend/src/pages/Automations.tsx`、`stores/automations.ts`
 - **迁移号为什么是 025 而不是 020**：`020_tool_skill_files`…`024_agent_tools` 已被 v23 multica 迁移占用，账本按 `version` 字符串判重
   （`pending_versions` 判的是集合成员），重号会静默顶掉已有迁移 → 取下一个空号 `025_automations_center`。
@@ -20,7 +20,7 @@
 | ⑤ 执行模式 | `create_issue ⟂ run_only`，取舍句写在下拉旁 | 见 `exec_mode` 两值 |
 | ⑥ 两级账本 | 运行史（跑了什么）/ 投递记录（外面投了什么）两表 + 选中运行的**只读**回放（执行器未接入如实标注） | 空态写清「空」，不放 0 条假数据 |
 | ⑦ 失败治理 | 三种后果各一句：自动熔断（止损非自愈）/ 手动暂停 / 归档（停未来触发、历史保留只读）；归档二次确认 | 三态均落审计 |
-| ⑧ 权限两本账 | 「谁能管」（owner/admin）与「能不能真跑」（enabled + breaker）分开显示与判定 | 他人资源 404，不用 403 探测 |
+| ⑧ 权限两本账 | 规则管理（owner/admin/明确协作者）、授权管理（仅 owner/admin）、运行门禁（enabled + breaker）分别显示与判定 | 无访问权资源 404；已可见但无授权管理权返回 403 |
 | ⑨ 基线对照 | multica 口径（只有 schedule/webhook 两类触发器、多 schedule 并存）⟂ agentflow 自扩展，分行写 | 不混为一谈 |
 
 ## 实测
@@ -55,23 +55,20 @@ $ E2E（hermes 通道）：SUMMARY 39/39 —— 自动化页断言 9 节可见 +
 - **载荷上限**：原型写 JSON ≤256KiB，本轮按任务书收紧到 **65536 字节（64 KiB）**，界面写明字节数，超限 413 且落投递记录。
 - **accepted 用 202**：原型四类响应都写 200；按任务书「200/202/4xx 语义」，accepted 回 202（已派生成运行），
   ignored / skipped / duplicate 仍回 200（防上游重试风暴），400/404/413 给技术性拒绝。
-- **`api` 型触发器未落库**：原型 ⑨ 的「v14 保留第三类 `api`」本轮只保留 `schedule | webhook` 两类
-  （`TRIGGER_KINDS`），⑨ 的对照表里如实标注「本轮未落库」——没有把它说成已实现。
-- **Run now / Replay 重放未接执行器**：按钮灰显并在 title/文案里写明「执行器未接入」，不造假运行。
-- **webhook 签名（HMAC/401）未实现**：路由只做 token 反查 + 幂等 + 上限 + 事件过滤；
-  ④ 的「签名不符 401」只体现在文案与响应码表，不存在校验代码（真实缺口，见遗留风险）。
+- **`api` 型触发器**：现已支持 schedule、webhook、api 三类；api 触发使用登录用户身份，并校验 URL automation/trigger 与 token 归属一致。
+- **Run now / webhook Replay**：Run now 写入持久队列；已结束的 webhook delivery 可人工重放，生成新 delivery/run 并保留原行。输入加密存储，不复制外部幂等键；被拒绝、旧记录、运行中记录和 api delivery 不可重放。
+- **webhook 签名**：配置 signing secret 时校验原始请求体 HMAC-SHA256；旧 token-only webhook 仍按过渡语义处理。
 - **`main.py` 除 import/include 外多一处**：`/api/webhooks/automations/` 前缀在认证中间件里放行 3 行
   （外部系统没有会话，token 即凭据；来源闸门仍生效）。不加这处 webhook 完全不可达。
-- **协作/permission 粒度**：只实现「owner 或平台管理员」；原型 ⑧ 的协作者（可管理不可转授权）与 Viewer 只读
-  是文案呈现，未做独立授权位。
+- **协作者**：现已新增 MySQL 独立授权表；owner/admin 可授权和撤销，协作者可编辑、运行和管理触发器，但不能转授。运行行记录 human originator，执行器在消费队列时重新验证该用户仍有效、仍有自动化访问权，并以该用户身份检查 Agent/团队权限。未实现单独 Viewer 授权；本产品继续遵守资源默认私有，不把 Mutica 工作区读取策略扩展成全站自动化可见。
 
 ## 遗留风险
 
 - cron / next_runs 是本仓自实现的 5 段解析（`*`、`n`、`a-b`、步长、逗号列表），**不支持月/周英文名与 `@daily` 宏**；
   日/周同时限定时按标准 cron 取「或」。DST 用「墙钟往返归一化」跳过不存在的时刻，未做「重复时刻跑两次」的 fold 处理。
 - webhook 无签名校验（无 HMAC/时间戳），token 泄露 = 可投递；已知并记在 ④ 文案与本节。
-- Replay 只读：账本里 `replayed_from` 列已留（供将来写路径），本轮无写入端点。
-- 无真实执行器：webhook accepted 只写 `queued` 运行行，不会真跑；失败率/熔断门的数值来自账本里的运行行。
+- 人工 Replay 不等于自动崩溃恢复：queued/running 或副作用状态不明的 run 不允许重复派发；失败率/熔断门按运行账本统计。
+- 自动化运行器会从持久队列派发任务；负责人不可运行、已撤权或当前门禁关闭时 fail-closed，不借自动化拥有者身份提权。
 
 ## 顺带修掉的真缺陷
 
@@ -81,3 +78,9 @@ $ E2E（hermes 通道）：SUMMARY 39/39 —— 自动化页断言 9 节可见 +
 - v2 用例自身两处断言与实现语义冲突，已按实现口径修正并加注释：
   ① 「第 5 步正文 type」用了带 `push:opened` 过滤的触发器 → 该事件被正确过滤成 `ignored`，改用空规则（全收）的触发器；
   ② 运行史排序断言改为按 `summary` 取行（同一时间窗内多行，索引断言会随插入顺序飘）。
+
+## 后续实现校正（2026-11-17）
+
+以上实施快照包含当时的占位与缺口，不能当作当前实现状态。后续代码现已接通自动化队列：Run now 可派发持久运行；schedule/webhook 进入同一执行器；webhook HMAC 签名校验已实现；Replay 仍只读。Mutica 的 `run_only` 语义已核对并补齐：创建普通 Agent 执行任务、进入任务队列、不创建额外 issue；自动化运行行通过 `task_id` 跟踪底层任务终态，具体 MySQL 与 CLI 证据见 `docs/multica-functional-alignment.md` 的 2026-11-17 条目。
+
+- **协作者授权校正**：迁移 094 增加 `automation_collaborators`、触发器创建人和运行发起人。协作者能够编辑、触发、管理触发器；只有 owner/admin 可以增删协作者。手动运行、schedule、webhook 与 API trigger 均将人类发起人存入运行账，执行时复查账号和实时授权，私有 Agent/团队操作使用发起人权限。旧记录空 originator 按 owner 兼容；撤权后尚未执行的运行会以门禁失败收尾，不继续借 owner 权限执行。

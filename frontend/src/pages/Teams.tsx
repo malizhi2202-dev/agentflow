@@ -1,14 +1,16 @@
 import { useEffect, useState } from 'react';
 import { ArrowLeft, ArrowRight, Bot, Crown, Plus, RefreshCw, Search, Users, UserRound, X, Save } from 'lucide-react';
 import {
-  useTeams, MEMBER_ROLES, ASSET_KINDS, ASSET_LABEL,
+  useTeams, ASSET_KINDS, ASSET_LABEL,
   type AssetKind, type MemberRole, type TeamStatus,
 } from '../stores/teams';
 import { useAuth } from '../stores/auth';
 import { useAgents, type Agent } from '../stores/agents';
-import { safeFetch } from '../utils/requestDedup';
+import { invalidateCache, safeFetch } from '../utils/requestDedup';
 import Pagination from '../components/ui/Pagination';
+import TeamActivity from '../components/team/TeamActivity';
 import { useClientPagination } from '../components/ui/useClientPagination';
+import { taskIdentifier } from '../stores/collab';
 
 const panel: React.CSSProperties = {
   background: 'var(--bg-panel)', border: '1px solid var(--border)',
@@ -34,7 +36,7 @@ function userLabel(users: DirectoryUser[], userId: string) {
 }
 
 function roleLabel(role: MemberRole) {
-  return ({ owner: 'Owner', admin: '管理员', member: '成员', viewer: '只读' } as Record<MemberRole, string>)[role];
+  return role === 'owner' ? '拥有者' : '成员';
 }
 
 function TeamMemberCard({ member, users, archived, disabledReason, onRemove }: {
@@ -45,10 +47,10 @@ function TeamMemberCard({ member, users, archived, disabledReason, onRemove }: {
   return (
     <article className={`team-member-card ${owner ? 'is-owner' : ''}`}>
       <span className={`member-avatar ${owner ? 'owner-avatar' : ''}`}><UserRound size={19} /></span>
-      <div className="member-card-copy"><strong>{userLabel(users, member.user_id)}</strong><span>{owner ? '团队 Owner' : member.role === 'admin' ? '团队管理员' : member.role === 'viewer' ? '只读成员' : '团队成员'}</span></div>
+      <div className="member-card-copy"><strong>{userLabel(users, member.user_id)}</strong><span>{owner ? '团队拥有者' : '团队成员 · 可查看资料和参与评论'}</span></div>
       <span className={`member-role ${member.role}`}>{roleLabel(member.role)}</span>
       <button className="icon-action danger-action" aria-label={`移除 ${userLabel(users, member.user_id)}`} disabled={archived || owner}
-              title={owner ? 'Owner 只能通过转让产生' : disabledReason} onClick={onRemove}><X size={15} /></button>
+              title={owner ? '拥有者只能通过转让产生' : disabledReason} onClick={onRemove}><X size={15} /></button>
     </article>
   );
 }
@@ -136,20 +138,19 @@ function TeamCreateForm({ onDone, users, currentUserId }: {
   );
 }
 
-function TeamDetail({ onBack, users, agents, onCreateAgent }: {
+function TeamDetail({ onBack, users, agents, onCreateAgent, onOpenTask }: {
   onBack: () => void; users: DirectoryUser[]; agents: Agent[];
-  onCreateAgent: (target: AgentTarget) => void;
+  onCreateAgent: (target: AgentTarget) => void; onOpenTask: (id: number) => void;
 }) {
   const { detail, detailError, detailLoading, addMember, removeMember, transferOwner,
     claimAsset, releaseAsset, setTeamStatus, updateExecutionProfile, clearDetail,
-    addAgentMember, removeAgentMember, assignTeam } = useTeams();
+    addAgentMember, removeAgentMember, assignTeam, setTeamVisibility } = useTeams();
   const currentUser = useAuth((s) => s.currentUser);
   const isAdmin = useAuth((s) => s.isAdmin);
   const add = useWrite();
   const danger = useWrite();
 
   const [userId, setUserId] = useState('');
-  const [role, setRole] = useState<MemberRole>('member');
   const [kind, setKind] = useState<AssetKind>('agents');
   const [assetId, setAssetId] = useState('');
   const [memberAgentId, setMemberAgentId] = useState('');
@@ -158,10 +159,23 @@ function TeamDetail({ onBack, users, agents, onCreateAgent }: {
   const [confirmArchive, setConfirmArchive] = useState(false);
   const [leaderAgentId, setLeaderAgentId] = useState('');
   const [instructions, setInstructions] = useState('');
+  const [visibilityDraft, setVisibilityDraft] = useState<'private' | 'public'>('private');
+  const [visibilitySaving, setVisibilitySaving] = useState(false);
+  const [visibilityError, setVisibilityError] = useState('');
   const [executionSaving, setExecutionSaving] = useState(false);
-  const [section, setSection] = useState<'members' | 'execution' | 'assets' | 'settings'>('members');
+  const [section, setSection] = useState<'tasks' | 'members' | 'execution' | 'assets' | 'settings'>('tasks');
   const [assignTaskId, setAssignTaskId] = useState('');
   const [tasks, setTasks] = useState<{ id: number; title: string }[]>([]);
+  const [teamTasks, setTeamTasks] = useState<{ id: number; title: string; status: string; assignee_kind?: string; assignee_id?: string; project_id?: number | null }[]>([]);
+  const [teamTaskTotal, setTeamTaskTotal] = useState(0);
+  const [teamTasksLoading, setTeamTasksLoading] = useState(false);
+  const [teamTasksError, setTeamTasksError] = useState('');
+  const [teamTaskPage, setTeamTaskPage] = useState(1);
+  const [teamTaskStatus, setTeamTaskStatus] = useState('');
+  const [teamTaskProject, setTeamTaskProject] = useState('');
+  const [teamTaskAssignee, setTeamTaskAssignee] = useState('');
+  const [newTaskTitle, setNewTaskTitle] = useState('');
+  const [teamTaskRevision, setTeamTaskRevision] = useState(0);
 
   useEffect(() => {
     safeFetch('/api/tasks').then((out) => { if (out.ok) setTasks(out.data?.tasks || []); });
@@ -177,7 +191,28 @@ function TeamDetail({ onBack, users, agents, onCreateAgent }: {
     if (!detail) return;
     setLeaderAgentId(detail.team.leader_agent_id ? String(detail.team.leader_agent_id) : '');
     setInstructions(detail.team.instructions || '');
-  }, [detail?.team.id, detail?.team.leader_agent_id, detail?.team.instructions]);
+    setVisibilityDraft(detail.team.visibility === 'public' ? 'public' : 'private');
+  }, [detail?.team.id, detail?.team.leader_agent_id, detail?.team.instructions, detail?.team.visibility]);
+
+  useEffect(() => {
+    if (section !== 'tasks' || !detail?.team.slug) return;
+    let current = true;
+    setTeamTasksLoading(true);
+    setTeamTasksError('');
+    setTeamTasks([]);
+    setTeamTaskTotal(0);
+    const params = new URLSearchParams({ limit: '20', offset: String((teamTaskPage - 1) * 20) });
+    if (teamTaskStatus) params.set('status', teamTaskStatus);
+    if (teamTaskProject) params.set('project_id', teamTaskProject);
+    if (teamTaskAssignee) params.set('assignee_kind', teamTaskAssignee);
+    safeFetch(`/api/teams/${encodeURIComponent(detail.team.slug)}/tasks?${params}`).then((out) => {
+      if (!current) return;
+      setTeamTasksLoading(false);
+      if (out.ok) { setTeamTasks(out.data?.tasks || []); setTeamTaskTotal(out.data?.total || 0); }
+      else setTeamTasksError(out.error || '团队任务读取失败');
+    });
+    return () => { current = false; };
+  }, [detail?.team.slug, section, teamTaskPage, teamTaskStatus, teamTaskProject, teamTaskAssignee, teamTaskRevision]);
 
   if (detailLoading && !detail) return <aside style={panel}>加载中…</aside>;
   if (detailError) return <aside style={panel} role="alert">{detailError}</aside>;
@@ -185,8 +220,9 @@ function TeamDetail({ onBack, users, agents, onCreateAgent }: {
 
   const { team, members, agent_members: agentMembers, assets } = detail;
   const myRole = members.find((m) => m.user_id === currentUser?.id)?.role;
-  const canManage = isAdmin || myRole === 'owner' || myRole === 'admin';
-  const canDispatch = canManage || myRole === 'member';
+  const canManage = isAdmin || myRole === 'owner';
+  const canManageVisibility = isAdmin || team.owner_user_id === currentUser?.id;
+  const canDispatch = isAdmin || myRole === 'owner';
   const archived = team.status === 'archived';
   // 团队资产合并为统一清单，释放时保留各自类型。
   const assetRows = ASSET_KINDS.flatMap(
@@ -194,8 +230,18 @@ function TeamDetail({ onBack, users, agents, onCreateAgent }: {
   );
   const disabledReason = team.status === 'active' ? undefined : team.status === 'archived' ? '团队已归档：不能变更成员和资产' : '团队已暂停：暂不能新增成员和资产';
   const ownerMember = members.find((member) => member.role === 'owner');
-  const adminMembers = members.filter((member) => member.role === 'admin');
-  const otherMembers = members.filter((member) => member.role !== 'owner' && member.role !== 'admin');
+  const otherMembers = members.filter((member) => member.role !== 'owner');
+  const changeVisibility = async (visibility: 'private' | 'public') => {
+    setVisibilityDraft(visibility);
+    setVisibilityError('');
+    setVisibilitySaving(true);
+    const result = await setTeamVisibility(team.slug, visibility);
+    if (!result.ok) {
+      setVisibilityDraft(team.visibility === 'public' ? 'public' : 'private');
+      setVisibilityError(result.error || '团队公开范围更新失败');
+    }
+    setVisibilitySaving(false);
+  };
 
   return (
     <div className="team-detail-page" aria-label="团队详情">
@@ -210,25 +256,43 @@ function TeamDetail({ onBack, users, agents, onCreateAgent }: {
         </div>
         <div className="team-detail-meta">
           <span className={`team-status-badge ${team.status}`}>{STATUS_LABEL[team.status]}</span>
-          <div className="team-owner-summary"><Crown size={15} /><span>Owner</span><strong>{userLabel(users, team.owner_user_id)}</strong></div>
-          {myRole && <span className="team-role-note">我的角色 · {myRole}</span>}
+          <div className="team-owner-summary"><Crown size={15} /><span>拥有者</span><strong>{userLabel(users, team.owner_user_id)}</strong></div>
+          {myRole && <span className="team-role-note">我的角色 · {roleLabel(myRole)}</span>}
+          <div className="team-visibility-control">
+            <span className="teams-eyebrow">公开范围</span>
+            {canManageVisibility
+              ? <select aria-label="团队公开范围" className="input" value={visibilityDraft} disabled={visibilitySaving}
+                  onChange={(event) => void changeVisibility(event.target.value as 'private' | 'public')}>
+                  <option value="private">仅成员可查看</option><option value="public">登录用户可查看</option>
+                </select>
+              : <span aria-label="团队当前公开范围">{team.visibility === 'public' ? '公开' : '私有'}</span>}
+            {visibilityError && <span role="alert" className="teams-action-error">{visibilityError}</span>}
+          </div>
         </div>
       </header>
 
       <nav className="team-detail-tabs" aria-label="团队详情分区">
         {([
-          ['members', '成员与 Agent'], ['execution', '任务执行'],
+          ['tasks', '团队任务'], ['members', '成员与 Agent'], ['execution', '任务执行'],
           ['assets', '资源与配额'], ['settings', '团队设置'],
         ] as const).map(([key, label]) => <button key={key} type="button" className={section === key ? 'active' : ''} aria-current={section === key ? 'page' : undefined} onClick={() => setSection(key)}>{label}</button>)}
       </nav>
       <div className="team-detail-grid">
+      {section === 'tasks' && <section aria-label="团队任务" className="teams-section-card">
+        <div className="teams-section-heading"><div><span className="teams-eyebrow">协作工作台</span><h3>团队任务</h3></div><span className="teams-count">{teamTaskTotal} 项</span></div>
+        {canDispatch && team.status === 'active' && <form className="teams-add-row" onSubmit={async (event) => { event.preventDefault(); if (!newTaskTitle.trim()) return; const out = await safeFetch('/api/tasks', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: newTaskTitle.trim(), team_id: String(team.id) }) }); if (out.ok) { invalidateCache(); setNewTaskTitle(''); setTeamTaskPage(1); setTeamTaskRevision((value) => value + 1); } else add.setErr(out.error || '创建团队任务失败'); }}><input aria-label="新任务标题" style={{ ...inputStyle, maxWidth: 420 }} value={newTaskTitle} onChange={(event) => setNewTaskTitle(event.target.value)} placeholder="为团队创建任务" /><button className="btn btn-primary" type="submit" disabled={!newTaskTitle.trim()}><Plus size={14} />创建任务</button></form>}
+        <div className="teams-add-row"><label htmlFor="team-task-status" style={labelStyle}>状态</label><select id="team-task-status" style={{ ...inputStyle, width: 160 }} value={teamTaskStatus} onChange={(e) => { setTeamTaskStatus(e.target.value); setTeamTaskPage(1); }}><option value="">全部状态</option>{['backlog', 'todo', 'in_progress', 'blocked', 'in_review', 'done', 'cancelled'].map((status) => <option key={status} value={status}>{status}</option>)}</select><label htmlFor="team-task-project" style={labelStyle}>项目编号</label><input id="team-task-project" type="number" min="1" style={{ ...inputStyle, width: 105 }} value={teamTaskProject} onChange={(e) => { setTeamTaskProject(e.target.value); setTeamTaskPage(1); }} placeholder="全部" /><label htmlFor="team-task-assignee" style={labelStyle}>执行者</label><select id="team-task-assignee" style={{ ...inputStyle, width: 110 }} value={teamTaskAssignee} onChange={(e) => { setTeamTaskAssignee(e.target.value); setTeamTaskPage(1); }}><option value="">全部</option><option value="agent">Agent</option><option value="member">人</option><option value="team">团队</option></select></div>
+        {add.err && <div role="alert" className="teams-action-error">{add.err}</div>}
+        {teamTasksError && <div role="alert" className="teams-action-error">{teamTasksError}</div>}
+        {teamTasksLoading ? <p role="status" className="page-note">正在读取团队任务…</p> : teamTasks.length ? <div className="team-task-list">{teamTasks.map((task) => <button type="button" key={task.id} className="team-task-row" onClick={() => onOpenTask(task.id)}><span className="team-task-number">{taskIdentifier(task)}</span><strong>{task.title}</strong><span>{task.project_id ? `项目 #${task.project_id}` : '无项目'}</span><span>{task.status}</span><ArrowRight size={15} /></button>)}</div> : !teamTasksError && <p className="page-note">当前筛选下没有团队任务。</p>}
+        <Pagination page={teamTaskPage} pageCount={Math.ceil(teamTaskTotal / 20)} total={teamTaskTotal} onPageChange={setTeamTaskPage} />
+      </section>}
       {section === 'members' && <>
       <section aria-label="团队成员" className="teams-section-card">
         <div className="teams-section-heading"><div><span className="teams-eyebrow">人员与角色</span><h3>团队成员</h3></div><span className="teams-count">{members.length} / {team.quota.max_members}</span></div>
         <div className="team-roster-layout">
-          {ownerMember && <div className="team-owner-feature"><span className="team-owner-orbit"><Crown size={17} /></span><div><span className="teams-eyebrow">团队负责人</span><strong>{userLabel(users, ownerMember.user_id)}</strong><small>对团队资产与成员负责</small></div><span className="member-role owner">Owner</span></div>}
+          {ownerMember && <div className="team-owner-feature"><span className="team-owner-orbit"><Crown size={17} /></span><div><span className="teams-eyebrow">团队拥有者</span><strong>{userLabel(users, ownerMember.user_id)}</strong><small>管理团队、成员与任务</small></div><span className="member-role owner">拥有者</span></div>}
           <div className="team-role-groups">
-            {adminMembers.length > 0 && <section className="team-role-group"><header><strong>管理者</strong><span>{adminMembers.length}</span></header><div>{adminMembers.map((m) => <TeamMemberCard key={m.id} member={m} users={users} archived={archived || !canManage} disabledReason={disabledReason} onRemove={() => add.run(() => removeMember(team.slug, m.user_id))} />)}</div></section>}
             {otherMembers.length > 0 && <section className="team-role-group"><header><strong>协作者</strong><span>{otherMembers.length}</span></header><div>{otherMembers.map((m) => <TeamMemberCard key={m.id} member={m} users={users} archived={archived || !canManage} disabledReason={disabledReason} onRemove={() => add.run(() => removeMember(team.slug, m.user_id))} />)}</div></section>}
             {members.length === 0 && <div className="teams-empty-inline"><Users size={22} /><strong>团队还没有成员</strong><span>选择一位成员加入团队，明确角色后即可协作。</span></div>}
           </div>
@@ -241,14 +305,9 @@ function TeamDetail({ onBack, users, agents, onCreateAgent }: {
               {users.filter((u) => !members.some((m) => m.user_id === u.id)).map((u) => <option key={u.id} value={u.id}>{u.name} · {u.id}</option>)}
             </select>
           </div>
-          <div className="teams-field teams-role-field">
-            <label htmlFor="add-role" style={labelStyle}>角色</label>
-            <select id="add-role" aria-label="成员角色" style={inputStyle} value={role} onChange={(e) => setRole(e.target.value as MemberRole)}>
-              {MEMBER_ROLES.filter((r) => r !== 'owner').map((r) => <option key={r} value={r}>{r}</option>)}
-            </select>
-          </div>
+          <span className="field-hint">加入后身份为成员；拥有者通过转让产生，领导者从 Agent 中指定。</span>
           <button className="btn btn-primary" disabled={!canManage || !userId || team.status !== 'active'} title={disabledReason}
-                  onClick={async () => { const out = await add.run(() => addMember(team.slug, userId, role)); if (out.ok) setUserId(''); }}><Plus size={15} /> 添加成员</button>
+                  onClick={async () => { const out = await add.run(() => addMember(team.slug, userId, 'member')); if (out.ok) setUserId(''); }}><Plus size={15} /> 添加成员</button>
         </div>
         {add.err && <div role="alert" style={{ color: 'var(--red)', fontSize: 11.5, marginTop: 4 }}>{add.err}</div>}
       </section>
@@ -257,7 +316,7 @@ function TeamDetail({ onBack, users, agents, onCreateAgent }: {
         <div className="teams-section-heading"><div><span className="teams-eyebrow">执行成员</span><h3>Agent 成员</h3></div><button type="button" className="btn btn-primary btn-sm" disabled={!canManage || team.status !== 'active'} onClick={() => onCreateAgent({ kind: 'team', ref: team.slug })}><Plus size={14} />创建 Agent 并加入团队</button></div>
         <div className="team-member-grid agent-member-grid">
           {agentMembers.map((agent) => {
-            return <article key={agent.id} className="team-member-card agent-member-card"><span className="member-avatar agent-avatar"><Bot size={19} /></span><div className="member-card-copy"><strong>{agent.name || `Agent #${agent.agent_id}`}</strong><span>{agent.runtime || '运行时待配置'} · {agent.model_name || '默认模型'}</span></div><span className="member-role">{agent.agent_id === team.leader_agent_id ? 'Leader' : agent.role === 'expert-reviewer' ? '评审' : '成员'}</span><button className="icon-action danger-action" aria-label={`移出团队 ${agent.name}`} disabled={!canManage || archived || agent.agent_id === team.leader_agent_id} onClick={() => danger.run(() => removeAgentMember(team.slug, agent.agent_id))}><X size={15} /></button></article>;
+            return <article key={agent.id} className="team-member-card agent-member-card"><span className="member-avatar agent-avatar"><Bot size={19} /></span><div className="member-card-copy"><strong>{agent.name || `Agent #${agent.agent_id}`}</strong><span>{agent.runtime || '运行时待配置'} · {agent.model_name || '默认模型'}</span></div><span className="member-role">{agent.agent_id === team.leader_agent_id ? '领导者' : agent.role === 'expert-reviewer' ? '评审' : '成员'}</span><button className="icon-action danger-action" aria-label={`移出团队 ${agent.name}`} disabled={!canManage || archived || agent.agent_id === team.leader_agent_id} onClick={() => danger.run(() => removeAgentMember(team.slug, agent.agent_id))}><X size={15} /></button></article>;
           })}
           {agentMembers.length === 0 && <div className="teams-empty-inline"><Bot size={22} /><strong>团队还没有 Agent</strong><span>创建 Agent，或从下方选择已有 Agent 加入。</span></div>}
         </div>
@@ -269,13 +328,17 @@ function TeamDetail({ onBack, users, agents, onCreateAgent }: {
       </>}
 
       {section === 'execution' && <>
+      <TeamActivity key={team.id} teamRef={team.slug} names={Object.fromEntries([
+        ...members.map(member => [`member:${member.user_id}`, userLabel(users, member.user_id)]),
+        ...agentMembers.map(agent => [`agent:${agent.agent_id}`, agent.name || `Agent #${agent.agent_id}`]),
+      ])} onOpenTask={onOpenTask} />
       <section aria-label="团队执行配置" className="teams-section-card">
-        <div className="teams-section-heading"><div><span className="teams-eyebrow">执行规则</span><h3>Leader 与工作规约</h3></div></div>
+        <div className="teams-section-heading"><div><span className="teams-eyebrow">执行规则</span><h3>领导者与工作规约</h3></div></div>
         <div className="teams-add-row">
           <div className="teams-field teams-field-grow">
-            <label htmlFor="team-leader-agent" style={labelStyle}>Leader Agent（任务实际由此 Agent 执行）</label>
+            <label htmlFor="team-leader-agent" style={labelStyle}>领导者 Agent（负责拆解、派发与汇总）</label>
             <select id="team-leader-agent" style={inputStyle} value={leaderAgentId} onChange={(e) => setLeaderAgentId(e.target.value)} disabled={!canManage || archived}>
-              <option value="">不设置执行 Leader</option>
+              <option value="">不设置领导者</option>
               {agentMembers.filter((agent) => !['archived', 'disabled'].includes(agent.status)).map((agent) => <option key={agent.agent_id} value={agent.agent_id}>{agent.name || `Agent #${agent.agent_id}`} · #{agent.agent_id}</option>)}
             </select>
           </div>
@@ -289,8 +352,8 @@ function TeamDetail({ onBack, users, agents, onCreateAgent }: {
             setExecutionSaving(false);
           }}><Save size={14} />{executionSaving ? '保存中…' : '保存执行配置'}</button>
         </div>
-        <p className="field-hint">设置 Leader 后，团队可承接任务；Agent 加入团队不会改变它的资产归属。</p>
-        <div className="squad-task-assignment"><div><strong>交给 Leader 执行</strong><span>选定任务后生成 Leader 子任务，结果留在原任务树。</span></div><select aria-label="选择任务指派给团队" style={inputStyle} value={assignTaskId} disabled={!canDispatch || !team.leader_agent_id || archived} onChange={async (event) => { const id = event.target.value; setAssignTaskId(id); if (id) { await danger.run(() => assignTeam(team.slug, Number(id))); setAssignTaskId(''); } }}><option value="">选择任务…</option>{tasks.map((task) => <option key={task.id} value={task.id}>#{task.id} {task.title}</option>)}</select></div>
+        <p className="field-hint">设置领导者后，团队可承接任务；Agent 成员也可在授权范围内协作。加入团队不会改变 Agent 的资产归属。</p>
+        <div className="squad-task-assignment"><div><strong>交给领导者协调</strong><span>选定任务后生成领导者子任务，结果留在原任务树。</span></div><select aria-label="选择任务指派给团队" style={inputStyle} value={assignTaskId} disabled={!canDispatch || !team.leader_agent_id || archived} onChange={async (event) => { const id = event.target.value; setAssignTaskId(id); if (id) { await danger.run(() => assignTeam(team.slug, Number(id))); setAssignTaskId(''); } }}><option value="">选择任务…</option>{tasks.map((task) => <option key={task.id} value={task.id}>#{task.id} {task.title}</option>)}</select></div>
       </section>
       </>}
 
@@ -371,7 +434,7 @@ function TeamDetail({ onBack, users, agents, onCreateAgent }: {
           <label style={{ display: 'flex', gap: 4, alignItems: 'center', fontSize: 11.5 }}>
             <input type="checkbox" checked={confirmTransfer}
                    onChange={(e) => setConfirmTransfer(e.target.checked)} />
-            我确认转让后自己降为 admin
+            我确认转让后自己降为成员
           </label>
           <button className="btn btn-ghost btn-sm" disabled={!(isAdmin || myRole === 'owner') || !newOwner.trim() || !confirmTransfer}
                   title={!confirmTransfer ? '需要先勾选确认' : undefined}
@@ -388,10 +451,11 @@ function TeamDetail({ onBack, users, agents, onCreateAgent }: {
 }
 
 export default function Teams({
-  onCreateAgent = () => {}, initialFocus,
+  onCreateAgent = () => {}, initialFocus, onOpenTask = () => {},
 }: {
   onCreateAgent?: (target: AgentTarget | null) => void;
   initialFocus?: AgentTarget | null;
+  onOpenTask?: (id: number) => void;
 }) {
   const {
     teams, teamsLoading, teamsError, fetchTeams,
@@ -446,7 +510,7 @@ export default function Teams({
 
   const body = (
       <div className="teams-content">
-        {selected ? detail?.team?.slug === selected ? <TeamDetail users={directoryUsers} agents={agents} onCreateAgent={onCreateAgent} onBack={() => { useTeams.getState().clearDetail(); setSelected(null); }} /> : <p role={detailError ? 'alert' : undefined} className="page-note">{detailError || (detailLoading ? '正在加载团队…' : '团队已不存在或不可见')}</p> : <div>
+        {selected ? detail?.team?.slug === selected ? <TeamDetail users={directoryUsers} agents={agents} onCreateAgent={onCreateAgent} onOpenTask={onOpenTask} onBack={() => { useTeams.getState().clearDetail(); setSelected(null); }} /> : <p role={detailError ? 'alert' : undefined} className="page-note">{detailError || (detailLoading ? '正在加载团队…' : '团队已不存在或不可见')}</p> : <div>
           {teamsError && <div role="alert" className="teams-error-banner">{teamsError}</div>}
           {!teamsLoading && teams.length === 0 && !teamsError && !search && <div className="teams-zero-state"><span className="teams-zero-icon"><Users size={24} /></span><div><h2>从团队开始组织协作</h2><p>明确负责人、协作者与 Agent 资产归属，团队空间会在这里集中管理。</p></div><button className="btn btn-primary" onClick={() => setShowCreate(true)}><Plus size={15} />创建第一个团队</button></div>}
           {showCreate && <TeamCreateForm users={directoryUsers} currentUserId={currentUser?.id || ''} onDone={() => setShowCreate(false)} />}
@@ -454,9 +518,9 @@ export default function Teams({
           <div className="squad-list-grid">
             {teamPagination.items.map((team) => <button key={team.id} type="button" onClick={() => openTeam(team.slug)} aria-label={`打开团队 ${team.name}`} className="squad-list-card">
               <span className={`squad-list-accent ${team.status === 'archived' ? 'archived' : ''}`} />
-              <div className="squad-list-top"><span className="teams-eyebrow">协作团队</span><span className={`team-status-badge ${team.status}`}>{STATUS_LABEL[team.status]}</span></div>
+              <div className="squad-list-top"><span className="teams-eyebrow">协作团队</span><span className={`team-status-badge ${team.status}`}>{STATUS_LABEL[team.status]}</span><span className="team-visibility-badge">{team.visibility === 'public' ? '公开' : '私有'}</span></div>
               <h3>{team.name}</h3><span className="team-slug">{team.slug}</span>
-              <div className="squad-card-leader"><span className="leader-mini-avatar"><Crown size={14} /></span><div><small>LEADER</small><strong>{team.leader_name || '未设置'}</strong></div><span className="squad-list-count">{(team.member_count || 0) + (team.agent_count || 0)}<small>成员</small></span></div>
+              <div className="squad-card-leader"><span className="leader-mini-avatar"><Crown size={14} /></span><div><small>领导者</small><strong>{team.leader_name || '未设置'}</strong></div><span className="squad-list-count">{(team.member_count || 0) + (team.agent_count || 0)}<small>成员</small></span></div>
               <p className="squad-card-instructions">{team.instructions?.trim() || team.description?.trim() || '尚未填写团队职责与协作规约'}</p>
               <span className="squad-card-link">打开团队详情 <ArrowRight size={14} aria-hidden="true" /></span>
             </button>)}

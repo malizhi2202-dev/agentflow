@@ -1,0 +1,28 @@
+
+ RUN  v2.1.9 /home/malizhi/ai/agentflow/frontend
+
+ ❯ src/__tests__/group-voice-recorder.test.tsx (11 tests | 1 failed) 1636ms
+   ✓ 群语音附件录制生命周期 > 权限拒绝给出可重试提示，不回显浏览器原始错误 411ms
+   × 群语音附件录制生命周期 > 浏览器页面转到后台时停止录制并释放设备 111ms
+     → expected "spy" to be called 1 times, but got 0 times
+   ✓ 群语音附件录制生命周期 > 录音和试听期间阻止按钮及 Enter 发送已有文字，取消后恢复草稿发送 469ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/__tests__/group-voice-recorder.test.tsx > 群语音附件录制生命周期 > 浏览器页面转到后台时停止录制并释放设备
+AssertionError: expected "spy" to be called 1 times, but got 0 times
+ ❯ src/__tests__/group-voice-recorder.test.tsx:116:21
+    114|     vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidd…
+    115|     fireEvent(document, new Event('visibilitychange'));
+    116|     expect(stopped).toHaveBeenCalledTimes(1); expect(onFile).not.toHav…
+       |                     ^
+    117|     expect(screen.queryByRole('button', { name: '停止录音' })).not.toB…
+    118|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 10 passed (11)
+   Start at  14:07:50
+   Duration  5.79s (transform 306ms, setup 195ms, collect 1.01s, tests 1.64s, environment 1.96s, prepare 184ms)
+

@@ -6,19 +6,16 @@ import unittest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 os.environ.setdefault("ENCRYPTION_KEY", "test-key-for-ci-32bytes!!")
 
-from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
-from sqlalchemy.pool import StaticPool
 
 from models import Base
 from services import rsi_service as rsi, shadow_runner as runner
+from tests._mysql_harness import reset_mysql_test_engine
 
 
 class _Base(unittest.TestCase):
     def setUp(self):
-        self.engine = create_engine("sqlite://", connect_args={"check_same_thread": False},
-                                    poolclass=StaticPool)
-        Base.metadata.create_all(self.engine)
+        self.engine = reset_mysql_test_engine()
         self.Session = sessionmaker(bind=self.engine, autocommit=False, autoflush=False)
         self.db = self.Session()
         rsi.create_surface(self.db, "agent-config", ["prompts/"], "root")
@@ -29,7 +26,6 @@ class _Base(unittest.TestCase):
 
     def tearDown(self):
         self.db.close()
-        self.engine.dispose()
 
     def _run(self, **kw):
         args = dict(cases=[{"expected": "a", "actual": "a"}, {"expected": "b", "actual": "b"}],

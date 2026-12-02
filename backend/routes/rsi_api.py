@@ -63,9 +63,26 @@ def list_memories(request: Request, layer: str | None = Query(default=None),
                   domain: str | None = Query(default=None),
                   life_status: str | None = Query(default=None),
                   db: Session = Depends(get_db)):
-    _user(request)
+    user = _user(request)
     return {"memories": rsi.list_memories(db, layer=layer, status=status,
-                                           domain=domain, life_status=life_status)}
+                                           domain=domain, life_status=life_status,
+                                           owner_id=user["id"])}
+
+
+@router.put("/memories/{memory_id}/visibility")
+def set_memory_visibility(memory_id: int, payload: dict, request: Request,
+                          db: Session = Depends(get_db)):
+    from models.rsi import Memory
+    user = _user(request)
+    row = db.query(Memory).filter(Memory.id == memory_id, Memory.owner_id == user["id"]).first()
+    if not row:
+        raise HTTPException(status_code=404, detail="记忆不存在")
+    visibility = payload.get("visibility")
+    if visibility not in ("private", "public"):
+        raise HTTPException(status_code=400, detail="公开范围只能是 private 或 public")
+    row.visibility = visibility
+    db.commit()
+    return {"memory": row.to_dict()}
 
 
 @router.post("/memories")
@@ -114,8 +131,12 @@ def decay(days: int = Query(default=90, ge=1, le=3650),
 
 @router.get("/golden-sets")
 def list_golden_sets(request: Request, db: Session = Depends(get_db)):
-    _user(request)
-    return {"golden_sets": rsi.list_golden_sets(db)}
+    user = _user(request)
+    from models.rsi import GoldenSet
+    rows = db.query(GoldenSet).order_by(GoldenSet.id.asc()).all()
+    visible = [row.to_dict() for row in rows
+               if row.kind != "decision_eval" or row.owner_id == user["id"] or is_admin(user)]
+    return {"golden_sets": visible}
 
 
 @router.post("/golden-sets")
@@ -292,8 +313,10 @@ def l0_extract(payload: dict, request: Request, db: Session = Depends(get_db)):
         raise HTTPException(status_code=400, detail="conversation_id 必填")
     from models.conversation import Conversation
 
-    conv = db.query(Conversation).filter(Conversation.id == conversation_id).first()
-    if conv is None or (conv.owner_id != user["id"] and not is_admin(user)):
+    conv = db.query(Conversation).filter(
+        Conversation.id == conversation_id, Conversation.kind == "direct",
+    ).first()
+    if conv is None or conv.owner_id != user["id"]:
         # 越权与不存在统一 404（不给探测面）
         raise HTTPException(status_code=404, detail="会话不存在")
     try:

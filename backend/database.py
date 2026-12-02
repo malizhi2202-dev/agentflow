@@ -1,33 +1,20 @@
 """SQLAlchemy 数据库引擎与 session 管理."""
 import os
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, inspect
+from sqlalchemy.engine import make_url
 from sqlalchemy.orm import sessionmaker, Session
 
-DATABASE_URL: str = os.environ.get(
-    "DATABASE_URL",
-    "sqlite:///" + os.path.join(os.path.dirname(__file__), "..", "platform.db")
-)
+DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
+if not DATABASE_URL:
+    raise RuntimeError("必须配置 MySQL DATABASE_URL；数据库不提供嵌入式回退")
+if make_url(DATABASE_URL).get_backend_name() != "mysql":
+    raise RuntimeError("AgentFlow 仅支持 MySQL DATABASE_URL")
 
 engine = create_engine(
     DATABASE_URL,
-    connect_args={"check_same_thread": False} if "sqlite" in DATABASE_URL else {},
-    pool_pre_ping=True if "mysql" in DATABASE_URL else False,
+    pool_pre_ping=True,
     pool_recycle=3600,
 )
-
-# ── SQLite WAL 模式（允许并发读 + 一写，解决 "database is locked"）──
-if "sqlite" in DATABASE_URL:
-    from sqlalchemy import event
-    @event.listens_for(engine, "connect")
-    def _set_wal(dbapi_connection, connection_record):
-        cursor = dbapi_connection.cursor()
-        cursor.execute("PRAGMA journal_mode=WAL")
-        cursor.execute("PRAGMA synchronous=NORMAL")
-        # SQLite 默认**不执行**外键约束（MySQL 一直执行）——不打开则设计 §3.3 的
-        # 「day-1 真外键」在本地档只是名义上的。打开它，让 SQLite 与权威档行为一致。
-        # 注意：PRAGMA 必须逐连接设置，且不能在建表事务里改。
-        cursor.execute("PRAGMA foreign_keys=ON")
-        cursor.close()
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 
@@ -35,18 +22,37 @@ def init_db():
     """建表 + 应用未执行的 schema 迁移。
 
     迁移账本见 `migrations.py`：一行一版、幂等、失败即抛（旧实现是 5 段内联
-    try/except + PRAGMA 探测，无账本、失败静默、且只对 SQLite 生效）。
+    try/except + PRAGMA 探测，无账本、失败静默、不能可靠升级生产 schema）。
     """
     from models import Base
-    Base.metadata.create_all(bind=engine)
 
-    from migrations import apply_migrations
-    dialect = "sqlite" if "sqlite" in DATABASE_URL else "mysql"
+    from migrations import apply_migrations, ensure_work_item_source_context_parent_index
+    # ORM create_all does not add indexes to existing tables. This FK support
+    # index must exist before it attempts to create work_item_source_contexts;
+    # the ledgered migration repeats the same idempotent operation below.
     conn = engine.raw_connection()
     try:
-        applied = apply_migrations(conn, dialect)
+        ensure_work_item_source_context_parent_index(conn, "mysql")
+        conn.commit()
     finally:
         conn.close()
+
+    # On an existing installation, new ORM tables may reference columns added
+    # by a pending migration (group_requests -> messages.sender_user_id is one
+    # example).  Upgrade the ledgered schema before creating newly introduced
+    # ORM tables.  A fresh installation has no legacy tables, so bootstrap it
+    # with the ORM first and then apply idempotent migrations.
+    existing = inspect(engine)
+    upgrade_first = existing.has_table("schema_migrations") and existing.has_table("messages")
+    if not upgrade_first:
+        Base.metadata.create_all(bind=engine)
+    conn = engine.raw_connection()
+    try:
+        applied = apply_migrations(conn, "mysql")
+    finally:
+        conn.close()
+    if upgrade_first:
+        Base.metadata.create_all(bind=engine)
     if applied:
         print(f"[migrate] 已应用 {len(applied)} 个迁移: {', '.join(applied)}")
     else:

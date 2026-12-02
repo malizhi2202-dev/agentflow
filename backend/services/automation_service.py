@@ -9,13 +9,15 @@
 - **治理三态**：熔断 / 手动暂停 / 归档，三种后果各不同；恢复必须人点（止损非自愈）。
 - **两本账**：`can_manage`（谁能管这条）与 `can_run`（这条能不能真跑 = enabled 且 breaker 未开）
   分开判定、分开返回——「改对了规则仍 403 not_callable」是合法结果，界面必须分开显示。
-- 可见性 = owner 或平台管理员；越权与不存在统一 404（不用状态码探测他人资源）。
+- 可见性 = owner / 平台管理员 / 明确协作者；只有 owner/admin 管理授权名单。
+- 手动与触发器运行都记录发起人，并在执行时复核授权；不借自动化拥有者身份提权。
 
 为什么 cron / next_runs 不用第三方库：本仓零新增依赖是纪律（ponytail），而 5 段 cron 的解析
 只需标准库；`zoneinfo` 自带 IANA 库（Python 3.9+），DST 跳变由「墙钟往返归一化」检出。
 next_runs 是**真算**的：按天枚举 → 命中日再展开时分秒，不是写死示例。
 """
 from __future__ import annotations
+from time_utils import utcnow
 
 import datetime
 import hashlib
@@ -26,6 +28,7 @@ from services import encryption_service
 from zoneinfo import ZoneInfo
 
 from sqlalchemy.orm import Session
+from sqlalchemy.exc import IntegrityError
 
 from models.automation import (
     DEFAULT_PAYLOAD_LIMIT,
@@ -34,6 +37,7 @@ from models.automation import (
     OWNER_TRACKS,
     TRIGGER_KINDS,
     Automation,
+    AutomationCollaborator,
     AutomationDelivery,
     AutomationRun,
     AutomationTrigger,
@@ -56,6 +60,10 @@ class AutomationNotFound(LookupError):
 
 class AutomationConflict(AutomationError):
     """重名等冲突 → 409。"""
+
+
+class AutomationForbidden(PermissionError):
+    """Resource is visible to this user but access-list administration is not allowed."""
 
 
 # ── cron（5 段，无秒位）─────────────────────────────────────
@@ -176,6 +184,17 @@ def next_runs(expr: str, timezone_name: str | None = DEFAULT_TIMEZONE,
     return out
 
 
+def cron_matches_at(expr: str, timezone_name: str | None, instant: datetime.datetime) -> bool:
+    """Match one instant at the scheduler's one-minute granularity in its IANA timezone."""
+    spec = parse_cron(expr)
+    zone = resolve_timezone(timezone_name)
+    if instant.tzinfo is None:
+        instant = instant.replace(tzinfo=datetime.timezone.utc)
+    local = instant.astimezone(zone)
+    return (local.minute in spec["minute"] and local.hour in spec["hour"]
+            and _day_matches(spec, local.date()))
+
+
 # ── 触发器：token / 事件过滤 ────────────────────────────────
 
 WEBHOOK_TOKEN_PREFIX = "af_wh_"
@@ -273,30 +292,118 @@ def is_owner_or_admin(user: dict, auto: Automation) -> bool:
     return auto.owner_id == user.get("id") or is_admin(user)
 
 
+def is_writer(db: Session, user: dict, auto: Automation) -> bool:
+    if is_owner_or_admin(user, auto):
+        return True
+    return db.query(AutomationCollaborator.id).filter(
+        AutomationCollaborator.automation_id == auto.id,
+        AutomationCollaborator.user_id == user.get("id"),
+    ).first() is not None
+
+
+def is_access_manager(user: dict, auto: Automation) -> bool:
+    return is_owner_or_admin(user, auto)
+
+
 def get_visible(db: Session, automation_id: int, user: dict) -> Automation:
     auto = db.query(Automation).filter(Automation.id == automation_id).first()
-    if auto is None or not is_owner_or_admin(user, auto):
+    if (auto is None
+            or (user.get("workspace_id") is not None
+                and int(auto.workspace_id or 0) != int(user["workspace_id"]))
+            or not is_writer(db, user, auto)):
         raise AutomationNotFound("自动化不存在")
     return auto
 
 
 def list_visible(db: Session, user: dict) -> list[Automation]:
     q = db.query(Automation)
+    if user.get("workspace_id") is not None:
+        q = q.filter(Automation.workspace_id == int(user["workspace_id"]))
     if not is_admin(user):
-        q = q.filter(Automation.owner_id == user.get("id"))
+        shared = db.query(AutomationCollaborator.automation_id).filter(
+            AutomationCollaborator.user_id == user.get("id"))
+        q = q.filter((Automation.owner_id == user.get("id")) | (Automation.id.in_(shared)))
     return q.order_by(Automation.id.desc()).all()
 
 
-def permission_books(auto: Automation, user: dict) -> dict:
+def collaborators(db: Session, auto: Automation) -> list[dict]:
+    from auth import get_user
+    rows = db.query(AutomationCollaborator).filter(
+        AutomationCollaborator.automation_id == auto.id,
+    ).order_by(AutomationCollaborator.created_at.asc(), AutomationCollaborator.id.asc()).all()
+    result = []
+    for row in rows:
+        profile = get_user(row.user_id) or {"id": row.user_id, "name": row.user_id}
+        result.append({"user_id": row.user_id, "name": profile.get("name") or row.user_id,
+                       "granted_by": row.granted_by,
+                       "created_at": row.created_at.isoformat() if row.created_at else None})
+    return result
+
+
+def collaborator_candidates(db: Session, auto: Automation, actor: dict) -> list[dict]:
+    if not is_access_manager(actor, auto):
+        raise AutomationForbidden("只有自动化拥有者或管理员可以管理协作者")
+    from auth import load_users
+    from models.workspace import WorkspaceMember
+    members = {row[0] for row in db.query(WorkspaceMember.user_id).filter_by(
+        workspace_id=auto.workspace_id).all()}
+    return [{"id": row["id"], "name": row.get("name") or row["id"],
+             "role": row.get("role", "member")}
+            for row in load_users().get("users", [])
+            if row.get("active", True) and row.get("id") != auto.owner_id
+            and row.get("id") in members]
+
+
+def grant_collaborator(db: Session, auto: Automation, actor: dict, user_id: str) -> list[dict]:
+    if not is_access_manager(actor, auto):
+        raise AutomationForbidden("只有自动化拥有者或管理员可以管理协作者")
+    target_id = str(user_id or "").strip()
+    if not target_id or target_id == auto.owner_id:
+        raise AutomationError("协作者必须是其他有效用户")
+    from auth import get_user
+    target = get_user(target_id)
+    if not target or not target.get("active", True) or target.get("role") == "agent":
+        raise AutomationError("只能授权给有效的人类用户")
+    from models.workspace import WorkspaceMember
+    if db.query(WorkspaceMember.id).filter_by(
+            workspace_id=auto.workspace_id, user_id=target_id).first() is None:
+        raise AutomationError("协作者必须是该自动化工作区的成员")
+    row = db.query(AutomationCollaborator).filter_by(
+        automation_id=auto.id, user_id=target_id).first()
+    if row is None:
+        db.add(AutomationCollaborator(automation_id=auto.id, user_id=target_id,
+                                     granted_by=actor["id"]))
+        db.commit()
+    return collaborators(db, auto)
+
+
+def revoke_collaborator(db: Session, auto: Automation, actor: dict, user_id: str) -> list[dict]:
+    if not is_access_manager(actor, auto):
+        raise AutomationForbidden("只有自动化拥有者或管理员可以管理协作者")
+    row = db.query(AutomationCollaborator).filter_by(
+        automation_id=auto.id, user_id=str(user_id)).first()
+    if row is None:
+        raise AutomationNotFound("协作者不存在")
+    db.delete(row)
+    db.commit()
+    return collaborators(db, auto)
+
+
+def permission_books(db: Session, auto: Automation, user: dict) -> dict:
     """⑧ 两本账：能不能管 ⟂ 能不能真跑。两条判定互不推导。"""
-    manage_ok = is_owner_or_admin(user, auto)
+    manage_ok = is_writer(db, user, auto)
     manage = {
         "allowed": manage_ok,
         "reason": None if manage_ok else "permission_denied_editor",
-        "detail": "创建者 + 平台管理员可编辑 / 启停 / 归档 / Rotate 触发器",
+        "detail": "拥有者、管理员和明确授权的协作者可编辑 / 启停 / 归档 / 管理触发器",
     }
     allowed, reason, detail = run_gate(auto)
-    return {"manage": manage, "run": {"allowed": allowed, "reason": reason, "detail": detail}}
+    access_ok = is_access_manager(user, auto)
+    return {"manage": manage,
+            "manage_access": {"allowed": access_ok,
+                              "reason": None if access_ok else "permission_denied_access_manager",
+                              "detail": "只有拥有者或管理员可授权和撤销协作者"},
+            "run": {"allowed": allowed, "reason": reason, "detail": detail}}
 
 
 def run_gate(auto: Automation) -> tuple[bool, str | None, str]:
@@ -310,9 +417,8 @@ def run_gate(auto: Automation) -> tuple[bool, str | None, str]:
     if auto.breaker_open:
         return False, "breaker_open", "失败率熔断已打开：修好后必须人点恢复（止损非自愈）"
     if auto.status == "disabled":
-        return False, "disabled", (
-            "已自动停用（D7：指向的小队已归档）：规则与历史账保留，"
-            "重新指派新小队后手动启用（不静默删行，也不自动恢复）")
+        cause = (auto.paused_reason or "关联团队已暂停或归档").strip()
+        return False, "disabled", f"已自动停用：{cause}；规则和历史记录保留，需人工恢复后才能继续触发。"
     if not auto.enabled or auto.status == "paused":
         return False, "paused", "已手动暂停：schedule / webhook / Run now 三个入口一起停"
     return True, None, "enabled 且熔断未打开 ⇒ 各入口可派生成运行"
@@ -323,7 +429,7 @@ def run_gate(auto: Automation) -> tuple[bool, str | None, str]:
 def failure_stats(db: Session, automation_id: int, days: int = FAILURE_WINDOW_DAYS,
                   now: datetime.datetime | None = None) -> dict:
     """近 N 天失败率：分母 = 完结（completed + failed）；skipped / cancelled 不计。"""
-    end = now or datetime.datetime.utcnow()
+    end = now or utcnow()
     start = end - datetime.timedelta(days=days)
     rows = db.query(AutomationRun).filter(
         AutomationRun.automation_id == automation_id,
@@ -396,13 +502,22 @@ def _trigger_dict(trigger: AutomationTrigger) -> dict:
 
 
 def _owner_ref_name(db: Session, auto: Automation) -> str | None:
-    """负责人轨的展示名：Agent 轨能解析就带上名字（解析不了就如实留空）。"""
-    if auto.owner_track != "agent" or not str(auto.owner_id_ref or "").isdigit():
+    """负责人轨的展示名：用 Agent 或 canonical Team 解析。"""
+    if not str(auto.owner_id_ref or "").isdigit():
         return None
     try:
-        from models.agent import Agent
-        agent = db.query(Agent).filter(Agent.id == int(auto.owner_id_ref)).first()
-        return agent.name if agent else None
+        if auto.owner_track == "agent":
+            from models.agent import Agent
+            row = db.query(Agent).filter(Agent.id == int(auto.owner_id_ref)).first()
+        elif auto.owner_track in ("team", "squad"):
+            from models.teams import Team
+            if auto.owner_track == "team":
+                row = db.query(Team).filter(Team.id == int(auto.owner_id_ref)).first()
+            else:
+                row = db.query(Team).filter(Team.legacy_squad_id == int(auto.owner_id_ref)).first()
+        else:
+            return None
+        return row.name if row else None
     except Exception:  # noqa: BLE001 — 展示用，失败不影响业务
         return None
 
@@ -411,6 +526,8 @@ def describe(db: Session, auto: Automation, user: dict, with_triggers: bool = Tr
     row = {
         "id": auto.id,
         "name": auto.name,
+        "project_id": auto.project_id,
+        "project_name": None,
         "runbook": _load_runbook(auto),
         "owner_track": auto.owner_track,
         "owner_id_ref": auto.owner_id_ref,
@@ -425,9 +542,18 @@ def describe(db: Session, auto: Automation, user: dict, with_triggers: bool = Tr
         "owner_id": auto.owner_id,
         "created_at": auto.created_at.isoformat() if auto.created_at else None,
         "updated_at": auto.updated_at.isoformat() if auto.updated_at else None,
-        "permissions": permission_books(auto, user),
+        "permissions": permission_books(db, auto, user),
+        "collaborators": collaborators(db, auto),
         "failure_7d": failure_stats(db, auto.id),
     }
+    if auto.project_id is not None:
+        from models.project import Project
+        from services.project_access import can_read_project
+        project = db.query(Project).filter_by(
+            id=auto.project_id, workspace_id=auto.workspace_id,
+        ).first()
+        if project is not None and can_read_project(db, project, user):
+            row["project_name"] = project.name
     if with_triggers:
         triggers = db.query(AutomationTrigger).filter(
             AutomationTrigger.automation_id == auto.id
@@ -490,7 +616,26 @@ def _check_name(db: Session, owner_id: str, name: str, exclude_id: int | None = 
         raise AutomationConflict(f"同工作区已有同名自动化「{name}」")
 
 
-def create(db: Session, user: dict, payload: dict) -> Automation:
+def _validated_project_id(db: Session, raw, user: dict, workspace_id: int) -> int | None:
+    if raw is None or raw == "":
+        return None
+    if type(raw) is int:
+        project_id = raw
+    elif isinstance(raw, str) and raw.strip().isdigit():
+        project_id = int(raw.strip())
+    else:
+        raise AutomationError("project_id 必须是正整数或 null")
+    if project_id < 1:
+        raise AutomationError("project_id 必须是正整数或 null")
+    from models.project import Project
+    from services.project_access import can_use_project
+    project = db.query(Project).filter_by(id=project_id, workspace_id=int(workspace_id)).first()
+    if project is None or not can_use_project(db, project, user):
+        raise AutomationNotFound("项目不存在或当前用户无权使用")
+    return project_id
+
+
+def create(db: Session, user: dict, payload: dict, workspace_id: int | None = None) -> Automation:
     name = str(payload.get("name") or "").strip()
     _check_name(db, user["id"], name)
     track = str(payload.get("owner_track") or "agent")
@@ -499,11 +644,32 @@ def create(db: Session, user: dict, payload: dict) -> Automation:
     ref = str(payload.get("owner_id_ref") or "").strip()
     if not ref:
         raise AutomationError("负责人不能为空：二轨（Agent / Squad）各须指一个目标，不可混指")
+    if track == "squad":
+        from services.team_service import _squad
+        try:
+            team = _squad(db, ref)
+        except LookupError as exc:
+            raise AutomationError("所选旧小队没有安全的团队映射") from exc
+        track, ref = "team", str(team.id)
+    if track == "team":
+        from models.teams import Team
+        from services.team_service import member_role
+        team = db.query(Team).filter(Team.id == int(ref) if ref.isdigit() else Team.id == -1).first()
+        if (team is None or team.status != "active" or not team.leader_agent_id
+                or (user.get("role") != "admin" and team.owner_user_id != user["id"]
+                    and member_role(db, team, user["id"]) is None)):
+            raise AutomationError("所选团队不存在、不可运行或当前用户无权使用")
+        ref = str(team.id)
     exec_mode = str(payload.get("exec_mode") or "run_only")
     if exec_mode not in EXEC_MODES:
         raise AutomationError(f"执行模式只能是 create_issue 或 run_only，当前「{exec_mode}」")
+    automation_workspace_id = int(workspace_id or user.get("workspace_id") or 1)
+    project_id = _validated_project_id(
+        db, payload.get("project_id"), user, automation_workspace_id,
+    )
     auto = Automation(
-        owner_id=user["id"], name=name,
+        owner_id=user["id"], workspace_id=automation_workspace_id, project_id=project_id,
+        name=name,
         runbook=json.dumps(_normalize_runbook(payload.get("runbook") or {}), ensure_ascii=False),
         owner_track=track, owner_id_ref=ref, exec_mode=exec_mode,
         status="enabled", enabled=True, spec_version=1,
@@ -516,7 +682,8 @@ def create(db: Session, user: dict, payload: dict) -> Automation:
     return auto
 
 
-def update_sections(db: Session, auto: Automation, payload: dict) -> Automation:
+def update_sections(db: Session, auto: Automation, payload: dict,
+                   actor_id: str | None = None, *, actor: dict | None = None) -> Automation:
     """三段构成分别可改：只有出现在 payload 里的段才动（互不覆盖）。"""
     touched: list[str] = []
     if "runbook" in payload:
@@ -529,6 +696,23 @@ def update_sections(db: Session, auto: Automation, payload: dict) -> Automation:
             raise AutomationError(f"负责人轨只能是 agent 或 squad，当前「{track}」")
         if not ref:
             raise AutomationError("负责人不能为空：二轨各须指一个目标，不可混指")
+        if track == "squad":
+            from services.team_service import _squad
+            try:
+                team = _squad(db, ref)
+            except LookupError as exc:
+                raise AutomationError("所选旧小队没有安全的团队映射") from exc
+            track, ref = "team", str(team.id)
+        if track == "team":
+            from models.teams import Team
+            from services.team_service import member_role
+            team = db.query(Team).filter(Team.id == int(ref) if ref.isdigit() else Team.id == -1).first()
+            actor_id = actor_id or auto.owner_id
+            if (team is None or team.status != "active" or not team.leader_agent_id
+                    or (actor_id != auto.owner_id and actor_id != team.owner_user_id
+                        and member_role(db, team, actor_id) is None)):
+                raise AutomationError("所选团队不存在、不可运行或当前用户无权使用")
+            ref = str(team.id)
         auto.owner_track, auto.owner_id_ref = track, ref
         touched.append("owner")
     if "exec_mode" in payload:
@@ -544,24 +728,37 @@ def update_sections(db: Session, auto: Automation, payload: dict) -> Automation:
         if name != auto.name:
             auto.name = name
             touched.append("name")
+    if "project_id" in payload:
+        project_actor = actor or {
+            "id": actor_id or auto.owner_id,
+            "role": "member",
+            "workspace_id": int(auto.workspace_id),
+        }
+        project_id = _validated_project_id(
+            db, payload["project_id"], project_actor, int(auto.workspace_id),
+        )
+        if project_id != auto.project_id:
+            auto.project_id = project_id
+            touched.append("project_id")
     # 实质发布才追加版本号：改名不追加（改名不转移责任）
     bumped = bool(set(touched) - {"name"})
     if bumped:
         auto.spec_version = int(auto.spec_version or 1) + 1
-    auto.updated_at = datetime.datetime.utcnow()
+    auto.updated_at = utcnow()
     db.commit()
     db.refresh(auto)
     if bumped:  # D5：每次版本递增留一行不可变快照
         record_rule_version(db, auto, reason="修改：" + ",".join(touched),
-                            created_by=auto.owner_id)
+                            created_by=actor_id or auto.owner_id)
     return auto
 
 
-def add_trigger(db: Session, auto: Automation, payload: dict) -> tuple[AutomationTrigger, str | None]:
+def add_trigger(db: Session, auto: Automation, payload: dict,
+                created_by: str | None = None) -> tuple[AutomationTrigger, str | None]:
     kind = str(payload.get("kind") or "schedule")
     if kind not in TRIGGER_KINDS:
         raise AutomationError(f"触发器只有 schedule、webhook、api 三类，当前「{kind}」")
-    trigger = AutomationTrigger(automation_id=auto.id, kind=kind,
+    trigger = AutomationTrigger(automation_id=auto.id, created_by=created_by or auto.owner_id, kind=kind,
                                 enabled=bool(payload.get("enabled", True)))
     token_plain = None
     if kind == "schedule":
@@ -589,11 +786,11 @@ def add_trigger(db: Session, auto: Automation, payload: dict) -> tuple[Automatio
     db.add(trigger)
     db.flush()
     auto.spec_version = int(auto.spec_version or 1) + 1
-    auto.updated_at = datetime.datetime.utcnow()
+    auto.updated_at = utcnow()
     db.commit()
     db.refresh(trigger)
     # D5：规则版本不可变行账——每改一次规格留一行快照（能指回「触发当时是哪一版规则」）
-    record_rule_version(db, auto, reason=f"新增 {kind} 触发器", created_by=auto.owner_id)
+    record_rule_version(db, auto, reason=f"新增 {kind} 触发器", created_by=created_by or auto.owner_id)
     return trigger, token_plain
 
 
@@ -615,6 +812,8 @@ def record_rule_version(db: Session, auto: Automation, *, reason: str = "",
         automation_id=auto.id, version=version,
         spec_json=json.dumps({"runbook": auto.runbook, "owner_track": auto.owner_track,
                                "owner_id_ref": auto.owner_id_ref, "exec_mode": auto.exec_mode,
+                               "project_id": auto.project_id,
+                               "issue_title_template": auto.issue_title_template,
                                "status": auto.status}, ensure_ascii=False),
         reason=reason or "", created_by=created_by or auto.owner_id,
     )
@@ -669,7 +868,7 @@ def rotate_trigger(db: Session, auto: Automation, trigger_id: int) -> tuple[Auto
     trigger.secret, trigger.secret_preview = hashed, preview
     # v25（R25-5）：换 URL 同换签名密钥——旧 token 与旧签名**同时失效**，不留半条通道
     trigger.signing_secret = encryption_service.encrypt(signing_plain)
-    auto.updated_at = datetime.datetime.utcnow()
+    auto.updated_at = utcnow()
     db.commit()
     db.refresh(trigger)
     return trigger, token
@@ -694,7 +893,7 @@ def pause(db: Session, auto: Automation, reason: str = "") -> Automation:
     auto.enabled = False
     auto.status = "paused"
     auto.paused_reason = reason or "人工暂停"
-    auto.updated_at = datetime.datetime.utcnow()
+    auto.updated_at = utcnow()
     db.commit()
     db.refresh(auto)
     return auto
@@ -710,21 +909,23 @@ def resume(db: Session, auto: Automation) -> Automation:
     auto.paused_reason = ""
     auto.breaker_reason = ""
     auto.breaker_open = False
-    auto.updated_at = datetime.datetime.utcnow()
+    auto.updated_at = utcnow()
     db.commit()
     db.refresh(auto)
     return auto
 
 
-def disable_for_squad(db: Session, squad_id: int) -> int:
-    """D7 级联：小队归档 → 指向它的自动化转 disabled（不静默删行）。
-
-    「指向」即负责人轨为 squad 且引用该小队（`owner_track='squad' + owner_id_ref`）。
-    已归档（archived）的规则不动——它本来就没有未来触发。
-    """
+def disable_for_team(db: Session, team_id: int, reason: str = "") -> int:
+    from models.teams import Team
+    team = db.query(Team).filter(Team.id == int(team_id)).first()
+    if team is None:
+        return 0
+    refs = [str(team.id)]
+    if team.legacy_squad_id is not None:
+        refs.append(str(team.legacy_squad_id))
     rows = db.query(Automation).filter(
-        Automation.owner_track == "squad",
-        Automation.owner_id_ref == str(int(squad_id)),
+        Automation.owner_track.in_(("team", "squad")),
+        Automation.owner_id_ref.in_(refs),
         Automation.status.in_(["enabled", "paused", "disabled"]),
     ).all()
     n = 0
@@ -733,18 +934,29 @@ def disable_for_squad(db: Session, squad_id: int) -> int:
             continue
         auto.status = "disabled"
         auto.enabled = False
-        auto.paused_reason = "自动停用：指向的小队已归档（D7；重新指派后可手动启用）"
-        auto.updated_at = datetime.datetime.utcnow()
+        auto.paused_reason = reason or "自动停用：指向的团队已暂停或归档"
+        auto.updated_at = utcnow()
         n += 1
     db.commit()
     return n
+
+
+def disable_for_squad(db: Session, squad_id: int) -> int:
+    """D7 级联：小队归档 → 指向它的自动化转 disabled（不静默删行）。
+
+    「指向」即负责人轨为 squad 且引用该小队（`owner_track='squad' + owner_id_ref`）。
+    已归档（archived）的规则不动——它本来就没有未来触发。
+    """
+    from services.team_service import team_for_legacy_squad_id
+    team = team_for_legacy_squad_id(db, int(squad_id))
+    return disable_for_team(db, team.id) if team else 0
 
 
 def archive(db: Session, auto: Automation, reason: str = "") -> Automation:
     auto.status = "archived"
     auto.enabled = False
     auto.paused_reason = reason or "人工归档"
-    auto.updated_at = datetime.datetime.utcnow()
+    auto.updated_at = utcnow()
     db.commit()
     db.refresh(auto)
     return auto
@@ -760,42 +972,134 @@ def set_breaker(db: Session, auto: Automation, opened: bool, reason: str = "") -
     else:
         auto.breaker_open = False
         auto.breaker_reason = ""
-    auto.updated_at = datetime.datetime.utcnow()
+    auto.updated_at = utcnow()
     db.commit()
     db.refresh(auto)
     return auto
 
 
+def enqueue_manual_run(db: Session, auto: Automation, user: dict,
+                       idempotency_key: str | None = None) -> AutomationRun:
+    """Persist a user-requested run into the same durable queue as timed/webhook runs."""
+    if not is_writer(db, user, auto):
+        raise AutomationNotFound("自动化不存在")
+    if (user.get("workspace_id") is not None
+            and int(user["workspace_id"]) != int(auto.workspace_id)):
+        raise AutomationNotFound("自动化不存在")
+    key = (idempotency_key or "").strip() or None
+    if key:
+        existing = db.query(AutomationRun).filter_by(
+            automation_id=auto.id, idempotency_key=key,
+        ).first()
+        if existing is not None:
+            if (existing.requested_by_id != str(user.get("id") or "")
+                    or int(existing.workspace_id or 0) != int(user.get("workspace_id") or 0)):
+                raise AutomationConflict("幂等键已由其他运行上下文使用")
+            return existing
+    allowed, reason, detail = run_gate(auto)
+    if not allowed:
+        raise AutomationError(f"当前不能运行：{reason}（{detail}）")
+    run = AutomationRun(
+        automation_id=auto.id, trigger_id=None, requested_by_id=user["id"], status="queued",
+        workspace_id=int(auto.workspace_id),
+        idempotency_key=key,
+        summary="已手动触发，等待 Agent 执行",
+        spec_version=int(auto.spec_version or 1),
+        input_encrypted=encryption_service.encrypt(json.dumps(
+            {"event": "run.now", "requested_at": utcnow().isoformat()}, ensure_ascii=False,
+        )),
+    )
+    db.add(run)
+    try:
+        db.commit()
+        db.refresh(run)
+        return run
+    except IntegrityError:
+        db.rollback()
+        if key:
+            # The unique key is the serialization point for concurrent retries.
+            # A losing insert returns the committed winner instead of creating
+            # a second queued run or surfacing a spurious 500.
+            existing = db.query(AutomationRun).filter_by(
+                automation_id=auto.id, idempotency_key=key,
+            ).first()
+            if existing is not None:
+                if (existing.requested_by_id != str(user.get("id") or "")
+                        or int(existing.workspace_id or 0) != int(user.get("workspace_id") or 0)):
+                    raise AutomationConflict("幂等键已由其他运行上下文使用")
+                return existing
+        raise
+
+
 # ── 两级账本 ──────────────────────────────────────────────
 
-def runs(db: Session, auto: Automation, limit: int = 50) -> list[dict]:
-    rows = db.query(AutomationRun).filter(
-        AutomationRun.automation_id == auto.id
-    ).order_by(AutomationRun.id.desc()).limit(limit).all()
+def run_dict(db: Session, run: AutomationRun) -> dict:
+    trigger = (db.query(AutomationTrigger).filter_by(id=run.trigger_id).first()
+               if run.trigger_id else None)
+    return {
+        "id": run.id,
+        "trigger_id": run.trigger_id,
+        "trigger_label": f"{trigger.kind}#{trigger.id}" if trigger else "Run now",
+        "requested_by": run.requested_by_id or "",
+        "status": run.status,
+        "summary": run.summary or "",
+        "error": run.error or "",
+        "error_kind": run.error_kind or "",
+        "spec_version": int(run.spec_version or 1),
+        "task_id": run.task_id,
+        "started_at": run.started_at.isoformat() if run.started_at else None,
+        "finished_at": run.finished_at.isoformat() if run.finished_at else None,
+        "attempt_count": int(run.attempt_count or 0),
+        "next_retry_at": run.next_retry_at.isoformat() if run.next_retry_at else None,
+    }
+
+
+def run_page(db: Session, auto: Automation, limit: int = 50, offset: int = 0,
+             workspace_id: int | None = None) -> dict:
+    query = db.query(AutomationRun).filter(AutomationRun.automation_id == auto.id)
+    if workspace_id is not None:
+        query = query.filter(AutomationRun.workspace_id == int(workspace_id))
+    total = query.count()
+    rows = query.order_by(AutomationRun.id.desc()).offset(offset).limit(limit).all()
     trigger_ids = {r.trigger_id for r in rows if r.trigger_id}
     labels = {}
     if trigger_ids:
         for t in db.query(AutomationTrigger).filter(AutomationTrigger.id.in_(trigger_ids)).all():
             labels[t.id] = f"{t.kind}#{t.id}"
-    return [{
-        "id": r.id,
-        "trigger_id": r.trigger_id,
-        "trigger_label": labels.get(r.trigger_id, "Run now"),
-        "status": r.status,
-        "summary": r.summary or "",
-        "error": r.error or "",
-        "error_kind": r.error_kind or "",
-        "spec_version": int(r.spec_version or 1),
-        "started_at": r.started_at.isoformat() if r.started_at else None,
-        "finished_at": r.finished_at.isoformat() if r.finished_at else None,
-    } for r in rows]
+    return {"runs": [run_dict(db, row) for row in rows], "total": total,
+            "has_more": offset + len(rows) < total}
 
 
-def deliveries(db: Session, auto: Automation, limit: int = 50) -> list[dict]:
-    rows = db.query(AutomationDelivery).filter(
+def runs(db: Session, auto: Automation, limit: int = 50,
+         workspace_id: int | None = None) -> list[dict]:
+    """Compatibility helper for callers that need one run slice."""
+    return run_page(db, auto, limit=limit, workspace_id=workspace_id)["runs"]
+
+
+def delivery_page(db: Session, auto: Automation, limit: int = 50, offset: int = 0,
+                  workspace_id: int | None = None) -> dict:
+    query = db.query(AutomationDelivery).filter(
         AutomationDelivery.automation_id == auto.id
-    ).order_by(AutomationDelivery.id.desc()).limit(limit).all()
-    return [{
+    )
+    if workspace_id is not None:
+        query = query.filter(AutomationDelivery.workspace_id == int(workspace_id))
+    total = query.count()
+    rows = query.order_by(AutomationDelivery.id.desc()).offset(offset).limit(limit).all()
+    trigger_ids = {int(row.trigger_id) for row in rows if row.trigger_id}
+    triggers = ({trigger.id: trigger for trigger in db.query(AutomationTrigger).filter(
+        AutomationTrigger.id.in_(trigger_ids)).all()} if trigger_ids else {})
+    run_ids = {int(row.run_id) for row in rows if row.run_id}
+    runs = ({run.id: run for run in db.query(AutomationRun).filter(
+        AutomationRun.id.in_(run_ids)).all()} if run_ids else {})
+    trigger_by_row = {row.id: triggers.get(row.trigger_id) for row in rows}
+    run_by_row = {row.id: runs.get(row.run_id) for row in rows}
+    replay_reasons = {
+        row.id: _delivery_replay_block_reason(
+            auto, row, trigger_by_row.get(row.id), run_by_row.get(row.id))
+        for row in rows
+    }
+
+    return {"deliveries": [{
         "id": r.id,
         "trigger_id": r.trigger_id,
         "external_id": r.external_id or "",
@@ -808,13 +1112,156 @@ def deliveries(db: Session, auto: Automation, limit: int = 50) -> list[dict]:
         "idem_key": r.idem_key or "", "delivery_key": r.delivery_key or "",
         "error": r.error or "",
         "replayed_from": r.replayed_from,
-        # 不可重放只有两类：技术性拒绝（rejected）/ 无 body（payload_bytes = 0）
-        "replayable": r.status != "rejected" and int(r.payload_bytes or 0) > 0,
-        "replay_block_reason": (
-            "技术性拒绝（载荷超限 / 非合法 JSON）不可重放" if r.status == "rejected"
-            else "无 body 的投递不可重放" if int(r.payload_bytes or 0) == 0 else None),
+        "run_id": r.run_id,
+        "replayable": replay_reasons[r.id] is None,
+        "replay_block_reason": replay_reasons[r.id],
         "received_at": r.received_at.isoformat() if r.received_at else None,
-    } for r in rows]
+    } for r in rows], "total": total, "has_more": offset + len(rows) < total}
+
+
+def deliveries(db: Session, auto: Automation, limit: int = 50,
+               workspace_id: int | None = None) -> list[dict]:
+    """Compatibility helper for callers that need one delivery slice."""
+    return delivery_page(db, auto, limit=limit, workspace_id=workspace_id)["deliveries"]
+
+
+def _delivery_replay_block_reason(auto: Automation, row: AutomationDelivery,
+                                  trigger: AutomationTrigger | None,
+                                  run: AutomationRun | None) -> str | None:
+    if trigger is None or trigger.kind != "webhook":
+        return "仅 webhook 投递支持人工重放"
+    if row.status == "rejected":
+        return "技术性拒绝（签名、载荷大小或 JSON 校验失败）不可重放"
+    if not row.replay_input_encrypted:
+        return "该记录没有保留加密输入，不可重放"
+    if int(row.payload_bytes or 0) <= 0:
+        return "无 body 的投递不可重放"
+    if row.run_id and run is None:
+        return "关联运行记录不存在，不可重放"
+    if run is not None and run.status in ("queued", "running"):
+        return "关联运行仍在运行，结束后才能重放"
+    if run is not None and run.next_retry_at is not None:
+        return "关联运行正在等待崩溃恢复重试，恢复结束后才能人工重放"
+    if run is not None and run.status not in {"completed", "failed", "cancelled", "skipped"}:
+        return "关联运行状态未确认，不可重放"
+    if not trigger.enabled:
+        return "webhook 触发器已停用"
+    allowed, reason, detail = run_gate(auto)
+    if not allowed:
+        return f"自动化当前不能运行：{reason}（{detail}）"
+    try:
+        envelope = json.loads(encryption_service.decrypt(row.replay_input_encrypted))
+        filters = json.loads(trigger.event_filter or "[]")
+    except Exception:  # noqa: BLE001 — 密文/配置损坏时 fail closed
+        return "重放输入或事件过滤无法校验，不可重放"
+    if not isinstance(envelope, dict) or not _event_matches(
+            filters if isinstance(filters, list) else [],
+            str(envelope.get("event") or row.event or ""),
+            str(envelope.get("action") or "")):
+        return "当前事件过滤不再匹配"
+    return None
+
+
+def replay_delivery(db: Session, auto_id: int, delivery_id: int,
+                    actor: dict, idempotency_key: str | None = None) -> dict:
+    """Create or reuse a replay delivery for one original delivery and request key."""
+    auto = db.query(Automation).filter(
+        Automation.id == int(auto_id),
+    ).with_for_update().populate_existing().first()
+    if auto is None or not is_writer(db, actor, auto):
+        raise AutomationNotFound("自动化不存在")
+    row = db.query(AutomationDelivery).filter(
+        AutomationDelivery.id == int(delivery_id),
+        AutomationDelivery.automation_id == auto.id,
+        AutomationDelivery.workspace_id == int(actor.get("workspace_id") or 1),
+    ).with_for_update().first()
+    if row is None:
+        raise AutomationNotFound("投递记录不存在")
+    trigger = db.query(AutomationTrigger).filter(
+        AutomationTrigger.id == row.trigger_id,
+        AutomationTrigger.automation_id == auto.id,
+    ).with_for_update().first() if row.trigger_id else None
+    run = db.query(AutomationRun).filter(
+        AutomationRun.id == row.run_id,
+        AutomationRun.automation_id == auto.id,
+    ).with_for_update().first() if row.run_id else None
+    reason = _delivery_replay_block_reason(auto, row, trigger, run)
+    if reason:
+        raise AutomationConflict(reason)
+
+    try:
+        envelope = json.loads(encryption_service.decrypt(row.replay_input_encrypted))
+    except Exception as exc:  # noqa: BLE001 — fail closed on unreadable retained input
+        raise AutomationConflict("重放输入无法解密，不可重放") from exc
+    encrypted_input = encryption_service.encrypt(json.dumps(envelope, ensure_ascii=False))
+    event = str(envelope.get("event") or row.event or "")
+    replay_key = str(idempotency_key or "").strip()
+    if len(replay_key) > 255:
+        raise AutomationError("Idempotency-Key 超过 255 字节")
+    if not replay_key:
+        # Match Mutica: omitted/blank keys get a fresh request-scoped key, so
+        # a later keyless call remains an explicit new replay.
+        replay_key = secrets.token_urlsafe(24)
+
+    existing = db.query(AutomationDelivery).filter(
+        AutomationDelivery.automation_id == auto.id,
+        AutomationDelivery.replayed_from == row.id,
+        AutomationDelivery.replay_idempotency_key == replay_key,
+    ).with_for_update().first()
+    if existing is not None:
+        return {"semantics": "accepted", "delivery_id": existing.id,
+                "run_id": existing.run_id, "replayed_from": row.id}
+
+    replay = AutomationDelivery(
+        automation_id=auto.id,
+        workspace_id=int(auto.workspace_id),
+        trigger_id=trigger.id,
+        external_id="",
+        event=event,
+        replay_idempotency_key=replay_key,
+        payload_bytes=int(row.payload_bytes or 0),
+        status="accepted",
+        response_code=202,
+        dedup_key="",
+        idem_key="",
+        delivery_key="",
+        replayed_from=row.id,
+        replay_input_encrypted=encrypted_input,
+    )
+    db.add(replay)
+    try:
+        db.flush()
+    except IntegrityError:
+        # The unique (original delivery, replay key) index is the race-safe
+        # admission anchor if two callers pass the row lock concurrently.
+        db.rollback()
+        existing = db.query(AutomationDelivery).filter(
+            AutomationDelivery.automation_id == int(auto_id),
+            AutomationDelivery.replayed_from == int(delivery_id),
+            AutomationDelivery.replay_idempotency_key == replay_key,
+        ).first()
+        if existing is not None:
+            return {"semantics": "accepted", "delivery_id": existing.id,
+                    "run_id": existing.run_id, "replayed_from": int(delivery_id)}
+        raise AutomationConflict("该重放请求正在处理，请使用同一 Idempotency-Key 重试")
+    new_run = AutomationRun(
+        automation_id=auto.id,
+        trigger_id=trigger.id,
+        requested_by_id=str(actor.get("id") or ""),
+        workspace_id=int(auto.workspace_id),
+        status="queued",
+        summary=f"人工重放投递 #{row.id}（事件 {event}）；等待 Agent 执行",
+        spec_version=int(auto.spec_version or 1),
+        input_encrypted=encrypted_input,
+    )
+    db.add(new_run)
+    db.flush()
+    replay.run_id = new_run.id
+    db.commit()
+    db.refresh(replay)
+    db.refresh(new_run)
+    return {"semantics": "accepted", "delivery_id": replay.id,
+            "run_id": new_run.id, "replayed_from": row.id, "event": event}
 
 
 # ── webhook 入口 ──────────────────────────────────────────
@@ -852,18 +1299,36 @@ def infer_event(body: dict, headers) -> tuple[str, str, int]:
 def _record_delivery(db: Session, auto: Automation, trigger: AutomationTrigger | None, *,
                      external_id: str, event: str, payload_bytes: int, status: str,
                      response_code: int, dedup_key: str = "", error: str = "",
-                     idem_key: str = "", delivery_key: str = "") -> AutomationDelivery:
+                     idem_key: str = "", delivery_key: str = "",
+                     workspace_id: int | None = None,
+                     replayed_from: int | None = None,
+                     replay_input_encrypted: str | None = None,
+                     run_id: int | None = None,
+                     commit: bool = True) -> AutomationDelivery:
     row = AutomationDelivery(
         automation_id=auto.id, trigger_id=trigger.id if trigger else None,
+        workspace_id=int(workspace_id or auto.workspace_id),
         external_id=external_id, event=event, payload_bytes=payload_bytes,
         status=status, response_code=response_code, dedup_key=dedup_key, error=error,
         # D6：两键分开记账（不合成）
         idem_key=idem_key or "", delivery_key=delivery_key or "",
+        replayed_from=replayed_from,
+        replay_input_encrypted=replay_input_encrypted,
+        run_id=run_id,
     )
     db.add(row)
-    db.commit()
-    db.refresh(row)
+    db.flush()
+    if commit:
+        db.commit()
+        db.refresh(row)
     return row
+
+
+def _lock_delivery_scope(db: Session, automation_id: int) -> Automation | None:
+    """Serialize idempotency checks for one automation across MySQL workers."""
+    return db.query(Automation).filter(
+        Automation.id == int(automation_id),
+    ).with_for_update().populate_existing().first()
 
 
 def _find_by_keys(db: Session, auto: Automation, *, idem_key: str = "",
@@ -877,13 +1342,13 @@ def _find_by_keys(db: Session, auto: Automation, *, idem_key: str = "",
         AutomationDelivery.automation_id == auto.id,
         AutomationDelivery.status != "duplicate",
     )
+    if not idem_key and not delivery_key:
+        return None
     if idem_key:
         q = q.filter(AutomationDelivery.idem_key == idem_key)
     elif delivery_key:
         q = q.filter(AutomationDelivery.delivery_key == delivery_key)
-    else:
-        return None
-    return q.first()
+    return q.order_by(AutomationDelivery.id.asc()).with_for_update().first()
 
 
 def ingest_webhook(db: Session, token: str, headers, raw_body: bytes) -> tuple[int, dict]:
@@ -964,14 +1429,27 @@ def ingest_webhook(db: Session, token: str, headers, raw_body: bytes) -> tuple[i
         return 400, {"semantics": "rejected", "delivery_id": row.id, "detail": "载荷不是合法 JSON"}
 
     event, action, step = infer_event(body, headers)
+    replay_envelope = {"event": event, "action": action, "payload": body}
+    replay_input_encrypted = encryption_service.encrypt(json.dumps(
+        replay_envelope, ensure_ascii=False,
+    ))
 
     if idem_key or delivery_key:
+        # Locking read serializes requests that raced through the initial token
+        # lookup. The delivery lookup below is also a locking read so it sees
+        # the winner even under MySQL REPEATABLE READ.
+        auto = _lock_delivery_scope(db, auto.id)
+        if auto is None:
+            return 404, {"semantics": "rejected", "detail": "自动化不存在"}
         seen = _find_by_keys(db, auto, idem_key=idem_key, delivery_key=delivery_key)
         if seen is not None:
             row = _record_delivery(db, auto, trigger, external_id=external_id, event=event,
                                    payload_bytes=payload_bytes, status="duplicate",
                                    response_code=200, dedup_key=dedup_key,
                                    idem_key=idem_key, delivery_key=delivery_key,
+                                   replayed_from=int(seen.id),
+                                   replay_input_encrypted=replay_input_encrypted,
+                                   run_id=seen.run_id,
                                    error=f"幂等键已在账上（投递 #{seen.id}），不新建运行")
             return 200, {"semantics": "duplicate", "delivery_id": row.id, "event": event,
                          "detail": "幂等键命中，已有那次在账上"}
@@ -984,6 +1462,7 @@ def ingest_webhook(db: Session, token: str, headers, raw_body: bytes) -> tuple[i
         row = _record_delivery(db, auto, trigger, external_id=external_id, event=event,
                                payload_bytes=payload_bytes, status="ignored",
                                response_code=200, dedup_key=dedup_key, idem_key=idem_key, delivery_key=delivery_key,
+                               replay_input_encrypted=replay_input_encrypted,
                                error="事件过滤未命中")
         return 200, {"semantics": "ignored", "delivery_id": row.id, "event": event,
                      "detail": "事件过滤未命中，看完就放下（业务性不跑，回 200 防上游重试）"}
@@ -993,27 +1472,41 @@ def ingest_webhook(db: Session, token: str, headers, raw_body: bytes) -> tuple[i
         reason = "触发器已停用" if not trigger.enabled else f"规则当前不能真跑：{run_reason}（{run_detail}）"
         row = _record_delivery(db, auto, trigger, external_id=external_id, event=event,
                                payload_bytes=payload_bytes, status="skipped",
-                               response_code=200, dedup_key=dedup_key, idem_key=idem_key, delivery_key=delivery_key, error=reason)
+                               response_code=200, dedup_key=dedup_key, idem_key=idem_key,
+                               delivery_key=delivery_key,
+                               replay_input_encrypted=replay_input_encrypted, error=reason)
         return 200, {"semantics": "skipped", "delivery_id": row.id, "event": event,
                      "detail": reason}
 
     row = _record_delivery(db, auto, trigger, external_id=external_id, event=event,
                            payload_bytes=payload_bytes, status="accepted",
-                           response_code=202, dedup_key=dedup_key, idem_key=idem_key, delivery_key=delivery_key)
+                           response_code=202, dedup_key=dedup_key, idem_key=idem_key,
+                           delivery_key=delivery_key,
+                           replay_input_encrypted=replay_input_encrypted, commit=False)
     run = AutomationRun(
-        automation_id=auto.id, trigger_id=trigger.id, status="queued",
-        summary=f"webhook 已收（事件 {event}，六步推断第 {step} 步命中）；执行器未接入，尚未真正执行",
+        automation_id=auto.id, trigger_id=trigger.id,
+        requested_by_id=trigger.created_by or "", status="queued",
+        workspace_id=int(auto.workspace_id),
+        summary=f"webhook 已收（事件 {event}，六步推断第 {step} 步命中）；等待 Agent 执行",
         spec_version=int(auto.spec_version or 1),
+        input_encrypted=replay_input_encrypted,
     )
     db.add(run)
+    db.flush()
+    row.run_id = run.id
     db.commit()
+    db.refresh(row)
     db.refresh(run)
     return 202, {"semantics": "accepted", "delivery_id": row.id, "run_id": run.id,
                  "event": event, "inferred_at_step": step, "auth": auth_mode,
                  "detail": "已收下并派生成运行；运行结果另在运行史里"}
 
 
-def invoke_api_trigger(db: Session, token: str, headers, raw_body: bytes) -> tuple[int, dict]:
+def invoke_api_trigger(db: Session, token: str, headers, raw_body: bytes,
+                       requested_by_id: str | None = None,
+                       expected_automation_id: int | None = None,
+                       expected_trigger_id: int | None = None,
+                       workspace_id: int | None = None) -> tuple[int, dict]:
     """D6：api 型触发器 = 平台内自扩展通道的投递入口（设计 §6.31 B）。
 
     与 webhook 同一套闸门与两级账本（载荷上限 → JSON → 两键幂等 → 事件过滤 →
@@ -1021,10 +1514,15 @@ def invoke_api_trigger(db: Session, token: str, headers, raw_body: bytes) -> tup
     由已鉴权的平台调用方带触发器 token 走 `/api/automations/{id}/triggers/{tid}/invoke`。
     收口成本限定在 kind 枚举一处——这里 kind 判定与 webhook 分支同构。
     """
-    trigger = db.query(AutomationTrigger).filter(
+    query = db.query(AutomationTrigger).filter(
         AutomationTrigger.secret == _hash_token(token),
         AutomationTrigger.kind == "api",
-    ).first()
+    )
+    if expected_automation_id is not None:
+        query = query.filter(AutomationTrigger.automation_id == int(expected_automation_id))
+    if expected_trigger_id is not None:
+        query = query.filter(AutomationTrigger.id == int(expected_trigger_id))
+    trigger = query.first()
     if trigger is None:
         return 404, {"semantics": "rejected", "detail": "api 触发器不存在或已轮换"}
     auto = db.query(Automation).filter(Automation.id == trigger.automation_id).first()
@@ -1037,6 +1535,7 @@ def invoke_api_trigger(db: Session, token: str, headers, raw_body: bytes) -> tup
         row = _record_delivery(db, auto, trigger, external_id="", event="api.invoke",
                                payload_bytes=payload_bytes, status="rejected",
                                response_code=413, idem_key=idem_key,
+                               workspace_id=int(auto.workspace_id),
                                error=f"载荷超上限 {limit} 字节")
         return 413, {"semantics": "rejected", "delivery_id": row.id, "detail": "载荷超限"}
     try:
@@ -1045,15 +1544,21 @@ def invoke_api_trigger(db: Session, token: str, headers, raw_body: bytes) -> tup
         row = _record_delivery(db, auto, trigger, external_id="", event="api.invoke",
                                payload_bytes=payload_bytes, status="rejected",
                                response_code=400, idem_key=idem_key,
+                               workspace_id=int(auto.workspace_id),
                                error=f"载荷不是合法 JSON：{e}")
         return 400, {"semantics": "rejected", "delivery_id": row.id,
                      "detail": "载荷不是合法 JSON"}
     if idem_key:
+        auto = _lock_delivery_scope(db, auto.id)
+        if auto is None:
+            return 404, {"semantics": "rejected", "detail": "自动化不存在"}
         seen = _find_by_keys(db, auto, idem_key=idem_key)
         if seen is not None:
             row = _record_delivery(db, auto, trigger, external_id="", event="api.invoke",
                                    payload_bytes=payload_bytes, status="duplicate",
                                    response_code=200, idem_key=idem_key,
+                                   workspace_id=int(auto.workspace_id),
+                                   replayed_from=int(seen.id),
                                    error=f"幂等键已在账上（投递 #{seen.id}）")
             return 200, {"semantics": "duplicate", "delivery_id": row.id,
                          "detail": "幂等键命中，已有那次在账上"}
@@ -1062,19 +1567,32 @@ def invoke_api_trigger(db: Session, token: str, headers, raw_body: bytes) -> tup
         reason = "触发器已停用" if not trigger.enabled else f"规则当前不能真跑：{run_reason}（{run_detail}）"
         row = _record_delivery(db, auto, trigger, external_id="", event="api.invoke",
                                payload_bytes=payload_bytes, status="skipped",
-                               response_code=200, idem_key=idem_key, error=reason)
+                               response_code=200, idem_key=idem_key,
+                               workspace_id=int(auto.workspace_id), error=reason)
         return 200, {"semantics": "skipped", "delivery_id": row.id, "detail": reason}
     row = _record_delivery(db, auto, trigger, external_id="", event="api.invoke",
                            payload_bytes=payload_bytes, status="accepted",
-                           response_code=202, idem_key=idem_key)
+                           response_code=202, idem_key=idem_key,
+                           workspace_id=int(auto.workspace_id), commit=False)
     run = AutomationRun(
-        automation_id=auto.id, trigger_id=trigger.id, status="queued",
+        automation_id=auto.id, trigger_id=trigger.id,
+        # The API route is an authenticated in-platform call, so execution must
+        # retain that caller's identity. Direct/internal callers keep the
+        # trigger creator as the explicit principal for backwards compatibility.
+        requested_by_id=str(requested_by_id or trigger.created_by or ""), status="queued",
+        workspace_id=int(auto.workspace_id),
         summary="api 调用已收（载荷键数 "
-                + str(len(body) if isinstance(body, dict) else 0) + "）；执行器未接入，尚未真正执行",
+                + str(len(body) if isinstance(body, dict) else 0) + "）；等待 Agent 执行",
         spec_version=int(auto.spec_version or 1),
+        input_encrypted=encryption_service.encrypt(json.dumps(
+            {"event": "api.invoke", "payload": body}, ensure_ascii=False,
+        )),
     )
     db.add(run)
+    db.flush()
+    row.run_id = run.id
     db.commit()
+    db.refresh(row)
     db.refresh(run)
     return 202, {"semantics": "accepted", "delivery_id": row.id, "run_id": run.id,
                  "detail": "已收下并派生成运行；运行结果另在运行史里"}

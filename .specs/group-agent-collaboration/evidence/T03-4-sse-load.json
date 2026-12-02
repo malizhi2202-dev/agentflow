@@ -1,0 +1,10 @@
+{
+  "passed": true,
+  "subscribers": 100,
+  "isolated_schema_dropped": true,
+  "redis_subscriptions_ready": 100,
+  "received": 100,
+  "p50_ms": 889,
+  "p95_ms": 1425,
+  "max_ms": 1570
+}

@@ -1,0 +1,99 @@
+{
+  "passed": true,
+  "mode": "isolated API-contract fixtures, not backend E2E",
+  "url": "http://127.0.0.1:5174/group-message-qa.html",
+  "viewports": [
+    "1440x960",
+    "390x844"
+  ],
+  "checks": [
+    "三栏群聊/作者/引用与四页导航边界",
+    "键盘选择结构化@与引用，群API真实身份合同",
+    "补查新消息不抢滚动，回到最新后更新个人已读",
+    "成员管理与群聊往返",
+    "刷新恢复：已提交消息对账去重",
+    "刷新恢复：未提交消息保留原key重试",
+    "390px 群聊分层、输入区可用、无横向溢出"
+  ],
+  "errors": [],
+  "expected_errors": [
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: net::ERR_FAILED"
+  ],
+  "mutations": [
+    {
+      "path": "/api/chat/groups/41/read",
+      "method": "PUT",
+      "body": {
+        "last_read_message_id": 102
+      },
+      "workspace": "7"
+    },
+    {
+      "path": "/api/chat/groups/41/messages",
+      "method": "POST",
+      "body": {
+        "content": "请确认本周的试用时间。",
+        "mentions": [
+          2
+        ],
+        "mention_all": false,
+        "reply_to_message_id": 100,
+        "client_message_id": "af69543f-177d-4f87-a782-c7d18e25e796"
+      },
+      "workspace": "7"
+    },
+    {
+      "path": "/api/chat/groups/41/read",
+      "method": "PUT",
+      "body": {
+        "last_read_message_id": 104
+      },
+      "workspace": "7"
+    },
+    {
+      "path": "/api/chat/groups/41/messages",
+      "method": "POST",
+      "body": {
+        "content": "响应丢失但已提交",
+        "mentions": [],
+        "mention_all": false,
+        "reply_to_message_id": null,
+        "client_message_id": "560e66a2-c989-4f60-93ed-241ef07540e6"
+      },
+      "workspace": "7"
+    },
+    {
+      "path": "/api/chat/groups/41/read",
+      "method": "PUT",
+      "body": {
+        "last_read_message_id": 105
+      },
+      "workspace": "7"
+    },
+    {
+      "path": "/api/chat/groups/41/messages",
+      "method": "POST",
+      "body": {
+        "content": "响应丢失且未提交",
+        "mentions": [],
+        "mention_all": false,
+        "reply_to_message_id": null,
+        "client_message_id": "bf5da9be-9994-40df-b5e4-66ebc9432c40"
+      },
+      "workspace": "7"
+    },
+    {
+      "path": "/api/chat/groups/41/messages",
+      "method": "POST",
+      "body": {
+        "content": "响应丢失且未提交",
+        "mentions": [],
+        "mention_all": false,
+        "reply_to_message_id": null,
+        "client_message_id": "bf5da9be-9994-40df-b5e4-66ebc9432c40"
+      },
+      "workspace": "7"
+    }
+  ]
+}

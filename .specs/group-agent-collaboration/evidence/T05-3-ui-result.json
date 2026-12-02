@@ -1,0 +1,172 @@
+{
+  "passed": true,
+  "mode": "isolated API fixtures; no model execution",
+  "url": "http://127.0.0.1:5174/group-message-qa.html",
+  "checks": [
+    "展示等待模型和附件两类真实阻塞原因",
+    "390px 工作卡无横向溢出",
+    "工作标签期间收到新消息不标记已读",
+    "工作与群聊切换保留普通未发送草稿",
+    "来源消息超出最新 50 条时自动加载历史并滚动定位",
+    "来源历史定位使用群消息接口补页"
+  ],
+  "failures": [],
+  "errors": [],
+  "readCursor": 161,
+  "requests": [
+    {
+      "path": "/api/chat/pending-runs",
+      "method": "GET",
+      "workspace": "7"
+    },
+    {
+      "path": "/api/chat/groups",
+      "method": "GET",
+      "workspace": "7"
+    },
+    {
+      "path": "/api/chat/conversations",
+      "method": "GET",
+      "workspace": "7"
+    },
+    {
+      "path": "/api/agents",
+      "method": "GET",
+      "workspace": "7"
+    },
+    {
+      "path": "/api/runtimes",
+      "method": "GET",
+      "workspace": "7"
+    },
+    {
+      "path": "/api/chat/pinned-agents",
+      "method": "GET",
+      "workspace": "7"
+    },
+    {
+      "path": "/api/chat/groups/41/unread",
+      "method": "GET",
+      "workspace": "7"
+    },
+    {
+      "path": "/api/workspaces/7/members",
+      "method": "GET",
+      "workspace": "7"
+    },
+    {
+      "path": "/api/chat/groups/41/messages",
+      "method": "GET",
+      "workspace": "7"
+    },
+    {
+      "path": "/api/chat/groups/41/members",
+      "method": "GET",
+      "workspace": "7"
+    },
+    {
+      "path": "/api/chat/groups/41/agent-grants",
+      "method": "GET",
+      "workspace": "7"
+    },
+    {
+      "path": "/api/chat/groups/41/unread",
+      "method": "GET",
+      "workspace": "7"
+    },
+    {
+      "path": "/api/chat/groups/41/read",
+      "method": "PUT",
+      "workspace": "7"
+    },
+    {
+      "path": "/api/chat/groups/41/events",
+      "method": "GET"
+    },
+    {
+      "path": "/api/chat/groups/41/requests",
+      "method": "GET",
+      "workspace": "7"
+    },
+    {
+      "path": "/api/chat/groups/41/messages",
+      "method": "GET",
+      "workspace": "7"
+    },
+    {
+      "path": "/api/chat/groups/41/unread",
+      "method": "GET",
+      "workspace": "7"
+    },
+    {
+      "path": "/api/chat/groups/41/members",
+      "method": "GET",
+      "workspace": "7"
+    },
+    {
+      "path": "/api/chat/groups/41/agent-grants",
+      "method": "GET",
+      "workspace": "7"
+    },
+    {
+      "path": "/api/chat/groups",
+      "method": "GET",
+      "workspace": "7"
+    },
+    {
+      "path": "/api/chat/conversations",
+      "method": "GET",
+      "workspace": "7"
+    },
+    {
+      "path": "/api/chat/groups/41/unread",
+      "method": "GET",
+      "workspace": "7"
+    },
+    {
+      "path": "/api/chat/groups/41/messages",
+      "method": "GET",
+      "workspace": "7"
+    },
+    {
+      "path": "/api/chat/groups/41/unread",
+      "method": "GET",
+      "workspace": "7"
+    },
+    {
+      "path": "/api/chat/groups/41/members",
+      "method": "GET",
+      "workspace": "7"
+    },
+    {
+      "path": "/api/chat/groups/41/agent-grants",
+      "method": "GET",
+      "workspace": "7"
+    },
+    {
+      "path": "/api/chat/groups/41/requests",
+      "method": "GET",
+      "workspace": "7"
+    },
+    {
+      "path": "/api/chat/groups/41/read",
+      "method": "PUT",
+      "workspace": "7"
+    },
+    {
+      "path": "/api/chat/groups/41/requests",
+      "method": "GET",
+      "workspace": "7"
+    },
+    {
+      "path": "/api/chat/groups/41/messages",
+      "method": "GET",
+      "workspace": "7"
+    },
+    {
+      "path": "/api/chat/groups/41/messages",
+      "method": "GET",
+      "workspace": "7"
+    }
+  ]
+}

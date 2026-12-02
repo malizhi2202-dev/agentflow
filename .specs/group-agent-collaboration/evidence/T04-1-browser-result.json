@@ -1,0 +1,74 @@
+{
+  "passed": true,
+  "mode": "isolated UI with API contract fixtures (not backend E2E)",
+  "url": "http://127.0.0.1:5174/group-qa.html",
+  "viewports": [
+    "1440x960",
+    "390x844"
+  ],
+  "checks": [
+    "创建群进入成员页",
+    "邀请人类",
+    "邀请 Agent 后单独确认授权",
+    "转让后退出",
+    "390px 分层页面无横向溢出",
+    "手机返回列表并恢复焦点"
+  ],
+  "errors": [],
+  "mutations": [
+    {
+      "path": "/api/chat/groups",
+      "method": "POST",
+      "body": {
+        "title": "产品协作群"
+      },
+      "workspace": "7"
+    },
+    {
+      "path": "/api/chat/groups/41/members",
+      "method": "POST",
+      "body": {
+        "member_kind": "user",
+        "user_id": "bob"
+      },
+      "workspace": "7"
+    },
+    {
+      "path": "/api/chat/groups/41/members",
+      "method": "POST",
+      "body": {
+        "member_kind": "agent",
+        "agent_id": 9
+      },
+      "workspace": "7"
+    },
+    {
+      "path": "/api/chat/groups/41/agent-grants/9",
+      "method": "PUT",
+      "body": null,
+      "workspace": "7"
+    },
+    {
+      "path": "/api/chat/groups/41/owner",
+      "method": "PUT",
+      "body": {
+        "member_id": 2
+      },
+      "workspace": "7"
+    },
+    {
+      "path": "/api/chat/groups/41/leave",
+      "method": "POST",
+      "body": null,
+      "workspace": "7"
+    },
+    {
+      "path": "/api/chat/groups",
+      "method": "POST",
+      "body": {
+        "title": "移动端长群名协作交流与资料整理"
+      },
+      "workspace": "7"
+    }
+  ]
+}

@@ -1,11 +1,16 @@
 import { Component, type ReactNode } from 'react';
 import { AlertTriangle, RefreshCw } from 'lucide-react';
+import { captureException } from '../lib/analytics';
 
 interface Props { children: ReactNode; }
 interface State { error: Error | null; }
 
 export default class ErrorBoundary extends Component<Props, State> {
   state: State = { error: null };
+
+  componentDidCatch(error: Error) {
+    captureException(error, { source: 'react-error-boundary' });
+  }
 
   static getDerivedStateFromError(error: Error) { return { error }; }
 

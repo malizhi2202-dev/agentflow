@@ -17,12 +17,18 @@ class AppUser(Base):
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
     name: Mapped[str] = mapped_column(String(128), default="")
+    email: Mapped[str | None] = mapped_column(String(320), nullable=True)
     role: Mapped[str] = mapped_column(String(16), default="member")
     password_hash: Mapped[str] = mapped_column(String(512), default="")
     must_change_password: Mapped[bool] = mapped_column(Boolean, default=False)
     project_ids: Mapped[list] = mapped_column(JSON, default=list)
     custom_permissions: Mapped[list] = mapped_column(JSON, default=list)
     active: Mapped[bool] = mapped_column(Boolean, default=True)
+    language: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    timezone: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    profile_description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    onboarding_questionnaire: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    onboarded_at: Mapped[datetime.datetime | None] = mapped_column(DateTime, nullable=True)
     created_at: Mapped[str] = mapped_column(String(32), default="")
     updated_at: Mapped[datetime.datetime | None] = mapped_column(DateTime, nullable=True)
 
@@ -30,12 +36,18 @@ class AppUser(Base):
         return {
             "id": self.id,
             "name": self.name or "",
+            "email": self.email or "",
             "role": self.role or "member",
             "password_hash": self.password_hash or "",
             "must_change_password": bool(self.must_change_password),
             "project_ids": list(self.project_ids or []),
             "custom_permissions": list(self.custom_permissions or []),
             "active": bool(self.active),
+            "language": self.language,
+            "timezone": self.timezone,
+            "profile_description": self.profile_description or "",
+            "onboarding_questionnaire": self.onboarding_questionnaire,
+            "onboarded_at": self.onboarded_at.isoformat() if self.onboarded_at else None,
             "created_at": self.created_at or "",
         }
 

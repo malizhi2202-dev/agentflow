@@ -3,9 +3,10 @@
 语义：**绑定 ≠ 授权**。绑上只是「这个 Agent 可以用这个技能/工具」，
 真正的调用权仍按平台的执行与安全闸门判定（与小队入池同一条口径）。
 """
+from time_utils import utcnow
 import datetime
 
-from sqlalchemy import DateTime, Integer, UniqueConstraint
+from sqlalchemy import Boolean, DateTime, Integer, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from models import Base
@@ -20,8 +21,9 @@ class AgentTool(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     agent_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
     tool_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
+    enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     created_at: Mapped[datetime.datetime] = mapped_column(
-        DateTime, default=datetime.datetime.utcnow
+        DateTime, default=utcnow
     )
 
     def to_dict(self) -> dict:

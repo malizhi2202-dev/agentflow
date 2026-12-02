@@ -15,11 +15,7 @@ from unittest.mock import patch
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 os.environ.setdefault("ENCRYPTION_KEY", "test-key-for-ci-32bytes!!")
 
-import sqlite3
-
-from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
-from sqlalchemy.pool import StaticPool
 
 import auth
 import database
@@ -28,6 +24,8 @@ from models import Base
 from models.user import AppUser, AuditLog
 from passwords import hash_password
 from services import audit_service, cluster_store, session_service, user_store
+from tests._mysql_harness import reset_mysql_test_engine, disposable_mysql_database
+from tests.test_migrations import MySQLConnection
 
 PW = "correct-horse-battery-staple"
 
@@ -45,9 +43,7 @@ def _user_row(uid, role="member", **over):
 
 class _Db(unittest.TestCase):
     def setUp(self):
-        self.engine = create_engine("sqlite://", connect_args={"check_same_thread": False},
-                                    poolclass=StaticPool)
-        Base.metadata.create_all(self.engine)
+        self.engine = reset_mysql_test_engine()
         self.Session = sessionmaker(bind=self.engine, autocommit=False, autoflush=False)
         self.tmp = tempfile.TemporaryDirectory()
         self.users_file = os.path.join(self.tmp.name, "users.json")
@@ -80,17 +76,25 @@ class _Db(unittest.TestCase):
 
 class TestMigration(unittest.TestCase):
     def test_018_creates_users_and_audit_tables(self):
-        conn = sqlite3.connect(tempfile.mktemp(suffix=".db"))
-        applied = migrations.apply_migrations(conn, "sqlite")
-        self.assertIn("018_users_and_audit_tables", applied)
-        cols = {r[1] for r in conn.execute("PRAGMA table_info(app_users)")}
+        with disposable_mysql_database() as engine:
+            Base.metadata.create_all(bind=engine)
+            conn = MySQLConnection(engine.raw_connection())
+            applied = migrations.apply_migrations(conn, "mysql")
+            self.assertIn("018_users_and_audit_tables", applied)
+            cols = {r[0] for r in conn.execute(
+                "SELECT COLUMN_NAME FROM information_schema.COLUMNS "
+                "WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='app_users'"
+            ).fetchall()}
+            acols = {r[0] for r in conn.execute(
+                "SELECT COLUMN_NAME FROM information_schema.COLUMNS "
+                "WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='audit_log'"
+            ).fetchall()}
+            conn.close()
         for c in ("id", "name", "role", "password_hash", "must_change_password",
                   "project_ids", "custom_permissions", "active"):
             self.assertIn(c, cols)
-        acols = {r[1] for r in conn.execute("PRAGMA table_info(audit_log)")}
         for c in ("timestamp", "user_id", "action", "target", "result"):
             self.assertIn(c, acols)
-        conn.close()
 
 
 class TestUserStore(_Db):
@@ -107,7 +111,7 @@ class TestUserStore(_Db):
         self.assertFalse(user_store.available())
 
     def test_import_apply_roundtrips_all_fields(self):
-        row = _user_row("alice", "admin", must_change_password=True)
+        row = _user_row("alice", "admin", must_change_password=True, email="alice@example.com")
         with open(self.users_file, "w", encoding="utf-8") as f:
             json.dump({"users": [row]}, f)
         out = user_store.import_from_json(self.users_file, apply=True)
@@ -118,6 +122,7 @@ class TestUserStore(_Db):
         self.assertTrue(got["must_change_password"])
         self.assertEqual(got["project_ids"], ["p1"])
         self.assertEqual(got["custom_permissions"], ["task:read"])
+        self.assertEqual(got["email"], "alice@example.com")
         # 哈希原样搬运，不重算。**格式二分**：`passwords.py` 的设计是 argon2id 优先、
         # 缺 argon2-cffi 时退 scrypt（合规兜底）。断言只锁「搬运的是合法哈希」，
         # 不锁「本机装没装 argon2」——那是环境，不是代码不变量。

@@ -11,8 +11,8 @@
  * - 「开始」= 显式运行请求（onSubmit(true) → 后端 `assign?start=true` 当场建 run 回时间线）；
  * - 「先不开工」= 只登记负责人（onSubmit(false)，行为与旧版一致）；
  * - 「取消」= 收回确认层，什么都不提交。
- * 终态不豁免（done/closed 也弹）；无权/不可用目标在选轨处已置灰给拒因，本层不做二次兜底；
- * 停车闸（backlog/未开始）由调用方传 `parked`，此时「开始」灰置、只留「先不开工」。
+ * 七个任务状态分别判定能否立即开始运行；无权或不可用目标由后端拒绝；
+ * 已受理且处于任意非终态的任务可开始运行；待开始和终态由调用方传 `parked`。
  *
  * 受控组件：选择状态由调用方持有。失败文案不在本组件内消化——`onSubmit` 把后端 detail
  * 交回调用方一处 display。确认层本体只做这一份（`board__task-new` 深链复用 AssignConfirm，
@@ -38,23 +38,46 @@ const KIND_NOTE: Record<AssigneeKind, string> = {
 
 /** 确认层（原型 #md-assign-confirm）：只做一份，卡片与新建流共用。 */
 export function AssignConfirm({ parked = false, busy = false, onStart, onRegister, onCancel,
-  note }: {
+  note, preview, previewLoading = false }: {
   parked?: boolean; busy?: boolean;
   onStart: () => void; onRegister: () => void; onCancel: () => void;
   note?: string;
+  preview?: { would_enqueue: boolean; reason?: string; agent_id?: number | null } | null;
+  previewLoading?: boolean;
 }) {
+  const previewReason: Record<string, string> = {
+    write_event_does_not_start_dispatch: '本次只登记负责人，不会触发运行。',
+    task_not_accepted_or_active: '任务尚未同时满足「已受理」和「待做/进行中」条件。',
+    no_runnable_agent_assignee: '当前负责人没有可运行的 Agent。',
+    agent_unavailable: '目标 Agent 已停用或归档。',
+    leader_task_terminal: '团队领导者任务已结束，不能再次派发。',
+    run_already_active: '该 Agent 已有此任务的排队或运行中的 run。',
+    preview_unavailable: '派发预览暂不可用，请以服务端实际响应为准。',
+  };
+  const previewBlocksStart = Boolean(preview && !preview.would_enqueue &&
+    preview.reason !== 'preview_unavailable' && preview.reason !== 'write_event_does_not_start_dispatch');
   return (
     <div className="panel" aria-label="指派确认"
          style={{ marginTop: 6, padding: '8px 10px', border: '1px solid var(--border)' }}>
       <div style={{ fontWeight: 600, fontSize: 12.5 }}>指派确认 · 这次真的开跑谁？</div>
       <p className="page-note" style={{ margin: '4px 0' }}>
         两个决定：「开始」= 当场建 run；「先不开工」= 只登记负责人。本层不改状态、不改优先级——它只回答「要不要现在起跑」。
-        {parked && <b> 任务停在停车闸内（backlog/未开始）：「开始」灰置、只留「先不开工」；移出停车态时还会再问一次。</b>}
+        {parked && <b> 任务需已受理、离开待开始且尚未完成或取消，才能立即开始运行。</b>}
         {note && <span> {note}</span>}
       </p>
+      {previewLoading && <p className="page-note" role="status">正在检查派发条件…</p>}
+      {!previewLoading && preview && (
+        <p className="page-note" role="status">
+          {preview.reason === 'preview_unavailable'
+            ? previewReason.preview_unavailable
+            : preview.would_enqueue
+            ? `确认后将为 Agent #${preview.agent_id} 建立排队 run；运行时离线时会保留排队。`
+            : `本次不会建立 run：${previewReason[preview.reason || ''] || '当前派发条件不满足。'}`}
+        </p>
+      )}
       <div style={{ display: 'flex', gap: 6 }}>
-        <button type="button" className="btn btn-primary btn-sm" disabled={parked || busy}
-                title={parked ? '停车闸内不入队：先出闸，或选「先不开工」' : '当场建 run（这一次就是「显式运行请求」）'}
+        <button type="button" className="btn btn-primary btn-sm" disabled={parked || busy || previewBlocksStart}
+                title={parked ? '请先受理任务并将其移出待开始或终态' : '当场建 run（这一次就是「显式运行请求」）'}
                 onClick={onStart}>
           开始
         </button>
@@ -79,6 +102,7 @@ export default function AssigneePicker({
   busy = false,
   onCancel,
   parked = false,
+  previewTaskId,
 }: {
   kind: AssigneeKind;
   assigneeId: string;
@@ -89,17 +113,39 @@ export default function AssigneePicker({
   submitLabel?: string;
   busy?: boolean;
   onCancel?: () => void;
-  /** 任务停在停车闸（backlog/未开始）：确认层里「开始」灰置。 */
+  /** 当前任务状态不可运行时，确认层里「开始」灰置。 */
   parked?: boolean;
+  previewTaskId?: number;
 }) {
   const [confirming, setConfirming] = useState(false);
   const [teams, setTeams] = useState<{ id: number; name: string; leader_name?: string }[]>([]);
+  const [preview, setPreview] = useState<any>(null);
+  const [previewLoading, setPreviewLoading] = useState(false);
 
   useEffect(() => {
     fetch('/api/teams').then((response) => response.ok ? response.json() : Promise.reject())
       .then((data) => setTeams((data.teams || []).filter((team: any) => team.status === 'active' && team.leader_agent_id)))
       .catch(() => setTeams([]));
   }, []);
+
+  useEffect(() => {
+    if (!confirming || !previewTaskId || kind === 'member' || !assigneeId.trim()) {
+      setPreview(null);
+      setPreviewLoading(false);
+      return;
+    }
+    let current = true;
+    setPreviewLoading(true);
+    fetch('/api/tasks/dispatch-preview', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ event: 'assign', task_id: previewTaskId,
+        assignee_kind: kind, assignee_id: assigneeId, start: !parked }),
+    }).then((response) => response.ok ? response.json() : Promise.reject())
+      .then((data) => { if (current) setPreview(data); })
+      .catch(() => { if (current) setPreview({ would_enqueue: false, reason: 'preview_unavailable' }); })
+      .finally(() => { if (current) setPreviewLoading(false); });
+    return () => { current = false; };
+  }, [confirming, previewTaskId, kind, assigneeId, parked]);
 
   const activate = () => {
     if (!onSubmit) return;
@@ -158,6 +204,8 @@ export default function AssigneePicker({
         <AssignConfirm
           parked={parked}
           busy={busy}
+          preview={preview}
+          previewLoading={previewLoading}
           onStart={() => { setConfirming(false); onSubmit(true); }}
           onRegister={() => { setConfirming(false); onSubmit(false); }}
           onCancel={() => setConfirming(false)}

@@ -1,0 +1,10 @@
+{
+  "passed": true,
+  "schema": "af_test_1237225_c00c0ba6ef",
+  "production_database_selected": false,
+  "backend": "http://127.0.0.1:60631",
+  "frontend": "http://127.0.0.1:51427",
+  "redis": "redis://127.0.0.1:38653/0",
+  "browser_exit_code": 0,
+  "isolated_schema_dropped": true
+}

@@ -9,9 +9,7 @@ from unittest.mock import patch
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 os.environ.setdefault("ENCRYPTION_KEY", "test-key-for-ci-32bytes!!")
 
-from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
-from sqlalchemy.pool import StaticPool
 
 import auth
 import config
@@ -19,7 +17,8 @@ import database
 from models import Base
 from models.collab import WorkItem
 from passwords import hash_password
-from services import attribution, cluster_store, collab_service as cs, session_service
+from services import attribution, cluster_store, collab_service as cs, session_service, user_store
+from tests._mysql_harness import reset_mysql_test_engine
 
 PW = "correct-horse-battery-staple"
 
@@ -32,16 +31,12 @@ def _user(uid, role="member"):
 
 class _Base(unittest.TestCase):
     def setUp(self):
-        self.engine = create_engine(
-            "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
-        )
-        Base.metadata.create_all(self.engine)
+        self.engine = reset_mysql_test_engine()
         self.Session = sessionmaker(bind=self.engine, autocommit=False, autoflush=False)
         self.db = self.Session()
 
     def tearDown(self):
         self.db.close()
-        self.engine.dispose()
 
 
 class TestWaterfall(_Base):
@@ -135,6 +130,7 @@ class TestTaskRoute(_Base):
             patch.object(auth, "_audit_file", return_value=self.audit_file),
             patch.object(session_service, "SessionLocal", self.Session),
             patch.object(cluster_store, "SessionLocal", self.Session),
+            patch.object(user_store, "SessionLocal", self.Session),
             patch.object(database, "SessionLocal", self.Session),
             patch.object(config, "DEPLOY_MODE", "localhost"),
             patch.object(config, "AUTH_DEBUG_HEADER_ENABLED", False),
@@ -156,6 +152,13 @@ class TestTaskRoute(_Base):
         _app.dependency_overrides[get_db] = _override_db
         with open(self.users_file, "w", encoding="utf-8") as f:
             json.dump({"users": [_user("root", role="admin"), _user("alice")]}, f)
+        from models.workspace import Workspace, WorkspaceMember
+        workspace = self.db.query(Workspace).filter_by(slug="default").one()
+        self.db.add_all([
+            WorkspaceMember(workspace_id=workspace.id, user_id="root", role="admin"),
+            WorkspaceMember(workspace_id=workspace.id, user_id="alice", role="member"),
+        ])
+        self.db.commit()
 
     def tearDown(self):
         self._app.dependency_overrides.pop(self._get_db, None)
@@ -172,6 +175,9 @@ class TestTaskRoute(_Base):
         r = c.post("/api/auth/login", json={"user_id": uid, "password": PW})
         self.assertEqual(r.status_code, 200, r.text)
         return c
+
+    def test_login_user_store_uses_the_isolated_test_database(self):
+        self.assertIs(user_store.SessionLocal, self.Session)
 
     def test_member_cannot_record_accountability_for_others(self):
         r = self._client("alice").post("/api/tasks", json={

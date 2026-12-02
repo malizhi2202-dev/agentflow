@@ -1,16 +1,27 @@
 import { useEffect, useState } from 'react';
-import { Shield, Lock, AlertTriangle, Settings } from 'lucide-react';
+import { Lock, AlertTriangle, Settings } from 'lucide-react';
 
 interface SecurityDefaults { gate_pre_check: string | null; gate_post_check: string | null; token_soft_limit: number; token_hard_limit: number; io_filter: string; audit_enabled: boolean; }
 
 export default function SecurityPage() {
   const [defaults, setDefaults] = useState<SecurityDefaults>({ gate_pre_check: null, gate_post_check: null, token_soft_limit: 80000, token_hard_limit: 100000, io_filter: 'none', audit_enabled: true });
   const [saved, setSaved] = useState(false);
+  const [taskPrefix, setTaskPrefix] = useState('TASK');
+  const [canEditTaskPrefix, setCanEditTaskPrefix] = useState(false);
+  const [taskPrefixSaving, setTaskPrefixSaving] = useState(false);
+  const [taskPrefixSaved, setTaskPrefixSaved] = useState(false);
+  const [taskPrefixError, setTaskPrefixError] = useState('');
 
   useEffect(() => {
-    fetch('/api/admin/security-config').then(r => r.json()).then(d => {
-      if (d.config) setDefaults(d.config);
-    }).catch(() => {});
+    void Promise.all([
+      fetch('/api/admin/security-config').then(r => r.json()).then(d => {
+        if (d.config) setDefaults(d.config);
+      }),
+      fetch('/api/admin/task-identifier-config').then(r => r.json()).then(d => {
+        if (typeof d.prefix === 'string') setTaskPrefix(d.prefix);
+        setCanEditTaskPrefix(d.can_edit === true);
+      }),
+    ]).catch(() => {});
   }, []);
 
   const save = async () => {
@@ -18,10 +29,51 @@ export default function SecurityPage() {
     setSaved(true); setTimeout(() => setSaved(false), 2000);
   };
 
+  const saveTaskPrefix = async () => {
+    const prefix = taskPrefix.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10);
+    if (!prefix) return;
+    setTaskPrefixSaving(true);
+    setTaskPrefixSaved(false);
+    setTaskPrefixError('');
+    try {
+      const response = await fetch('/api/admin/task-identifier-config', {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prefix }),
+      });
+      if (!response.ok) throw new Error('任务编号前缀保存失败');
+      const result = await response.json();
+      setTaskPrefix(result.prefix);
+      setTaskPrefixSaved(true);
+      setTimeout(() => setTaskPrefixSaved(false), 2000);
+    } catch (error) {
+      setTaskPrefixError(error instanceof Error ? error.message : '任务编号前缀保存失败');
+    } finally {
+      setTaskPrefixSaving(false);
+    }
+  };
+
   return (
     <div style={{ padding: 24, height: '100%', overflow: 'auto' }}>
-      <h1 style={{ fontFamily: 'var(--font-display)', fontSize: 24, fontWeight: 600, margin: '0 0 4px 0', display: 'flex', alignItems: 'center', gap: 8 }}><Shield size={22} color="var(--color-primary)" /> 安全策略</h1>
-      <p style={{ fontSize: 12, color: 'var(--text-dim)', marginBottom: 24 }}>全局默认安全配置。每个新创建的实体自动填充这些默认值，可在实体编辑页单独调整。</p>
+      <p style={{ fontSize: 12, color: 'var(--text-dim)', margin: '0 0 24px 0' }}>全局默认安全配置。每个新创建的实体自动填充这些默认值，可在实体编辑页单独调整。</p>
+
+      <div style={{ background: 'var(--bg-card, #181a1f)', borderRadius: 8, padding: 20, border: '1px solid var(--border-normal, #2a2d35)', marginBottom: 16 }}>
+        <h2 style={{ fontSize: 14, fontWeight: 600, margin: '0 0 8px 0' }}>任务编号</h2>
+        <p style={{ fontSize: 12, color: 'var(--text-dim)', margin: '0 0 14px 0' }}>任务显示为「前缀-编号」。修改前缀会同步更新所有任务显示；原有数字编号和链接不变。</p>
+        <div style={{ display: 'flex', gap: 10, alignItems: 'end', maxWidth: 520 }}>
+          <div style={{ flex: 1 }}>
+            <label htmlFor="task-identifier-prefix" style={lbl}>任务编号前缀</label>
+            <input id="task-identifier-prefix" aria-label="任务编号前缀" value={taskPrefix}
+              onChange={e => setTaskPrefix(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10))}
+              maxLength={10} disabled={!canEditTaskPrefix || taskPrefixSaving} style={inp} />
+          </div>
+          <button type="button" onClick={() => void saveTaskPrefix()} disabled={!canEditTaskPrefix || taskPrefixSaving || !taskPrefix}
+            style={{ padding: '9px 16px', background: 'var(--color-primary)', color: '#fff', border: 'none', borderRadius: 4, cursor: canEditTaskPrefix ? 'pointer' : 'not-allowed', fontSize: 12, whiteSpace: 'nowrap' }}>
+            {taskPrefixSaving ? '保存中…' : taskPrefixSaved ? '已保存' : '保存任务编号前缀'}
+          </button>
+        </div>
+        {taskPrefixError && <p role="alert" style={{ fontSize: 12, color: 'var(--color-danger, #ef4444)', margin: '10px 0 0 0' }}>{taskPrefixError}</p>}
+        {!canEditTaskPrefix && <p style={{ fontSize: 11, color: 'var(--text-dim)', margin: '10px 0 0 0' }}>仅管理员可以修改部署级任务编号。</p>}
+      </div>
 
       {/* Token 限制 */}
       <div style={{ background: 'var(--bg-card, #181a1f)', borderRadius: 8, padding: 20, border: '1px solid var(--border-normal, #2a2d35)', marginBottom: 16 }}>

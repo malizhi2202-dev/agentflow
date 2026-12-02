@@ -1,21 +1,27 @@
 /**
  * 任务看板两轴口径（原型 6.20 / board.html 顶注）
  *
- * - `status`（四类生命周期：未开始 / 进行中 / 完成 / 关闭）答「到哪一步」；
+ * - `status` 的七个值各自独立，答「到哪一步」；
  * - `triage_state`（待受理 / 已受理）答「这算不算活」——**与状态正交**，改状态不动受理态；
  * - 状态标签**不授予行为**：进「进行中」≠ 自动启动 Agent；启动只能由显式运行请求或触发规则产生。
  *
- * 判定永远在后端（`collab_service.TRANSITIONS`），这里只做文案与展示分组。
+ * 判定永远在后端（`collab_service.TRANSITIONS`），这里只做文案。
  */
-import type { Task, TaskStatus } from '../../stores/collab';
+import type { Task, TaskPriorityLevel, TaskStatus } from '../../stores/collab';
 
-/** 四类生命周期（status_category）的中文名——列头之外的第二处展示，别只靠颜色。 */
-export const LIFECYCLE_LABEL: Record<Task['status_category'], string> = {
-  unstarted: '未开始',
-  started: '进行中',
-  done: '完成',
-  closed: '关闭',
+export const TASK_PRIORITY_LABEL: Record<TaskPriorityLevel, string> = {
+  urgent: '紧急', high: '高', medium: '普通', low: '低', none: '无优先级',
 };
+
+export const TASK_PRIORITY_OPTIONS: TaskPriorityLevel[] = ['urgent', 'high', 'medium', 'low', 'none'];
+
+export function taskPriorityLevel(task: Pick<Task, 'priority' | 'priority_level'>): TaskPriorityLevel {
+  if (task.priority_level) return task.priority_level;
+  // Older servers return only the numeric compatibility field.
+  if (task.priority >= 70) return 'high';
+  if (task.priority >= 30) return 'medium';
+  return 'low';
+}
 
 /** 受理轴（triage_state）的中文名：待受理 = 这活还没被认领。 */
 export const TRIAGE_LABEL: Record<Task['triage_state'], string> = {

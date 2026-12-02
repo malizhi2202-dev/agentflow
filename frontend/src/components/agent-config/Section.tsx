@@ -36,20 +36,6 @@ export function Section({ id, no, title, note, extra, children }: {
   );
 }
 
-/**
- * 「暂不支持」标：凡本页不具备的字段能力都如实标注，禁止塞示例数据冒充。
- * 口径统一走这一个组件，验收时数「未接入」个数即可，不用逐区猜文案。
- */
-export function Unwired({ children }: { children?: ReactNode }) {
-  // Internal implementation notes must not leak into user-facing screens.
-  void children;
-  return (
-    <p className="page-note" style={{ display: 'flex', alignItems: 'flex-start', gap: 8, margin: '6px 0' }}>
-      <span className="chip warn" style={{ flex: '0 0 auto' }}>暂不可用</span>
-    </p>
-  );
-}
-
 /** 只读字段行（「标签 + 值」的紧凑两列），用于 ID / 状态 / owner / 创建时间这类不可编辑项 */
 export function ReadRow({ label, value, mono }: { label: string; value: ReactNode; mono?: boolean }) {
   return (

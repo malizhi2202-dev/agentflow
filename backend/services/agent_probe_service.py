@@ -1,6 +1,7 @@
 """Agent 健康探针服务 — 后台每 3 秒轮询所有 Agent 的 /health 端点，记录探针数据；按保留期分批清理旧数据."""
 
 from __future__ import annotations
+from time_utils import utcnow
 
 import asyncio
 import json
@@ -306,7 +307,7 @@ class ProbeService:
             latest.status = effective_status
             latest.detail = detail_sanitized
             latest.consecutive_failures = consecutive
-            latest.created_at = datetime.utcnow()
+            latest.created_at = utcnow()
         else:
             db.add(AgentProbeLatest(
                 agent_id=agent_id,
@@ -331,7 +332,7 @@ class ProbeService:
         db = SessionLocal()
         deleted = 0
         try:
-            cutoff = datetime.utcnow() - timedelta(days=self.retention_days)
+            cutoff = utcnow() - timedelta(days=self.retention_days)
             while True:
                 ids = [
                     row[0]
@@ -395,12 +396,12 @@ def _notify_activity(entity_type: str, entity_id: int, owner_id: str,
             "duration_ms": duration_ms,
             "tokens": tokens,
             "action": action,
-            "timestamp": datetime.utcnow().isoformat(),
+            "timestamp": utcnow().isoformat(),
         })
         # 更新活动跟踪
         tracker_key = f"{entity_type}:{entity_id}"
         _activity_tracker[entity_type][entity_id] = {
-            "last_seen": datetime.utcnow(),
+            "last_seen": utcnow(),
             "last_status": status,
         }
 
@@ -422,7 +423,7 @@ def _flush_events(db=None):
         db = SessionLocal()
     
     try:
-        now = datetime.utcnow()
+        now = utcnow()
         # 按 entity 聚合：每个 entity 只写一条最新探针
         aggregated: dict[tuple[str, int], dict] = {}
         for e in events:

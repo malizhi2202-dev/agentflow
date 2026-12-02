@@ -9,11 +9,13 @@
  * - 每一节都有空态（没选中 / 没有触发器 / 没有运行史 / 没有投递记录），不许删节凑数；
  * - 写操作失败把后端 `detail` 原样显示，不改写成「保存成功」；
  * - 权限判定只展示后端算好的两本账（manage ⟂ run），前端不复制判定；
- * - 执行器未接入的部分（Run now / Replay 重放）显式灰显 + 给出原因，不假装能跑。
+ * - webhook / schedule / 手动运行入队后由同一持久运行器执行；已结束的 webhook 投递可单独人工重放。
+ * - 运行结果不明时仍 fail-closed；不会自动重放可能已产生副作用的运行。
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AlertCircle, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import {
+  AUTOMATION_HISTORY_PAGE_SIZE,
   useAutomations,
   type Automation,
   type AutomationDelivery,
@@ -23,10 +25,12 @@ import {
 } from '../stores/automations';
 import Pagination from '../components/ui/Pagination';
 import { useClientPagination } from '../components/ui/useClientPagination';
+import { safeFetch } from '../utils/requestDedup';
+import { useProjects } from '../stores/projects';
 
 const EXEC_MODE_LABEL: Record<string, string> = {
   create_issue: '创建任务',
-  run_only: '仅运行',
+  run_only: '派发执行任务',
 };
 const TZ_OPTIONS = ['Asia/Shanghai', 'America/New_York', 'Europe/Berlin'];
 const MONO: React.CSSProperties = { fontFamily: 'var(--font-mono)', fontSize: 11 };
@@ -182,13 +186,24 @@ function emptyRow(colSpan: number, text: string) {
   );
 }
 
-export default function Automations() {
+type AutomationsProps = {
+  onOpenTask?: (taskId: number) => void;
+  focusId?: number | null;
+  onFocusHandled?: () => void;
+};
+
+export default function Automations({ onOpenTask, focusId, onFocusHandled }: AutomationsProps) {
   const store = useAutomations();
+  const { projects, fetchProjects } = useProjects();
+  const usableProjects = useMemo(() => projects.filter((project) => project.can_use), [projects]);
   const {
-    items, meta, breakerRule, payloadLimit, selectedId, detail, triggers, runs, deliveries,
+    items, meta, breakerRule, payloadLimit, selectedId, detail, triggers, runs, runsTotal, runsPage,
+    deliveries, deliveriesTotal, deliveriesPage,
     ruleVersions, ruleVersionsError,
     error, loading, notice, secretOnce, fetchAll, select, create, saveSections, pause, resume,
-    archive, setBreaker, addTrigger, toggleTrigger, deleteTrigger, rotateTrigger, previewCron,
+    archive, setBreaker, runNow: queueRunNow, replayDelivery, addTrigger, toggleTrigger, deleteTrigger, rotateTrigger, previewCron,
+    fetchRuns, fetchDeliveries,
+    grantCollaborator, revokeCollaborator,
     clearNotice,
   } = store;
 
@@ -199,6 +214,9 @@ export default function Automations() {
   const [showCreate, setShowCreate] = useState(false);
   const [confirmArchive, setConfirmArchive] = useState(false);
   const [selectedRunId, setSelectedRunId] = useState<number | null>(null);
+  const [pendingReplayId, setPendingReplayId] = useState<number | null>(null);
+  const [collaboratorCandidates, setCollaboratorCandidates] = useState<{ id: string; name: string; role: string }[]>([]);
+  const [collaboratorUserId, setCollaboratorUserId] = useState('');
 
   // ② Runbook 本地草稿（只有点「保存这一段」才提交：三段互不覆盖）
   const [runbookDraft, setRunbookDraft] = useState<Runbook>(EMPTY_RUNBOOK);
@@ -206,9 +224,10 @@ export default function Automations() {
   const [ownerDraft, setOwnerDraft] = useState({ owner_track: 'agent', owner_id_ref: '' });
   // ⑤ 执行模式草稿
   const [execDraft, setExecDraft] = useState('run_only');
+  const [projectDraft, setProjectDraft] = useState('');
   // 新建表单
   const [form, setForm] = useState({
-    name: '', owner_track: 'agent', owner_id_ref: '', exec_mode: 'run_only',
+    name: '', owner_track: 'agent', owner_id_ref: '', exec_mode: 'run_only', project_id: '',
     runbook: { ...EMPTY_RUNBOOK },
   });
   // ③ schedule 新增表单（必须先预览 Next runs 才给保存）
@@ -217,7 +236,32 @@ export default function Automations() {
   // ④ webhook 新增表单（事件过滤：一行一个 `event` 或 `event:action1,action2`）
   const [hookFilter, setHookFilter] = useState('');
 
-  useEffect(() => { fetchAll(); }, [fetchAll]);
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      await fetchAll();
+      if (cancelled || focusId == null) return;
+      await select(focusId);
+      if (cancelled) return;
+      setActiveTab('configuration');
+      onFocusHandled?.();
+    })();
+    return () => { cancelled = true; };
+  }, [fetchAll, focusId, onFocusHandled, select]);
+
+  useEffect(() => { void fetchProjects(); }, [fetchProjects]);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!detail || !detail.permissions.manage_access?.allowed) {
+      setCollaboratorCandidates([]);
+      return () => { cancelled = true; };
+    }
+    void safeFetch(`/api/automations/${detail.id}/collaborator-candidates`).then((out) => {
+      if (!cancelled) setCollaboratorCandidates(out.ok ? out.data?.users || [] : []);
+    });
+    return () => { cancelled = true; };
+  }, [detail?.id, detail?.permissions.manage_access?.allowed]);
 
   // 选中行变了：把右侧草稿对齐到服务端当前值（否则保存会用旧值覆盖别段）
   useEffect(() => {
@@ -225,6 +269,7 @@ export default function Automations() {
     setRunbookDraft({ ...EMPTY_RUNBOOK, ...(detail.runbook || {}) });
     setOwnerDraft({ owner_track: detail.owner_track, owner_id_ref: detail.owner_id_ref });
     setExecDraft(detail.exec_mode);
+    setProjectDraft(detail.project_id == null ? '' : String(detail.project_id));
     setConfirmArchive(false);
     setSelectedRunId(null);
   }, [detail?.id, detail?.updated_at]);
@@ -237,6 +282,7 @@ export default function Automations() {
     clearNotice();
     const out = await fn();
     if (!out.ok) setActionError(out.error || '操作失败');
+    return out;
   }, [clearNotice]);
 
   const scheduleTriggers = useMemo(() => triggers.filter((t) => t.kind === 'schedule'), [triggers]);
@@ -255,8 +301,18 @@ export default function Automations() {
     return matchesQuery && matchesStatus;
   }), [items, listSearch, listStatus]);
   const itemPagination = useClientPagination(filteredItems, 20, `${listSearch}:${listStatus}`);
-  const runPagination = useClientPagination(runs, 20, String(selectedId ?? ''));
-  const deliveryPagination = useClientPagination(deliveries, 20, String(selectedId ?? ''));
+  const runPagination = {
+    page: runsPage,
+    pageCount: Math.max(1, Math.ceil(runsTotal / AUTOMATION_HISTORY_PAGE_SIZE)),
+    total: runsTotal,
+    setPage: (page: number) => { void fetchRuns(selectedId ?? undefined, page); },
+  };
+  const deliveryPagination = {
+    page: deliveriesPage,
+    pageCount: Math.max(1, Math.ceil(deliveriesTotal / AUTOMATION_HISTORY_PAGE_SIZE)),
+    total: deliveriesTotal,
+    setPage: (page: number) => { void fetchDeliveries(selectedId ?? undefined, page); },
+  };
   const changeTab = (index: number) => setActiveTab(PAGE_TABS[index].id);
 
   // ── 写操作 ──────────────────────────────────────────────
@@ -265,6 +321,26 @@ export default function Automations() {
     owner_track: ownerDraft.owner_track, owner_id_ref: ownerDraft.owner_id_ref,
   }));
   const submitExecMode = () => run(() => saveSections(detail!.id, { exec_mode: execDraft }));
+  const submitProjectBinding = () => run(() => saveSections(detail!.id, {
+    project_id: projectDraft ? Number(projectDraft) : null,
+  }));
+  const submitRunNow = async () => {
+    if (!detail) return;
+    const out = await run(() => queueRunNow(detail.id));
+    if (out.ok) setActiveTab('records');
+  };
+
+  const submitReplay = async (deliveryId: number) => {
+    if (!detail || pendingReplayId != null) return;
+    setActionError(null);
+    setPendingReplayId(deliveryId);
+    try {
+      const out = await replayDelivery(detail.id, deliveryId);
+      if (!out.ok) setActionError(out.error || '重放失败');
+    } finally {
+      setPendingReplayId(null);
+    }
+  };
 
   const doPreview = async () => {
     if (!detail) return;
@@ -293,10 +369,11 @@ export default function Automations() {
       owner_track: form.owner_track,
       owner_id_ref: form.owner_id_ref.trim(),
       exec_mode: form.exec_mode,
+      project_id: form.project_id ? Number(form.project_id) : null,
     });
     if (out.ok) {
       setShowCreate(false);
-      setForm({ name: '', owner_track: 'agent', owner_id_ref: '', exec_mode: 'run_only', runbook: { ...EMPTY_RUNBOOK } });
+      setForm({ name: '', owner_track: 'agent', owner_id_ref: '', exec_mode: 'run_only', project_id: '', runbook: { ...EMPTY_RUNBOOK } });
     } else {
       setActionError(out.error || '创建失败');
     }
@@ -463,9 +540,16 @@ export default function Automations() {
             </select>
             <input style={INPUT} aria-label="负责人引用" placeholder={form.owner_track === 'agent' ? 'Agent id' : 'Squad slug'}
                    value={form.owner_id_ref} onChange={(e) => setForm({ ...form, owner_id_ref: e.target.value })} />
+            <select style={INPUT} aria-label="新建自动化项目" value={form.project_id}
+                    onChange={(e) => setForm({ ...form, project_id: e.target.value })}>
+              <option value="">不关联项目</option>
+              {usableProjects.map((project) => (
+                <option key={project.id} value={String(project.id)}>{project.name}</option>
+              ))}
+            </select>
             <select style={INPUT} aria-label="执行模式" value={form.exec_mode}
                     onChange={(e) => setForm({ ...form, exec_mode: e.target.value })}>
-              <option value="run_only">run_only · 只运行（只进运行史）</option>
+              <option value="run_only">run_only · 派发 Agent 执行任务</option>
               <option value="create_issue">create_issue · 建任务（讨论/状态/运行挂任务）</option>
             </select>
           </div>
@@ -509,7 +593,7 @@ export default function Automations() {
               <span style={MUTED}>每段各自「保存这一段」，不会顺手把别段一起写回</span>
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 10 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 10 }}>
               <div>
                 <span className="section-title">Runbook（四段 · 每次运行读当前值）</span>
                 {(['goal', 'background', 'constraints', 'steps'] as const).map((k) => (
@@ -549,6 +633,31 @@ export default function Automations() {
                   当前 {detail.trigger_count} 个：{detail.trigger_summary}。
                   触发器控制自动化的启动时机。
                 </p>
+              </div>
+            </div>
+
+            <div style={{ marginTop: 10, paddingTop: 8, borderTop: '1px solid var(--border)' }}>
+              <div className="toolbar" style={{ flexWrap: 'wrap' }}>
+                <label style={{ display: 'grid', gap: 4 }}>
+                  <span className="section-title">关联项目（可选）</span>
+                  <select aria-label="自动化项目（编辑）" style={INPUT} value={projectDraft}
+                          onChange={(e) => setProjectDraft(e.target.value)}>
+                    <option value="">不关联项目</option>
+                    {detail.project_id != null && !usableProjects.some((project) => project.id === detail.project_id) && (
+                      <option value={String(detail.project_id)} disabled>
+                        {detail.project_name ? `${detail.project_name}（当前不可使用）` : `项目不可用 · #${detail.project_id}`}
+                      </option>
+                    )}
+                    {usableProjects.map((project) => (
+                      <option key={project.id} value={String(project.id)}>{project.name}</option>
+                    ))}
+                  </select>
+                </label>
+                <button className="btn btn-primary btn-sm" onClick={submitProjectBinding}>保存项目关联</button>
+                <span style={MUTED}>
+                  当前：{detail.project_name || (detail.project_id == null ? '未关联' : `项目 #${detail.project_id}（无读取权限）`)}。
+                  执行时会再次检查项目权限。
+                </span>
               </div>
             </div>
 
@@ -737,6 +846,7 @@ export default function Automations() {
                 </p>
               </div>
             </div>
+
           </section>
 
           </div>
@@ -748,6 +858,11 @@ export default function Automations() {
               <span className="section-title">⑤ 执行模式：create_issue ⟂ run_only —— 取舍句写在选择器旁边</span>
               <span className="grow" />
               <span className="chip mono">当前 {detail.exec_mode}</span>
+              <button className="btn btn-primary btn-sm" onClick={submitRunNow}
+                      disabled={!detail.permissions.run.allowed}
+                      title={detail.permissions.run.allowed ? '立即按当前规则运行' : detail.permissions.run.detail}>
+                立即运行
+              </button>
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 10 }}>
               <label style={{ display: 'block', border: '1px solid var(--border)', borderRadius: 'var(--r-sm)', padding: 8 }}>
@@ -756,20 +871,18 @@ export default function Automations() {
                        onChange={() => setExecDraft('create_issue')} />{' '}
                 <b>create_issue</b>（建任务）
                 <p className="page-note">
-                  给<b>需要人看或跟人干</b>的活：讨论 / 状态 / 运行全部挂在任务上，看板与收件箱都能看到。
-                  触发时负责人离线也<b>照建任务</b>（<code>runtime_offline</code> 暂存不丢）；没有结果时任务还在，可复盘可接手；
-                  有<b>订阅者</b>字段（建单后通知谁）。
+                  给<b>需要人持续跟进</b>的活：创建协作任务，触发记录在任务建立并派发后完成；后续讨论、状态和执行记录继续挂在任务上。
+                  触发时负责人离线也<b>照建任务</b>（<code>runtime_offline</code> 暂存不丢），没有结果时人仍可接手。
                 </p>
               </label>
               <label style={{ display: 'block', border: '1px solid var(--border)', borderRadius: 'var(--r-sm)', padding: 8 }}>
                 <input type="radio" name="exec-mode" value="run_only" aria-label="执行模式 run_only"
                        checked={execDraft === 'run_only'}
                        onChange={() => setExecDraft('run_only')} />{' '}
-                <b>run_only</b>（只运行）
+                <b>run_only</b>（派发执行任务）
                 <p className="page-note">
-                  给<b>只要结果、不留协作记录</b>的活：只进自动化运行史，<b>本次不生成任务</b>（界面明写，不谎报）。
-                  负责人离线即 <code>skipped</code>、不留等待任务；没有结果就什么都不留。
-                  <b>订阅者字段灰显</b>：不留任务 = 无处通知，要人知道就改 create_issue。
+                  给希望自动派给 Agent 执行的活：创建并派发一条 Agent 任务；自动化运行会跟踪任务直到完成、失败或停止，任务详情可查看执行对话和日志。
+                  负责人运行时离线时任务保留在队列，恢复后继续；不创建额外的 issue。
                 </p>
               </label>
             </div>
@@ -788,8 +901,8 @@ export default function Automations() {
             <div className="toolbar">
               <span className="section-title">运行与投递记录</span>
               <span className="grow" />
-              <span className="chip mono">运行 {runs.length}</span>
-              <span className="chip mono">投递 {deliveries.length}</span>
+              <span className="chip mono">运行 {runsTotal}</span>
+              <span className="chip mono">投递 {deliveriesTotal}</span>
             </div>
 
             <span className="section-title">运行记录</span>
@@ -805,18 +918,23 @@ export default function Automations() {
                 </tr>
               </thead>
               <tbody>
-                {runPagination.items.map((r: AutomationRun) => (
+                {runs.map((r: AutomationRun) => (
                   <tr key={r.id} style={{ background: selectedRunId === r.id ? 'var(--bg-selected)' : undefined }}>
                     <td>{r.trigger_label}</td>
                     <td style={MONO}>{fmtTime(r.started_at)}</td>
                     <td>
-                      <span className={`chip ${r.status === 'failed' ? 'bad' : r.status === 'completed' ? 'ok' : ''}`}>
-                        {r.status}
+                      <span className={`chip ${r.next_retry_at ? 'warn' : r.status === 'failed' ? 'bad' : r.status === 'completed' ? 'ok' : ''}`}>
+                        {r.next_retry_at ? '等待恢复重试' : r.status}
                       </span>
                     </td>
                     <td>
                       {r.summary || '—'}
-                      {r.error && (
+                      {r.next_retry_at && (
+                        <div style={{ color: 'var(--orange)', fontSize: 11 }}>
+                          已排第 {r.attempt_count} 次恢复重试 · 下次重试：{fmtTime(r.next_retry_at)}
+                        </div>
+                      )}
+                      {r.error && !r.next_retry_at && (
                         <div style={{ color: 'var(--red)', fontSize: 11 }}>
                           [{r.error_kind === 'gate' ? '门' : r.error_kind === 'work' ? '活' : '失败'}] {r.error}
                         </div>
@@ -829,10 +947,10 @@ export default function Automations() {
                     </td>
                   </tr>
                 ))}
-                {runs.length === 0 && emptyRow(6, '这条规则还没有运行记录。')}
+                {runsTotal === 0 && emptyRow(6, '这条规则还没有运行记录。')}
               </tbody>
             </table>
-            <Pagination {...runPagination} pageSize={20} onPageChange={runPagination.setPage} />
+            <Pagination {...runPagination} pageSize={AUTOMATION_HISTORY_PAGE_SIZE} onPageChange={runPagination.setPage} />
 
             <span className="section-title" style={{ display: 'block', marginTop: 8 }}>
               投递记录
@@ -846,10 +964,11 @@ export default function Automations() {
                   <th scope="col">载荷</th>
                   <th scope="col">去重信息</th>
                   <th scope="col">时间 / 失败原因</th>
+                  <th scope="col">关联运行 / 操作</th>
                 </tr>
               </thead>
               <tbody>
-                {deliveryPagination.items.map((d: AutomationDelivery) => (
+                {deliveries.map((d: AutomationDelivery) => (
                   <tr key={d.id}>
                     <td style={MONO}>d-{d.id}</td>
                     <td>{d.event || '—'}</td>
@@ -864,21 +983,48 @@ export default function Automations() {
                       <span style={MONO}>{fmtTime(d.received_at)}</span>
                       {d.error && <div style={{ color: 'var(--red)', fontSize: 11 }}>{d.error}</div>}
                     </td>
+                    <td>
+                      <div style={MONO}>
+                        {d.run_id ? `run #${d.run_id}` : '—'}
+                        {d.replayed_from != null && <div>
+                          {d.status === 'duplicate' ? '重复自' : '重放自'} d-{d.replayed_from}
+                        </div>}
+                      </div>
+                      {d.replayable ? (
+                        <button className="btn btn-ghost btn-sm" style={{ marginTop: 4 }}
+                          disabled={pendingReplayId != null}
+                          aria-label={`重放投递 d-${d.id}`}
+                          onClick={() => void submitReplay(d.id)}>
+                          {pendingReplayId === d.id ? '正在排队…' : '重放'}
+                        </button>
+                      ) : d.replay_block_reason ? (
+                        <span title={d.replay_block_reason} style={{ color: 'var(--text-muted)', fontSize: 11 }}>
+                          {d.replay_block_reason}
+                        </span>
+                      ) : null}
+                    </td>
                   </tr>
                 ))}
-                {deliveries.length === 0 && emptyRow(6,
+                {deliveriesTotal === 0 && emptyRow(7,
                   '没有投递记录（这条规则没有 webhook 触发器，或还没人投过；空态不放 0 条假数据）。')}
               </tbody>
             </table>
-            <Pagination {...deliveryPagination} pageSize={20} onPageChange={deliveryPagination.setPage} />
+            <Pagination {...deliveryPagination} pageSize={AUTOMATION_HISTORY_PAGE_SIZE} onPageChange={deliveryPagination.setPage} />
 
             <span className="section-title" style={{ display: 'block', marginTop: 8 }}>运行详情</span>
             {selectedRun ? (
               <div className="page-note" style={{ borderLeft: '2px solid var(--border)', paddingLeft: 8 }}>
-                <div style={MONO}>run #{selectedRun.id} · {selectedRun.trigger_label} · {selectedRun.status} · v{selectedRun.spec_version}</div>
+                <div style={MONO}>run #{selectedRun.id} · {selectedRun.trigger_label} · {selectedRun.next_retry_at ? '等待恢复重试' : selectedRun.status} · v{selectedRun.spec_version}</div>
                 <div>开始 {fmtTime(selectedRun.started_at)} / 结束 {fmtTime(selectedRun.finished_at)}</div>
+                {selectedRun.next_retry_at && <div style={{ color: 'var(--orange)' }}>
+                  已排第 {selectedRun.attempt_count} 次恢复重试 · 下次重试：{fmtTime(selectedRun.next_retry_at)}
+                </div>}
                 <div>汇总：{selectedRun.summary || '—'}</div>
-                {selectedRun.error && <div style={{ color: 'var(--red)' }}>失败原因：{selectedRun.error}</div>}
+                {selectedRun.error && !selectedRun.next_retry_at && <div style={{ color: 'var(--red)' }}>失败原因：{selectedRun.error}</div>}
+                {selectedRun.task_id && <button className="btn btn-ghost btn-sm" style={{ marginTop: 6 }}
+                    onClick={() => onOpenTask?.(selectedRun.task_id!)}>
+                  打开任务 #{selectedRun.task_id}
+                </button>}
               </div>
             ) : (
               <p className="page-note">选择一条运行记录查看详情。</p>
@@ -892,7 +1038,7 @@ export default function Automations() {
           {/* ⑦ 失败治理 */}
           <section className="panel" aria-label="失败治理（⑦）">
             <div className="toolbar">
-              <span className="section-title">⑦ 失败治理：熔断 · 手动暂停 · 归档 —— 三件事三种后果</span>
+              <span className="section-title">运行控制</span>
               <span className="grow" />
               <span style={MUTED}>{breakerRule}</span>
             </div>
@@ -922,9 +1068,9 @@ export default function Automations() {
                 </tr>
                 <tr>
                   <td>手动暂停（人）</td>
-                  <td style={MUTED}>人点「暂停」；或负责人离线太久、人在收线箱升级后主动停</td>
+                  <td style={MUTED}>由有管理权限的成员暂停</td>
                   <td>暂停后不再启动新的运行；已开始的运行会继续完成。</td>
-                  <td>人点恢复，立即重新接三个入口{detail.paused_reason && !detail.breaker_open ? `（暂停原因：${detail.paused_reason}）` : ''}</td>
+                  <td>人工恢复{detail.paused_reason && !detail.breaker_open ? `（暂停原因：${detail.paused_reason}）` : ''}</td>
                   <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
                     {detail.enabled
                       ? <button className="btn btn-ghost btn-sm" onClick={() => run(() => pause(detail.id, '人工暂停'))}>暂停</button>
@@ -933,8 +1079,8 @@ export default function Automations() {
                   </td>
                 </tr>
                 <tr>
-                  <td>删除 = 归档（破坏性）</td>
-                  <td style={MUTED}>人点「归档」（二次确认；原因随快照保留）</td>
+                  <td>归档</td>
+                  <td style={MUTED}>停止后续触发并保留历史</td>
                   <td>停止后续触发，历史运行与投递记录仍可查看。</td>
                   <td>归档后不可恢复；需要时请新建规则。</td>
                   <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
@@ -953,9 +1099,7 @@ export default function Automations() {
                 </tr>
               </tbody>
             </table>
-            <p className="page-note">
-              目标失效（附带）：负责人被归档 → 规则自动转 <code>disabled</code>，<b>不静默删行</b>；改指一个有效负责人后再启用。
-            </p>
+            <p className="page-note">负责人失效时规则将暂停。更换负责人后可重新启用。</p>
           </section>
 
           {/* ⑧ 权限两本账 */}
@@ -980,6 +1124,15 @@ export default function Automations() {
                 </p>
               </div>
               <div style={{ border: '1px solid var(--border)', borderRadius: 'var(--r-sm)', padding: 8 }}>
+                <span className="section-title">协作者授权</span>
+                <div style={{ marginTop: 4 }}>
+                  <span className={`chip ${detail.permissions.manage_access?.allowed ? 'ok' : 'bad'}`}>
+                    {detail.permissions.manage_access?.allowed ? '可以授权' : '无授权管理权'}
+                  </span>
+                  <div style={MUTED}>{detail.permissions.manage_access?.detail || '仅拥有者或管理员可以授权和撤销协作者。'}</div>
+                </div>
+              </div>
+              <div style={{ border: '1px solid var(--border)', borderRadius: 'var(--r-sm)', padding: 8 }}>
                 <span className="section-title">运行状态</span>
                 <div style={{ marginTop: 4 }}>
                   <span className={`chip ${detail.permissions.run.allowed ? 'ok' : 'bad'}`}>
@@ -992,6 +1145,52 @@ export default function Automations() {
                 </p>
               </div>
             </div>
+            <section aria-label="自动化协作者" style={{ marginTop: 14, borderTop: '1px solid var(--border)', paddingTop: 12 }}>
+              <div className="toolbar">
+                <span className="section-title">协作者</span>
+                <span className="chip">{(detail.collaborators || []).length} 人</span>
+                <span className="grow" />
+                <span style={MUTED}>协作者可编辑、运行和管理触发器；只有拥有者或管理员能授权他人。</span>
+              </div>
+              {(detail.collaborators || []).length > 0 ? (
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, margin: '8px 0' }}>
+                  {(detail.collaborators || []).map((member) => (
+                    <div key={member.user_id} className="chip" style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                      <span>{member.name} <span style={MUTED}>({member.user_id})</span></span>
+                      {detail.permissions.manage_access?.allowed && (
+                        <button className="btn btn-ghost btn-sm" aria-label={`撤销协作者 ${member.user_id}`}
+                                onClick={() => run(() => revokeCollaborator(detail.id, member.user_id))}>
+                          撤销
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              ) : <p className="page-note">尚未添加协作者。</p>}
+              {detail.permissions.manage_access?.allowed && (
+                <div className="toolbar" style={{ flexWrap: 'wrap' }}>
+                  <select aria-label="选择自动化协作者" style={INPUT} value={collaboratorUserId}
+                          onChange={(event) => setCollaboratorUserId(event.target.value)}>
+                    <option value="">选择一个有效用户</option>
+                    {collaboratorCandidates.filter((candidate) =>
+                      !(detail.collaborators || []).some((member) => member.user_id === candidate.id),
+                    ).map((candidate) => (
+                      <option key={candidate.id} value={candidate.id}>
+                        {candidate.name} · {candidate.id} · {candidate.role}
+                      </option>
+                    ))}
+                  </select>
+                  <button className="btn btn-primary btn-sm" disabled={!collaboratorUserId}
+                          onClick={() => run(async () => {
+                            const out = await grantCollaborator(detail.id, collaboratorUserId);
+                            if (out.ok) setCollaboratorUserId('');
+                            return out;
+                          })}>
+                    添加协作者
+                  </button>
+                </div>
+              )}
+            </section>
           </section>
 
           </div>

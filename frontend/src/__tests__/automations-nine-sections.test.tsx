@@ -8,6 +8,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import Automations from '../pages/Automations';
 import { useAutomations } from '../stores/automations';
+import { useProjects } from '../stores/projects';
 import { invalidateCache } from '../utils/requestDedup';
 
 // ── 夹具 ────────────────────────────────────────────────
@@ -48,8 +49,10 @@ const AUTO = (over: Record<string, any> = {}) => ({
   owner_id: 'alice', created_at: '2026-10-24T00:00:00', updated_at: '2026-10-24T00:00:00',
   permissions: {
     manage: { allowed: true, reason: null, detail: '创建者 + 平台管理员可编辑 / 启停 / 归档 / Rotate 触发器' },
+    manage_access: { allowed: true, reason: null, detail: '只有拥有者或管理员可授权和撤销协作者' },
     run: { allowed: false, reason: 'breaker_open', detail: '失败率熔断已打开：修好后必须人点恢复（止损非自愈）' },
   },
+  collaborators: [],
   failure_7d: FAILURE,
   trigger_summary: 'schedule 0 2 * * * Asia/Shanghai · webhook',
   trigger_count: 2, triggers: [],
@@ -63,13 +66,13 @@ const DETAIL = (over: Record<string, any> = {}) =>
 const RUN = {
   id: 130, trigger_id: 22, trigger_label: 'schedule#22', status: 'failed',
   summary: '12 项冒烟 3 项失败', error: 'exit 1', error_kind: 'work',
-  spec_version: 4, started_at: '2026-09-23T02:00:00', finished_at: '2026-09-23T02:03:00',
+  spec_version: 4, task_id: 77, started_at: '2026-09-23T02:00:00', finished_at: '2026-09-23T02:03:00',
 };
 
 const DELIVERY = {
   id: 88, trigger_id: 21, external_id: 'gh-1', event: 'push.opened',
   payload_bytes: 812, status: 'accepted', response_code: 202, dedup_key: 'k-1',
-  error: '', replayed_from: null, replayable: true, replay_block_reason: null,
+  error: '', replayed_from: null, run_id: 131, replayable: true, replay_block_reason: null,
   received_at: '2026-09-23T02:00:00',
 };
 
@@ -108,6 +111,10 @@ const RULE_VERSIONS = [RV(1), RV(2), RV(3), RV(4)];
 /** 常用 GET 路由：清单 + 详情 + 两级账本 + 规则版本账 */
 function baseRoutes(over: Record<string, { status?: number; body: any }> = {}) {
   return {
+    'GET /api/projects': { body: { projects: [
+      { id: 31, name: 'Usable project', can_use: true },
+      { id: 32, name: 'Public read only', can_use: false },
+    ], total: 2 } },
     'GET /api/automations': {
       body: {
         automations: [AUTO()], meta: META,
@@ -123,8 +130,8 @@ function baseRoutes(over: Record<string, { status?: number; body: any }> = {}) {
 }
 
 /** 打开页面并选中第一行（右侧分节全部依赖选中态） */
-async function openAndSelect(tab: string = '配置') {
-  render(<Automations />);
+async function openAndSelect(tab: string = '配置', onOpenTask?: (id: number) => void) {
+  render(<Automations onOpenTask={onOpenTask} />);
   await waitFor(() => expect(screen.getByText('发布冒烟')).toBeInTheDocument());
   fireEvent.click(screen.getByLabelText('选中 发布冒烟'));
   await waitFor(() => expect(screen.getByText(/② 三段构成/)).toBeInTheDocument());
@@ -138,9 +145,11 @@ beforeEach(() => {
   useAutomations.setState({
     items: [], meta: { total: 0, enabled: 0, paused: 0, archived: 0, breaker_open: 0 },
     breakerRule: '', payloadLimit: 65536, selectedId: null, detail: null, triggers: [],
-    runs: [], deliveries: [], ruleVersions: [], ruleVersionsError: null,
+    runs: [], runsTotal: 0, runsPage: 1, deliveries: [], deliveriesTotal: 0, deliveriesPage: 1,
+    ruleVersions: [], ruleVersionsError: null,
     error: null, loading: false, notice: null, secretOnce: null,
   });
+  useProjects.setState({ projects: [], loading: false });
 });
 
 describe('自动化中心 ① 清单', () => {
@@ -153,8 +162,8 @@ describe('自动化中心 ① 清单', () => {
     expect(within(table).getByText('发布冒烟')).toBeInTheDocument();
     expect(within(table).getByText('92.2%')).toBeInTheDocument();   // 47/51 的真实派生
     expect(within(table).getByText(/47 败 \/ 51 完结/)).toBeInTheDocument();
-    expect(within(table).getByText(/Next runs: 09-24 02:00/)).toBeInTheDocument();
-    expect(within(table).getByText('run_only · 只运行')).toBeInTheDocument();
+    expect(within(table).getByText(/下次触发：/)).toBeInTheDocument();
+    expect(within(table).getByText('派发执行任务')).toBeInTheDocument();
   });
 
   it('空态：没有自动化时给引导，且不渲染假数据', async () => {
@@ -162,12 +171,49 @@ describe('自动化中心 ① 清单', () => {
       'GET /api/automations': { body: { automations: [], meta: META, breaker_rule: 'x', webhook_payload_limit: 65536 } },
     }));
     render(<Automations />);
-    await waitFor(() => expect(screen.getByText(/还没有自动化/)).toBeInTheDocument());
-    expect(screen.getByText(/从上面清单选一条自动化/)).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText(/还没有规则，选择「新建自动化」/)).toBeInTheDocument());
+    expect(screen.getByRole('button', { name: /新建自动化/ })).toBeInTheDocument();
   });
 });
 
 describe('自动化中心 ② 三段构成', () => {
+  it('新建自动化可选择项目且只列出当前用户可使用的项目', async () => {
+    const calls = mockApi(baseRoutes({
+      'POST /api/automations': { body: { ok: true, automation: DETAIL({ project_id: 31 }) } },
+    }));
+    render(<Automations />);
+    await screen.findByText('发布冒烟');
+    fireEvent.click(screen.getByRole('button', { name: /新建自动化/ }));
+    const project = await screen.findByLabelText('新建自动化项目');
+    expect(within(project).getByRole('option', { name: 'Usable project' })).toBeInTheDocument();
+    expect(within(project).queryByRole('option', { name: 'Public read only' })).not.toBeInTheDocument();
+    fireEvent.change(project, { target: { value: '31' } });
+    fireEvent.change(screen.getByLabelText('自动化名称'), { target: { value: '项目自动化' } });
+    fireEvent.change(screen.getByLabelText('负责人引用'), { target: { value: '5' } });
+    fireEvent.change(screen.getByLabelText('新建 Runbook 目标（做成什么 · 可判成败）'),
+      { target: { value: '检查项目发布' } });
+    fireEvent.click(screen.getByRole('button', { name: '创建自动化' }));
+
+    await waitFor(() => expect(calls.some((call) => call.method === 'POST'
+      && call.url === '/api/automations')).toBe(true));
+    expect(calls.find((call) => call.method === 'POST' && call.url === '/api/automations')?.body.project_id)
+      .toBe(31);
+  });
+
+  it('现有自动化单独保存项目关联，允许清除', async () => {
+    const calls = mockApi(baseRoutes({
+      'PUT /api/automations/1': { body: { ok: true, automation: DETAIL({ project_id: null }) } },
+    }));
+    await openAndSelect();
+    const project = await screen.findByLabelText('自动化项目（编辑）');
+    fireEvent.change(project, { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: '保存项目关联' }));
+    await waitFor(() => expect(calls.some((call) => call.method === 'PUT'
+      && call.url === '/api/automations/1')).toBe(true));
+    const update = calls.find((call) => call.method === 'PUT' && call.url === '/api/automations/1');
+    expect(update?.body).toEqual({ project_id: null });
+  });
+
   it('Runbook 段只提交 runbook（不覆盖负责人与触发器）', async () => {
     const calls = mockApi(baseRoutes({
       'PUT /api/automations/1': { body: { ok: true, automation: DETAIL() } },
@@ -298,21 +344,98 @@ describe('自动化中心 ⑤ 执行模式', () => {
       'PUT /api/automations/1': { body: { ok: true, automation: DETAIL({ exec_mode: 'create_issue' }) } },
     }));
     await openAndSelect('执行方式');
-    expect(screen.getByText(/需要人看或跟人干/)).toBeInTheDocument();
-    expect(screen.getByText(/只要结果、不留协作记录/)).toBeInTheDocument();
-    expect(screen.getByText(/订阅者字段灰显/)).toBeInTheDocument();
+    expect(screen.getByText(/需要人持续跟进/)).toBeInTheDocument();
+    expect(screen.getByText(/创建并派发一条 Agent 任务/)).toBeInTheDocument();
+    expect(screen.getByText(/离线时任务保留在队列/)).toBeInTheDocument();
 
     fireEvent.click(screen.getByLabelText('执行模式 create_issue'));
     fireEvent.click(screen.getByText('保存执行模式'));
     await waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true));
     expect(calls.find((c) => c.method === 'PUT')!.body).toEqual({ exec_mode: 'create_issue' });
   });
+
+  it('手动运行写入真实队列并跳到运行记录', async () => {
+    const detail = DETAIL();
+    detail.permissions.run = { allowed: true, reason: '', detail: '允许执行' };
+    const calls = mockApi(baseRoutes({
+      'GET /api/automations/1': { body: { automation: detail } },
+      'POST /api/automations/1/run': { status: 202, body: { ok: true, run: { id: 142, status: 'queued' } } },
+      'GET /api/automations/1/runs': { body: { runs: [{ ...RUN, id: 142, trigger_id: null,
+        trigger_label: 'Run now', status: 'queued', summary: '已手动触发，等待 Agent 执行', error: '' }], note: '' } },
+    }));
+    await openAndSelect('执行方式');
+    fireEvent.click(screen.getByRole('button', { name: '立即运行' }));
+    await waitFor(() => expect(calls.some((c) => c.method === 'POST' && c.url.endsWith('/run'))).toBe(true));
+    await waitFor(() => expect(screen.getByRole('tab', { name: '运行与投递' })).toHaveAttribute('aria-selected', 'true'));
+    expect(screen.getByText('已手动触发，等待 Agent 执行')).toBeInTheDocument();
+  });
 });
 
 describe('自动化中心 ⑥ 两级账本 + Replay', () => {
-  it('运行史与投递记录两个表 + 选中运行的只读回放', async () => {
-    mockApi(baseRoutes());
+  it('运行史和投递史独立请求服务端分页，能翻到第 201 条之后', async () => {
+    const routes: Record<string, { body: any }> = {};
+    for (let offset = 0; offset <= 200; offset += 20) {
+      const runRows = Array.from({ length: 20 }, (_, index) => ({
+        ...RUN, id: 1000 - offset - index, summary: `run-${offset + index}`,
+      }));
+      const deliveryRows = Array.from({ length: 20 }, (_, index) => ({
+        ...DELIVERY, id: 2000 - offset - index, event: `delivery-${offset + index}`,
+      }));
+      const hasMore = offset + 20 < 220;
+      routes[`GET /api/automations/1/runs?limit=20&offset=${offset}`] = {
+        body: { runs: runRows, total: 220, has_more: hasMore },
+      };
+      routes[`GET /api/automations/1/deliveries?limit=20&offset=${offset}`] = {
+        body: { deliveries: deliveryRows, total: 220, has_more: hasMore },
+      };
+    }
+    const calls = mockApi(baseRoutes(routes));
     await openAndSelect('运行与投递');
+    expect(screen.getByText('运行 220')).toBeInTheDocument();
+    expect(screen.getByText('投递 220')).toBeInTheDocument();
+
+    for (let offset = 20; offset <= 200; offset += 20) {
+      fireEvent.click(screen.getAllByRole('button', { name: '下一页' })[0]);
+      await screen.findByText(`run-${offset}`);
+    }
+    expect(calls.some((call) => call.url === '/api/automations/1/runs?limit=20&offset=200'))
+      .toBe(true);
+    expect(screen.getByText('run-200')).toBeInTheDocument();
+
+    for (let offset = 20; offset <= 200; offset += 20) {
+      fireEvent.click(screen.getAllByRole('button', { name: '下一页' })[1]);
+      await screen.findByText(`delivery-${offset}`);
+    }
+    expect(calls.some((call) => call.url === '/api/automations/1/deliveries?limit=20&offset=200'))
+      .toBe(true);
+    expect(screen.getByText('delivery-200')).toBeInTheDocument();
+  }, 20000);
+
+  it('把有下次重试时间的崩溃恢复 run 标成等待恢复并显示时间', async () => {
+    const retryRun = {
+      ...RUN,
+      status: 'failed',
+      summary: '运行进程中断；将复用同一运行和幂等任务关联重试',
+      error: '运行进程中断；将复用同一运行和幂等任务关联重试',
+      error_kind: 'stale_timeout',
+      attempt_count: 1,
+      next_retry_at: '2026-11-18T08:16:00',
+    };
+    mockApi(baseRoutes({
+      'GET /api/automations/1/runs': { body: { runs: [retryRun], note: '第一级账本' } },
+    }));
+    await openAndSelect('运行与投递');
+
+    const runs = screen.getByRole('table', { name: '自动化运行史' });
+    expect(within(runs).getByText('等待恢复重试')).toBeInTheDocument();
+    expect(within(runs).getByText('已排第 1 次恢复重试 · 下次重试：2026-11-18 08:16'))
+      .toBeInTheDocument();
+  });
+
+  it('运行史与投递记录两个表 + 选中运行的只读回放', async () => {
+    const onOpenTask = vi.fn();
+    mockApi(baseRoutes());
+    await openAndSelect('运行与投递', onOpenTask);
 
     const runs = screen.getByRole('table', { name: '自动化运行史' });
     expect(within(runs).getByText('schedule#22')).toBeInTheDocument();
@@ -323,10 +446,38 @@ describe('自动化中心 ⑥ 两级账本 + Replay', () => {
     expect(within(delivs).getByText('d-88')).toBeInTheDocument();
     expect(within(delivs).getByText('202 accepted')).toBeInTheDocument();
     expect(within(delivs).getByText('812 B')).toBeInTheDocument();
+    expect(within(delivs).getByText('run #131')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByLabelText('查看回放 run 130'));
-    await waitFor(() => expect(screen.getByText(/只读回放/)).toBeInTheDocument());
-    expect(screen.getAllByText(/执行器未接入/).length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByLabelText('查看运行详情 130'));
+    await waitFor(() => expect(screen.getByText(/run #130/)).toBeInTheDocument());
+    expect(screen.getByText(/失败原因：exit 1/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '打开任务 #77' }));
+    expect(onOpenTask).toHaveBeenCalledWith(77);
+  });
+
+  it('对可重放 webhook 显示按钮并调用人工重放接口', async () => {
+    const calls = mockApi(baseRoutes({
+      'POST /api/automations/1/deliveries/88/replay': {
+        status: 202, body: { semantics: 'accepted', delivery_id: 89, run_id: 132, replayed_from: 88 },
+      },
+    }));
+    await openAndSelect('运行与投递');
+    fireEvent.click(screen.getByRole('button', { name: '重放投递 d-88' }));
+    await waitFor(() => expect(calls.some((call) =>
+      call.url === '/api/automations/1/deliveries/88/replay' && call.method === 'POST')).toBe(true));
+    expect(await screen.findByText(/已重放投递 #88/)).toBeInTheDocument();
+  });
+
+  it('当前不可重放的投递显示后端原因而不出现按钮', async () => {
+    mockApi(baseRoutes({
+      'GET /api/automations/1/deliveries': {
+        body: { deliveries: [{ ...DELIVERY, replayable: false,
+          replay_block_reason: '关联运行仍在运行，结束后才能重放' }] },
+      },
+    }));
+    await openAndSelect('运行与投递');
+    expect(screen.queryByRole('button', { name: '重放投递 d-88' })).not.toBeInTheDocument();
+    expect(screen.getByText('关联运行仍在运行，结束后才能重放')).toBeInTheDocument();
   });
 
   it('两级账本空态：各自写清「空」而不是放 0 条假数据', async () => {
@@ -337,7 +488,7 @@ describe('自动化中心 ⑥ 两级账本 + Replay', () => {
     await openAndSelect('运行与投递');
     expect(screen.getByText(/这条规则还没有运行记录/)).toBeInTheDocument();
     expect(screen.getByText(/没有投递记录/)).toBeInTheDocument();
-    expect(screen.getByText(/在运行史里点「回放」/)).toBeInTheDocument();
+    expect(screen.getByText(/选择一条运行记录查看详情/)).toBeInTheDocument();
   });
 
   it('触发器空态：③④ 各自说明「不会被定时触发 / 外部没有入口」', async () => {
@@ -345,7 +496,7 @@ describe('自动化中心 ⑥ 两级账本 + Replay', () => {
       'GET /api/automations/1': { body: { automation: AUTO({ triggers: [], trigger_summary: '无触发器（只能 Run now）', trigger_count: 0 }) } },
     }));
     await openAndSelect('触发器');
-    expect(screen.getByText(/还没有 schedule 触发器/)).toBeInTheDocument();
+    expect(screen.getByText(/还没有定时触发器/)).toBeInTheDocument();
     expect(screen.getByText(/还没有 webhook 触发器/)).toBeInTheDocument();
   });
 });
@@ -356,9 +507,9 @@ describe('自动化中心 ⑦ 失败治理', () => {
       'POST /api/automations/1/archive': { body: { ok: true, automation: DETAIL({ status: 'archived', enabled: false }) } },
     }));
     await openAndSelect('治理与权限');
-    expect(screen.getByText(/没有「恢复触发」/)).toBeInTheDocument();
-    expect(screen.getAllByText(/止损非自愈/).length).toBeGreaterThan(0);
-    expect(screen.getByText(/历史保留/)).toBeInTheDocument();
+    expect(screen.getByText('运行控制')).toBeInTheDocument();
+    expect(screen.getByText(/问题处理后需人工恢复/)).toBeInTheDocument();
+    expect(screen.getByText(/历史运行与投递记录仍可查看/)).toBeInTheDocument();
 
     fireEvent.click(screen.getByText('归档…'));
     fireEvent.click(screen.getByText('确认归档'));
@@ -384,24 +535,40 @@ describe('自动化中心 ⑧ 权限两本账', () => {
   it('能管（allowed）与能真跑（breaker_open）分开显示', async () => {
     mockApi(baseRoutes());
     await openAndSelect('治理与权限');
-    expect(screen.getByText('这本账：谁能管这条（编辑 / 启停 / 归档 / Rotate）')).toBeInTheDocument();
-    expect(screen.getByText('那本账：这条能不能真跑（enabled + breaker）')).toBeInTheDocument();
+    expect(screen.getByText('规则管理')).toBeInTheDocument();
+    expect(screen.getByText('协作者授权')).toBeInTheDocument();
+    expect(screen.getByText('运行状态')).toBeInTheDocument();
     expect(screen.getByText('allowed')).toBeInTheDocument();
-    expect(screen.getByText('不能真跑 · breaker_open')).toBeInTheDocument();
-    expect(screen.getByText(/enabled=true · breaker_open=false/)).toBeInTheDocument();
-    expect(screen.getByText(/能管自动化 ≠ 能跑它的 Agent/)).toBeInTheDocument();
+    expect(screen.getByText('暂不可运行 · breaker_open')).toBeInTheDocument();
+    expect(screen.getByText(/管理权限控制规则编辑/)).toBeInTheDocument();
+  });
+
+  it('拥有者能从有效用户列表添加协作者', async () => {
+    const calls = mockApi(baseRoutes({
+      'GET /api/automations/1/collaborator-candidates': {
+        body: { users: [{ id: 'bob', name: 'Bob', role: 'member' }] },
+      },
+      'POST /api/automations/1/collaborators': {
+        status: 201, body: { collaborators: [{ user_id: 'bob', name: 'Bob' }] },
+      },
+    }));
+    await openAndSelect('治理与权限');
+    const picker = await screen.findByLabelText('选择自动化协作者');
+    fireEvent.change(picker, { target: { value: 'bob' } });
+    fireEvent.click(screen.getByRole('button', { name: '添加协作者' }));
+    await waitFor(() => expect(calls.some((call) =>
+      call.method === 'POST' && call.url === '/api/automations/1/collaborators'
+      && call.body.user_id === 'bob')).toBe(true));
   });
 });
 
 describe('自动化中心 ⑨ 基线对照', () => {
-  it('multica 口径 ⟂ agentflow 自扩展 分行写', async () => {
+  it('治理页展示操作与权限，不展示产品基线对照表', async () => {
     mockApi(baseRoutes());
     await openAndSelect('治理与权限');
-    expect(screen.getByText(/⑨ multica 文档基线 ⟂ agentflow 自扩展/)).toBeInTheDocument();
-    const table = screen.getByRole('table', { name: '基线对照表' });
-    expect(within(table).getByText(/只有 schedule 与 webhook 两类/)).toBeInTheDocument();
-    expect(within(table).getAllByText(/agentflow 自扩展/).length).toBeGreaterThan(0);
-    expect(within(table).getByText(/近 7 天 ≥50 次完结且失败率 ≥90%/)).toBeInTheDocument();
+    expect(screen.getByRole('table', { name: '失败治理三态' })).toBeInTheDocument();
+    expect(screen.getByText('规则管理')).toBeInTheDocument();
+    expect(screen.queryByRole('table', { name: '基线对照表' })).toBeNull();
   });
 });
 

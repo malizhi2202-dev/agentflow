@@ -5,12 +5,12 @@
 
 ## 源 → 目标映射
 
-| multica（Postgres） | agentflow（MySQL/SQLite） | 说明 |
+| multica（Postgres） | agentflow（MySQL） | 说明 |
 |---|---|---|
 | `skill` | `tools`（`type='skill'`） | `name`/`description`/`content` → `name`/`description`/`content_md` |
 | `skill_file` | `tools.files_json` `[{path, content}]` | 多文件技能包整体落一个 JSON 列（迁移 020） |
 | `agent` | `agents` | `instructions` → `system_prompt`；`description` 原样；`model` 的 `provider:id` 规范成 `provider/id` |
-| `agent.runtime_id` → `agent_runtime.provider` | `agents.runtime` | dsh/hermes/codex 直通，其余（claude 等）→ `custom`（不假装支持） |
+| `agent.runtime_id` → `agent_runtime.provider` | `agents.runtime` | dsh/hermes/codex 直通；claude → `claude_code`；未知运行时 → `custom` |
 | `squad` | `squads` + `squad_members` | `leader_id` → `leader_agent_id`；成员全部按 Agent 入池，`role` 一并落库；`slug` 由名字派生（ASCII 兜底 `multica-squad-N`） |
 | `skill.config` | `tools.config_json` | 通用配置块（来源侧本机 30 条全为空对象） |
 | `agent_skill` | **`agent_tools`** | 技能↔Agent 绑定（唯一键幂等；本机 104 条） |
@@ -63,8 +63,10 @@ DEFAULT_MULTICA_DSN = os.environ.get(
 OWNER = "admin"
 SLUG_RE = re.compile(r"^[a-z][a-z0-9-]{1,31}$")
 
-# multica 的 CLI provider → agentflow 可执行的运行时（其余一律 custom，不假装支持）
-RUNTIME_MAP = {"dsh": "dsh", "hermes": "hermes", "codex": "codex"}
+# Mutica CLI provider → AgentFlow 可执行运行时（其余一律 custom，不假装支持）
+RUNTIME_MAP = {"dsh": "dsh", "hermes": "hermes", "codex": "codex",
+               "claude": "claude_code", "claude-code": "claude_code",
+               "claude_code": "claude_code"}
 
 
 # ── 源读取（psql --csv：不引入 psycopg2 依赖，离线机器也能跑）─────────────

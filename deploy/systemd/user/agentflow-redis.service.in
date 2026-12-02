@@ -1,0 +1,15 @@
+[Unit]
+Description=AgentFlow Redis cache (private Unix socket)
+After=network.target
+PartOf=agentflow.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/redis-server @DATA@/redis.conf --supervised no
+Restart=always
+RestartSec=3
+TimeoutStartSec=30
+MemoryMax=192M
+
+[Install]
+WantedBy=default.target

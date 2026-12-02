@@ -27,11 +27,11 @@ export default function RuntimeQueueNotice({
       style={{ borderStyle: 'dashed', background: 'transparent', padding: 'var(--s2) var(--s3)' }}
     >
       <div className="toolbar" style={{ marginBottom: 4 }}>
-        <span className="chip warn">queued · 等待上线</span>
+        <span className="chip warn">queued · {offline ? '等待上线' : '等待执行'}</span>
         <span className="chip">{offline ? reachability.label : '有消息在排队'}</span>
         {queuedCount > 0 && <span className="chip mono">排队 {queuedCount} 条</span>}
       </div>
-      <p className="page-note">{QUEUED_NOTE}</p>
+      <p className="page-note">{offline ? QUEUED_NOTE : '已有消息等待原运行时恢复。'}</p>
     </div>
   );
 }

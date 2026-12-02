@@ -1,0 +1,14 @@
+Re-optimizing dependencies because vite config has changed
+
+warn - The `content` option in your Tailwind CSS configuration is missing or empty.
+warn - Configure your content sources or your generated CSS will be missing styles.
+warn - https://tailwindcss.com/docs/content-configuration
+PASS real-create-agent-group-invite-chat-grant
+PASS real-versioned-mode-change
+PASS missing-model-grant-is-not-router-and-disable-contract-saves
+PASS real-rule-create
+PASS real-rule-versioned-edit-mobile
+PASS real-409-conflict-does-not-auto-overwrite
+PASS real-ordinary-member-settings-read-only
+PASS revoked-chat-grant-invalidates-visible-rule
+PASS real-rule-versioned-revoke

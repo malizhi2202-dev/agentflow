@@ -1,108 +1,36 @@
 """API 集成测试 — FastAPI TestClient 全覆盖，不依赖真实 server."""
 import os
 import sys
-import json
 import unittest
-from unittest.mock import patch, MagicMock
+from unittest.mock import patch
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 os.environ.setdefault("ENCRYPTION_KEY", "test-key-for-ci-32bytes!!")
 
-from fastapi.testclient import TestClient
-from main import app
-from database import get_db, SessionLocal
-from sqlalchemy.orm import Session
-import config
-
-# v21 T-03：波 1 之后身份不再接受裸 X-User-Id；这里显式开启**debug 三重 opt-in**
-# （localhost 对端 + 开关 + admit 名单）作为测试身份通道，并保持原有断言口径。
-_DEBUG_PATCHERS = None
-
-
-def _mock_db():
-    """创建 mock DB session."""
-    db = MagicMock(spec=Session)
-    q = MagicMock()
-    q.filter.return_value = q
-    q.order_by.return_value = q
-    q.limit.return_value = q
-    db.query.return_value = q
-    return db
-
-
-# 依赖注入改为模块生命周期内设置（见 setUpModule）：
-# 模块导入期设置会被其它模块的 tearDown `pop(get_db)` 清掉 → 全量运行时失效。
-
-
-def _enable_debug_identity():
-    """开启 debug 身份通道（三重 opt-in），模块级一次性。"""
-    global _DEBUG_PATCHERS
-    if _DEBUG_PATCHERS is not None:
-        return
-    from unittest.mock import patch as _patch
-    import auth
-    from passwords import hash_password
-    from tests._auth_harness import PW as _HARNESS_PW
-
-    def _fake_seed(uid, role):
-        # 用 harness 口令的**真实哈希**：同一份 load_users 既要服务 debug 身份（chat 类），
-        # 也要服务 channel 类的真实登录（否则 login 会因为假 hash 失败）
-        return {"id": uid, "name": uid, "role": role,
-                "password_hash": hash_password(_HARNESS_PW), "must_change_password": False,
-                "active": True, "project_ids": [], "custom_permissions": []}
-
-    # 直接替换 users 数据源：固定身份、免「首启必须改密」（本模块只测路由映射）
-    _DEBUG_PATCHERS = [
-        _patch.object(config, "AUTH_DEBUG_HEADER_ENABLED", True),
-        _patch.object(config, "AUTH_DEBUG_HEADER_ADMIT_USERS", ["admin", "other-user"]),
-        _patch.object(config, "DEPLOY_MODE", "localhost"),
-        _patch.object(auth, "load_users",
-                      return_value={"users": [_fake_seed("admin", "admin"),
-                                              _fake_seed("other-user", "user")]}),
-    ]
-    for p in _DEBUG_PATCHERS:
-        p.start()
-
-
-def _client():
-    # 对端必须是 127.0.0.1（debug 通道的 localhost 条件）
-    _enable_debug_identity()
-    return TestClient(app, client=("127.0.0.1", 50000))
-
-
-def setUpModule():      # noqa: N802 — unittest 钩子：模块内统一开启，模块结束必须关闭
-    _enable_debug_identity()
-    app.dependency_overrides[get_db] = _mock_db
-
-
-def tearDownModule():   # noqa: N802 — 关键：不关会把 debug 身份泄漏给后续测试模块
-    global _DEBUG_PATCHERS
-    app.dependency_overrides.pop(get_db, None)
-    if _DEBUG_PATCHERS:
-        for p in reversed(_DEBUG_PATCHERS):
-            p.stop()
-        _DEBUG_PATCHERS = None
+from tests._auth_harness import AuthHarness
 
 
 class TestChatApiIntegration(unittest.TestCase):
-    """chat API 全量集成测试."""
-
-    @classmethod
-    def setUpClass(cls):
-        cls.client = _client()
-        cls.headers = {"X-User-Id": "admin", "Content-Type": "application/json"}
+    """Real login/database and route checks; model/service output is isolated as needed."""
 
     def setUp(self):
         from models.agent import Agent
-        self.agent = MagicMock(spec=Agent)
-        self.agent.id = 15
-        self.agent.name = "测试Agent"
-        self.agent.description = "测试描述"
-        self.agent.system_prompt = "You are helpful"
-        self.agent.model_provider = "openai"
-        self.agent.model_name = "gpt-3.5"
-        self.agent.api_key_encrypted = "encrypted"
-        self.agent.owner_id = "admin"
+        from models.conversation import Conversation
+        from models.message import Message
+        self._h = AuthHarness()
+        self._h.users = [("admin", "admin"), ("other-user", "member")]
+        self._h.setUp()
+        self.addCleanup(self._h.tearDown)
+        self.agent = Agent(id=15, owner_id="admin", name="测试Agent", model_provider="openai",
+                           model_name="test", api_key_encrypted="encrypted", visibility="public")
+        self._h.db.add(self.agent)
+        self._h.db.flush()
+        self._h.db.add(Conversation(id=1, agent_id=15, owner_id="admin", channel_type="web", title="私密会话"))
+        self._h.db.flush()
+        self._h.db.add(Message(conversation_id=1, role="user", content="私密消息"))
+        self._h.db.commit()
+        self.client = self._h.client("admin")
+        self.headers = {"Content-Type": "application/json"}
 
     # API-01: POST /chat 正常发送消息
     def test_send_message_ok(self):
@@ -117,6 +45,37 @@ class TestChatApiIntegration(unittest.TestCase):
         data = resp.json()
         self.assertTrue(data["ok"])
         self.assertEqual(data["conversation_id"], 1)
+
+    def test_send_message_passes_explicit_decision_model_choice(self):
+        with patch("services.chat_service.ChatService.send_message") as mock_send:
+            mock_send.return_value = {"conversation_id": 1}
+            response = self.client.post("/api/agents/15/chat", json={
+                "content": "hello", "use_decision_model": True,
+            })
+        self.assertEqual(response.status_code, 200)
+        self.assertIs(mock_send.call_args.kwargs["use_decision_model"], True)
+
+    def test_send_message_rejects_non_boolean_decision_model_choice(self):
+        response = self.client.post("/api/agents/15/chat", json={
+            "content": "hello", "use_decision_model": "yes",
+        })
+        self.assertEqual(response.status_code, 400)
+
+    def test_decision_model_session_preference_is_private_and_persisted(self):
+        response = self.client.put(
+            "/api/chat/conversations/1/decision-model-preference", json={"enabled": True})
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertTrue(response.json()["decision_model_enabled"])
+        listed = self.client.get("/api/chat/conversations")
+        self.assertTrue(next(item for item in listed.json() if item["id"] == 1)
+                        ["decision_model_enabled"])
+        from models.conversation import Conversation
+        self._h.db.expire_all()
+        self.assertTrue(self._h.db.get(Conversation, 1).decision_model_enabled)
+        other = self._h.client("other-user")
+        denied = other.put("/api/chat/conversations/1/decision-model-preference",
+                           json={"enabled": False})
+        self.assertEqual(denied.status_code, 404)
 
     # API-02: POST /chat 空内容 → 400
     def test_send_message_empty_content(self):
@@ -146,11 +105,12 @@ class TestChatApiIntegration(unittest.TestCase):
             resp = self.client.post("/api/agents/15/chat", json={"content": "hello"}, headers=self.headers)
         self.assertEqual(resp.status_code, 500)
 
-    # API-06: POST /chat Agent 不存在 → 400
+    # API-06: missing Agent is rejected before invoking the model/service
     def test_send_message_agent_not_found(self):
-        with patch("services.chat_service.ChatService.send_message", side_effect=ValueError("Agent 999 不存在")):
+        with patch("services.chat_service.ChatService.send_message") as mock_send:
             resp = self.client.post("/api/agents/999/chat", json={"content": "hello"}, headers=self.headers)
-        self.assertEqual(resp.status_code, 400)
+        self.assertEqual(resp.status_code, 404)
+        mock_send.assert_not_called()
 
     # API-07: GET /chat/conversations 正常
     def test_list_conversations(self):
@@ -201,11 +161,23 @@ class TestChatApiIntegration(unittest.TestCase):
 
     # API-13: 会话隔离（另一个已认证用户看不到别人的消息）
     def test_get_messages_no_permission(self):
-        with patch("services.chat_service.ChatService.get_messages") as mock_get:
-            mock_get.return_value = []  # 会话隔离由服务层按 owner 过滤
-            resp = self.client.get("/api/chat/1/messages", headers={"X-User-Id": "other-user"})
-        self.assertEqual(resp.status_code, 200)
-        self.assertEqual(resp.json(), [])
+        other = self._h.client("other-user")
+        resp = other.get("/api/chat/1/messages")
+        self.assertEqual(resp.status_code, 404)
+        own = self.client.get("/api/chat/1/messages")
+        self.assertEqual(own.status_code, 200)
+        self.assertEqual(own.json()[0]["content"], "私密消息")
+
+    def test_admin_cannot_read_other_users_private_conversation(self):
+        from models.conversation import Conversation
+        from models.message import Message
+        self._h.db.add(Conversation(id=2, agent_id=15, owner_id="other-user", channel_type="web"))
+        self._h.db.flush()
+        self._h.db.add(Message(conversation_id=2, role="user", content="另一用户的私密消息"))
+        self._h.db.commit()
+        self.assertEqual(self.client.get("/api/chat/2/messages").status_code, 404)
+        other = self._h.client("other-user")
+        self.assertEqual(other.get("/api/chat/2/messages").json()[0]["content"], "另一用户的私密消息")
 
     # API-14: POST /chat 带 conversation_id
     def test_send_message_with_conversation_id(self):

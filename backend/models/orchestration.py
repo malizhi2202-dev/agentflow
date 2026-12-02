@@ -1,6 +1,7 @@
 """编排模块 ORM 模型 — k8s 风格编排实例、拓扑快照、模板、调度队列、调用链追踪."""
+from time_utils import utcnow
 import datetime
-from sqlalchemy import String, Integer, DateTime, Text, JSON, Boolean, ForeignKey
+from sqlalchemy import String, Integer, DateTime, Text, JSON, Boolean, ForeignKey, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 from models import Base
 
@@ -18,6 +19,7 @@ class OrchestrationInstance(Base):
     status: Mapped[str] = mapped_column(
         String(16), default="draft", index=True
     )  # draft|pending|running|converging|success|failed|degraded
+    visibility: Mapped[str] = mapped_column(String(16), default="private", index=True)
     transition_status: Mapped[str | None] = mapped_column(String(32), nullable=True)
     agent_ids: Mapped[dict] = mapped_column(JSON, default=list)  # [1, 2, 3]
     priority: Mapped[int] = mapped_column(Integer, default=50)
@@ -26,8 +28,110 @@ class OrchestrationInstance(Base):
     max_retries: Mapped[int] = mapped_column(Integer, default=3)
     retry_backoff: Mapped[str] = mapped_column(String(16), default="exponential")
     on_failure: Mapped[str] = mapped_column(String(16), default="degrade")
-    created_at: Mapped[datetime.datetime] = mapped_column(DateTime, default=datetime.datetime.utcnow)
-    updated_at: Mapped[datetime.datetime] = mapped_column(DateTime, default=datetime.datetime.utcnow, onupdate=datetime.datetime.utcnow)
+    created_at: Mapped[datetime.datetime] = mapped_column(DateTime, default=utcnow)
+    updated_at: Mapped[datetime.datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
+
+
+class SceneRun(Base):
+    """One caller-scoped execution of a saved scene definition."""
+    __tablename__ = "scene_runs"
+    __table_args__ = (
+        UniqueConstraint("caller_id", "source_message_id",
+                         name="ux_scene_runs_caller_source_message"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    scene_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("orchestration_instances.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    caller_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    project_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
+    workspace_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("workspaces.id", ondelete="RESTRICT"),
+        nullable=False, default=1, server_default="1", index=True,
+    )
+    source_message_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    trigger_source: Mapped[str] = mapped_column(String(24), nullable=False, default="api")
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="running", index=True)
+    scene_yaml_snapshot: Mapped[str] = mapped_column(Text, nullable=False)
+    input_json: Mapped[dict] = mapped_column(JSON, nullable=False)
+    output_json: Mapped[object | None] = mapped_column(JSON, nullable=True)
+    node_outputs_json: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    pending_node: Mapped[str] = mapped_column(String(128), nullable=False, default="")
+    pending_agent_message_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    lease_owner: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    lease_expires_at: Mapped[datetime.datetime | None] = mapped_column(DateTime, nullable=True)
+    cancel_requested_at: Mapped[datetime.datetime | None] = mapped_column(DateTime, nullable=True)
+    attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    error: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    started_at: Mapped[datetime.datetime] = mapped_column(DateTime, default=utcnow, nullable=False)
+    finished_at: Mapped[datetime.datetime | None] = mapped_column(DateTime, nullable=True)
+
+    def to_dict(self) -> dict:
+        return {
+            "id": self.id, "scene_id": self.scene_id, "caller_id": self.caller_id,
+            "project_id": self.project_id, "workspace_id": self.workspace_id,
+            "trigger_source": self.trigger_source, "status": self.status,
+            "input": self.input_json, "output": self.output_json,
+            "node_outputs": self.node_outputs_json or {}, "error": self.error,
+            "pending_node": self.pending_node or "",
+            "started_at": self.started_at.isoformat() if self.started_at else None,
+            "finished_at": self.finished_at.isoformat() if self.finished_at else None,
+        }
+
+
+class SceneNodeRun(Base):
+    """Durable idempotency/checkpoint record for one node within a scene run."""
+    __tablename__ = "scene_node_runs"
+    __table_args__ = (
+        UniqueConstraint("scene_run_id", "node_name", name="ux_scene_node_runs_run_node"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    scene_run_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("scene_runs.id", ondelete="CASCADE"), nullable=False, index=True)
+    node_name: Mapped[str] = mapped_column(String(128), nullable=False)
+    agent_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    conversation_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    user_message_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    agent_message_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="pending", index=True)
+    output_text: Mapped[str | None] = mapped_column(Text, nullable=True)
+    error: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    created_at: Mapped[datetime.datetime] = mapped_column(DateTime, default=utcnow, nullable=False)
+    updated_at: Mapped[datetime.datetime] = mapped_column(DateTime, default=utcnow,
+                                                          onupdate=utcnow, nullable=False)
+
+    def to_dict(self) -> dict:
+        return {
+            "id": self.id, "node_name": self.node_name, "agent_id": self.agent_id,
+            "status": self.status, "attempts": self.attempts,
+            "output": self.output_text, "error": self.error,
+            "updated_at": self.updated_at.isoformat() if self.updated_at else None,
+        }
+
+
+class SceneNodeToolReceipt(Base):
+    """Exactly-once handoff record for a tool requested by one scene node."""
+    __tablename__ = "scene_node_tool_receipts"
+    __table_args__ = (
+        UniqueConstraint("scene_node_run_id", "execution_key",
+                         name="ux_scene_node_tool_receipts_node_key"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    scene_node_run_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("scene_node_runs.id", ondelete="CASCADE"), nullable=False, index=True)
+    execution_key: Mapped[str] = mapped_column(String(64), nullable=False)
+    tool_name: Mapped[str] = mapped_column(String(64), nullable=False)
+    arguments_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    status: Mapped[str] = mapped_column(String(24), nullable=False, default="started")
+    result_json: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    error: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    created_at: Mapped[datetime.datetime] = mapped_column(DateTime, default=utcnow, nullable=False)
+    updated_at: Mapped[datetime.datetime] = mapped_column(DateTime, default=utcnow,
+                                                          onupdate=utcnow, nullable=False)
 
 
 class TopologySnapshot(Base):
@@ -42,7 +146,7 @@ class TopologySnapshot(Base):
     yaml_raw: Mapped[str] = mapped_column(Text, nullable=False)
     node_count: Mapped[int] = mapped_column(Integer, default=0)
     edge_count: Mapped[int] = mapped_column(Integer, default=0)
-    created_at: Mapped[datetime.datetime] = mapped_column(DateTime, default=datetime.datetime.utcnow)
+    created_at: Mapped[datetime.datetime] = mapped_column(DateTime, default=utcnow)
 
 
 class OrchestrationTemplate(Base):
@@ -58,8 +162,8 @@ class OrchestrationTemplate(Base):
     params_schema: Mapped[dict] = mapped_column(JSON, default=list)  # ["name", "model", ...]
     published: Mapped[bool] = mapped_column(Boolean, default=False)
     deploy_count: Mapped[int] = mapped_column(Integer, default=0)
-    created_at: Mapped[datetime.datetime] = mapped_column(DateTime, default=datetime.datetime.utcnow)
-    updated_at: Mapped[datetime.datetime] = mapped_column(DateTime, default=datetime.datetime.utcnow, onupdate=datetime.datetime.utcnow)
+    created_at: Mapped[datetime.datetime] = mapped_column(DateTime, default=utcnow)
+    updated_at: Mapped[datetime.datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
 
 
 class TraceSpan(Base):
@@ -95,7 +199,7 @@ class TraceSpan(Base):
     span_type: Mapped[str] = mapped_column(
         String(16), default="agent_call"
     )  # agent_call|retry|degrade|model_call|tool_call
-    timestamp: Mapped[datetime.datetime] = mapped_column(DateTime, default=datetime.datetime.utcnow)
+    timestamp: Mapped[datetime.datetime] = mapped_column(DateTime, default=utcnow)
 
     def to_dict(self) -> dict:
         return {

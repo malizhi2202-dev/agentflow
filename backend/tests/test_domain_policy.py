@@ -6,9 +6,7 @@ import unittest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 os.environ.setdefault("ENCRYPTION_KEY", "test-key-for-ci-32bytes!!")
 
-from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
-from sqlalchemy.pool import StaticPool
 
 from models import Base
 from models.attribution import DomainAttributionPolicy
@@ -17,13 +15,12 @@ from models.teams import Team
 from services import attribution
 
 from tests._auth_harness import AuthHarness, user_row
+from tests._mysql_harness import reset_mysql_test_engine
 
 
 class _Base(unittest.TestCase):
     def setUp(self):
-        self.engine = create_engine("sqlite://", connect_args={"check_same_thread": False},
-                                    poolclass=StaticPool)
-        Base.metadata.create_all(self.engine)
+        self.engine = reset_mysql_test_engine()
         self.Session = sessionmaker(bind=self.engine, autocommit=False, autoflush=False)
         self.db = self.Session()
         self.domain = Domain(name="默认域", owner_id="alice")
@@ -32,7 +29,6 @@ class _Base(unittest.TestCase):
 
     def tearDown(self):
         self.db.close()
-        self.engine.dispose()
 
 
 class TestResolve(_Base):

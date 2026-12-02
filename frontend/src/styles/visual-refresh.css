@@ -211,4 +211,23 @@ input:focus, select:focus, textarea:focus {
   .app-top { padding-inline: 14px; }
   .agent-control-page .control-overview-cards { grid-template-columns: minmax(0,1fr) !important; }
   .stat { min-height: 82px; }
+  .scene-list-item {
+    display: grid !important;
+    grid-template-columns: 20px 8px minmax(0, 1fr);
+    align-items: start !important;
+    gap: 10px 8px !important;
+    padding: 14px !important;
+  }
+  .scene-list-main {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .scene-list-actions {
+    grid-column: 1 / -1;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  .scene-list-actions > button,
+  .scene-list-open { white-space: nowrap; }
 }

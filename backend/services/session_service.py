@@ -13,6 +13,7 @@
 shortcut: `last_seen` 每 60 秒最多回写一次（同进程内节流），只是少写库，不影响正确性。
 """
 from __future__ import annotations
+from time_utils import utcnow
 
 import datetime
 import hashlib
@@ -28,7 +29,7 @@ from services import cluster_store
 
 PAT_PREFIX = "af_pat_"
 
-_now = datetime.datetime.utcnow
+_now = utcnow
 
 
 def hash_token(token: str) -> str:
@@ -104,6 +105,52 @@ def resolve_session(token: str, db: Session | None = None) -> dict | None:
             "created_at": row.created_at,
             "absolute_expires_at": row.absolute_expires_at,
         }
+    finally:
+        if own:
+            db.close()
+
+
+def refresh_session(token: str, user_id: str, db: Session | None = None) -> dict | None:
+    """Renew a live browser session near its absolute deadline.
+
+    The old credential is revoked and its replacement is committed in one
+    transaction. A concurrent refresh using the old cookie cannot mint a
+    second live session. Ordinary activity continues to slide the idle limit.
+    """
+    if not token:
+        return None
+    own = db is None
+    db = db or SessionLocal()
+    try:
+        row = db.query(SessionToken).filter(
+            SessionToken.token_hash == hash_token(token),
+        ).with_for_update().first()
+        now = _now()
+        if not row or row.user_id != user_id or not _live(row, now):
+            return None
+        absolute = row.absolute_expires_at
+        check_again = max(5, min(600, config.SESSION_ABSOLUTE_HOURS * 360))
+        if absolute - now > datetime.timedelta(hours=config.SESSION_ABSOLUTE_HOURS / 2):
+            return {"renewed": False, "expires_at": absolute,
+                    "check_again_in_seconds": check_again}
+
+        replacement = secrets.token_urlsafe(32)
+        row.revoked_at = now
+        new_row = SessionToken(
+            token_hash=hash_token(replacement), user_id=row.user_id,
+            created_at=now, last_seen=now,
+            expires_at=now + datetime.timedelta(minutes=config.SESSION_IDLE_MINUTES),
+            absolute_expires_at=now + datetime.timedelta(hours=config.SESSION_ABSOLUTE_HOURS),
+            ip=row.ip, ua=row.ua,
+        )
+        db.add(new_row)
+        db.commit()
+        return {"renewed": True, "token": replacement,
+                "expires_at": new_row.absolute_expires_at,
+                "check_again_in_seconds": check_again}
+    except Exception:
+        db.rollback()
+        raise
     finally:
         if own:
             db.close()
@@ -273,6 +320,49 @@ def list_pats(user_id: str, db: Session | None = None) -> list[dict]:
             PatToken.revoked_at.is_(None),
         ).order_by(PatToken.created_at.desc()).all()
         return [r.to_public() for r in rows if r.expires_at and now < r.expires_at]
+    finally:
+        if own:
+            db.close()
+
+
+PAT_RENEW_THRESHOLD = datetime.timedelta(days=7)
+PAT_RENEW_EXTENSION = datetime.timedelta(days=90)
+PAT_RENEW_TIMESTAMP_TOLERANCE = datetime.timedelta(seconds=1)
+
+
+def renew_pat(token: str, user_id: str, db: Session | None = None,
+              now: datetime.datetime | None = None) -> dict | None:
+    """Extend the exact authenticated PAT in place near expiry.
+
+    The row lock serializes concurrent renewal calls. The caller supplies the
+    authenticated identity as a second ownership check; knowing the token
+    hash or row ID alone is never enough to renew another user's credential.
+    """
+    if not token or not token.startswith(PAT_PREFIX) or not user_id:
+        return None
+    own = db is None
+    db = db or SessionLocal()
+    now = now or _now()
+    try:
+        row = db.query(PatToken).filter(
+            PatToken.token_hash == hash_token(token),
+            PatToken.user_id == user_id,
+        ).with_for_update().first()
+        if (row is None or row.revoked_at is not None or row.expires_at is None
+                or row.expires_at <= now):
+            db.rollback()
+            return None
+
+        # MySQL DATETIME columns in this schema have second precision and may
+        # round a value set at the exact boundary up by one second.
+        renewed = row.expires_at <= now + PAT_RENEW_THRESHOLD + PAT_RENEW_TIMESTAMP_TOLERANCE
+        if renewed:
+            row.expires_at = now + PAT_RENEW_EXTENSION
+            db.commit()
+            db.refresh(row)
+        else:
+            db.rollback()
+        return {"expires_at": row.expires_at, "renewed": renewed}
     finally:
         if own:
             db.close()

@@ -39,6 +39,7 @@ def run_once(db, *, extractor=None, max_conversations: int | None = None,
     convs = (
         db.query(Conversation)
         .join(Message, Message.conversation_id == Conversation.id)
+        .filter(Conversation.kind == "direct")
         .order_by(Conversation.updated_at.desc())
         .distinct()
         .limit(max(1, cap))

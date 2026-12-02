@@ -22,6 +22,7 @@ export const MEMORY_LIFE_STATUSES = ['active', 'revoked', 'stale-flagged'] as co
 
 export interface Memory {
   id: number; layer: string; kind: string; scope: string; owner_id: string;
+  visibility?: 'private' | 'public';
   cue: string; lesson: string; evidence: unknown[]; source_ref: string;
   status: string; confounded: boolean;
   source_seq: number; cites_seq: number;
@@ -79,6 +80,7 @@ interface RsiState {
 
   fetchMemories: (opts?: { layer?: string; status?: string;
                            domain?: string; life_status?: string }) => Promise<void>;
+  setMemoryVisibility: (id: number, visibility: 'private' | 'public') => Promise<WriteResult>;
   proposeMemory: (payload: Record<string, unknown>) => Promise<WriteResult>;
   fetchReviews: (memoryId: number) => Promise<void>;
   quarantine: (sourceRef: string) => Promise<WriteResult>;
@@ -123,6 +125,16 @@ export const useRsi = create<RsiState>((set, get) => ({
     const result = await safeFetch(`/api/rsi/memories${suffix}`);
     if (!result.ok) { set({ memoriesLoading: false, memoriesError: result.error || '记忆读取失败' }); return; }
     set({ memories: result.data?.memories || [], memoriesLoading: false });
+  },
+
+  setMemoryVisibility: async (id, visibility) => {
+    const out = await writeJson(`/api/rsi/memories/${id}/visibility`, { visibility }, 'PUT');
+    if (out.ok) {
+      set((state) => ({ memories: state.memories.map((memory) => memory.id === id
+        ? { ...memory, visibility: out.data?.memory?.visibility || visibility }
+        : memory) }));
+    }
+    return out;
   },
 
   // ── v25 R25-6：金标集（后端 /api/rsi/golden-sets 已就绪，前端此前 0 消费）──────

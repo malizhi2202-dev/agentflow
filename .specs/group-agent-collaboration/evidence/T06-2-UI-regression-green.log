@@ -1,0 +1,16 @@
+
+ RUN  v2.1.9 /home/malizhi/ai/agentflow/frontend
+
+stdout | src/__tests__/group-work-panel.test.tsx > 群工作面板 > 显示每个 Agent 的实际阻塞原因并能定位来源消息
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-work-panel.test.tsx > 群工作面板 > 撤权或请求失败时清空旧工作数据，错误可见
+[requestDedup] all cache cleared
+
+ ✓ src/__tests__/group-work-panel.test.tsx (2 tests) 268ms
+
+ Test Files  1 passed (1)
+      Tests  2 passed (2)
+   Start at  14:53:43
+   Duration  4.94s (transform 336ms, setup 217ms, collect 705ms, tests 268ms, environment 2.81s, prepare 281ms)
+

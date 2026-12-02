@@ -6,9 +6,7 @@ import unittest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 os.environ.setdefault("ENCRYPTION_KEY", "test-key-for-ci-32bytes!!")
 
-from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
-from sqlalchemy.pool import StaticPool
 
 from models import Base
 from models.agent import Agent
@@ -17,13 +15,12 @@ from services import team_service as ts
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "scripts"))
 from scripts.backfill_squad_creator import run  # noqa: E402
+from tests._mysql_harness import reset_mysql_test_engine
 
 
 class TestBackfill(unittest.TestCase):
     def setUp(self):
-        self.engine = create_engine("sqlite://", connect_args={"check_same_thread": False},
-                                    poolclass=StaticPool)
-        Base.metadata.create_all(self.engine)
+        self.engine = reset_mysql_test_engine()
         self.Session = sessionmaker(bind=self.engine, autocommit=False, autoflush=False)
         self.db = self.Session()
         agent = Agent(owner_id="alice", name="a", model_provider="deepseek",
@@ -39,7 +36,6 @@ class TestBackfill(unittest.TestCase):
 
     def tearDown(self):
         self.db.close()
-        self.engine.dispose()
 
     def test_dry_run_does_not_write(self):
         out = run(self.db, "alice", apply=False)
@@ -56,8 +52,9 @@ class TestBackfill(unittest.TestCase):
         # 已有 creator 的不被覆盖；再跑一次扫描 0 条
         self.assertEqual(self.db.query(Squad).filter(Squad.slug == "owned").one().created_by, "bob")
         self.assertEqual(run(self.db, "carol", apply=True)["scanned"], 0)
-        # 回填后 creator 能写
-        ts.assert_can_manage_squad(self.db, row, {"id": "alice", "role": "member"})
+        # Creator 回填只补历史记录的归属字段；没有稳定 Team 映射仍必须 fail closed。
+        with self.assertRaises(ts.NotFound):
+            ts.assert_can_manage_squad(self.db, row, {"id": "alice", "role": "member"})
 
 
 if __name__ == "__main__":

@@ -86,14 +86,14 @@ export default function RsiSwitchesCard() {
   const enabledCount = categoryRows.filter((s) => s.enabled).length;
   const masterOn = globalRow ? globalRow.enabled : total > 0 && enabledCount === total;
   const masterText = globalRow
-    ? (globalRow.enabled ? '开（一切类目放行）' : '停用（短路一切类目）')
+    ? (globalRow.enabled ? '已启用' : '已暂停')
     : total === 0
       ? NOT_PROVIDED
       : enabledCount === total
-        ? `派生 · 运行中（${total} 开）`
+        ? `已启用（${total} 开）`
         : enabledCount === 0
-          ? `派生 · 已停用（${total} 停）`
-          : `派生 · 部分停用（${total - enabledCount} 关 / ${enabledCount} 开）`;
+          ? `已停用（${total} 停）`
+          : `部分停用（${total - enabledCount} 关 / ${enabledCount} 开）`;
 
   async function runOff(category: string) {
     const reason = offReason.trim();
@@ -122,8 +122,7 @@ export default function RsiSwitchesCard() {
   return (
     <section className="panel" aria-label="自动化改进（RSI 开关）">
       <div className="toolbar">
-        <span className="section-title">自动化改进（RSI 开关）—— 四类产物白名单 ＋ 总闸 ＋ 可改面声明</span>
-        <span className="chip warn">规划态 · 演示数值不作承诺</span>
+        <span className="section-title">自动改进</span>
         <span className="chip mono">类目 {total === 0 ? NOT_PROVIDED : total}</span>
         <span className="chip ok">开 {enabledCount}</span>
         <span className={'chip ' + (total === 0 ? 'warn' : enabledCount === total ? 'ok' : enabledCount === 0 ? 'bad' : 'warn')}>
@@ -135,7 +134,7 @@ export default function RsiSwitchesCard() {
             className="btn btn-ghost btn-sm"
             disabled={busy !== null}
             onClick={() => runOn('__master__')}
-            title={globalRow ? '恢复全局总闸（真行）' : '四类目逐个恢复（每个都单独入审计）'}
+            title={globalRow ? '恢复全局自动改进' : '恢复所有自动改进类目'}
           >
             总闸 · 恢复
           </button>
@@ -145,21 +144,14 @@ export default function RsiSwitchesCard() {
             className="btn btn-ghost btn-sm"
             disabled={busy !== null}
             onClick={() => setConfirmOff('__master__')}
-            aria-label="总闸 · 一键全停（全局总闸·短路一切类目）"
+            aria-label="总闸 · 一键全停"
           >
             <ShieldAlert size={12} /> 总闸 · 一键全停
           </button>
         )}
       </div>
 
-      <p className="page-note">
-        <b>白名单制（禁改区成文）</b>：只有<b>四类产物</b>可被自动改进 —— 技能 / 知识记忆 /
-        编排配置（经提案制）/ 决策微模型权重（经双门）。四类之外的<b>一切改进</b>
-        （含平台代码、闸门规则与门禁本体、本条款自身）禁止自动化，一律走 R16 议题 + 人批；
-        「RSI 的 RSI」（治理流程自我优化 = 改门禁本体）<b>永久出白名单</b>。
-        开关本身是<b>状态转换层动作</b>（入口 + 中间件两处独立校验，动作者须域 owner / Admin），
-        每次启停入审计，停用态审计事件记「自动体已暂停」。
-      </p>
+      <p className="page-note">按类目管理自动改进。停用时需要填写原因。</p>
 
       {/* 四类目开关（数据来自 /api/rsi/switches） */}
       <div style={{ overflowX: 'auto', marginTop: 8 }}>
@@ -180,9 +172,6 @@ export default function RsiSwitchesCard() {
                 <tr key={key}>
                   <td style={{ fontWeight: 500 }}>
                     {label}
-                    <span style={{ marginLeft: 6, fontSize: 10, color: 'var(--text-muted)', fontFamily: 'var(--font-mono)' }}>
-                      {row.category}
-                    </span>
                   </td>
                   <td>
                     {row.enabled ? (
@@ -206,8 +195,9 @@ export default function RsiSwitchesCard() {
                     )}
                   </td>
                   <td>
-                    <span className={'chip ' + (row.enabled ? 'ok' : 'bad')}>{row.enabled ? '运行中' : '已暂停'}</span>
-                    <span style={{ marginLeft: 6, fontSize: 10.5, color: 'var(--text-muted)' }}>{row.label || ''}</span>
+                    <span className={'chip ' + (row.enabled && globalRow?.enabled !== false ? 'ok' : 'warn')}>
+                      {globalRow?.enabled === false && row.enabled ? '全局已暂停' : row.enabled ? '已启用' : '已暂停'}
+                    </span>
                   </td>
                   <td style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>
                     {row.updated_at ? `${new Date(row.updated_at).toLocaleString('zh-CN')} · ${row.updated_by || '-'}` : '—'}
@@ -218,7 +208,7 @@ export default function RsiSwitchesCard() {
             {total === 0 && (
               <tr>
                 <td colSpan={4} style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
-                  {rsiLoading ? '读取中…' : `${NOT_PROVIDED} · 未读到 /api/rsi/switches 返回的四类目`}
+                  {rsiLoading ? '读取中…' : '暂无自动改进类目。'}
                 </td>
               </tr>
             )}
@@ -238,11 +228,10 @@ export default function RsiSwitchesCard() {
         >
           <div style={{ fontSize: 11.5, color: 'var(--text)', lineHeight: 1.7 }}>
             <b>
-              停用「{confirmOff === '__master__' ? (globalRow ? '全局总闸（短路一切类目）' : '总闸 · 四类目全停') : rsiCategoryLabel(confirmOff)}」？
+              停用「{confirmOff === '__master__' ? '全部自动改进' : rsiCategoryLabel(confirmOff)}」？
             </b>
-            停用后该类目<b>不再产生新作业</b>（提案 / 归纳 / 反思 / 灰度回流同停）；
-            <b>存量在途不受影响</b>，跑完为止；回归熔断一并停用 → 回滚转手工；
-            待审提案保留，<b>沉默 ≠ 同意</b>，不自动采纳。运行态自愈（reconcile / 探针）不受影响（另一条轴）。
+            停用后将暂停对应的自动改进，请填写原因。
+
           </div>
           <div className="toolbar" style={{ marginTop: 8, gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
             <input
@@ -270,7 +259,7 @@ export default function RsiSwitchesCard() {
 
       {/* 可改面声明对象（SurfaceSpec 四列） */}
       <div className="toolbar" style={{ marginTop: 12 }}>
-        <span className="section-title">可改面声明对象（SurfaceSpec）—— 禁改区不是名词清单，是声明对象</span>
+        <span className="section-title">修改范围</span>
         <span className="chip mono">声明 {rsiSurfaces.length}</span>
       </div>
       <p className="page-note">
@@ -292,7 +281,7 @@ export default function RsiSwitchesCard() {
             {rsiSurfaces.length === 0 && (
               <tr>
                 <td colSpan={5} style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
-                  {rsiLoading ? '读取中…' : `${NOT_PROVIDED} · 后端 surface_manifests 暂无声明行（门禁会拒绝一切无声明提案）`}
+                  {rsiLoading ? '读取中…' : '暂无修改范围，自动改进不会写入。'}
                 </td>
               </tr>
             )}
@@ -301,9 +290,9 @@ export default function RsiSwitchesCard() {
       </div>
       {rsiImmutablePrefixes.length > 0 && (
         <p className="page-note" style={{ marginTop: 6 }}>
-          <ArrowDownToLine size={11} /> 服务端永久禁改前缀（`IMMUTABLE_PREFIXES`，来自接口）：
+          <ArrowDownToLine size={11} /> 受保护路径：
           <span style={{ fontFamily: 'var(--font-mono)' }}> {rsiImmutablePrefixes.join(' / ')}</span>
-          —— 白名单再怎么扩，这些前缀也永远不可写。
+
         </p>
       )}
 

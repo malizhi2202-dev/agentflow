@@ -1,0 +1,44 @@
+
+ RUN  v2.1.9 /home/malizhi/ai/agentflow/frontend
+
+ ❯ src/__tests__/group-attachments.test.tsx (11 tests | 1 failed) 1077ms
+   ✓ 群文件发送 > 文件选择入口和上传状态可见，正在上传时不能发送 654ms
+   × 群文件发送 > 图片预览失败保留下载；PDF/MD/音频/视频显示文件下载且不嵌入活动内容 82ms
+     → expected <audio …(5)></audio> to be null
+ ✓ src/__tests__/group-attachment-deletion.test.tsx (7 tests) 799ms
+   ✓ 纯轮询发现新事件水位后回读已加载旧页的附件消息，移除预览和下载 629ms
+ ✓ src/__tests__/group-media-playback.test.tsx (6 tests) 568ms
+   ✓ 群音视频附件原生回放 > 音频视频均有controls和metadata预加载，长文件不自动播放，保留下载及未分析标识 390ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/__tests__/group-attachments.test.tsx > 群文件发送 > 图片预览失败保留下载；PDF/MD/音频/视频显示文件下载且不嵌入活动内容
+AssertionError: expected <audio …(5)></audio> to be null
+
+- Expected: 
+null
+
++ Received: 
+<audio
+  aria-label="音频播放：file-2"
+  class="group-media-preview"
+  controls=""
+  preload="metadata"
+  src="http://localhost:3000/api/chat/groups/41/attachments/00000000-0000-0000-0000-000000000004?workspace_id=7"
+/>
+
+ ❯ src/__tests__/group-attachments.test.tsx:163:58
+    161|     expect(screen.queryByRole('img')).not.toBeInTheDocument();
+    162|     expect(screen.getAllByRole('link')).toHaveLength(5);
+    163|     expect(document.querySelector('iframe,video,audio')).toBeNull();
+       |                                                          ^
+    164|   });
+    165| 
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+ Test Files  1 failed | 2 passed (3)
+      Tests  1 failed | 23 passed (24)
+   Start at  14:39:30
+   Duration  22.83s (transform 2.42s, setup 652ms, collect 4.58s, tests 2.44s, environment 10.98s, prepare 886ms)
+

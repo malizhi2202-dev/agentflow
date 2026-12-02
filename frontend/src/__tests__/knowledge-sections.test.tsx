@@ -1,19 +1,6 @@
 /**
- * 知识库四节（change ui-parity · P3-4 / 原型 6.9 `knowledge.html`）
- *
- * 纪律：
- *  - 每节至少一条断言，断言打「页面上真有的字」而不是组件结构；
- *  - **不造数据**这件事要有反向断言：公共知识不出现示例文档（规范.pdf / api-schema.json），
- *    外部源不出现 config_json 里的凭据值（凭据只写不读）；
- *  - 写失败必须把后端 detail 原样显示（测试连接 / 上传 / 创建三处各一条）。
- *
- * 数据来源（本节唯一有后端的层 = §3 外部源）：
- *   GET  /api/agents/{id}/knowledge-sources
- *   POST /api/agents/{id}/knowledge-sources/{sid}/test
- *   POST /api/agents/{id}/knowledge-sources/upload
- *   POST /api/agents/{id}/knowledge-sources
- *   GET  /api/agents/knowledge/tags · GET /api/projects（§2 空间 1:1 归属映射）
- * §0 权限矩阵与 §1 公共知识是**产品口径**（无端点），页面已标「口径 / 未接入」。
+ * 知识库当前交互契约：分类分页、真实项目映射、资料源操作与错误反馈。
+ * 不恢复研发权限矩阵，不伪造公共文档或空间统计；配置内容不进入页面。
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
@@ -22,27 +9,14 @@ import { useKnowledge } from '../stores/knowledge';
 import { useAgents } from '../stores/agents';
 import { useProjects } from '../stores/projects';
 import { invalidateCache } from '../utils/requestDedup';
-import {
-  CREDENTIAL_GAP_NOTE,
-  CREDENTIAL_WRITE_ONLY_NOTE,
-  EXTERNAL_READONLY_NOTE,
-  EXTERNAL_UNWIRED,
-  MATRIX_UNWIRED,
-  NOT_FOUND_SAME_CODE,
-  PUBLIC_UNWIRED,
-  SPACE_MEMBER_NOTE,
-  SPACE_PROJECT_1TO1,
-  SPACE_UNWIRED,
-  SPACE_UNVISIBILITY_WORDING,
-} from '../components/knowledge/policy';
-
+import { flushImmediateEffects } from './flush-immediate-effects';
 // ── 夹具 ────────────────────────────────────────────────
 const TAG = { id: 1, name: '规范', color: '#3b82f6', owner_id: 'alice', created_at: '' };
 
 const SOURCE = {
   id: 1, agent_id: 5, owner_id: 'alice', name: 'Confluence · 架构决策记录',
   source_type: 'http_api', url: 'https://confluence.example/adr',
-  // 注意 workspace 键**不会**被打码（后端只打码 password / api_key）→ 页面必须整体不渲染它
+  // 防御性夹具：即使收到未脱敏数据，界面也不得渲染任意配置内容
   config_json: { api_key: '***', workspace: 'super-secret-workspace-token' },
   enabled: true, description: '', status: 'indexed', file_path: null,
   last_test_at: null, last_test_ok: null, created_at: '', updated_at: '', tags: [TAG],
@@ -91,7 +65,7 @@ function baseRoutes(over: Record<string, { status?: number; body: any }> = {}) {
 async function pickAgent() {
   // 必须先等 /api/agents 回来把 <option> 渲染出来，否则 change 到不存在的 option 会被丢弃（select 值留在 ''）
   await screen.findByRole('option', { name: '审查 Agent' });
-  const select = screen.getByLabelText('外部源所属 Agent');
+  const select = screen.getByLabelText('Agent');
   fireEvent.change(select, { target: { value: '5' } });
   await waitFor(() => expect(screen.getByText('Confluence · 架构决策记录')).toBeInTheDocument());
 }
@@ -105,90 +79,111 @@ beforeEach(() => {
   useProjects.setState({ projects: [], loading: false });
 });
 
-// ── §0 权限矩阵 ─────────────────────────────────────────
-describe('§0 权限矩阵：一屏定死读 / 写 / 可见性', () => {
-  it('四层 × 四列的表齐全，并写明越权与不存在同码 404', async () => {
+describe('知识库分类与项目空间', () => {
+  it('默认仅显示外部源，研发权限矩阵与未接入说明不进入产品', async () => {
     mockApi(baseRoutes());
     render(<KnowledgeBase />);
-
-    const table = await screen.findByRole('table', { name: '知识库权限矩阵' });
-    const heads = within(table).getAllByRole('columnheader').map((th) => th.textContent);
-    expect(heads).toEqual(['层', '全体用户 / 全体 Agent', '空间成员（用户 · Agent）', '平台管理员', '写入路径']);
-
-    for (const layer of ['公共知识', '知识空间', '跨空间引用', '外部源']) {
-      expect(within(table).getByText(layer)).toBeInTheDocument();
-    }
-    // 「越权与不存在同码 404」必须可见（口径句，不是提示）
-    expect(screen.getByText(/越权与「资源不存在」统一返回 404/)).toBeInTheDocument();
-    expect(NOT_FOUND_SAME_CODE).toContain('404');
-    // 矩阵是口径而不是后端数据 → 必须自证
-    expect(screen.getByText(MATRIX_UNWIRED)).toBeInTheDocument();
-    expect(screen.getByText('口径')).toBeInTheDocument();
+    await flushImmediateEffects(globalThis.fetch as any);
+    expect(screen.getByRole('tab', { name: '外部知识源' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('table', { name: '外部源清单' })).toBeInTheDocument();
+    expect(screen.queryByRole('table', { name: '知识库权限矩阵' })).toBeNull();
+    expect(screen.queryByText(/产品口径|权限矩阵端点|未接入|PRODUCT-DESIGN/)).toBeNull();
   });
-});
 
-// ── §1 公共知识 ─────────────────────────────────────────
-describe('§1 公共知识：全局只读 · 管理员维护 · 四分类', () => {
-  it('四分类齐全，且写明「全局只读 / 平台管理员维护」', async () => {
+  it('公共分类展示分类而非伪造文档', async () => {
     mockApi(baseRoutes());
     render(<KnowledgeBase />);
-
-    const table = await screen.findByRole('table', { name: '公共知识四分类' });
+    await flushImmediateEffects(globalThis.fetch as any);
+    fireEvent.click(screen.getByRole('tab', { name: '公共分类' }));
+    const table = screen.getByRole('table', { name: '公共知识四分类' });
     for (const name of ['公司规范', 'API 契约', '安全基线', '入职引导']) {
       expect(within(table).getByText(name)).toBeInTheDocument();
     }
-    expect(within(table).getAllByText('平台管理员').length).toBe(4);
-    expect(screen.getByText(/公共知识全局可用、只读/)).toBeInTheDocument();
-    expect(screen.getByText(PUBLIC_UNWIRED)).toBeInTheDocument();
-  });
-
-  it('不摆示例文档：原型里的假文档行一个都不能出现', async () => {
-    mockApi(baseRoutes());
-    render(<KnowledgeBase />);
-    await screen.findByRole('table', { name: '公共知识四分类' });
+    expect(within(table).getAllByText('平台管理员')).toHaveLength(4);
     for (const fake of ['规范.pdf', 'api-schema.json', '安全基线.md', 'onboarding.md']) {
-      expect(screen.queryByText(new RegExp(fake.replace('.', '\\.')))).toBeNull();
+      expect(screen.queryByText(fake)).toBeNull();
     }
+    expect(screen.queryByRole('table', { name: '外部源清单' })).toBeNull();
   });
-});
 
-// ── §2 知识空间 ─────────────────────────────────────────
-describe('§2 知识空间：与项目 1:1 · 成员（用户与 Agent）读写 · 非成员不可见', () => {
-  it('用真实项目做 1:1 归属映射，成员/文档列如实标未接入', async () => {
+  it('项目空间来自可见项目，没有伪造文档数或成员数', async () => {
     mockApi(baseRoutes());
     render(<KnowledgeBase />);
-
-    const table = await screen.findByRole('table', { name: '知识空间清单' });
-    expect(within(table).getByText('agentflow 空间')).toBeInTheDocument();
-    expect(within(table).getByText('infra-scripts 空间')).toBeInTheDocument();
-    // 非成员不可见 + 成员读写 的口径句（「非成员不可见」在 §0 矩阵里也出现一次 → 用 getAllByText）
-    expect(screen.getAllByText(new RegExp(SPACE_UNVISIBILITY_WORDING.split('：')[0])).length).toBeGreaterThanOrEqual(1);
-    expect(screen.getByText(SPACE_MEMBER_NOTE)).toBeInTheDocument();
-    expect(SPACE_PROJECT_1TO1).toContain('空间与项目一一对应');
-    // 成员 / 文档数 / 最近写入 三列 = 未接入（不伪造）
-    expect(within(table).getAllByText('未接入').length).toBeGreaterThanOrEqual(3);
-    expect(screen.getByText(SPACE_UNWIRED)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', { name: '项目空间' }));
+    const list = await screen.findByLabelText('项目空间清单');
+    expect(within(list).getByText('agentflow')).toBeInTheDocument();
+    expect(within(list).getByText('infra-scripts')).toBeInTheDocument();
+    expect(within(list).getByText('项目 #1')).toBeInTheDocument();
+    expect(screen.queryByText(/未接入|文档数|成员数/)).toBeNull();
   });
 });
 
-// ── §3 外部源 ───────────────────────────────────────────
-describe('§3 外部源：关联进空间后只读 · 凭据只写不读 · 关联空间未接入', () => {
-  it('列出真实外部源，并写明「关联进空间后只读」与「凭据只写不读」', async () => {
+describe('外部资料源操作', () => {
+  it('展示真实类型、状态和凭据配置状态', async () => {
     mockApi(baseRoutes());
+    render(<KnowledgeBase />);
+    await pickAgent();
+    const table = screen.getByRole('table', { name: '外部源清单' });
+    expect(within(table).getByText('HTTP API')).toBeInTheDocument();
+    expect(within(table).getByText('已索引')).toBeInTheDocument();
+    expect(within(table).getByText('已配置（只写不读）')).toBeInTheDocument();
+    expect(screen.queryByText(/未接入|后端只打码/)).toBeNull();
+  });
+
+  it('可将已索引知识源设为公开挂载或恢复私有', async () => {
+    const calls = mockApi(baseRoutes({
+      'PUT /api/agents/5/knowledge-sources/1': { body: { source: { ...SOURCE, visibility: 'public' } } },
+    }));
+    render(<KnowledgeBase />);
+    await pickAgent();
+    const control = screen.getByRole('combobox', { name: 'Confluence · 架构决策记录可见范围' });
+    expect(control).toHaveValue('private');
+    fireEvent.change(control, { target: { value: 'public' } });
+    await waitFor(() => expect(calls.some((call) => call.method === 'PUT'
+      && call.url === '/api/agents/5/knowledge-sources/1'
+      && call.body?.visibility === 'public')).toBe(true));
+  });
+
+  it('stale 的已上传文件显示刷新动作并复用原资料源', async () => {
+    const stale = { ...SOURCE, status: 'stale', refreshable: true };
+    const calls = mockApi(baseRoutes({
+      'GET /api/agents/5/knowledge-sources': { body: [stale] },
+      'POST /api/agents/5/knowledge-sources/1/refresh': {
+        body: { ok: true, source: { ...stale, status: 'uploading' } },
+      },
+    }));
     render(<KnowledgeBase />);
     await pickAgent();
 
     const table = screen.getByRole('table', { name: '外部源清单' });
-    expect(within(table).getByText('Confluence · 架构决策记录')).toBeInTheDocument();
-    expect(within(table).getByText('HTTP API')).toBeInTheDocument();
-    expect(within(table).getByText('已索引')).toBeInTheDocument();
-    // 关联空间 = 未接入；凭据 = 已配置（只写不读）
-    expect(within(table).getByText('未接入')).toBeInTheDocument();
-    expect(within(table).getByText('已配置（只写不读）')).toBeInTheDocument();
-    expect(screen.getByText(EXTERNAL_READONLY_NOTE)).toBeInTheDocument();
-    expect(screen.getByText(CREDENTIAL_WRITE_ONLY_NOTE)).toBeInTheDocument();
-    expect(screen.getByText(CREDENTIAL_GAP_NOTE)).toBeInTheDocument();
-    expect(screen.getByText(EXTERNAL_UNWIRED)).toBeInTheDocument();
+    expect(within(table).getByText('索引已过期')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '刷新索引 Confluence · 架构决策记录' }));
+
+    expect(await within(table).findByText('上传中')).toBeInTheDocument();
+    expect(calls.some((call) => call.method === 'POST'
+      && call.url === '/api/agents/5/knowledge-sources/1/refresh')).toBe(true);
+  });
+
+  it('无法安全重建的 stale 源提示上传替换，上传沿用原资料源 id', async () => {
+    const stale = { ...SOURCE, status: 'stale', refreshable: false };
+    const calls = mockApi(baseRoutes({
+      'GET /api/agents/5/knowledge-sources': { body: [stale] },
+      'POST /api/agents/5/knowledge-sources/upload': {
+        body: { ok: true, source: { ...stale, source_type: 'local_file', status: 'uploading', refreshable: true } },
+      },
+    }));
+    render(<KnowledgeBase />);
+    await pickAgent();
+    expect(screen.getByText(/旧索引已停用.*上传替换文件/)).toBeInTheDocument();
+
+    const replacement = screen.getByLabelText('上传替换文件 Confluence · 架构决策记录');
+    fireEvent.change(replacement, { target: { files: [new File(['updated'], 'adr.md', { type: 'text/markdown' })] } });
+
+    expect(await screen.findByText('上传中')).toBeInTheDocument();
+    const uploadCall = calls.find((call) => call.method === 'POST'
+      && call.url === '/api/agents/5/knowledge-sources/upload');
+    expect(uploadCall).toBeDefined();
+    expect((uploadCall?.body as FormData).get('replace_source_id')).toBe('1');
   });
 
   it('凭据只写不读：config_json 的值（含未被打码的键）在页面上一处都不渲染', async () => {
@@ -260,31 +255,49 @@ describe('筛选与空态：搜索 / 范围跨节生效，空就是空', () => {
     render(<KnowledgeBase />);
     const search = screen.getByLabelText('搜索知识');
 
-    await screen.findByText('infra-scripts 空间');
+    fireEvent.click(screen.getByRole('tab', { name: '项目空间' }));
+    await screen.findByText('infra-scripts');
     fireEvent.change(search, { target: { value: 'agentflow' } });
-    expect(screen.getByText('agentflow 空间')).toBeInTheDocument();
-    expect(screen.queryByText('infra-scripts 空间')).toBeNull();
+    expect(screen.getByText('agentflow')).toBeInTheDocument();
+    expect(screen.queryByText('infra-scripts')).toBeNull();
 
     fireEvent.change(search, { target: { value: 'zzz-nothing' } });
-    expect(screen.getByText('搜索没有命中任何项目空间。')).toBeInTheDocument();
+    expect(screen.getByText('没有匹配的项目。')).toBeInTheDocument();
   });
 
   it('范围 = 仅公共知识时，空间与外部源两节不渲染', async () => {
     mockApi(baseRoutes());
     render(<KnowledgeBase />);
-    fireEvent.change(screen.getByLabelText('范围'), { target: { value: 'public' } });
+    await flushImmediateEffects(globalThis.fetch as any);
+    fireEvent.click(screen.getByRole('tab', { name: '公共分类' }));
     expect(screen.queryByRole('table', { name: '知识空间清单' })).toBeNull();
     expect(screen.queryByRole('table', { name: '外部源清单' })).toBeNull();
     expect(screen.getByRole('table', { name: '公共知识四分类' })).toBeInTheDocument();
-    // 权限矩阵常驻（它不是数据层）
-    expect(screen.getByRole('table', { name: '知识库权限矩阵' })).toBeInTheDocument();
+    // 不重新引入研发权限矩阵
+    expect(screen.queryByRole('table', { name: '知识库权限矩阵' })).toBeNull();
   });
 
   it('没选 Agent 时外部源给指引而不是假数据', async () => {
     mockApi(baseRoutes());
     render(<KnowledgeBase />);
     const table = await screen.findByRole('table', { name: '外部源清单' });
-    expect(within(table).getByText(/先在上方选择 Agent/)).toBeInTheDocument();
+    expect(within(table).getByText(/先选择 Agent/)).toBeInTheDocument();
     expect(within(table).queryByText('Confluence · 架构决策记录')).toBeNull();
+  });
+});
+
+
+describe('资料源创建门禁', () => {
+  it('未选择 Agent 时所有添加入口禁用，选定后启用', async () => {
+    const calls = mockApi(baseRoutes());
+    render(<KnowledgeBase />);
+    for (const button of screen.getAllByRole('button', { name: /添加外部源/ })) {
+      expect(button).toBeDisabled();
+    }
+    expect(calls.some((call) => call.method === 'POST')).toBe(false);
+    await pickAgent();
+    for (const button of screen.getAllByRole('button', { name: /添加外部源/ })) {
+      expect(button).toBeEnabled();
+    }
   });
 });

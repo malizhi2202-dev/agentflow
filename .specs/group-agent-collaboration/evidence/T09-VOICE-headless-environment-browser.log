@@ -1,0 +1,9 @@
+
+warn - The `content` option in your Tailwind CSS configuration is missing or empty.
+warn - Configure your content sources or your generated CSS will be missing styles.
+warn - https://tailwindcss.com/docs/content-configuration
+locator.waitFor: Timeout 30000ms exceeded.
+Call log:
+  - waiting for getByText('未获得麦克风权限，请在浏览器中允许后重试', { exact: true }) to be visible
+
+    at main (/home/malizhi/ai/agentflow/.specs/group-agent-collaboration/evidence/T09-VOICE-real-e2e-browser.cjs:90:139)

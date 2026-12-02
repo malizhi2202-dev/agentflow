@@ -5,6 +5,7 @@
 - **有策略但不可解析 = 拒绝**（fail-closed）——声明了规则就必须能解析，不猜、不回落；
 - `team_owner` 在个人域（`domains.team_id` 为空）无解 → 同样拒绝。
 """
+from time_utils import utcnow
 import datetime
 
 from sqlalchemy import DateTime, Integer, String
@@ -25,7 +26,7 @@ class DomainAttributionPolicy(Base):
     accountable_ref: Mapped[str] = mapped_column(String(64), default="")
     updated_by: Mapped[str] = mapped_column(String(64), default="")
     updated_at: Mapped[datetime.datetime] = mapped_column(
-        DateTime, default=datetime.datetime.utcnow
+        DateTime, default=utcnow
     )
 
     def to_dict(self) -> dict:

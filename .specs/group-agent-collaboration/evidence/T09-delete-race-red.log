@@ -1,0 +1,30 @@
+
+ RUN  v2.1.9 /home/malizhi/ai/agentflow/frontend
+
+ ❯ src/__tests__/group-attachment-deletion.test.tsx (7 tests | 1 failed | 6 skipped) 79ms
+   × 历史页在删除复核期间迟到时，下轮仍会复核刚载入的旧附件 76ms
+     → expected 'uploaded' to be 'deleted' // Object.is equality
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/__tests__/group-attachment-deletion.test.tsx > 历史页在删除复核期间迟到时，下轮仍会复核刚载入的旧附件
+AssertionError: expected 'uploaded' to be 'deleted' // Object.is equality
+
+Expected: "deleted"
+Received: "uploaded"
+
+ ❯ src/__tests__/group-attachment-deletion.test.tsx:110:103
+    108|   finishCheck(json({ messages: [old], event_watermark: 6 })); await sy…
+    109|   await useGroupChat.getState().sync();
+    110|   expect(useGroupChat.getState().messages.find(message => message.id =…
+       |                                                                                                       ^
+    111| });
+    112| 
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 6 skipped (7)
+   Start at  13:37:51
+   Duration  4.76s (transform 454ms, setup 195ms, collect 715ms, tests 79ms, environment 2.07s, prepare 361ms)
+

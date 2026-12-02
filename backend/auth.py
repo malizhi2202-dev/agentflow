@@ -260,6 +260,25 @@ def get_user_permissions(user: dict) -> dict:
     }
 
 
+def apply_pat_scopes(user: dict, scopes: list[str]) -> dict:
+    """Return a request-local identity whose rights are bounded by this PAT.
+
+    A bearer token must never inherit the account's admin bypass. Its scopes
+    are further intersected with the account's current permissions so a token
+    stops gaining access if the account loses a permission after issuance.
+    """
+    if not user:
+        return user
+    effective = set(get_user_permissions(user)["effective_permissions"])
+    granted = effective.intersection(scopes)
+    return {
+        **user,
+        "role": "user",
+        "custom_permissions": sorted(granted),
+        "_pat_scoped": True,
+    }
+
+
 def require_permission(permission: str):
     """返回 FastAPI 依赖项：检查当前用户权限。"""
     async def checker(request: Request):

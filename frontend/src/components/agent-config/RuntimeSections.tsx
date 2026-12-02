@@ -1,60 +1,189 @@
 /**
  * 4 · 运行时与模型 / 5 · 执行设置 / 14 · 闸门
  *
- * 4 区沿用原页唯一一套运行时发现源（`stores/runtimes` 的 registry）+ `utils/runtimeOptions`
+ * 4 区使用 Agent 可选运行时列表：daemon 注册项 + 平台本机可直接调用的 CLI。
  * 纯派生，**不新造注册表**（RULINGS 2026-10-15：Provider / API Key 旧宇宙已裁撤，模型目录由运行时暴露）。
  *
  * 5 / 14 区按「后端有没有这一列 + PUT 收不收」两问决定形态：
  * - token 软/硬上限：Agent 表有两列、PUT 收录 → 可编辑；
- * - io_filter / gate_pre_check / gate_post_check：Agent 表有列（to_dict 回显），但 **PUT 白名单未收录**
- *   → 只读回显 + 明说「改了不落库」，不做假入口；
- * - 并发/轮次上限/单步超时/重试/ttl/retain：Agent 表根本没有这些列（并发在控制面） → 标未接入。
+ * - token 预算：Agent 表有对应字段并支持写入；执行规则在闸门区只读查看。
  */
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
-import { Section, ReadRow, Unwired } from './Section';
+import { Section, ReadRow } from './Section';
 import { F } from './fields';
 import { showValue } from './model';
 import { useRuntimes } from '../../stores/runtimes';
 import { uniqueRuntimesByCli, modelsForRuntime, modelsErrorForRuntime } from '../../utils/runtimeOptions';
+import { getActiveWorkspaceId } from '../../lib/workspaceContext';
+
+type WorkspaceRuntimeProfile = {
+  id: string; display_name: string; runtime_type: string; enabled: boolean;
+  command_name: string; fixed_args: string[]; description?: string;
+};
+
+type DiscoveredModel = {
+  id: string; label: string; default?: boolean;
+  thinking?: { supported?: string[]; default?: string } | null;
+  service_tiers?: string[];
+  supports_explicit_standard_service_tier?: boolean;
+};
+type ModelDiscovery = {
+  id: string; runtime_id: number; status: 'pending' | 'running' | 'completed' | 'failed' | 'timeout';
+  models: DiscoveredModel[]; unavailable_models: Array<{ id: string; label: string; reason?: string }>;
+  supported: boolean; error?: string; cached?: boolean;
+};
 
 export function RuntimeSection({ data, patch, isNew }: { data: any; patch: (p: any) => void; isNew: boolean }) {
   const registry = useRuntimes();
   const [fetched, setFetched] = useState(false);
+  const workspaceId = Number(data.workspace_id || getActiveWorkspaceId() || 0) || null;
+  const [profiles, setProfiles] = useState<WorkspaceRuntimeProfile[]>([]);
+  const [profilesLoading, setProfilesLoading] = useState(false);
+  const [profilesError, setProfilesError] = useState('');
+  const [discovery, setDiscovery] = useState<ModelDiscovery | null>(null);
+  const [discoveryError, setDiscoveryError] = useState('');
+  const [discoveryLoading, setDiscoveryLoading] = useState(false);
+  const discoveryGeneration = useRef(0);
 
   // 运行时发现：一次拉全（同一 store 与「运行时」页共享，不另开缓存）
   useEffect(function () {
-    Promise.resolve(registry.fetchRegistry()).then(function () { setFetched(true); });
+    Promise.all([registry.fetchRegistry(), registry.fetchAgentOptions()]).then(function () { setFetched(true); });
   }, []);
 
-  const options = uniqueRuntimesByCli(registry.registry);
+  useEffect(function () {
+    let current = true;
+    if (!workspaceId) { setProfiles([]); setProfilesLoading(false); setProfilesError(''); return () => { current = false; }; }
+    setProfilesLoading(true);
+    fetch('/api/workspaces/' + workspaceId + '/runtime-profiles')
+      .then(async function (response) {
+        const body = await response.json();
+        if (!response.ok) throw new Error(body.detail || '工作区运行时配置读取失败');
+        if (current) { setProfiles(Array.isArray(body) ? body : []); setProfilesError(''); }
+      })
+      .catch(function (error) { if (current) setProfilesError(error instanceof Error ? error.message : '工作区运行时配置读取失败'); })
+      .finally(function () { if (current) setProfilesLoading(false); });
+    return function () { current = false; };
+  }, [workspaceId]);
+
+  const discoveredRuntimes = registry.agentOptions.length ? registry.agentOptions : registry.registry;
+  const availableRuntimes = discoveredRuntimes.filter(function (runtime) {
+    return runtime.cli === 'hermes' || runtime.cli === 'dsh';
+  });
+  const options = uniqueRuntimesByCli(availableRuntimes);
+  const selectableProfiles = profiles.filter(function (profile) {
+    return profile.runtime_type === 'hermes' || profile.runtime_type === 'dsh';
+  });
   const known = options.some(function (rt) { return rt.cli === data.runtime; });
-  const models = data.runtime ? modelsForRuntime(registry.registry, data.runtime) : [];
-  const modelsErr = data.runtime ? modelsErrorForRuntime(registry.registry, data.runtime) : '';
+  const remoteCandidates = availableRuntimes.filter(function (rt) {
+    return rt.cli === data.runtime && rt.id > 0 && !!rt.executor_id && rt.status === 'online';
+  });
+  const modelSource = data.runtime_registry_id != null
+    ? remoteCandidates.find(function (rt) { return rt.id === Number(data.runtime_registry_id); })
+    : data.runtime_profile_id
+      ? remoteCandidates.find(function (rt) { return rt.profile_id === data.runtime_profile_id; })
+      : remoteCandidates.length === 1 && options.find(function (rt) { return rt.cli === data.runtime; })?.source !== 'local_provider'
+        ? remoteCandidates[0] : undefined;
+  const modelSourceId = modelSource?.id ?? null;
+  const ambiguousRemoteSource = modelSourceId === null && remoteCandidates.length > 1;
+  const models = modelSourceId !== null
+    ? discovery?.runtime_id === modelSourceId && discovery.status === 'completed' && discovery.supported
+      ? (discovery.models || []).map(function (model) { return model.id; }) : []
+    : data.runtime && !ambiguousRemoteSource ? modelsForRuntime(availableRuntimes, data.runtime) : [];
+  const modelsErr = data.runtime ? modelsErrorForRuntime(availableRuntimes, data.runtime) : '';
+  const selectedModel = modelSourceId !== null && discovery?.runtime_id === modelSourceId
+    ? discovery?.models.find(function (item) { return item.id === data.model_name; }) : undefined;
+  const thinkingOptions = selectedModel?.thinking?.supported || [];
+  const serviceOptions = selectedModel?.service_tiers || [];
+  const selectableTiers = selectedModel?.supports_explicit_standard_service_tier
+    && !serviceOptions.includes('standard') ? ['standard', ...serviceOptions] : serviceOptions;
   const current = options.find(function (rt) { return rt.cli === data.runtime; });
+  const taskTargets = (availableRuntimes || []).filter(function (rt) {
+    return rt.cli === data.runtime && rt.status === 'online' && rt.task_execution_ready &&
+      rt.source !== 'local_provider' && rt.mine && !!rt.executor_id;
+  });
+
+  const loadModels = useCallback(async function (force: boolean) {
+    if (modelSourceId === null) return;
+    const generation = ++discoveryGeneration.current;
+    setDiscoveryLoading(true);
+    setDiscoveryError('');
+    try {
+      const base = '/api/runtimes/' + modelSourceId + '/models';
+      let response = await fetch(base + (force ? '?force=true' : ''), { method: 'POST' });
+      let body = await response.json();
+      if (!response.ok) throw new Error(body.detail || '模型目录发现失败');
+      while (body.status === 'pending' || body.status === 'running') {
+        await new Promise(function (resolve) { window.setTimeout(resolve, 1000); });
+        if (generation !== discoveryGeneration.current) return;
+        response = await fetch(base + '/' + encodeURIComponent(body.id));
+        body = await response.json();
+        if (!response.ok) throw new Error(body.detail || '模型目录读取失败');
+      }
+      if (generation !== discoveryGeneration.current) return;
+      setDiscovery(body as ModelDiscovery);
+      if (body.status !== 'completed') setDiscoveryError(body.error || '模型目录发现失败');
+    } catch (error) {
+      if (generation === discoveryGeneration.current) {
+        setDiscoveryError(error instanceof Error ? error.message : '模型目录发现失败');
+      }
+    } finally {
+      if (generation === discoveryGeneration.current) setDiscoveryLoading(false);
+    }
+  }, [modelSourceId]);
+
+  useEffect(function () {
+    setDiscovery(null);
+    setDiscoveryError('');
+    if (modelSourceId !== null) void loadModels(false);
+    return function () { discoveryGeneration.current += 1; };
+  }, [modelSourceId, loadModels]);
 
   /**
    * 切换运行时 = 模型 / thinking 档 / 服务档一并重选（原型 4 区口径）：
    * 模型 id 与档位语义都属该运行时的目录，跨运行时不通用，不做「尽力映射」。
    */
   function chooseRuntime(cli: string) {
-    const next = modelsForRuntime(registry.registry, cli);
+    const next = modelsForRuntime(availableRuntimes, cli);
     const keepModel = next.indexOf(data.model_name) >= 0 ? data.model_name : '';
-    patch({ runtime: cli, model_name: keepModel, model_provider: undefined, thinking_level: '', service_tier: '' });
+    patch({ runtime: cli, runtime_registry_id: null, runtime_profile_id: null, workspace_id: null, model_name: keepModel,
+      model_provider: undefined, thinking_level: '', service_tier: '' });
   }
 
-  // 新建：默认挑第一个**在线**运行时（一个都没发现就留空，让区块显式提示去运行时页）
+  function chooseProfile(profileId: string) {
+    const profile = profiles.find(function (item) { return item.id === profileId && item.enabled; });
+    if (!profile) {
+      patch({ runtime_profile_id: null, workspace_id: null });
+      return;
+    }
+    const next = modelsForRuntime(availableRuntimes, profile.runtime_type);
+    patch({ runtime: profile.runtime_type, runtime_profile_id: profile.id, workspace_id: workspaceId,
+      runtime_registry_id: null, model_name: next.indexOf(data.model_name) >= 0 ? data.model_name : '' });
+  }
+
+  // 新建 Agent 按用户约定优先选择 DSh，其次 Hermes。
   useEffect(function () {
-    if (!isNew || data.runtime || options.length === 0) return;
+    if (!isNew || options.length === 0) return;
+    if (data.runtime && data.runtime !== 'hermes' && data.runtime !== 'dsh') {
+      patch({ runtime: '', runtime_registry_id: null, runtime_profile_id: null,
+        model_name: '', thinking_level: '', service_tier: '' });
+      return;
+    }
+    if (data.runtime) return;
     const online = options.filter(function (r) { return r.status === 'online'; });
-    if (online.length > 0) patch({ runtime: online[0].cli });
-  }, [registry.registry, isNew, data.runtime]);
+    const localCliPriority = ['dsh', 'hermes'];
+    const preferredCli = localCliPriority.find(function (cli) {
+      return online.some(function (r) { return r.cli === cli; });
+    });
+    if (preferredCli) patch({ runtime: preferredCli, ...(preferredCli === 'codex' ? { model_name: 'gpt-6-luna' } : {}) });
+    else if (online.length > 0) patch({ runtime: online[0].cli });
+  }, [availableRuntimes, isNew, data.runtime]);
 
   return (
     <Section
       id="sec4" no={4} title="运行时与模型"
-      note="运行时由本机 daemon 探测注册；模型目录由所选运行时自己暴露，平台不内置、也不接收厂商凭据。"
-      extra={<span className="chip info">平台不本地运行模型</span>}
+      note="所有 Agent 使用 DSh 或 Hermes；新建时优先选择 DSh。模型目录由所选运行时暴露。"
+      extra={<span className="chip info">Ollama 可选</span>}
     >
       <div role="region" aria-label="运行时 + 模型">
         <div style={F.grid2}>
@@ -63,13 +192,14 @@ export function RuntimeSection({ data, patch, isNew }: { data: any; patch: (p: a
             <select id="agent-runtime" aria-label="运行时" value={data.runtime || ''}
               onChange={function (e) { chooseRuntime(e.target.value); }} style={F.full}>
               {!data.runtime && <option value="">（未选择 · 先到「运行时」页确认在线）</option>}
-              {data.runtime && !known && <option value={data.runtime}>{data.runtime + '（当前值 · 未被发现）'}</option>}
+              {data.runtime && !known && <option value={data.runtime} disabled>{data.runtime + '（已停用 · 请改用 DSh 或 Hermes）'}</option>}
               {options.map(function (rt) {
                 const offline = rt.status !== 'online';
+                const local = rt.source === 'local_provider';
                 return (
                   <option key={rt.cli} value={rt.cli} disabled={offline}
-                    title={offline ? '离线运行时不可选：先确认 daemon 在线与已登录' : '在线'}>
-                    {rt.cli + (rt.version ? ' · ' + rt.version : '') + (offline ? ' · 离线 · 不可选' : ' · ✓在线')}
+                    title={offline ? '离线运行时不可选：先确认 daemon 在线与已登录' : local ? '仅探测到平台主机已安装 CLI；使用服务账号登录态，未执行登录探测' : '在线'}>
+                    {(rt.display_name || (rt.cli === 'claude_code' ? 'Claude Code' : rt.cli)) + (local ? ' · 本机 CLI' : '') + (rt.version ? ' · ' + rt.version : '') + (offline ? ' · 离线 · 不可选' : local ? ' · 登录态未检测' : ' · ✓在线')}
                   </option>
                 );
               })}
@@ -80,11 +210,11 @@ export function RuntimeSection({ data, patch, isNew }: { data: any; patch: (p: a
             ) : null}
             {fetched && !registry.registryLoading && options.length === 0 ? (
               <p role="alert" style={F.err}>
-                尚未发现任何运行时（daemon 未上报）。到「运行时」页起 daemon 并确认在线后，再来选运行时与模型。
+                没有发现可用的 DSh 或 Hermes。请先配置其中一个运行时。
               </p>
             ) : null}
             {options.length > 0 ? (
-              <p style={F.hint}>离线项置灰不可选；模型调用一律交给所选运行时的 CLI。</p>
+              <p style={F.hint}>本机 CLI 由平台主机上的服务进程调用，沿用该服务账号的登录态；Ollama 是可选项。离线 daemon 项置灰不可选。</p>
             ) : null}
           </div>
 
@@ -93,24 +223,37 @@ export function RuntimeSection({ data, patch, isNew }: { data: any; patch: (p: a
                 label 文本，`getByLabelText('模型')` 因此命中两个元素（既有用例就断在这） */}
             <div className="toolbar" style={{ marginBottom: 4 }}>
               <label style={Object.assign({}, F.label, { marginBottom: 0 })} htmlFor="agent-model">模型</label>
-              <button type="button" onClick={function () { registry.fetchRegistry(); }}
-                disabled={registry.registryLoading} title="重新向运行时读取模型目录"
+              <button type="button" onClick={function () {
+                if (modelSourceId !== null) void loadModels(true);
+                else void Promise.all([registry.fetchRegistry(), registry.fetchAgentOptions()]);
+              }}
+                disabled={registry.registryLoading || discoveryLoading} title="重新向运行时读取模型目录"
                 className="btn btn-ghost btn-xs">
                 <RefreshCw size={11} /> 刷新模型列表
               </button>
             </div>
             <select id="agent-model" aria-label="模型" value={data.model_name || ''}
-              onChange={function (e) { patch({ model_name: e.target.value }); }}
-              disabled={models.length === 0}
+              onChange={function (e) { patch({ model_name: e.target.value, thinking_level: '', service_tier: '' }); }}
+              disabled={models.length === 0 || (modelSourceId !== null && discovery?.supported === false)}
               style={Object.assign({}, F.full, { opacity: models.length === 0 ? 0.65 : 1 })}
               title={models.length === 0 ? '该运行时未上报模型目录：留空即用运行时自身默认模型' : ''}>
               <option value="">{models.length > 0 ? '（留空 · 用运行时自身默认）' : '（该运行时未上报模型目录）'}</option>
-              {models.map(function (m) { return <option key={m} value={m}>{m}</option>; })}
+              {models.map(function (m) {
+                const found = discovery?.models.find(function (item) { return item.id === m; });
+                return <option key={m} value={m}>{found?.label && found.label !== m ? found.label + ' · ' + m : m}</option>;
+              })}
               {data.model_name && models.indexOf(data.model_name) < 0 && (
-                <option value={data.model_name}>{data.model_name + '（当前值 · 未在目录中）'}</option>
+                <option value={data.model_name} disabled>{data.model_name + '（当前值 · 未在目录中）'}</option>
               )}
             </select>
-            {modelsErr ? (
+            {modelSourceId !== null && discoveryLoading ? <p style={F.hint}>正在目标运行时发现模型…</p> : null}
+            {discoveryError ? <p role="alert" style={F.err}>模型目录发现失败：{discoveryError}</p> : null}
+            {discovery?.supported === false ? <p style={F.hint}>该运行时不支持逐 Agent 选择模型。</p> : null}
+            {ambiguousRemoteSource ? <p style={F.hint}>同一 CLI 有多台机器；选择具体任务执行器或工作区运行时配置后再发现模型。</p> : null}
+            {(discovery?.unavailable_models || []).map(function (item) {
+              return <p key={item.id} style={F.hint}>{item.label} 暂不可选{item.reason ? '：' + item.reason : ''}</p>;
+            })}
+            {modelSourceId === null && modelsErr ? (
               <p role="alert" style={F.err}>模型目录不可读：{modelsErr}（留空即用运行时自身默认）</p>
             ) : data.runtime && models.length === 0 ? (
               <p style={F.hint}>该运行时暂未暴露模型目录（不是 0 个模型，是没读到）；留空即用运行时自身默认。</p>
@@ -126,24 +269,69 @@ export function RuntimeSection({ data, patch, isNew }: { data: any; patch: (p: a
           <div>
             <label style={F.label} htmlFor="agent-thinking">thinking 档（thinking_level）</label>
             <select id="agent-thinking" aria-label="thinking 档" value={data.thinking_level || ''}
-              onChange={function (e) { patch({ thinking_level: e.target.value }); }} style={F.full}>
-              <option value="">无</option>
-              <option value="low">low</option>
-              <option value="medium">medium</option>
-              <option value="high">high</option>
+              onChange={function (e) { patch({ thinking_level: e.target.value }); }}
+              disabled={!selectedModel || thinkingOptions.length === 0} style={F.full}>
+              <option value="">默认（随模型）</option>
+              {thinkingOptions.map(function (level) { return <option key={level} value={level}>{level}</option>; })}
+              {data.thinking_level && !thinkingOptions.includes(data.thinking_level) &&
+                <option value={data.thinking_level} disabled>{data.thinking_level + '（当前值 · 目录未支持）'}</option>}
             </select>
-            <p style={F.hint}>由运行时透传；不支持该档的运行时忽略此项。</p>
+            <p style={F.hint}>{selectedModel?.thinking?.default
+              ? '模型默认档：' + selectedModel.thinking.default + '；只显示此模型支持的档位。'
+              : '选择带思考档位元数据的模型后可设置。'}</p>
           </div>
           <div>
             <label style={F.label} htmlFor="agent-tier">服务档（service_tier）</label>
             <select id="agent-tier" aria-label="服务档" value={data.service_tier || ''}
-              onChange={function (e) { patch({ service_tier: e.target.value }); }} style={F.full}>
+              onChange={function (e) { patch({ service_tier: e.target.value }); }}
+              disabled={!selectedModel || selectableTiers.length === 0} style={F.full}>
               <option value="">默认（随运行时）</option>
-              <option value="high">high</option>
-              <option value="normal">normal</option>
+              {selectableTiers.map(function (tier) { return <option key={tier} value={tier}>{tier}</option>; })}
+              {data.service_tier && !selectableTiers.includes(data.service_tier) &&
+                <option value={data.service_tier} disabled>{data.service_tier + '（当前值 · 目录未支持）'}</option>}
             </select>
-            <p style={F.hint}>仅 codex 类 CLI 有服务档；dsh / claude / hermes 忽略此项。</p>
+            <p style={F.hint}>{selectedModel ? '只显示此模型目录宣告的服务档。' : '选择带服务档元数据的模型后可设置。'}</p>
           </div>
+        </div>
+
+        <div style={{ marginTop: 12 }}>
+          <label style={F.label} htmlFor="agent-workspace-runtime-profile">工作区运行时配置</label>
+          <select id="agent-workspace-runtime-profile" aria-label="工作区运行时配置"
+            value={data.runtime_profile_id == null ? '' : String(data.runtime_profile_id)}
+            onChange={function (event) { chooseProfile(event.target.value); }} style={F.full}
+            disabled={!workspaceId || profilesLoading}>
+            <option value="">平台默认运行时（不使用工作区配置）</option>
+            {selectableProfiles.filter(function (profile) { return profile.enabled || String(profile.id) === String(data.runtime_profile_id); })
+              .map(function (profile) { return <option key={profile.id} value={profile.id} disabled={!profile.enabled}>
+                {profile.display_name + ' · ' + profile.runtime_type.toUpperCase() + (profile.enabled ? '' : ' · 已停用')}
+              </option>; })}
+          </select>
+          {!workspaceId ? <p style={F.hint}>当前未选择工作区。先在顶部切换到工作区，或从工作区设置中创建运行时配置。</p>
+            : profilesLoading ? <p style={F.hint}>正在读取工作区运行时配置…</p>
+              : profilesError ? <p role="alert" style={F.err}>工作区运行时配置读取失败：{profilesError}</p>
+                : profiles.length === 0 ? <p style={F.hint}>此工作区还没有运行时配置，可在工作区设置中添加。</p>
+                  : <p style={F.hint}>配置由工作区 daemon 解析并执行；选择后，任务会等待对应 profile 的 daemon 上线。</p>}
+        </div>
+
+        <div style={{ marginTop: 12 }}>
+          <label style={F.label} htmlFor="agent-task-executor">任务执行器</label>
+          <select id="agent-task-executor" aria-label="任务执行器"
+            value={data.runtime_registry_id == null ? '' : String(data.runtime_registry_id)}
+            onChange={function (e) { patch({ runtime_registry_id: e.target.value ? Number(e.target.value) : null }); }}
+            style={F.full} disabled={!!data.runtime_profile_id}>
+            <option value="">平台本机运行时（默认）</option>
+            {taskTargets.map(function (target) { return (
+              <option key={target.id} value={String(target.id)}>
+                {(target.machine_name || target.display_name || target.cli) + ' · ' + target.cli + (target.version ? ' · ' + target.version : '')}
+              </option>
+            ); })}
+            {data.runtime_registry_id != null && !taskTargets.some(function (target) { return target.id === Number(data.runtime_registry_id); }) &&
+              <option value={String(data.runtime_registry_id)} disabled>当前执行器离线或未就绪</option>}
+          </select>
+          <p style={F.hint}>{data.runtime_profile_id
+            ? '已由工作区运行时配置决定执行端；对应 daemon 离线时任务会排队等待，不会回退到其他执行器。'
+            : '仅“任务”运行绑定到所选机器；普通聊天仍使用 Agent 当前 CLI 配置。可选项必须是同一拥有者的在线 DSh/Codex 执行器。'}</p>
+          {!taskTargets.length && !data.runtime_profile_id ? <p style={F.hint}>暂无远程任务执行器。到“运行时”页注册本机执行器，并运行 daemon。</p> : null}
         </div>
       </div>
 
@@ -171,7 +359,7 @@ export function ExecutionSection({ data, patch }: { data: any; patch: (p: any) =
   return (
     <Section
       id="sec5" no={5} title="执行设置"
-      note="token 软/硬上限两列由 Agent 表承载、PUT 收录，因此可编辑；其余执行参数本表没有列，如实标未接入。"
+      note="设置本 Agent 单次运行的 token 预算。"
     >
       <div style={F.grid2}>
         <div>
@@ -186,23 +374,6 @@ export function ExecutionSection({ data, patch }: { data: any; patch: (p: any) =
         </div>
       </div>
 
-      <div style={{ marginTop: 10 }}>
-        <label style={F.label} htmlFor="agent-iofilter">IO 过滤（io_filter · 只读）</label>
-        <select id="agent-iofilter" aria-label="IO 过滤" value={data.io_filter || 'none'} disabled
-          style={Object.assign({}, F.full, { opacity: 0.75 })}>
-          <option value="none">none（不过滤）</option>
-          <option value="sanitize">sanitize（基础：入参去 shell 元字符）</option>
-          <option value="strict">strict（出参过 IO Schema）</option>
-        </select>
-        <p style={F.hint}>当前值来自 Agent 配置；IO 过滤暂不支持在此编辑。</p>
-      </div>
-
-      <Unwired>
-        并发上限 / 会话轮次上限 / 单步超时 / 重试次数 / ttl / retain：Agent 表无这些列
-        （并发与调度底座在控制面 `/api/control-plane/cluster`，ttl/retain 属执行契约 `/api/runtime/execution-contract`），
-        故本区不渲染输入框。
-      </Unwired>
-      <Unwired>io_filter：Agent 表有列、`GET` 会回显，但 `PUT /api/agents/{'{id}'}` 白名单未收录 —— 改了不会落库，因此只读。</Unwired>
     </Section>
   );
 }
@@ -212,7 +383,7 @@ export function GateSection({ data }: { data: any; patch: (p: any) => void; isNe
     <Section
       id="sec14" no={14} title="闸门"
       note="闸门加在状态转换层（动作者类型 × 目标状态），提示词契约不等于门禁；本区只如实呈现 Agent 行上的当前规则。"
-      extra={<span className="chip warn">只读 · PUT 未收录</span>}
+      extra={<span className="chip info">当前执行规则</span>}
     >
       <div>
         <label style={F.label} htmlFor="agent-gate-pre">前置校验（gate_pre_check · 入队前）</label>
@@ -230,9 +401,6 @@ export function GateSection({ data }: { data: any; patch: (p: any) => void; isNe
         <ReadRow label="IO 过滤" value={showValue(data.io_filter || 'none')} mono />
         <p style={F.hint}>IO 过滤与「执行参数」区是同一项设置，这里只读显示。</p>
       </div>
-      <Unwired>
-        前置校验 / 后置校验 / IO 过滤暂不支持修改，这里只读显示当前值。
-      </Unwired>
     </Section>
   );
 }

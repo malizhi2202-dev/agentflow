@@ -1,4 +1,5 @@
 """AgentProbe ORM 模型 — Agent 健康探针记录."""
+from time_utils import utcnow
 
 import datetime
 from sqlalchemy import String, Integer, DateTime, Text, ForeignKey
@@ -20,5 +21,5 @@ class AgentProbe(Base):
     # created_at 必须带索引：保留期清理按它过滤，无索引时每轮把全表扫两遍。
     # 2026-10-25 实测：54 万行、每 4 秒扫 ~108 万行，稳定占掉约 28% 单核且一条也删不掉。
     created_at: Mapped[datetime.datetime] = mapped_column(
-        DateTime, default=datetime.datetime.utcnow, index=True
+        DateTime, default=utcnow, index=True
     )

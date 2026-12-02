@@ -11,6 +11,7 @@ P1-16 并表：原先还有一张 `scheduling_queue`（编排实例队列）与�
 两套状态机、两处深度统计。现在统一到本表，用 `kind` 区分：
 `agent_task`（能力标签路由）与 `orchestration_instance`（`instance_id` 指向编排实例）。
 """
+from time_utils import utcnow
 
 import datetime
 import json
@@ -41,7 +42,7 @@ class SchedulerQueue(Base):
     status: Mapped[str] = mapped_column(String(16), default="queued", index=True)
     # queued | leased | done | failed
     enqueued_at: Mapped[datetime.datetime] = mapped_column(
-        DateTime, default=datetime.datetime.utcnow, index=True
+        DateTime, default=utcnow, index=True
     )
     started_at: Mapped[datetime.datetime | None] = mapped_column(DateTime, nullable=True)
     attempts: Mapped[int] = mapped_column(Integer, default=0)

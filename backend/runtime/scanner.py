@@ -29,10 +29,11 @@ def _read_instrumented(specs_dir: str) -> list[dict]:
         rt_file = os.path.join(path, 'runtime.jsonl')
         if os.path.exists(rt_file):
             try:
-                for line in open(rt_file):
-                    d = json.loads(line.strip())
-                    d['_source'] = 'instrumented'  # 标记来源
-                    events.append(d)
+                with open(rt_file, encoding="utf-8") as stream:
+                    for line in stream:
+                        d = json.loads(line.strip())
+                        d['_source'] = 'instrumented'  # 标记来源
+                        events.append(d)
             except Exception:
                 pass
     return events

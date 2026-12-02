@@ -142,6 +142,7 @@ export interface ReconcileEntry {
   status: string;
   drift_detected: boolean;
   message: string;
+  actor?: string;
   created_at: string;
 }
 
@@ -205,7 +206,18 @@ export const useControlPlane = create<ControlPlaneState>((set, get) => ({
   fetchReconcile: async () => {
     set({ loading: true });
     const result = await safeFetch('/api/control-plane/reconcile');
-    set({ reconcile: (result.ok && result.data ? (Array.isArray(result.data) ? result.data : (result.data.entries || [])) : []), loading: false });
+    const rows = result.ok && result.data
+      ? (Array.isArray(result.data) ? result.data : (result.data.entries || [])) : [];
+    set({ reconcile: rows.map((row: any, index: number) => ({
+      id: Number(row.id ?? index),
+      orchestration_id: Number(row.target_id ?? 0),
+      orchestration_name: String(row.target || row.target_type || 'Agent'),
+      status: String(row.result || row.status || 'unknown'),
+      drift_detected: !['success', 'ok', 'resolved'].includes(String(row.result || row.status || '').toLowerCase()),
+      message: String(row.detail || row.message || row.action || ''),
+      actor: String(row.user_name || row.user_id || '系统'),
+      created_at: String(row.timestamp || row.created_at || ''),
+    })), loading: false });
   },
 
   fetchCluster: async () => {
@@ -243,8 +255,8 @@ export const useControlPlane = create<ControlPlaneState>((set, get) => ({
     set({
       rsiError: null,
       rsiNotice: enabled
-        ? `已恢复「${rsiCategoryLabel(category)}」自动改进 · 审计记「自动体已恢复」`
-        : `已暂停「${rsiCategoryLabel(category)}」自动改进 · 审计记「自动体已暂停」· 存量在途不受影响`,
+        ? `已恢复「${rsiCategoryLabel(category)}」自动改进`
+        : `已暂停「${rsiCategoryLabel(category)}」自动改进`,
     });
     await get().fetchRsi();
     return out;
@@ -267,14 +279,14 @@ export const useControlPlane = create<ControlPlaneState>((set, get) => ({
       set({
         rsiError: null,
         rsiNotice: enabled
-          ? '全局总闸已恢复 · 一切类目重新可自动改进'
-          : '全局总闸已停用 · 转换层短路一切类目（存量在途不受影响）',
+          ? '全局总闸已恢复'
+          : '全局总闸已停用',
       });
       return out;
     }
     const categories = rows.map((s) => s.category).filter((c) => c !== 'global');
     if (categories.length === 0) {
-      const error = '未读到四类目（/api/rsi/switches 为空），总闸无法执行';
+      const error = '暂无自动改进类目，无法操作总闸';
       set({ rsiError: error, rsiNotice: null });
       return { ok: false, error };
     }
@@ -294,7 +306,7 @@ export const useControlPlane = create<ControlPlaneState>((set, get) => ({
       rsiError: null,
       rsiNotice: enabled
         ? `总闸已恢复：${categories.length} 类目自动改进同时启用`
-        : `总闸已停用：${categories.length} 类目自动改进同时暂停 · 存量在途不受影响 · 回归熔断一并停用（回滚转手工）`,
+        : `总闸已停用：${categories.length} 类目自动改进同时暂停`,
     });
     return { ok: true };
   },

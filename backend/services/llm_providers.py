@@ -1,6 +1,6 @@
 """LLM 提供者适配器模块 — 多 Provider 支持.
 
-支持: openai, ollama, anthropic, hermes, deepseek, gemini, codex
+支持: openai, ollama, anthropic, hermes, deepseek, gemini, codex, claude_code
 扩展: 新增 provider 只需实现 BaseProvider 并注册到 provider_registry.
 """
 
@@ -23,6 +23,7 @@ class BaseProvider(ABC):
         messages: list[dict[str, str]],
         api_key: str,
         model_name: str,
+        timeout_seconds: float | None = None,
     ) -> tuple[str, dict[str, Any]]:
         """调用 LLM 并返回 (reply_text, usage_dict).
 
@@ -36,7 +37,64 @@ class BaseProvider(ABC):
 # ──────────────────────────────────────────────
 
 
-class OpenAIProvider(BaseProvider):
+class NativeToolProvider:
+    """Function-calling transport for compatible chat-completion endpoints."""
+
+    def chat_with_tools(self, messages, api_key, model_name, options, tools,
+                        timeout_seconds: float | None = None):
+        payload = {"model": model_name, "messages": messages,
+                   "tools": tools, "tool_choice": "auto" if tools else "none"}
+        if "max_output_tokens" in options:
+            limit = options["max_output_tokens"]
+            if type(limit) is not int or not 1 <= limit <= 32768:
+                raise ValueError("max_output_tokens 必须为 1–32768 的整数")
+            payload["max_tokens"] = limit
+        if "temperature" in options:
+            temperature = options["temperature"]
+            if type(temperature) not in (int, float) or not 0 <= temperature <= 2:
+                raise ValueError("temperature 必须在 0–2 之间")
+            payload["temperature"] = temperature
+        headers = {"Content-Type": "application/json"}
+        if api_key:
+            headers["Authorization"] = f"Bearer {api_key}"
+        with httpx.Client(timeout=httpx.Timeout(_bounded_timeout(120.0, timeout_seconds))) as client:
+            response = client.post(f"{self.BASE_URL}/chat/completions", json=payload, headers=headers)
+            response.raise_for_status()
+            data = response.json()
+        choice = data["choices"][0]
+        if choice.get("finish_reason") in ("length", "content_filter"):
+            raise ValueError("模型回复被截断或拦截，未执行不完整的工具请求")
+        message = choice["message"]
+        calls = message.get("tool_calls") or []
+        if not isinstance(calls, list) or len(calls) > 32:
+            raise ValueError("模型工具请求数量或格式无效")
+        normalized, seen_ids = [], set()
+        for index, call in enumerate(calls):
+            if not isinstance(call, dict) or call.get("type", "function") != "function":
+                raise ValueError("模型工具请求类型无效")
+            function = call.get("function")
+            if not isinstance(function, dict) or not isinstance(function.get("name"), str) or not function["name"].strip():
+                raise ValueError("模型工具请求缺少功能名")
+            arguments = function.get("arguments", "{}")
+            if isinstance(arguments, str):
+                arguments = json.loads(arguments)
+            if not isinstance(arguments, dict):
+                raise ValueError("模型工具参数必须是对象")
+            call_id = call.get("id") or f"call_{index}"
+            if not isinstance(call_id, str) or call_id in seen_ids:
+                raise ValueError("模型工具请求标识重复或无效")
+            seen_ids.add(call_id)
+            normalized.append({"id": call_id, "type": "function", "function": {
+                "name": function["name"], "arguments": json.dumps(arguments, ensure_ascii=False)}})
+        content = message.get("content") or ""
+        if not isinstance(content, str) or (not content.strip() and not normalized):
+            raise ValueError("模型没有返回正文或工具请求")
+        usage = dict(data.get("usage") or {})
+        usage.update({"_native_tools": True, "tool_calls": normalized})
+        return content, usage
+
+
+class OpenAIProvider(NativeToolProvider, BaseProvider):
     """OpenAI / 兼容 API 提供者 (httpx 同步)."""
 
     BASE_URL = "https://api.openai.com/v1"
@@ -46,12 +104,13 @@ class OpenAIProvider(BaseProvider):
         messages: list[dict[str, str]],
         api_key: str,
         model_name: str,
+        timeout_seconds: float | None = None,
     ) -> tuple[str, dict[str, Any]]:
         headers = {"Content-Type": "application/json"}
         if api_key:
             headers["Authorization"] = f"Bearer {api_key}"
 
-        with httpx.Client(timeout=httpx.Timeout(60.0)) as client:
+        with httpx.Client(timeout=httpx.Timeout(_bounded_timeout(60.0, timeout_seconds))) as client:
             resp = client.post(
                 f"{self.BASE_URL}/chat/completions",
                 json={"model": model_name, "messages": messages},
@@ -65,7 +124,7 @@ class OpenAIProvider(BaseProvider):
         return reply, usage
 
 
-class OllamaProvider(BaseProvider):
+class OllamaProvider(NativeToolProvider, BaseProvider):
     """Ollama 本地提供者 (OpenAI 兼容 API)."""
 
     BASE_URL = "http://localhost:11434/v1"
@@ -75,11 +134,27 @@ class OllamaProvider(BaseProvider):
         messages: list[dict[str, str]],
         api_key: str,
         model_name: str,
+        timeout_seconds: float | None = None,
     ) -> tuple[str, dict[str, Any]]:
-        with httpx.Client(timeout=httpx.Timeout(120.0)) as client:
+        return self.chat_with_options(messages, api_key, model_name, {}, timeout_seconds)
+
+    def chat_with_options(self, messages, api_key, model_name, options,
+                          timeout_seconds: float | None = None):
+        payload = {"model": model_name, "messages": messages}
+        if "max_output_tokens" in options:
+            limit = options["max_output_tokens"]
+            if type(limit) is not int or not 1 <= limit <= 32768:
+                raise ValueError("max_output_tokens 必须为 1–32768 的整数")
+            payload["max_tokens"] = limit
+        if "temperature" in options:
+            temperature = options["temperature"]
+            if not isinstance(temperature, (int, float)) or not 0 <= temperature <= 2:
+                raise ValueError("temperature 必须在 0–2 之间")
+            payload["temperature"] = temperature
+        with httpx.Client(timeout=httpx.Timeout(_bounded_timeout(120.0, timeout_seconds))) as client:
             resp = client.post(
                 f"{self.BASE_URL}/chat/completions",
-                json={"model": model_name, "messages": messages},
+                json=payload,
             )
             resp.raise_for_status()
             data = resp.json()
@@ -102,6 +177,7 @@ class AnthropicProvider(BaseProvider):
         messages: list[dict[str, str]],
         api_key: str,
         model_name: str,
+        timeout_seconds: float | None = None,
     ) -> tuple[str, dict[str, Any]]:
         try:
             from anthropic import Anthropic
@@ -123,7 +199,11 @@ class AnthropicProvider(BaseProvider):
             else:
                 chat_messages.append({"role": m["role"], "content": m["content"]})
 
-        client = Anthropic(api_key=api_key)
+        client_options = {"api_key": api_key}
+        if timeout_seconds is not None:
+            client_options["timeout"] = _bounded_timeout(600.0, timeout_seconds)
+            client_options["max_retries"] = 0
+        client = Anthropic(**client_options)
         kwargs: dict[str, Any] = {
             "model": model_name,
             "messages": chat_messages,
@@ -160,13 +240,14 @@ class HermesProvider(BaseProvider):
         messages: list[dict[str, str]],
         api_key: str,
         model_name: str,
+        timeout_seconds: float | None = None,
     ) -> tuple[str, dict[str, Any]]:
         base_url = os.environ.get("HERMES_ENDPOINT", "http://localhost:8080")
         headers = {"Content-Type": "application/json"}
         if api_key:
             headers["Authorization"] = f"Bearer {api_key}"
 
-        with httpx.Client(timeout=httpx.Timeout(120.0)) as client:
+        with httpx.Client(timeout=httpx.Timeout(_bounded_timeout(120.0, timeout_seconds))) as client:
             resp = client.post(
                 f"{base_url}/v1/chat/completions",
                 json={"model": model_name, "messages": messages},
@@ -180,7 +261,7 @@ class HermesProvider(BaseProvider):
         return reply, usage
 
 
-class DeepSeekProvider(BaseProvider):
+class DeepSeekProvider(NativeToolProvider, BaseProvider):
     """DeepSeek 提供者 (OpenAI 兼容 API).
 
     端点: https://api.deepseek.com/v1
@@ -193,12 +274,13 @@ class DeepSeekProvider(BaseProvider):
         messages: list[dict[str, str]],
         api_key: str,
         model_name: str,
+        timeout_seconds: float | None = None,
     ) -> tuple[str, dict[str, Any]]:
         headers = {"Content-Type": "application/json"}
         if api_key:
             headers["Authorization"] = f"Bearer {api_key}"
 
-        with httpx.Client(timeout=httpx.Timeout(120.0)) as client:
+        with httpx.Client(timeout=httpx.Timeout(_bounded_timeout(120.0, timeout_seconds))) as client:
             resp = client.post(
                 f"{self.BASE_URL}/chat/completions",
                 json={"model": model_name, "messages": messages},
@@ -224,6 +306,7 @@ class GeminiProvider(BaseProvider):
         messages: list[dict[str, str]],
         api_key: str,
         model_name: str,
+        timeout_seconds: float | None = None,
     ) -> tuple[str, dict[str, Any]]:
         try:
             import google.generativeai as genai
@@ -259,7 +342,11 @@ class GeminiProvider(BaseProvider):
         )
 
         chat_session = model.start_chat(history=history)
-        response = chat_session.send_message(current_message)
+        send_options = ({"request_options": {
+            "timeout": _bounded_timeout(300.0, timeout_seconds), "retry": None,
+        }}
+                        if timeout_seconds is not None else {})
+        response = chat_session.send_message(current_message, **send_options)
 
         reply = response.text
         usage = {
@@ -284,12 +371,13 @@ class CodexProvider(BaseProvider):
         messages: list[dict[str, str]],
         api_key: str,
         model_name: str,
+        timeout_seconds: float | None = None,
     ) -> tuple[str, dict[str, Any]]:
         headers = {"Content-Type": "application/json"}
         if api_key:
             headers["Authorization"] = f"Bearer {api_key}"
 
-        with httpx.Client(timeout=httpx.Timeout(180.0)) as client:
+        with httpx.Client(timeout=httpx.Timeout(_bounded_timeout(180.0, timeout_seconds))) as client:
             resp = client.post(
                 f"{self.BASE_URL}/chat/completions",
                 json={"model": model_name, "messages": messages},
@@ -319,6 +407,16 @@ provider_registry: dict[str, type[BaseProvider]] = {
 
 SUPPORTED_PROVIDERS = frozenset(provider_registry.keys())
 
+
+def _bounded_timeout(default_seconds: float, requested_seconds: float | None) -> float:
+    """Respect each adapter's normal cap while honoring a shorter run deadline."""
+    if requested_seconds is None:
+        return float(default_seconds)
+    requested = float(requested_seconds)
+    if requested <= 0:
+        raise ValueError("模型请求剩余时限必须大于 0")
+    return min(float(default_seconds), requested)
+
 # 本地已部署 CLI 通道的 provider 名（不落平台凭据，凭据留在运行时机器上）。
 # RULINGS 10-15：Provider / Base URL / Agent 级 API Key 旧宇宙已裁撤，
 # 新建 Agent 的 provider 由运行时推导（CLI 运行时 → 'cli'），表单不再让人选。
@@ -328,18 +426,23 @@ CLI_PROVIDER = "cli"
 def get_provider(name: str, runtime: str | None = None) -> BaseProvider:
     """根据名称获取提供者实例.
 
-    `runtime` 只对 `cli` 通道有意义：Agent 的运行时是 dsh / hermes 时，模型调用
-    必须落到**这个** CLI 上；运行时不在白名单里就报错，绝不静默改用全局默认 CLI
-    代跑（那等于换了一个模型通道却不告诉任何人）。
+    CLI 运行时是 Agent 的实际执行目标：当 Agent runtime 属于本地 CLI 白名单，
+    即使旧记录的 provider 列仍是 Ollama 等已知通道，也必须落到**这个** CLI 上。
+    runtime=cli 之外的通道仍按 provider 字段选择；未指定 runtime 的 cli 通道才回退
+    到全局 RSI_CLI_PROVIDER。
 
     Raises:
         ValueError: 未知的 provider 名称 / cli 通道无法落到该运行时.
     """
     key = (name or "").strip().lower()
+    kind = (runtime or "").strip().lower().replace("-", "_")
+    # Runtime wins for CLI agents, including legacy DB rows that still store a
+    # vendor provider such as `ollama`. Otherwise the UI can say Codex while
+    # ChatService silently sends the prompt to a different local/server model.
+    from services.cli_provider import CLI_KINDS, CliProvider
+    if kind in CLI_KINDS and key in (SUPPORTED_PROVIDERS | {CLI_PROVIDER}):
+        return CliProvider(kind=kind)
     if key == CLI_PROVIDER:
-        from services.cli_provider import CLI_KINDS, CliProvider
-
-        kind = (runtime or "").strip().lower().replace("-", "_")
         if not kind:
             return CliProvider()          # 未指定运行时：沿用全局 RSI_CLI_PROVIDER
         if kind not in CLI_KINDS:

@@ -1,7 +1,9 @@
 [Unit]
 Description=AgentFlow backend API (0.0.0.0:8000)
-After=network.target agentflow-mysql.service
+After=network.target agentflow-mysql.service agentflow-redis.service
 Requires=agentflow-mysql.service
+Wants=agentflow-redis.service
+PartOf=agentflow.target
 
 [Service]
 Type=simple

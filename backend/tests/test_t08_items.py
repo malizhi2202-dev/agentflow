@@ -41,7 +41,7 @@ class TestSquadAssign(AuthHarness, unittest.TestCase):
         self.assertEqual(body["leader_task"]["assignee_kind"], "agent")
         self.assertEqual(body["leader_task"]["assignee_id"], str(self.leader_id))
         self.assertEqual(body["leader_task"]["parent_id"], self.task.id)
-        self.assertEqual(body["task"]["assignee_kind"], "squad")
+        self.assertEqual(body["task"]["assignee_kind"], "team")
 
     def test_repeat_assign_is_deduped(self):
         c = self.client("alice")
@@ -65,6 +65,63 @@ class TestSquadAssign(AuthHarness, unittest.TestCase):
                                       json={"assignee_kind": "squad", "assignee_id": "no-such"})
         self.assertEqual(r.status_code, 404, r.text)
 
+    def test_team_member_can_assign_own_task_to_joined_team(self):
+        from models.teams import Team, TeamMember
+        self.db.get(Agent, self.leader_id).visibility = "public"
+        team = Team(slug="joined", name="Joined", owner_user_id="root",
+                    leader_agent_id=self.leader_id)
+        self.db.add(team)
+        self.db.flush()
+        self.db.add(TeamMember(team_id=team.id, user_id="alice", role="member"))
+        self.db.commit()
+        response = self.client("alice").post(f"/api/tasks/{self.task.id}/assign",
+            json={"assignee_kind": "team", "assignee_id": str(team.id), "start": False})
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json()["leader_task"]["assignee_id"], str(self.leader_id))
+
+    def test_team_member_cannot_dispatch_another_owners_private_leader(self):
+        from models.teams import Team, TeamMember
+        team = Team(slug="private-leader", name="Private leader", owner_user_id="root",
+                    leader_agent_id=self.leader_id)
+        self.db.add(team)
+        self.db.flush()
+        self.db.add(TeamMember(team_id=team.id, user_id="alice", role="member"))
+        self.db.commit()
+
+        response = self.client("alice").post(f"/api/tasks/{self.task.id}/assign",
+            json={"assignee_kind": "team", "assignee_id": str(team.id), "start": False})
+
+        self.assertEqual(response.status_code, 400, response.text)
+        self.assertIn("Leader", response.json()["detail"])
+        self.assertEqual(self.db.query(WorkItem).filter(WorkItem.parent_id == self.task.id).count(), 0)
+
+    def test_team_nonmember_and_viewer_cannot_assign(self):
+        from models.teams import Team, TeamMember
+        team = Team(slug="private", name="Private", owner_user_id="root",
+                    leader_agent_id=self.leader_id)
+        self.db.add(team)
+        self.db.commit()
+        for role in (None, "view"):
+            if role:
+                self.db.add(TeamMember(team_id=team.id, user_id="alice", role=role))
+                self.db.commit()
+            response = self.client("alice").post(f"/api/tasks/{self.task.id}/assign",
+                json={"assignee_kind": "team", "assignee_id": str(team.id), "start": False})
+            self.assertEqual(response.status_code, 400, response.text)
+        self.assertEqual(self.db.query(WorkItem).filter(WorkItem.parent_id == self.task.id).count(), 0)
+
+    def test_foreign_private_squad_is_hidden_even_when_archived(self):
+        team = ts._squad(self.db, "code-review")
+        ts.add_member(self.db, team, "root")
+        ts.transfer_owner(self.db, team, "root", confirm=True)
+        ts.remove_member(self.db, team, "alice")
+        for archived in (False, True):
+            if archived:
+                ts.archive_squad(self.db, team)
+            response = self.client("alice").post(f"/api/tasks/{self.task.id}/assign",
+                json={"assignee_kind": "squad", "assignee_id": "code-review"})
+            self.assertEqual(response.status_code, 404, response.text)
+
     def test_member_assign_still_works(self):
         r = self.client("alice").post(f"/api/tasks/{self.task.id}/assign",
                                       json={"assignee_kind": "member", "assignee_id": "alice"})
@@ -72,6 +129,33 @@ class TestSquadAssign(AuthHarness, unittest.TestCase):
         self.assertEqual(r.json()["task"]["assignee_kind"], "member")
         # 不该凭空造 leader 任务
         self.assertEqual(self.db.query(WorkItem).filter(WorkItem.is_leader_task == 1).count(), 0)
+
+    def test_clear_assignee(self):
+        c = self.client("alice")
+        initial_revision = self.task.revision
+        assigned = c.post(f"/api/tasks/{self.task.id}/assign",
+                          json={"assignee_kind": "member", "assignee_id": "alice",
+                                "expected_revision": initial_revision})
+        self.assertEqual(assigned.status_code, 200, assigned.text)
+        assigned_task = assigned.json()["task"]
+        self.assertEqual(assigned_task["revision"], initial_revision + 1)
+        cleared = c.post(f"/api/tasks/{self.task.id}/assign",
+                         json={"assignee_kind": None, "assignee_id": None,
+                               "expected_revision": assigned_task["revision"]})
+        self.assertEqual(cleared.status_code, 200, cleared.text)
+        cleared_task = cleared.json()["task"]
+        self.assertEqual(cleared_task["revision"], assigned_task["revision"] + 1)
+        self.assertIsNone(cleared_task["assignee_kind"])
+        self.assertIsNone(cleared_task["assignee_id"])
+
+        stale = c.post(f"/api/tasks/{self.task.id}/assign",
+                       json={"assignee_kind": "member", "assignee_id": "alice",
+                             "expected_revision": assigned_task["revision"]})
+        self.assertEqual(stale.status_code, 409, stale.text)
+        self.db.refresh(self.task)
+        self.assertEqual(self.task.revision, cleared_task["revision"])
+        self.assertIsNone(self.task.assignee_kind)
+        self.assertIsNone(self.task.assignee_id)
 
 
 class TestSurfaceEditDelete(AuthHarness, unittest.TestCase):

@@ -3,6 +3,7 @@
 原状：`AlertService.alerts` 是模块单例里的一个 list，重启即丢、多副本各存各的、
 轮转只保留 500 条——「告警」这件事在数据库里没有任何痕迹，审计也接不上。
 """
+from time_utils import utcnow
 
 import datetime
 
@@ -25,7 +26,7 @@ class Alert(Base):
     entity_id: Mapped[int] = mapped_column(Integer, default=0, index=True)
     metadata_json: Mapped[str] = mapped_column(Text, default="{}")
     timestamp: Mapped[datetime.datetime] = mapped_column(
-        DateTime, default=datetime.datetime.utcnow, index=True
+        DateTime, default=utcnow, index=True
     )
     acknowledged: Mapped[int] = mapped_column(Integer, default=0, index=True)
     acknowledged_at: Mapped[datetime.datetime | None] = mapped_column(DateTime, nullable=True)

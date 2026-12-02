@@ -1,0 +1,7 @@
+.group-decisions { min-width: 0; }
+.group-decisions .group-field { display: grid; gap: var(--s2); margin: var(--s3) 0; min-width: 0; }
+.group-decisions .group-field select,
+.group-decisions .group-field textarea { width: 100%; min-width: 0; max-width: 100%; }
+.group-decisions form { margin-bottom: var(--s4); }
+.group-decisions blockquote { margin: var(--s3) 0; padding: var(--s2) var(--s3); border-left: 3px solid var(--border); color: var(--text-muted); overflow-wrap: anywhere; max-height: 140px; overflow: auto; white-space: pre-wrap; }
+.group-decisions .group-work-list { margin-top: var(--s3); }

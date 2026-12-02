@@ -1,0 +1,31 @@
+
+ RUN  v2.1.9 /home/malizhi/ai/agentflow/frontend
+
+stdout | src/__tests__/group-decisions.test.tsx > 群决定资料页 > 打开撤销确认后后台版本变化，仍提交打开时版本让服务器CAS拦截
+[requestDedup] all cache cleared
+
+ ❯ src/__tests__/group-decisions.test.tsx (8 tests | 1 failed | 7 skipped) 256ms
+   × 群决定资料页 > 打开撤销确认后后台版本变化，仍提交打开时版本让服务器CAS拦截 255ms
+     → expected 2 to be 1 // Object.is equality
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/__tests__/group-decisions.test.tsx > 群决定资料页 > 打开撤销确认后后台版本变化，仍提交打开时版本让服务器CAS拦截
+AssertionError: expected 2 to be 1 // Object.is equality
+
+- Expected
++ Received
+
+- 1
++ 2
+
+ ❯ src/__tests__/group-decisions.test.tsx:22:465
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 7 skipped (8)
+   Start at  15:21:08
+   Duration  2.07s (transform 279ms, setup 128ms, collect 405ms, tests 256ms, environment 744ms, prepare 72ms)
+

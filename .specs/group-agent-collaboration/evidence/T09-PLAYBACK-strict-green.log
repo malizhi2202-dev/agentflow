@@ -1,0 +1,11 @@
+
+ RUN  v2.1.9 /home/malizhi/ai/agentflow/frontend
+
+ ✓ src/__tests__/group-media-playback.test.tsx (7 tests) 650ms
+   ✓ 群音视频附件原生回放 > 音频视频均有controls和metadata预加载，长文件不自动播放，保留下载及未分析标识 342ms
+
+ Test Files  1 passed (1)
+      Tests  7 passed (7)
+   Start at  14:46:42
+   Duration  4.51s (transform 111ms, setup 199ms, collect 540ms, tests 650ms, environment 1.99s, prepare 100ms)
+

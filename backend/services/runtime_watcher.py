@@ -5,6 +5,7 @@ P1-7：已读行数与「谁在扫」都搬进了库：
   不会把同一批记录再导一遍；
 - 扫描本身受 `runtime-watcher` 租约保护——多副本只有一个在扫，其余待命。
 """
+from time_utils import utcnow
 
 import os
 import json
@@ -82,11 +83,11 @@ def _import_lines(rt_file: str, lines: list[str], change_id: str):
     for line in lines:
         try:
             rec = json.loads(line.strip())
-            ts_str = rec.get("timestamp", datetime.datetime.utcnow().isoformat())
+            ts_str = rec.get("timestamp", utcnow().isoformat())
             try:
                 ts = datetime.datetime.fromisoformat(ts_str)
             except Exception:
-                ts = datetime.datetime.utcnow()
+                ts = utcnow()
             tokens = rec.get("tokens_input", 0) + rec.get("tokens_output", 0)
             m = SessionMetric(
                 session_id=f"rt-{change_id}-{ts.timestamp()}",

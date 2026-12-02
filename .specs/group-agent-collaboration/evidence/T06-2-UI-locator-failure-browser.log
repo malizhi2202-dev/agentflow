@@ -1,0 +1,13 @@
+
+warn - The `content` option in your Tailwind CSS configuration is missing or empty.
+warn - Configure your content sources or your generated CSS will be missing styles.
+warn - https://tailwindcss.com/docs/content-configuration
+PASS real-author-only-controls-and-backend-denial
+locator.waitFor: Error: strict mode violation: getByText('工作 #1', { exact: true }).locator('..').locator('..').getByText('已接单 · 排队中', { exact: true }) resolved to 2 elements:
+    1) <span class="chip ">已接单 · 排队中</span> aka getByText('已接单 · 排队中').first()
+    2) <span class="group-muted">已接单 · 排队中</span> aka getByText('已接单 · 排队中').nth(1)
+
+Call log:
+  - waiting for getByText('工作 #1', { exact: true }).locator('..').locator('..').getByText('已接单 · 排队中', { exact: true }) to be visible
+
+    at main (/home/malizhi/ai/agentflow/.specs/group-agent-collaboration/evidence/T06-2-UI-real-e2e-browser.cjs:111:461)

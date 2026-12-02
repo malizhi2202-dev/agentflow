@@ -7,6 +7,8 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import ChatWindow, { type Message } from '../components/ChatWindow';
 import ChannelConfigComponent from '../components/ChannelConfig';
 import { useChat } from '../stores/chat';
+import { useAuth } from '../stores/auth';
+import { flushImmediateEffects } from './flush-immediate-effects';
 
 globalThis.fetch = vi.fn();
 const mockFetch = globalThis.fetch as any;
@@ -116,8 +118,9 @@ describe('ChannelConfig — 异常操作', () => {
   });
 
   // FT-33: 切换渠道类型 → 清空已填凭证
-  it('resets credentials when switching channel type', () => {
+  it('resets credentials when switching channel type', async () => {
     render(<ChannelConfigComponent agentId={1} />);
+    await flushImmediateEffects(mockFetch);
     fireEvent.click(screen.getByText('添加渠道'));
     const select = screen.getByRole('combobox');
     // 先切到 SMTP → 切回飞书
@@ -192,6 +195,8 @@ describe('ChannelConfig — 异常操作', () => {
 describe('chat store — 竞态 + 异常', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    useAuth.setState({ currentUser: null });
+    useAuth.setState({ currentUser: { id: 'admin', name: 'admin', role: 'admin' } as any });
     useChat.setState({
       conversations: [],
       currentConversationId: null,

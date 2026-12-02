@@ -4,9 +4,11 @@
  * 覆盖：在线/离线状态、模型目录「不可读」与「有模型」两态、私有不给外人看到按钮、
  * 置为公开打对端点并刷新、空态给下一步动作。
  */
-import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
+import { act, cleanup, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import Runtimes from '../pages/Runtimes';
+import { useAuth } from '../stores/auth';
+import { useRuntimes } from '../stores/runtimes';
 import { invalidateCache } from '../utils/requestDedup';
 
 const ROW = (over: Partial<any> = {}) => ({
@@ -41,17 +43,118 @@ const BASE = {
 };
 
 afterEach(() => {
+  cleanup();
   vi.unstubAllGlobals();
   invalidateCache();
+  useAuth.setState({ isAdmin: true });
+});
+
+beforeEach(() => {
+  useAuth.setState({ isAdmin: true });
 });
 
 describe('运行时发现区块', () => {
+  it('单个运行时用量按日、Agent、小时读取，成本与未计价用量分开', async () => {
+    const tokenFields = { input_tokens: 12, output_tokens: 4, cache_read_tokens: 3,
+      cache_write_tokens: 0, cost_usd_ticks: 0, uncosted_input_tokens: 12,
+      uncosted_output_tokens: 4, uncosted_cache_read_tokens: 3,
+      uncosted_cache_write_tokens: 0 };
+    const calls = mockApi({
+      ...BASE,
+      'GET /api/runtimes': { body: { runtimes: [ROW()] } },
+      'GET /api/runtimes/1/usage': { body: [{ runtime_id: '1', date: '2026-11-28',
+        provider: 'cli', model: 'headless', ...tokenFields }] },
+      'GET /api/runtimes/1/usage/by-agent': { body: [{ agent_id: '23', provider: 'cli',
+        model: 'headless', task_count: 1, ...tokenFields }] },
+      'GET /api/runtimes/1/usage/by-hour': { body: [{ hour: 8, model: 'headless',
+        task_count: 1, ...tokenFields }] },
+    });
+    render(<Runtimes />);
+    fireEvent.click(await screen.findByRole('button', { name: '查看ws hermes用量' }));
+    const detail = await screen.findByRole('region', { name: '运行时用量详情' });
+    await waitFor(() => expect(within(detail).getByText('2026-11-28')).toBeInTheDocument());
+    expect(within(detail).getAllByText('未计价 token').length).toBeGreaterThan(0);
+    expect(calls.filter((call) => call.url.startsWith('/api/runtimes/1/usage')).length).toBe(3);
+    fireEvent.click(within(detail).getByRole('tab', { name: '按 Agent' }));
+    expect(within(detail).getByText('Agent #23')).toBeInTheDocument();
+    fireEvent.click(within(detail).getByRole('tab', { name: '按小时' }));
+    expect(within(detail).getByText('08:00')).toBeInTheDocument();
+    fireEvent.change(within(detail).getByLabelText('用量时间范围'), { target: { value: '7' } });
+    await waitFor(() => expect(calls.some((call) => call.url.includes('days=7'))).toBe(true));
+  });
+
+  it('普通成员只请求运行时注册表，不加载全局会话观测', async () => {
+    const calls: string[] = [];
+    const pending: Array<{ url: string; resolve: (response: Response) => void }> = [];
+    vi.stubGlobal('fetch', vi.fn((url: string) => new Promise<Response>((resolve) => {
+      calls.push(url);
+      pending.push({ url, resolve });
+    })));
+    useAuth.setState({ isAdmin: false });
+    invalidateCache();
+    render(<Runtimes />);
+    await waitFor(() => expect(pending).toHaveLength(2));
+    await act(async () => {
+      for (const request of pending) {
+        const body = request.url === '/api/runtimes'
+          ? { runtimes: [ROW()] }
+          : { executors: [] };
+        const response: any = {
+          ok: true, status: 200, headers: new Map(), json: async () => body,
+          text: async () => JSON.stringify(body),
+        };
+        response.clone = () => response;
+        request.resolve(response as Response);
+      }
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(await screen.findByText(/ws · hermes/)).toBeInTheDocument();
+    expect(calls.some((url) => url.startsWith('/api/runtimes'))).toBe(true);
+    expect(screen.getByRole('region', { name: '执行环境 · 自动发现' })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: '运行时会话' })).toBeNull();
+    expect(useRuntimes.getState().registryLoading).toBe(false);
+    expect(useRuntimes.getState().executorsLoading).toBe(false);
+    expect(calls.some((url) => url.startsWith('/api/runtime/'))).toBe(false);
+  });
+
+  it('创建本机执行器后只在创建结果中展示一次性凭据', async () => {
+    const calls = mockApi({
+      ...BASE,
+      'GET /api/runtimes': { body: { runtimes: [] } },
+      'GET /api/runtimes/executors': { body: { executors: [] } },
+      'POST /api/runtimes/executors': { status: 201, body: {
+        executor: { id: 'exec-1', name: '我的工作站', machine_id: 'afx-1', revoked: false },
+        token: 'afex-once-secret',
+      } },
+    });
+    invalidateCache();
+    render(<Runtimes />);
+    fireEvent.change(await screen.findByLabelText('执行器名称'), { target: { value: '我的工作站' } });
+    fireEvent.click(screen.getByRole('button', { name: '注册本机执行器' }));
+    await screen.findByText(/afex-once-secret/);
+    expect(calls.find((c) => c.method === 'POST' && c.url === '/api/runtimes/executors')?.body)
+      .toEqual({ name: '我的工作站' });
+    expect(screen.getByText(/远程任务执行尚未就绪/)).toBeInTheDocument();
+  });
+
   it('无记录 → 空态给出启动 daemon 的下一步', async () => {
     mockApi({ ...BASE, 'GET /api/runtimes': { body: { runtimes: [] } } });
     invalidateCache();
     render(<Runtimes />);
     await waitFor(() => expect(screen.getByText(/还没有运行时上报/)).toBeInTheDocument());
     expect(screen.getByRole('region', { name: '执行环境 · 自动发现' })).toBeInTheDocument();
+  });
+
+  it('daemon 上报 DSh/Codex 执行协议后显示任务派发已就绪', async () => {
+    mockApi({
+      ...BASE,
+      'GET /api/runtimes': { body: { runtimes: [ROW({ cli: 'codex', task_execution_ready: true,
+        executor_id: 'exec-1', executor_active: true, capabilities: ['task_execute_v1'] })] } },
+    });
+    invalidateCache();
+    render(<Runtimes />);
+    expect(await screen.findByText('远程任务执行已就绪')).toBeInTheDocument();
+    expect(screen.getByText(/项目仓库隔离检出与 diff 审阅仍未接通/)).toBeInTheDocument();
   });
 
   it('在线行：机器·CLI / 协议族 / 状态 / 模型不可读 / 私有 / 绑定数', async () => {
@@ -120,6 +223,23 @@ describe('运行时发现区块', () => {
     });
     // 写后重读：GET 至少两次（初次 + 写后）
     await waitFor(() => expect(calls.filter(c => c.method === 'GET' && c.url === '/api/runtimes').length).toBeGreaterThanOrEqual(2));
+  });
+
+  it('owner 可在运行时列表重命名并选择整机范围', async () => {
+    const calls = mockApi({
+      ...BASE,
+      'GET /api/runtimes': { body: { runtimes: [ROW()] } },
+      'PATCH /api/runtimes/1': { body: { ok: true, custom_name: '开发机', updated: 1 } },
+    });
+    render(<Runtimes />);
+    fireEvent.click(await screen.findByRole('button', { name: '重命名ws hermes' }));
+    fireEvent.change(screen.getByLabelText('运行时新名称'), { target: { value: '开发机' } });
+    fireEvent.click(screen.getByLabelText('应用到此机器的所有运行时'));
+    fireEvent.click(screen.getByRole('button', { name: '保存名称' }));
+    await waitFor(() => expect(calls.find((call) => call.method === 'PATCH')?.body)
+      .toEqual({ custom_name: '开发机', apply_to_machine: true }));
+    await waitFor(() => expect(calls.filter((call) => call.url === '/api/runtimes').length)
+      .toBeGreaterThanOrEqual(2));
   });
 
   it('可见性失败时原样透传后端 detail', async () => {

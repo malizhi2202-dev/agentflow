@@ -10,6 +10,7 @@ import { render, screen, fireEvent, waitFor, within } from '@testing-library/rea
 import Workbench from '../pages/Workbench';
 import { useChanges, type ChangeItem } from '../stores/changes';
 import { invalidateCache } from '../utils/requestDedup';
+import { flushImmediateEffects } from './flush-immediate-effects';
 
 function change(id: string, updated_at: string, extra: Partial<ChangeItem> = {}): ChangeItem {
   return {
@@ -39,9 +40,23 @@ describe('工作台 · 变更总览', () => {
   });
   afterEach(() => { vi.unstubAllGlobals(); invalidateCache(); });
 
+  it('工作台场景入口使用当前导航，项目不要求绑定 Agent 或工作流', async () => {
+    stubFetch({ changes: [], summary: null });
+    const onNavigate = vi.fn();
+    render(<Workbench onNavigate={onNavigate} />);
+    await flushImmediateEffects(globalThis.fetch as any);
+    expect(screen.getByText(/项目、Agent 和场景/)).toBeInTheDocument();
+    expect(screen.getByText(/创建项目后，可以在项目里组织任务和成员/)).toBeInTheDocument();
+    fireEvent.click(screen.getByText('场景').closest('button')!);
+    expect(onNavigate).toHaveBeenCalledWith('orchestration');
+    fireEvent.click(screen.getByRole('button', { name: /创建场景/ }));
+    expect(onNavigate).toHaveBeenLastCalledWith('orchestration');
+  });
+
   it('渲染统计卡/五句主线/进行中卡/全部变更表，并按最近活动排序', async () => {
     stubFetch({ changes: [change('old', '2026-11-01'), change('new', '2026-11-09')], summary: null });
     render(<Workbench />);
+    fireEvent.click(screen.getByRole('button', { name: '打开历史变更' }));
     await waitFor(() => expect(screen.getByText('全部变更')).toBeInTheDocument());
     // 4 张统计卡
     const stats = within(screen.getByLabelText('工作台指标'));
@@ -61,6 +76,7 @@ describe('工作台 · 变更总览', () => {
   it('点表格行打开只读变更详情', async () => {
     stubFetch({ changes: [change('new', '2026-11-09')], summary: null });
     render(<Workbench />);
+    fireEvent.click(screen.getByRole('button', { name: '打开历史变更' }));
     const table = await screen.findByRole('table');
     fireEvent.click(within(table).getAllByRole('row')[1]);
     expect(screen.getByLabelText('变更详情')).toBeInTheDocument();
@@ -70,6 +86,7 @@ describe('工作台 · 变更总览', () => {
   it('无变更时显示空态而非伪造卡片或表格', async () => {
     stubFetch({ changes: [], summary: null });
     render(<Workbench />);
+    fireEvent.click(screen.getByRole('button', { name: '打开历史变更' }));
     await waitFor(() => expect(screen.getByRole('status').textContent).toContain('暂无变更'));
     expect(screen.queryByRole('table')).toBeNull();
   });
@@ -77,6 +94,7 @@ describe('工作台 · 变更总览', () => {
   it('请求失败时显示失败原因并可重试', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, status: 500, headers: new Map(), json: async () => ({}), text: async () => '' } as any)));
     render(<Workbench />);
+    fireEvent.click(screen.getByRole('button', { name: '打开历史变更' }));
     await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('加载失败'));
     expect(screen.getByRole('button', { name: '重试' })).toBeInTheDocument();
   });

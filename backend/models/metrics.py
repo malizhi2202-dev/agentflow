@@ -1,4 +1,5 @@
 """监控指标 ORM 模型 — 会话级 + 工具调用级 + Agent级."""
+from time_utils import utcnow
 import datetime
 from sqlalchemy import String, Integer, DateTime, Text
 from sqlalchemy.orm import Mapped, mapped_column
@@ -18,7 +19,7 @@ class MetricRaw(Base):
     tool_hit_count: Mapped[int] = mapped_column(Integer, default=0)
     execution_time_ms: Mapped[int] = mapped_column(Integer, default=0)
     status: Mapped[str] = mapped_column(String(16), default="success")
-    timestamp: Mapped[datetime.datetime] = mapped_column(DateTime, default=datetime.datetime.utcnow)
+    timestamp: Mapped[datetime.datetime] = mapped_column(DateTime, default=utcnow)
 
     def to_dict(self) -> dict:
         return {
@@ -48,7 +49,7 @@ class SessionMetric(Base):
     tool_calls: Mapped[int] = mapped_column(Integer, default=0)  # 工具调用次数
     status: Mapped[str] = mapped_column(String(16), default="success")
     error_msg: Mapped[str] = mapped_column(Text, default="")
-    timestamp: Mapped[datetime.datetime] = mapped_column(DateTime, default=datetime.datetime.utcnow)
+    timestamp: Mapped[datetime.datetime] = mapped_column(DateTime, default=utcnow)
 
     def to_dict(self) -> dict:
         return {

@@ -1,0 +1,213 @@
+
+> agentflow@0.1.0 test
+> vitest run group-messages.test.tsx group-members.test.tsx ConversationCenter.test.tsx chat-store.test.ts chat-request-isolation.test.ts
+
+
+ RUN  v2.1.9 /home/malizhi/ai/agentflow/frontend
+
+stdout | src/__tests__/group-messages.test.tsx > 群消息入口 > 选择群显示真实作者和消息正文，并提供群消息输入
+[requestDedup] all cache cleared
+[requestDedup] new fetch: GET workspace:7 /api/agents
+[requestDedup] new fetch: GET workspace:7 /api/runtimes
+
+stdout | src/__tests__/group-messages.test.tsx > 群消息入口 > 发送消息只走群入口，不自报作者，并携带幂等键
+[requestDedup] all cache cleared
+[requestDedup] new fetch: GET workspace:7 /api/agents
+[requestDedup] new fetch: GET workspace:7 /api/runtimes
+
+stdout | src/__tests__/group-messages.test.tsx > 群消息入口 > 后台不标已读；阅读较早位置时新消息不抢滚动，回最新后再标已读
+[requestDedup] all cache cleared
+[requestDedup] new fetch: GET workspace:7 /api/agents
+[requestDedup] new fetch: GET workspace:7 /api/runtimes
+
+stdout | src/__tests__/group-messages.test.tsx > 结构化提及与中文输入 > 搜索候选并按 Enter 选择，发送成员ID和引用ID而非猜作者
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-messages.test.tsx > 结构化提及与中文输入 > 未授权Agent不可选；所有人与单独提及互斥；Escape返回输入
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-messages.test.tsx > 结构化提及与中文输入 > 输入法选字及Shift+Enter不会发送，组合结束后的Enter才发送
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-messages.test.tsx > 群消息持久化与游标 > 网络失败重试保持同一个client key和内容，事件补查后也不重复
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-messages.test.tsx > 群消息持久化与游标 > 网络未确认可放弃冻结草稿，放弃不发请求且重新编辑采用新key
+[requestDedup] all cache cleared
+[requestDedup] new fetch: GET workspace:7 /api/agents
+[requestDedup] new fetch: GET workspace:7 /api/runtimes
+
+stdout | src/__tests__/group-messages.test.tsx > 群消息持久化与游标 > 明确4xx拒绝后能放弃并编辑，不显示网络结果不明提示
+[requestDedup] all cache cleared
+[requestDedup] new fetch: GET workspace:7 /api/agents
+[requestDedup] new fetch: GET workspace:7 /api/runtimes
+
+stdout | src/__tests__/group-messages.test.tsx > 群消息持久化与游标 > 超时待确认经过成员页往返仍沿用原key重试
+[requestDedup] all cache cleared
+[requestDedup] new fetch: GET workspace:7 /api/agents
+[requestDedup] new fetch: GET workspace:7 /api/runtimes
+
+stdout | src/__tests__/group-messages.test.tsx > 群消息持久化与游标 > 切群和清空内存模拟刷新后，从会话存储恢复原草稿与key
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-messages.test.tsx > 群消息持久化与游标 > 超时但服务端已提交，重新进入时对账清草稿且不再次POST
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-messages.test.tsx > 群消息持久化与游标 > 切账号与登出清除旧账号会话草稿
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-messages.test.tsx > 群消息持久化与游标 > 对账不能用其他作者相同client key清除当前用户草稿
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-messages.test.tsx > 群消息持久化与游标 > 会话存储无法保存时不发送POST，避免留下不可恢复的提交
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-messages.test.tsx > 群消息持久化与游标 > 损坏草稿不能静默生成新key，显式放弃后才解除发送阻止
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-messages.test.tsx > 群消息持久化与游标 > 发送回执不能跳过同时到达的他人消息，也不能提前标为已读
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-messages.test.tsx > 群消息持久化与游标 > 逐人已读不能被旧水位响应倒退，且不会调用私聊已读API
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-messages.test.tsx > 群消息持久化与游标 > 切群丢弃旧异步响应，退出账号清除消息
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-messages.test.tsx > 群消息持久化与游标 > 撤权时清除消息和提及候选并禁用发送
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-messages.test.tsx > 群消息持久化与游标 > 历史分页合并去重，并保留新消息补查游标
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-messages.test.tsx > 群事件重连 > 携带水位/工作区重连，重复与跨群事件不触发，关闭释放连接
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-messages.test.tsx > 群事件重连 > 瞬时回源失败后继续有界重连，旧连接事件不能污染新连接
+[requestDedup] all cache cleared
+
+ ✓ src/__tests__/group-messages.test.tsx (23 tests) 4772ms
+   ✓ 群消息入口 > 选择群显示真实作者和消息正文，并提供群消息输入 1119ms
+   ✓ 群消息入口 > 发送消息只走群入口，不自报作者，并携带幂等键 492ms
+   ✓ 群消息入口 > 后台不标已读；阅读较早位置时新消息不抢滚动，回最新后再标已读 644ms
+   ✓ 群消息持久化与游标 > 网络未确认可放弃冻结草稿，放弃不发请求且重新编辑采用新key 612ms
+   ✓ 群消息持久化与游标 > 明确4xx拒绝后能放弃并编辑，不显示网络结果不明提示 463ms
+   ✓ 群消息持久化与游标 > 超时待确认经过成员页往返仍沿用原key重试 734ms
+stdout | src/__tests__/group-members.test.tsx > 群成员操作 > 独立显示人类和 Agent，未授权状态明确且群主不能直接退出
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-members.test.tsx > 群成员操作 > 邀请人和 Agent 使用各自真实身份字段
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-members.test.tsx > 群成员操作 > 授权需确认，可撤销，状态来自刷新后的 API
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-members.test.tsx > 群成员操作 > 群主不能授予他人 Agent 权限，普通成员不能管理其他成员
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-members.test.tsx > 群成员操作 > 邀请候选仅保留同工作区或未绑定工作区的可用 Agent
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-members.test.tsx > 群成员操作 > 转让给人类成员后才能退出，取消不发送写请求
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-members.test.tsx > 群成员操作 > 移除成员有确认且使用群成员 ID
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-members.test.tsx > 群成员操作 > 撤权后刷新清除旧成员与管理按钮，失败可见
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-members.test.tsx > 群列表与私聊隔离 > 显示服务端授权的群，即使当前用户不是群主
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-members.test.tsx > 群列表与私聊隔离 > 选择群清空私聊选择，轮询不能访问私聊消息入口
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-members.test.tsx > 群列表与私聊隔离 > 丢弃切工作区后返回的旧群列表
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-members.test.tsx > 群列表与私聊隔离 > 建群失败保留错误且不制造本地群
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-members.test.tsx > 群列表与私聊隔离 > 创建群后选中服务端群 ID，清除私聊并不带入旧工作区群
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-members.test.tsx > 群列表与私聊隔离 > 退出登录清除群内存且旧账号响应不能恢复群
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-members.test.tsx > 群列表与私聊隔离 > 成员资格被撤销后列表刷新取消选中并显示原因
+[requestDedup] all cache cleared
+
+stdout | src/__tests__/group-members.test.tsx > 群列表与私聊隔离 > 会话中心提供建群入口和群/私聊分区
+[requestDedup] all cache cleared
+[requestDedup] new fetch: GET workspace:7 /api/agents
+[requestDedup] new fetch: GET workspace:7 /api/runtimes
+
+ ✓ src/__tests__/group-members.test.tsx (16 tests) 2288ms
+   ✓ 群成员操作 > 独立显示人类和 Agent，未授权状态明确且群主不能直接退出 460ms
+   ✓ 群成员操作 > 邀请人和 Agent 使用各自真实身份字段 808ms
+   ✓ 群成员操作 > 授权需确认，可撤销，状态来自刷新后的 API 402ms
+stdout | src/__tests__/ConversationCenter.test.tsx > ConversationCenter > renders conversation center title
+[requestDedup] all cache cleared
+[requestDedup] new fetch: GET /api/agents
+[requestDedup] new fetch: GET /api/runtimes
+
+stdout | src/__tests__/ConversationCenter.test.tsx > ConversationCenter > has new conversation button
+[requestDedup] all cache cleared
+[requestDedup] new fetch: GET /api/agents
+[requestDedup] new fetch: GET /api/runtimes
+
+stdout | src/__tests__/ConversationCenter.test.tsx > ConversationCenter > shows empty state guidance when no agent selected
+[requestDedup] all cache cleared
+[requestDedup] new fetch: GET /api/agents
+[requestDedup] new fetch: GET /api/runtimes
+
+stdout | src/__tests__/ConversationCenter.test.tsx > ConversationCenter > opens agent picker when clicking new conversation
+[requestDedup] all cache cleared
+[requestDedup] new fetch: GET /api/agents
+[requestDedup] new fetch: GET /api/runtimes
+
+stdout | src/__tests__/ConversationCenter.test.tsx > ConversationCenter > shows pinned Agents first and lets the user unpin one
+[requestDedup] all cache cleared
+[requestDedup] new fetch: GET /api/agents
+[requestDedup] new fetch: GET /api/runtimes
+
+stdout | src/__tests__/ConversationCenter.test.tsx > ConversationCenter > pins an Agent from the conversation-center picker
+[requestDedup] all cache cleared
+[requestDedup] new fetch: GET /api/agents
+[requestDedup] new fetch: GET /api/runtimes
+
+stdout | src/__tests__/ConversationCenter.test.tsx > ConversationCenter > renders fixed Agents in the persisted pin order
+[requestDedup] all cache cleared
+[requestDedup] new fetch: GET /api/agents
+[requestDedup] new fetch: GET /api/runtimes
+
+stdout | src/__tests__/ConversationCenter.test.tsx > ConversationCenter > reloads fixed Agents when the active workspace changes
+[requestDedup] all cache cleared
+[requestDedup] new fetch: GET workspace:11 /api/agents
+[requestDedup] new fetch: GET workspace:11 /api/runtimes
+
+stdout | src/__tests__/ConversationCenter.test.tsx > ConversationCenter > shows no agents message when search has no results
+[requestDedup] all cache cleared
+[requestDedup] new fetch: GET /api/agents
+[requestDedup] new fetch: GET /api/runtimes
+
+stdout | src/__tests__/ConversationCenter.test.tsx > ConversationCenter > marks the selected unread conversation read while the page is in the foreground
+[requestDedup] all cache cleared
+[requestDedup] new fetch: GET /api/agents
+[requestDedup] new fetch: GET /api/runtimes
+
+stdout | src/__tests__/ConversationCenter.test.tsx > ConversationCenter > allows choosing the Agent for the next turn in a web conversation
+[requestDedup] all cache cleared
+[requestDedup] new fetch: GET /api/agents
+[requestDedup] new fetch: GET /api/runtimes
+
+ ✓ src/__tests__/ConversationCenter.test.tsx (11 tests) 836ms
+ ✓ src/__tests__/chat-store.test.ts (12 tests) 111ms
+ ✓ src/__tests__/chat-request-isolation.test.ts (5 tests) 11ms
+
+ Test Files  5 passed (5)
+      Tests  67 passed (67)
+   Start at  12:33:22
+   Duration  25.08s (transform 3.87s, setup 454ms, collect 7.07s, tests 8.02s, environment 7.03s, prepare 437ms)
+

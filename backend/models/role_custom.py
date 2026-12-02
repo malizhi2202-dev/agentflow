@@ -1,4 +1,5 @@
 """自定义角色 ORM 模型."""
+from time_utils import utcnow
 import datetime
 from sqlalchemy import String, Integer, DateTime, Text, JSON
 from sqlalchemy.orm import Mapped, mapped_column
@@ -25,8 +26,8 @@ class CustomRole(Base):
     gate_post_check: Mapped[str | None] = mapped_column(Text, nullable=True)
     io_filter: Mapped[str | None] = mapped_column(String(16), nullable=True)
     visibility: Mapped[str] = mapped_column(String(16), default="private")
-    created_at: Mapped[datetime.datetime] = mapped_column(DateTime, default=datetime.datetime.utcnow)
-    updated_at: Mapped[datetime.datetime] = mapped_column(DateTime, default=datetime.datetime.utcnow)
+    created_at: Mapped[datetime.datetime] = mapped_column(DateTime, default=utcnow)
+    updated_at: Mapped[datetime.datetime] = mapped_column(DateTime, default=utcnow)
 
     def to_dict(self) -> dict:
         return {

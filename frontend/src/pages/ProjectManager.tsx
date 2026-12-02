@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Plus, Search, Trash2, FolderKanban, UserRound, Bot, UsersRound } from 'lucide-react';
 import { useProjects } from '../stores/projects';
 import { useAgents } from '../stores/agents';
 import ConfirmDialog from '../components/ConfirmDialog';
 import Pagination from '../components/ui/Pagination';
 import { useClientPagination } from '../components/ui/useClientPagination';
+import { subscribeToProjectUpdates } from '../utils/projectEvents';
 
 interface Props { onSelect?: (id: number) => void; }
 type LeadChoice = { kind: 'member' | 'agent' | 'team'; id: string; name: string };
@@ -14,9 +15,22 @@ export default function ProjectManager({ onSelect }: Props) {
   const { agents, fetchAgents } = useAgents();
   const [teams, setTeams] = useState<any[]>([]);
   const [users, setUsers] = useState<any[]>([]);
+  const [executors, setExecutors] = useState<any[]>([]);
+  const [runtimeRows, setRuntimeRows] = useState<any[]>([]);
+  const [resourceDraft, setResourceDraft] = useState({
+    type: 'none' as 'none' | 'github_repo' | 'local_directory',
+    url: '', ref: '', default_branch_hint: '', executor_id: '', local_path: '',
+    execution_mode: 'in_place' as 'in_place' | 'worktree',
+  });
   const [showCreate, setShowCreate] = useState(false);
   const [deleteId, setDeleteId] = useState<number | null>(null);
   const [search, setSearch] = useState('');
+  const [searchPage, setSearchPage] = useState(1);
+  const [serverSearchResults, setServerSearchResults] = useState<any[]>([]);
+  const [searchHasMore, setSearchHasMore] = useState(false);
+  const [searchLoading, setSearchLoading] = useState(false);
+  const [searchError, setSearchError] = useState('');
+  const searchRequest = useRef(0);
   const [form, setForm] = useState({ name: '', requirement_raw: '', lead_kind: '', lead_id: '' });
   const [error, setError] = useState('');
 
@@ -24,7 +38,57 @@ export default function ProjectManager({ onSelect }: Props) {
     void fetchProjects(); void fetchAgents();
     fetch('/api/auth/list').then((r) => r.json()).then((d) => setUsers(d.users || [])).catch(() => {});
     fetch('/api/teams').then((r) => r.json()).then((d) => setTeams((d.teams || []).filter((team: any) => team.status === 'active' && team.leader_agent_id))).catch(() => {});
+    fetch('/api/runtimes/executors').then((r) => r.ok ? r.json() : { executors: [] })
+      .then((d) => setExecutors(d.executors || [])).catch(() => {});
+    fetch('/api/runtimes').then((r) => r.ok ? r.json() : { runtimes: [] })
+      .then((d) => setRuntimeRows(d.runtimes || [])).catch(() => {});
   }, []);
+
+  useEffect(() => subscribeToProjectUpdates(() => { void fetchProjects(); }), [fetchProjects]);
+
+  const searchTerm = search.trim();
+  useEffect(() => {
+    if (!searchTerm) {
+      setServerSearchResults([]);
+      setSearchHasMore(false);
+      setSearchLoading(false);
+      setSearchError('');
+      return;
+    }
+    let active = true;
+    const requestId = ++searchRequest.current;
+    setSearchLoading(true);
+    setServerSearchResults([]);
+    setSearchHasMore(false);
+    setSearchError('');
+    const timer = window.setTimeout(() => {
+      const params = new URLSearchParams({ q: searchTerm, limit: '21', offset: String((searchPage - 1) * 20) });
+      fetch(`/api/projects/search?${params.toString()}`)
+        .then(async (response) => {
+          if (!response.ok) throw new Error('项目搜索失败');
+          return response.json();
+        })
+        .then((data) => {
+          if (!active || requestId !== searchRequest.current) return;
+          const rows = Array.isArray(data.projects) ? data.projects : [];
+          setServerSearchResults(rows.slice(0, 20));
+          setSearchHasMore(rows.length > 20);
+        })
+        .catch((error: unknown) => {
+          if (!active || requestId !== searchRequest.current) return;
+          setServerSearchResults([]);
+          setSearchHasMore(false);
+          setSearchError(error instanceof Error ? error.message : '项目搜索失败');
+        })
+        .finally(() => {
+          if (active && requestId === searchRequest.current) setSearchLoading(false);
+        });
+    }, 180);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [searchTerm, searchPage]);
 
   const leadChoices: LeadChoice[] = useMemo(() => [
     ...users.map((u) => ({ kind: 'member' as const, id: String(u.id), name: u.name || u.id })),
@@ -32,41 +96,63 @@ export default function ProjectManager({ onSelect }: Props) {
     ...teams.map((team) => ({ kind: 'team' as const, id: String(team.id), name: team.name })),
   ], [users, agents, teams]);
   const selectedLead = leadChoices.find((x) => x.kind === form.lead_kind && x.id === form.lead_id);
+  const localDirectoryExecutors = executors.filter((executor) => !executor.revoked && runtimeRows.some((runtime) =>
+    runtime.executor_id === executor.id && runtime.status === 'online' && runtime.task_execution_ready
+    && runtime.capabilities?.includes('local_directory_v1')));
+  const selectedExecutorSupportsWorktree = runtimeRows.some((runtime) =>
+    runtime.executor_id === resourceDraft.executor_id && runtime.status === 'online'
+    && runtime.task_execution_ready && runtime.capabilities?.includes('local_directory_worktree_v1'));
   const leadLabel = (project: any) => project.lead_name || leadChoices.find((x) => x.kind === project.lead_kind && x.id === String(project.lead_id))?.name
     || (project.lead_kind === 'member' && project.lead_id === project.owner_id ? '我' : '未设置');
 
   const handleCreate = async () => {
     setError('');
-    const project = await createProject({ name: form.name.trim(), requirement_raw: form.requirement_raw, requirement_type: 'text', lead_kind: form.lead_kind || undefined, lead_id: form.lead_id || undefined });
+    const code_resource = resourceDraft.type === 'github_repo' ? {
+      type: 'github_repo', url: resourceDraft.url.trim(), ref: resourceDraft.ref.trim(),
+      default_branch_hint: resourceDraft.default_branch_hint.trim(),
+    } : resourceDraft.type === 'local_directory' ? {
+      type: 'local_directory', executor_id: resourceDraft.executor_id,
+      local_path: resourceDraft.local_path.trim(), execution_mode: resourceDraft.execution_mode,
+    } : undefined;
+    let project;
+    try {
+      project = await createProject({ name: form.name.trim(), requirement_raw: form.requirement_raw,
+        requirement_type: 'text', lead_kind: form.lead_kind || undefined, lead_id: form.lead_id || undefined,
+        ...(code_resource ? { code_resource } : {}) });
+    } catch (error: unknown) {
+      setError(error instanceof Error ? error.message : '项目创建失败，请检查负责人选择和权限后重试。');
+      return;
+    }
     if (!project) { setError('项目创建失败，请检查负责人选择和权限后重试。'); return; }
     setShowCreate(false);
     setForm({ name: '', requirement_raw: '', lead_kind: '', lead_id: '' });
+    setResourceDraft({ type: 'none', url: '', ref: '', default_branch_hint: '', executor_id: '', local_path: '', execution_mode: 'in_place' });
   };
 
-  const filteredProjects = useMemo(() => {
-    const term = search.trim().toLocaleLowerCase();
-    if (!term) return projects;
-    return projects.filter((project) => [project.name, project.parsed_summary, project.requirement_raw, leadLabel(project)]
-      .some((value) => String(value || '').toLocaleLowerCase().includes(term)));
-  }, [projects, search, leadChoices]);
-  const pagination = useClientPagination(filteredProjects, 20, search);
+  const pagination = useClientPagination(projects, 20, searchTerm);
+  const displayedProjects = searchTerm ? serverSearchResults : pagination.items;
+  const resultLabel = searchTerm
+    ? searchLoading ? '搜索中…' : `${serverSearchResults.length}${searchHasMore ? '+' : ''} 个搜索结果`
+    : `${projects.length} 个项目`;
 
   return <div className="page">
     <div className="list-toolbar">
-      <label className="list-search"><Search size={15} aria-hidden="true" /><input aria-label="搜索项目" placeholder="搜索项目、需求或负责人" value={search} onChange={(e) => setSearch(e.target.value)} /></label>
-      <span className="list-result-count">{filteredProjects.length} 个项目</span><span className="grow" />
+      <label className="list-search"><Search size={15} aria-hidden="true" /><input aria-label="搜索项目" placeholder="搜索名称、说明、目标或摘要" value={search} onChange={(e) => { setSearch(e.target.value); setSearchPage(1); }} /></label>
+      <span className="list-result-count">{resultLabel}</span><span className="grow" />
       <button type="button" className="btn btn-primary" onClick={() => setShowCreate(true)}><Plus size={15} /> 创建项目</button>
     </div>
-    {loading && projects.length === 0 ? <p className="page-note" role="status">正在读取项目…</p> : filteredProjects.length === 0 ? (
-      <div className="list-empty" role="status">{search ? <>没有匹配的项目。<button type="button" className="btn btn-ghost btn-sm" onClick={() => setSearch('')}>清除搜索</button></> : <>还没有项目。<button type="button" className="btn btn-sm btn-primary" onClick={() => setShowCreate(true)}>创建第一个项目</button></>}</div>
+    {searchError && <p className="form-error" role="alert">{searchError}</p>}
+    {loading && projects.length === 0 && !searchTerm ? <p className="page-note" role="status">正在读取项目…</p> : searchLoading && serverSearchResults.length === 0 ? <p className="page-note" role="status">正在搜索项目…</p> : displayedProjects.length === 0 ? (
+      <div className="list-empty" role="status">{searchTerm ? <>没有匹配的项目。<button type="button" className="btn btn-ghost btn-sm" onClick={() => { setSearch(''); setSearchPage(1); }}>清除搜索</button></> : <>还没有项目。<button type="button" className="btn btn-sm btn-primary" onClick={() => setShowCreate(true)}>创建第一个项目</button></>}</div>
     ) : <>
       <div className="resource-list project-resource-list">
-        {pagination.items.map((project) => {
-          const summary = project.parsed_summary || project.requirement_raw || '添加需求说明，帮助团队了解项目目标';
+        {displayedProjects.map((project) => {
+          const summary = (searchTerm && project.matched_snippet) || project.parsed_summary || project.requirement_raw || '添加需求说明，帮助团队了解项目目标';
           const LeadIcon = project.lead_kind === 'agent' ? Bot : project.lead_kind && ['squad', 'team'].includes(project.lead_kind) ? UsersRound : UserRound;
           return <div className="resource-row project-resource-row" key={project.id}>
             <div className="resource-row-main">
               <button type="button" className="resource-row-title-button" onClick={() => onSelect?.(project.id)}><FolderKanban size={15} /> {project.name}</button>
+              {searchTerm && project.match_source && <span className="project-search-source">命中{({ title: '名称', description: '说明', summary: '摘要', requirement: '目标', multiple: '多个字段' } as Record<string, string>)[project.match_source] || '内容'}</span>}
               <div className="resource-row-detail summary-clamp">{summary}</div>
             </div>
             <div className="project-resource-links"><span><LeadIcon size={13} /> 负责人 · {leadLabel(project)}</span></div>
@@ -75,7 +161,14 @@ export default function ProjectManager({ onSelect }: Props) {
           </div>;
         })}
       </div>
-      <Pagination {...pagination} pageSize={20} onPageChange={pagination.setPage} />
+      {searchTerm ? <nav className="pagination" aria-label="搜索结果分页">
+        <span className="pagination-summary">第 {searchPage} 页 · 每页最多 20 项</span>
+        <div className="pagination-controls">
+          <button type="button" className="btn btn-ghost btn-sm" aria-label="上一页" disabled={searchPage <= 1 || searchLoading} onClick={() => setSearchPage((page) => Math.max(1, page - 1))}>上一页</button>
+          <span className="pagination-page">{searchPage}</span>
+          <button type="button" className="btn btn-ghost btn-sm" aria-label="下一页" disabled={!searchHasMore || searchLoading} onClick={() => setSearchPage((page) => page + 1)}>下一页</button>
+        </div>
+      </nav> : <Pagination {...pagination} pageSize={20} onPageChange={pagination.setPage} />}
     </>}
     {showCreate && <div role="presentation" style={{ position: 'fixed', inset: 0, zIndex: 100, display: 'grid', placeItems: 'center', padding: 20, background: 'rgba(4,8,16,.72)', backdropFilter: 'blur(8px)' }}>
       <section role="dialog" aria-modal="true" aria-labelledby="create-project-title" style={{ width: 540, maxWidth: '100%', maxHeight: '85vh', overflow: 'auto', padding: 24, borderRadius: 16, border: '1px solid var(--border)', background: 'var(--color-elevated)', boxShadow: '0 24px 80px rgba(0,0,0,.42)' }}>
@@ -90,9 +183,43 @@ export default function ProjectManager({ onSelect }: Props) {
             <optgroup label="Agent">{leadChoices.filter((x) => x.kind === 'agent').map((x) => <option key={`${x.kind}:${x.id}`} value={`${x.kind}:${x.id}`}>{x.name}</option>)}</optgroup>
             <optgroup label="团队（由 Leader 执行）">{leadChoices.filter((x) => x.kind === 'team').map((x) => <option key={`${x.kind}:${x.id}`} value={`${x.kind}:${x.id}`}>{x.name}</option>)}</optgroup>
           </select></label>
+          <section aria-label="项目代码资源" style={{ display: 'grid', gap: 10, padding: 14, border: '1px solid var(--border)', borderRadius: 10, background: 'var(--bg-card, var(--surface))' }}>
+            <div><strong style={{ fontSize: 13 }}>代码资源（可选）</strong><p className="page-note" style={{ margin: '4px 0 0' }}>创建项目时关联 Git 仓库，或绑定执行器上的本地目录；之后也能在项目详情继续管理。</p></div>
+            <label style={{ display: 'grid', gap: 6 }}>资源类型<select aria-label="创建时关联代码资源" className="input" value={resourceDraft.type}
+              onChange={(e) => setResourceDraft({ ...resourceDraft, type: e.target.value as typeof resourceDraft.type })}>
+              <option value="none">暂不关联</option><option value="github_repo">Git 仓库</option><option value="local_directory">本地目录</option>
+            </select></label>
+            {resourceDraft.type === 'github_repo' && <>
+              <label style={{ display: 'grid', gap: 5, fontSize: 12 }}>仓库 URL<input className="input" aria-label="创建项目仓库 URL" placeholder="https://github.com/org/repo.git" value={resourceDraft.url}
+                onChange={(e) => setResourceDraft({ ...resourceDraft, url: e.target.value })} /></label>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                <label style={{ display: 'grid', gap: 5, fontSize: 12 }}>固定 ref<input className="input" aria-label="创建项目仓库 ref" placeholder="可留空" value={resourceDraft.ref}
+                  onChange={(e) => setResourceDraft({ ...resourceDraft, ref: e.target.value })} /></label>
+                <label style={{ display: 'grid', gap: 5, fontSize: 12 }}>默认分支提示<input className="input" aria-label="创建项目默认分支提示" placeholder="可留空" value={resourceDraft.default_branch_hint}
+                  onChange={(e) => setResourceDraft({ ...resourceDraft, default_branch_hint: e.target.value })} /></label>
+              </div>
+            </>}
+            {resourceDraft.type === 'local_directory' && <>
+              <label style={{ display: 'grid', gap: 5, fontSize: 12 }}>在线执行器<select aria-label="创建项目本地目录执行器" className="input" value={resourceDraft.executor_id}
+                onChange={(e) => setResourceDraft({ ...resourceDraft, executor_id: e.target.value, execution_mode: 'in_place' })}>
+                <option value="">选择支持本地目录的执行器</option>{localDirectoryExecutors.map((executor) => <option key={executor.id} value={executor.id}>{executor.name}</option>)}
+              </select></label>
+              <label style={{ display: 'grid', gap: 5, fontSize: 12 }}>执行器上的绝对路径<input className="input" aria-label="创建项目本地目录路径" placeholder="/home/user/project" value={resourceDraft.local_path}
+                onChange={(e) => setResourceDraft({ ...resourceDraft, local_path: e.target.value })} /></label>
+              <label style={{ display: 'grid', gap: 5, fontSize: 12 }}>执行方式<select aria-label="创建项目本地目录执行方式" className="input" value={resourceDraft.execution_mode}
+                onChange={(e) => setResourceDraft({ ...resourceDraft, execution_mode: e.target.value as 'in_place' | 'worktree' })}>
+                <option value="in_place">原地执行（串行修改源目录）</option>
+                <option value="worktree" disabled={!selectedExecutorSupportsWorktree}>隔离 worktree（并行执行）</option>
+              </select></label>
+              {localDirectoryExecutors.length === 0 && <p className="page-note" role="status">还没有在线且支持本地目录的执行器。先到“运行时”连接执行器，再回来绑定。</p>}
+              {resourceDraft.execution_mode === 'worktree' && !selectedExecutorSupportsWorktree && <p className="page-note" role="status">当前执行器未声明 worktree 能力，请改选原地执行或升级执行器。</p>}
+            </>}
+          </section>
         </div>
         {error && <p role="alert" className="form-error">{error}</p>}
-        <footer style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 20 }}><button type="button" className="btn btn-ghost" onClick={() => setShowCreate(false)}>取消</button><button type="button" className="btn btn-primary" disabled={!form.name.trim() || (form.lead_kind !== '' && !selectedLead)} onClick={() => void handleCreate()}>创建项目</button></footer>
+        <footer style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 20 }}><button type="button" className="btn btn-ghost" onClick={() => setShowCreate(false)}>取消</button><button type="button" className="btn btn-primary" disabled={!form.name.trim() || (form.lead_kind !== '' && !selectedLead)
+          || (resourceDraft.type === 'github_repo' && !resourceDraft.url.trim())
+          || (resourceDraft.type === 'local_directory' && (!resourceDraft.executor_id || !resourceDraft.local_path.trim() || (resourceDraft.execution_mode === 'worktree' && !selectedExecutorSupportsWorktree)))} onClick={() => void handleCreate()}>创建项目</button></footer>
       </section>
     </div>}
     {deleteId && <ConfirmDialog open title="确认删除" message="确定删除此项目？执行中的项目不可删除。" onConfirm={async () => { await deleteProject(deleteId); setDeleteId(null); }} onCancel={() => setDeleteId(null)} />}

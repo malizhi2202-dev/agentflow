@@ -1,4 +1,5 @@
 """渠道配置 ORM 模型 — Agent 接入 IM/邮箱渠道的连接参数."""
+from time_utils import utcnow
 import datetime
 from sqlalchemy import String, Integer, DateTime, Text, JSON, ForeignKey
 from sqlalchemy.orm import Mapped, mapped_column
@@ -25,8 +26,8 @@ class ChannelConfig(Base):
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="draft")
     webhook_uuid: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
     enabled: Mapped[bool] = mapped_column(default=True)
-    created_at: Mapped[datetime.datetime] = mapped_column(DateTime, default=datetime.datetime.utcnow)
-    updated_at: Mapped[datetime.datetime] = mapped_column(DateTime, default=datetime.datetime.utcnow)
+    created_at: Mapped[datetime.datetime] = mapped_column(DateTime, default=utcnow)
+    updated_at: Mapped[datetime.datetime] = mapped_column(DateTime, default=utcnow)
 
     def to_dict(self, mask_credentials: bool = True) -> dict:
         return {

@@ -1,7 +1,7 @@
 [Unit]
-Description=AgentFlow full stack (mysql + backend + frontend)
-Wants=agentflow-mysql.service agentflow-backend.service agentflow-frontend.service
-After=agentflow-mysql.service agentflow-backend.service agentflow-frontend.service
+Description=AgentFlow full stack (mysql + Redis + backend + frontend)
+Wants=agentflow-mysql.service agentflow-redis.service agentflow-backend.service agentflow-frontend.service
+After=agentflow-mysql.service agentflow-redis.service agentflow-backend.service agentflow-frontend.service
 
 [Install]
 WantedBy=default.target

@@ -1,4 +1,5 @@
 """P2-4 可观测：trace_spans 产生端 + /metrics 直读现表（A 档）。"""
+from time_utils import utcnow
 import datetime
 import os
 import sys
@@ -8,9 +9,7 @@ from unittest.mock import patch
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 os.environ.setdefault("ENCRYPTION_KEY", "test-key-for-ci-32bytes!!")
 
-from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
-from sqlalchemy.pool import StaticPool
 
 import config
 from models import Base
@@ -20,14 +19,12 @@ from models.metrics import SessionMetric
 from models.orchestration import TraceSpan
 from routes.prom_metrics import render_metrics
 from services import runtime_tracer
+from tests._mysql_harness import reset_mysql_test_engine
 
 
 class _Base(unittest.TestCase):
     def setUp(self):
-        self.engine = create_engine(
-            "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
-        )
-        Base.metadata.create_all(self.engine)
+        self.engine = reset_mysql_test_engine()
         self.Session = sessionmaker(bind=self.engine, autocommit=False, autoflush=False)
         self._p1 = patch.object(runtime_tracer, "SessionLocal", self.Session)
         self._p2 = patch("services.cluster_store.SessionLocal", self.Session)
@@ -39,7 +36,6 @@ class _Base(unittest.TestCase):
         self.db.close()
         self._p1.stop()
         self._p2.stop()
-        self.engine.dispose()
 
 
 class TestSpanProduction(_Base):
@@ -80,17 +76,17 @@ class TestMetricsRender(_Base):
             session_id="s1", entity_type="agent", entity_id=1, owner_id="alice",
             model_name="deepseek-flash", total_tokens=15, prompt_tokens=10,
             completion_tokens=5, duration_ms=100, status="success",
-            timestamp=datetime.datetime.utcnow(),
+            timestamp=utcnow(),
         ))
         self.db.add(SessionMetric(
             session_id="s2", entity_type="agent", entity_id=1, owner_id="alice",
             model_name="deepseek-flash", total_tokens=5, prompt_tokens=2,
             completion_tokens=3, duration_ms=50, status="error",
-            timestamp=datetime.datetime.utcnow(),
+            timestamp=utcnow(),
         ))
         self.db.add(Alert(id="a1", alert_type="token_exceeded", severity="warning",
                           title="t", message="m", entity_type="agent", entity_id=1,
-                          metadata_json="{}", timestamp=datetime.datetime.utcnow(),
+                          metadata_json="{}", timestamp=utcnow(),
                           acknowledged=0))
         self.db.add(WorkItem(title="t1", creator_id="alice", status="todo"))
         self.db.add(WorkItem(title="t2", creator_id="alice", status="done"))
@@ -123,7 +119,7 @@ class TestMetricsRender(_Base):
         self.db.add(SessionMetric(
             session_id="s1", entity_type='we"ird', entity_id=1, owner_id="alice",
             model_name="m", total_tokens=1, prompt_tokens=1, completion_tokens=0,
-            duration_ms=1, status="success", timestamp=datetime.datetime.utcnow(),
+            duration_ms=1, status="success", timestamp=utcnow(),
         ))
         self.db.commit()
         text = render_metrics(self.db)

@@ -3,6 +3,7 @@
 历史 Squad API 通过对应 Team 检查可见性和管理权限。
 """
 from __future__ import annotations
+from time_utils import utcnow
 
 import datetime
 import re
@@ -18,11 +19,9 @@ from models.metrics import SessionMetric
 from models.teams import (
     MEMBER_ROLES,
     OWNER_KINDS,
-    SQUAD_STATUSES,
     TEAM_ASSET_KINDS,
     TEAM_STATUSES,
     Squad,
-    SquadMember,
     Team,
     TeamAgentMember,
     TeamMember,
@@ -65,39 +64,33 @@ class SquadForbidden(Exception):
     """
 
 
-def assert_can_manage_squad(db: Session, squad: Squad, user: dict) -> None:
-    """小队写操作的唯一判定（§2.11「小队不是授权单位」：授权只看 creator/admin）。
+def team_for_squad(db: Session, squad: Squad | Team) -> Team | None:
+    """Resolve a legacy squad only through its persisted, unique identity link."""
+    if isinstance(squad, Team):
+        return squad
+    return db.query(Team).filter(Team.legacy_squad_id == squad.id).first()
 
-    - creator：自己建的队，自己管；
-    - 平台管理员：处理离职/误建/事故；
-    - 其余一律拒绝（403）。`created_by` 为空的历史小队 → 只有平台管理员可写（从严）。
-    """
+
+def team_for_legacy_squad_id(db: Session, legacy_squad_id: int) -> Team | None:
+    return db.query(Team).filter(Team.legacy_squad_id == int(legacy_squad_id)).first()
+
+
+def assert_can_manage_squad(db: Session, squad: Squad | Team, user: dict) -> None:
+    """Compatibility writes use the exact Team owner/admin gate."""
     team = team_for_squad(db, squad)
-    if team is not None:
-        if _is_admin(user) or member_role(db, team, user["id"]) in ("owner", "admin"):
-            return
-        raise SquadForbidden("需要对应团队的 owner/admin 权限")
-    if _is_admin(user):
-        return
-    if squad.created_by and squad.created_by == user.get("id"):
-        return
-    raise SquadForbidden("只有小队创建者或平台管理员可以修改该小队")
+    if team is None:
+        raise NotFound("旧小队尚未安全映射到团队")
+    _require = _is_admin(user) or member_role(db, team, user["id"]) == "owner"
+    if not _require:
+        raise SquadForbidden("需要团队拥有者权限")
 
 
-def team_for_squad(db: Session, squad: Squad) -> Team | None:
-    """旧小队 API 映射到迁移后的团队，避免继续使用另一套授权。"""
-    return (db.query(Team).filter(Team.name == squad.name,
-                                  Team.leader_agent_id == squad.leader_agent_id)
-            .order_by(Team.id.desc()).first()
-            or db.query(Team).filter(Team.slug == squad.slug).first())
-
-
-def assert_can_read_squad(db: Session, squad: Squad, user: dict) -> None:
+def assert_can_read_squad(db: Session, squad: Squad | Team, user: dict) -> None:
     team = team_for_squad(db, squad)
-    if team is not None:
-        get_for_member(db, user, str(team.id))
-    elif not _is_admin(user) and squad.created_by != user["id"]:
-        raise NotFound("小队不存在")
+    if team is None:
+        raise NotFound("旧小队尚未安全映射到团队")
+    if not _is_admin(user) and member_role(db, team, user["id"]) is None and team.visibility != "public":
+        raise NotFound("团队不存在")
 
 
 class Rejection(TeamError):
@@ -110,7 +103,7 @@ class Rejection(TeamError):
 
 
 def _now() -> datetime.datetime:
-    return datetime.datetime.utcnow()
+    return utcnow()
 
 
 def _is_admin(user: dict) -> bool:
@@ -164,20 +157,35 @@ def list_for_user(db: Session, user: dict) -> list[dict]:
         ids = [r.team_id for r in db.query(TeamMember).filter(
             TeamMember.user_id == user["id"]
         ).all()]
-        if not ids:
-            return []
-        teams = db.query(Team).filter(Team.id.in_(ids)).order_by(Team.id.asc()).all()
-    return [_team_dict(db, t) for t in teams]
+        teams = db.query(Team).filter(
+            (Team.id.in_(ids)) | (Team.visibility == "public")
+        ).order_by(Team.id.asc()).all()
+    return [_team_dict(db, t, viewer=user) for t in teams]
 
 
-def _team_dict(db: Session, team: Team) -> dict:
+def _team_dict(db: Session, team: Team, viewer: dict | None = None) -> dict:
     data = team.to_dict()
     data["member_count"] = db.query(TeamMember).filter(TeamMember.team_id == team.id).count()
     data["agent_count"] = db.query(TeamAgentMember).filter(TeamAgentMember.team_id == team.id).count()
     leader = db.query(Agent).filter(Agent.id == team.leader_agent_id).first() if team.leader_agent_id else None
-    data["leader_name"] = leader.name if leader else None
-    data["leader_status"] = leader.status if leader else None
+    can_see_leader = bool(leader and (viewer is None or _is_admin(viewer)
+        or leader.owner_id == viewer.get("id")
+        or (leader.owner_id == team.owner_user_id and leader.team_id == team.id)
+        or leader.visibility == "public"))
+    data["leader_agent_id"] = leader.id if can_see_leader else None
+    data["leader_name"] = leader.name if can_see_leader else None
+    data["leader_status"] = leader.status if can_see_leader else None
     data["asset_counts"] = asset_counts(db, team)
+    data["can_assign_tasks"] = bool(viewer and (
+        _is_admin(viewer) or team.owner_user_id == viewer.get("id")
+        or member_role(db, team, viewer.get("id", "")) in ("owner", "member")
+    ))
+    if (viewer is not None and team.visibility == "public" and not _is_admin(viewer)
+            and team.owner_user_id != viewer.get("id")
+            and member_role(db, team, viewer.get("id", "")) is None):
+        for field in ("owner_user_id", "leader_agent_id", "leader_name", "leader_status",
+                      "instructions", "quota", "member_count", "agent_count", "asset_counts"):
+            data.pop(field, None)
     return data
 
 
@@ -211,7 +219,7 @@ def create_team(db: Session, user: dict, slug: str, name: str,
     # 创建只建 Team 行 + Owner 成员行，不动任何资产表
     db.add(TeamMember(team_id=team.id, user_id=owner, role="owner"))
     if owner != user["id"]:
-        db.add(TeamMember(team_id=team.id, user_id=user["id"], role="admin"))
+        db.add(TeamMember(team_id=team.id, user_id=user["id"], role="member"))
     db.commit()
     return team
 
@@ -225,7 +233,7 @@ def update_execution_profile(db: Session, team: Team, leader_agent_id: int | Non
         leader = db.query(Agent).filter(Agent.id == leader_agent_id).first()
         already_joined = db.query(TeamAgentMember).filter_by(team_id=team.id, agent_id=leader_agent_id).first()
         if leader is None or (leader.owner_id != team.owner_user_id and leader.visibility != "public"
-                              and leader.team_id != team.id and already_joined is None):
+                              and leader.team_id != team.id):
             raise TeamError("Leader 必须先加入团队，或属于团队 Owner 的工作区")
         if leader.status in ("archived", "disabled"):
             raise TeamConflict("Leader Agent 已归档/停用")
@@ -245,17 +253,35 @@ def update_execution_profile(db: Session, team: Team, leader_agent_id: int | Non
     team.leader_agent_id = leader_agent_id
     team.instructions = (instructions or "").strip()
     team.updated_at = _now()
+    # Retained Squad rows are compatibility aliases and some deployed schemas
+    # keep an RESTRICT FK on their leader column. Mirror the canonical execution
+    # profile so an old FK cannot keep a removed leader alive indefinitely.
+    if team.legacy_squad_id is not None:
+        alias = db.query(Squad).filter(Squad.id == team.legacy_squad_id).first()
+        if alias is not None and leader_agent_id is not None:
+            alias.leader_agent_id = leader_agent_id
+            alias.instructions = team.instructions
     db.commit()
     db.refresh(team)
     return team
 
 
-def list_agent_members(db: Session, team: Team) -> list[dict]:
+def list_agent_members(db: Session, team: Team, viewer: dict | None = None) -> list[dict]:
     rows = db.query(TeamAgentMember, Agent).join(
         Agent, Agent.id == TeamAgentMember.agent_id,
     ).filter(TeamAgentMember.team_id == team.id).order_by(TeamAgentMember.id.asc()).all()
-    return [{**row.to_dict(), "name": agent.name, "status": agent.status,
-             "runtime": agent.runtime, "model_name": agent.model_name} for row, agent in rows]
+    result = []
+    for row, agent in rows:
+        visible = bool(viewer is None or _is_admin(viewer) or agent.owner_id == viewer.get("id")
+                       or (agent.owner_id == team.owner_user_id and agent.team_id == team.id)
+                       or agent.visibility == "public")
+        result.append({**row.to_dict(), "agent_id": agent.id,
+            "name": agent.name if visible else "已撤回公开权限的 Agent",
+            "status": agent.status if visible else "unavailable",
+            "runtime": agent.runtime if visible else "",
+            "model_name": agent.model_name if visible else "",
+            "visibility_revoked": not visible})
+    return result
 
 
 def add_agent_member(db: Session, team: Team, agent_id: int, actor: str) -> TeamAgentMember:
@@ -291,10 +317,10 @@ def remove_agent_member(db: Session, team: Team, agent_id: int) -> bool:
 
 
 def add_member(db: Session, team: Team, user_id: str, role: str = "member") -> TeamMember:
-    if role not in MEMBER_ROLES:
-        raise TeamError(f"role 必须是 {sorted(MEMBER_ROLES)} 之一")
     if role == "owner":
         raise TeamError("owner 只能通过转让产生")
+    if role != "member":
+        raise TeamError("添加人类成员时角色只能是 member")
     if member_role(db, team, user_id) is not None:
         raise TeamError("成员已存在")
     # 暂停 = 停配额新增；归档 = 冻结。两者都不允许再加成员
@@ -333,7 +359,7 @@ def transfer_owner(db: Session, team: Team, new_owner: str, confirm: bool) -> Te
         TeamMember.team_id == team.id, TeamMember.user_id == team.owner_user_id,
     ).first()
     if old is not None:
-        old.role = "admin"
+        old.role = "member"
     new = db.query(TeamMember).filter(
         TeamMember.team_id == team.id, TeamMember.user_id == new_owner,
     ).first()
@@ -371,14 +397,19 @@ def set_status(db: Session, team: Team, status: str) -> Team:
         _set_assets_owner_kind(db, team, "team")
     team.status = status
     team.updated_at = _now()
+    if status in ("paused", "archived"):
+        from services.automation_service import disable_for_team
+        label = "归档" if status == "archived" else "暂停"
+        disable_for_team(db, team.id, reason=f"自动停用：团队已{label}")
     db.commit()
     db.refresh(team)
     return team
 
 
 def delete_empty_team(db: Session, team: Team) -> None:
-    """仅删除未被资源或任务引用的团队；用于清理误建的测试团队。"""
+    """删除未留存身份且无历史引用的空团队；映射过旧小队的团队必须归档保留。"""
     from models.project import Project
+    from models.automation import Automation
     if any(asset_counts(db, team).values()):
         raise TeamConflict("团队仍有资产，请先处理资产归属")
     if db.query(WorkItem).filter(
@@ -388,6 +419,26 @@ def delete_empty_team(db: Session, team: Team) -> None:
         raise TeamConflict("团队仍被任务引用，不能删除")
     if db.query(Project).filter(Project.lead_kind == "team", Project.lead_id == str(team.id)).first():
         raise TeamConflict("团队仍是项目负责人，不能删除")
+    if db.query(Automation).filter(
+        Automation.owner_track == "team", Automation.owner_id_ref == str(team.id),
+    ).first():
+        raise TeamConflict("团队仍被自动化引用，不能删除")
+    if team.legacy_squad_id is not None:
+        legacy_id = int(team.legacy_squad_id)
+        if db.query(WorkItem).filter(
+            ((WorkItem.assignee_kind == "squad") & (WorkItem.assignee_id == str(legacy_id))) |
+            (WorkItem.squad_id == legacy_id)
+        ).first():
+            raise TeamConflict("旧小队任务仍引用该团队，不能删除")
+        if db.query(Project).filter(
+            Project.lead_kind == "squad", Project.lead_id == str(legacy_id)
+        ).first():
+            raise TeamConflict("旧小队项目仍引用该团队，不能删除")
+        if db.query(Automation).filter(
+            Automation.owner_track == "squad", Automation.owner_id_ref == str(legacy_id)
+        ).first():
+            raise TeamConflict("旧小队自动化仍引用该团队，不能删除")
+        raise TeamConflict("团队保留旧小队身份；请归档团队以保留历史引用")
     if team.leader_agent_id or db.query(TeamAgentMember).filter_by(team_id=team.id).first():
         raise TeamConflict("团队仍有执行成员，不能删除")
     db.query(TeamMember).filter_by(team_id=team.id).delete(synchronize_session=False)
@@ -396,10 +447,10 @@ def delete_empty_team(db: Session, team: Team) -> None:
 
 
 def team_token_usage(db: Session, team: Team) -> int:
-    """团队近 30 天 token = 归属该团队的 Agent 的 session_metrics 汇总（成本记在资产上）。"""
-    agent_ids = [
-        i for (i,) in db.query(Agent.id).filter(Agent.team_id == team.id).all()
-    ]
+    """团队近 30 天 token：资产归属与执行成员的 Agent 去重后汇总。"""
+    agent_ids = {i for (i,) in db.query(Agent.id).filter(Agent.team_id == team.id).all()}
+    agent_ids.update(i for (i,) in db.query(TeamAgentMember.agent_id).filter(
+        TeamAgentMember.team_id == team.id).all())
     if not agent_ids:
         return 0
     since = _now() - datetime.timedelta(days=TOKEN_WINDOW_DAYS)
@@ -514,45 +565,72 @@ def release_asset(db: Session, team: Team, actor: str, kind: str, asset_id: int)
 
 # ── 小队 ──────────────────────────────────────────────────
 
-def _squad(db: Session, ref: str) -> Squad:
-    if ref.isdigit():
+def _squad(db: Session, ref: str) -> Team:
+    """Compatibility resolver; old IDs/slugs must resolve through legacy_squad_id."""
+    squad = None
+    if str(ref).isdigit():
         squad = db.query(Squad).filter(Squad.id == int(ref)).first()
+        team = team_for_legacy_squad_id(db, int(ref))
     else:
-        squad = db.query(Squad).filter(Squad.slug == ref).first()
-    if squad is None:
-        raise NotFound("小队不存在")
-    return squad
+        squad = db.query(Squad).filter(Squad.slug == str(ref)).first()
+        team = team_for_legacy_squad_id(db, squad.id) if squad else None
+    if team is None:
+        raise NotFound("旧小队没有可用的唯一团队映射")
+    return team
 
 
-def list_squads(db: Session, user: dict | None = None) -> list[dict]:
-    squads = db.query(Squad).order_by(Squad.id.asc()).all()
-    if user is not None:
-        visible = []
-        for squad in squads:
-            try:
-                assert_can_read_squad(db, squad, user)
-                visible.append(squad)
-            except NotFound:
-                pass
-        squads = visible
-    return [_squad_dict(db, s) for s in squads]
-
-
-def _squad_dict(db: Session, squad: Squad) -> dict:
-    data = squad.to_dict()
-    leader = db.query(Agent).filter(Agent.id == squad.leader_agent_id).first()
-    data["leader_name"] = leader.name if leader else None
-    data["leader_archived"] = bool(leader and leader.status in ("archived", "disabled"))
-    data["members"] = [
-        m.to_dict() for m in db.query(SquadMember).filter(
-            SquadMember.squad_id == squad.id
-        ).order_by(SquadMember.id.asc()).all()
-    ]
+def _squad_dict(db: Session, team: Team, *, include_members: bool = True,
+                viewer: dict | None = None) -> dict:
+    legacy_id = team.legacy_squad_id
+    alias = db.query(Squad).filter(Squad.id == legacy_id).first() if legacy_id is not None else None
+    leader = db.query(Agent).filter(Agent.id == team.leader_agent_id).first() if team.leader_agent_id else None
+    visible_leader = bool(leader and (viewer is None or _is_admin(viewer)
+        or leader.owner_id == viewer.get("id")
+        or (leader.owner_id == team.owner_user_id and leader.team_id == team.id)
+        or leader.visibility == "public"))
+    data = {
+        "id": legacy_id, "team_id": team.id,
+        "slug": alias.slug if alias else team.slug,
+        "name": team.name, "leader_agent_id": leader.id if visible_leader else None,
+        "leader_name": leader.name if visible_leader else None,
+        "leader_archived": bool(visible_leader and leader.status in ("archived", "disabled")),
+        "instructions": team.instructions or "", "status": "archived" if team.status == "archived" else "active",
+        "visibility": team.visibility, "created_by": team.owner_user_id,
+        "description": team.description or "",
+    }
+    if include_members:
+        members = [{"id": row.id, "member_kind": "member", "member_id": row.user_id,
+                    "role": row.role, "team_member_id": row.id}
+                   for row in db.query(TeamMember).filter_by(team_id=team.id).order_by(TeamMember.id).all()]
+        for row in db.query(TeamAgentMember).filter_by(team_id=team.id).order_by(TeamAgentMember.id).all():
+            agent = db.get(Agent, row.agent_id)
+            visible = bool(agent and (viewer is None or _is_admin(viewer)
+                or agent.owner_id == viewer.get("id")
+                or (agent.owner_id == team.owner_user_id and agent.team_id == team.id)
+                or agent.visibility == "public"))
+            members.append({"id": row.id, "member_kind": "agent",
+                "member_id": str(row.agent_id) if visible else "",
+                "role": row.role, "team_agent_member_id": row.id,
+                "unavailable": not visible})
+        data["members"] = members
+    else:
+        data["members"] = []
     return data
 
 
+def list_squads(db: Session, user: dict | None = None) -> list[dict]:
+    query = db.query(Team).filter(Team.legacy_squad_id.isnot(None)).order_by(Team.id.asc())
+    teams = query.all()
+    if user is not None:
+        teams = [team for team in teams if _is_admin(user) or team.visibility == "public"
+                 or member_role(db, team, user["id"]) is not None]
+    return [_squad_dict(db, team, include_members=(user is None or _is_admin(user)
+            or member_role(db, team, user["id"]) is not None), viewer=user) for team in teams]
+
+
 def create_squad(db: Session, slug: str, name: str, leader_agent_id: int,
-                 instructions: str = "", created_by: str = "") -> Squad:
+                 instructions: str = "", created_by: str = "") -> Team:
+    """Old create endpoint creates a canonical Team plus an immutable legacy ID alias."""
     if not SLUG_RE.match(slug or ""):
         raise TeamError("slug 必须匹配 ^[a-z][a-z0-9-]{1,31}$")
     if not (name or "").strip():
@@ -564,112 +642,77 @@ def create_squad(db: Session, slug: str, name: str, leader_agent_id: int,
         raise TeamError("leader Agent 不存在")
     if leader.status in ("archived", "disabled"):
         raise TeamConflict("leader Agent 已归档/停用，不能担任 leader（leader_bound）")
-    # created_by 是 `assert_can_manage_squad` 的唯一授权来源——必须在这里落，
-    # 否则每个小队都会是"没人建的"（只有平台管理员能动）。
-    squad = Squad(slug=slug, name=name.strip(), leader_agent_id=leader_agent_id,
-                  instructions=instructions or "", status="active",
-                  created_by=created_by or "")
-    db.add(squad)
+    owner_id = created_by or leader.owner_id
+    if leader.owner_id != owner_id and leader.visibility != "public":
+        raise TeamError("Leader Agent 不属于当前团队拥有者且不是公开 Agent")
+    user = {"id": owner_id, "role": "member"}
+    team = create_team(db, user, slug, name.strip(), owner_user_id=owner_id)
+    update_execution_profile(db, team, leader_agent_id, instructions)
+    alias = Squad(slug=slug, name=name.strip(), leader_agent_id=leader_agent_id,
+                  instructions=instructions or "", status="active", created_by=owner_id)
+    db.add(alias)
+    db.flush()
+    team.legacy_squad_id = alias.id
     db.commit()
-    db.refresh(squad)
-    return squad
+    db.refresh(team)
+    return team
 
 
-def add_squad_member(db: Session, squad: Squad, member_kind: str, member_id: str,
-                     role: str = "") -> SquadMember:
-    if member_kind not in ("agent", "member"):
+def add_squad_member(db: Session, team: Team, member_kind: str, member_id: str,
+                     role: str = "", actor: str | None = None):
+    if member_kind == "member":
+        return add_member(db, team, member_id, "member")
+    if member_kind != "agent":
         raise TeamError("member_kind 只能是 agent | member")
-    if squad.status == "archived":
-        raise TeamError("小队已归档，不能再加成员")
-    exists = db.query(SquadMember).filter(
-        SquadMember.squad_id == squad.id,
-        SquadMember.member_kind == member_kind,
-        SquadMember.member_id == member_id,
-    ).first()
-    if exists is not None:
-        raise TeamError("成员已在池中")
-    row = SquadMember(squad_id=squad.id, member_kind=member_kind, member_id=member_id,
-                      role=(role or "")[:32])
-    db.add(row)
-    db.commit()
-    db.refresh(row)
+    agent_id = int(member_id) if str(member_id).isdigit() else 0
+    if role == "leader":
+        update_execution_profile(db, team, agent_id, team.instructions or "")
+        return db.query(TeamAgentMember).filter_by(team_id=team.id, agent_id=agent_id).one()
+    if role not in ("", "member", "expert-reviewer"):
+        raise TeamError("Agent 角色只能是 member、leader 或 expert-reviewer")
+    row = add_agent_member(db, team, agent_id, actor or team.owner_user_id)
+    if role == "expert-reviewer":
+        row.role = role
+        db.commit()
+        db.refresh(row)
     return row
 
 
-def remove_squad_member(db: Session, squad: Squad, member_kind: str, member_id: str) -> bool:
-    row = db.query(SquadMember).filter(
-        SquadMember.squad_id == squad.id,
-        SquadMember.member_kind == member_kind,
-        SquadMember.member_id == member_id,
-    ).first()
-    if row is None:
-        return False
-    db.delete(row)
-    db.commit()
-    return True
+def remove_squad_member(db: Session, team: Team, member_kind: str, member_id: str) -> bool:
+    if member_kind == "member":
+        return remove_member(db, team, member_id)
+    if member_kind == "agent" and str(member_id).isdigit():
+        return remove_agent_member(db, team, int(member_id))
+    return False
 
 
-def archive_squad(db: Session, squad: Squad) -> Squad:
-    """归档 = 停未来指派；**在跑 run 不自动取消**（要停走显式停运行动作）。"""
-    leader = db.query(Agent).filter(Agent.id == squad.leader_agent_id).first()
-    if leader is not None and leader.status in ("archived", "disabled"):
-        raise TeamConflict("leader Agent 已归档：归档该小队会让它失去执行者（leader_bound）")
-    squad.status = "archived"
-    squad.updated_at = _now()
-    db.commit()
-    db.refresh(squad)
-    # D7（v24-doc-refresh）：指向它的自动化自动转 disabled（不静默删行；恢复=人重新指派后手动启用）。
-    # 级联在服务层（状态转换层），不靠提示词——同 CLAUDE.md「必须人批的动作加在状态转换层」的纪律。
-    from services.automation_service import disable_for_squad
-    disable_for_squad(db, squad.id)
-    db.refresh(squad)
-    return squad
+def archive_squad(db: Session, team: Team) -> Team:
+    if team.leader_agent_id is not None:
+        leader = db.query(Agent).filter(Agent.id == team.leader_agent_id).first()
+        if leader is None or leader.status in ("archived", "disabled"):
+            raise TeamConflict("团队 Leader 已归档或停用，不能归档旧小队兼容入口")
+    team = set_status(db, team, "archived")
+    return team
 
 
-def assign_task_to_squad(db: Session, squad: Squad, actor: str, task_id: int) -> dict:
-    """指派小队 = 给 leader 入队一条 leader 任务（成员不抢单）。
-
-    同 (任务, Agent) 的活跃 leader 任务合并去重——重复指派不会产生两条。
-    """
-    if squad.status == "archived":
-        raise TeamError("小队已归档：只停未来指派，如需继续请先恢复")
-    item = db.query(WorkItem).filter(WorkItem.id == task_id).first()
-    if item is None:
-        raise NotFound("任务不存在")
-    existing = db.query(WorkItem).filter(
-        WorkItem.parent_id == item.id,
-        WorkItem.squad_id == squad.id,
-        WorkItem.is_leader_task == 1,
-        WorkItem.status.notin_(("done", "cancelled")),
-    ).first()
-    if existing is not None:
-        return {"ok": True, "deduped": True, "leader_task": existing.to_dict()}
-
-    item.assignee_kind = "squad"
-    item.assignee_id = str(squad.id)
-    item.updated_at = _now()
-    leader_task = WorkItem(
-        title=f"[leader] {item.title}",
-        description=f"由小队 {squad.name} 承接的任务 #{item.id}；成员不抢单，委派只在 leader 评论流里。",
-        creator_id=actor,
-        status="todo",
-        triage_state="triaged",
-        assignee_kind="agent",
-        assignee_id=str(squad.leader_agent_id),
-        priority=item.priority,
-        parent_id=item.id,
-        squad_id=squad.id,
-        is_leader_task=1,
-        team_id=item.team_id,
-        project_id=item.project_id,
-    )
-    db.add(leader_task)
-    db.commit()
-    db.refresh(leader_task)
-    return {"ok": True, "deduped": False, "leader_task": leader_task.to_dict()}
+def assign_task_to_squad(db: Session, team: Team, actor: str, task_id: int, *,
+                         commit: bool = True, workspace_id: int | None = None) -> dict:
+    """Legacy assignment is stored as canonical Team assignment; keep old ID only as history."""
+    result = assign_task_to_team(db, team, actor, task_id, commit=commit,
+                                 workspace_id=workspace_id)
+    item_query = db.query(WorkItem).filter(WorkItem.id == task_id)
+    if workspace_id is not None:
+        item_query = item_query.filter(WorkItem.workspace_id == workspace_id)
+    item = item_query.first()
+    if item is not None and team.legacy_squad_id is not None:
+        item.squad_id = team.legacy_squad_id
+        if commit:
+            db.commit()
+    return result
 
 
-def assign_task_to_team(db: Session, team: Team, actor: str, task_id: int) -> dict:
+def assign_task_to_team(db: Session, team: Team, actor: str, task_id: int, *,
+                         commit: bool = True, workspace_id: int | None = None) -> dict:
     """团队接任务时交给其 Leader 执行，Agent 子任务仍归原任务树。"""
     if team.status != "active":
         raise TeamError("团队已暂停或归档：停止未来指派")
@@ -678,27 +721,41 @@ def assign_task_to_team(db: Session, team: Team, actor: str, task_id: int) -> di
     leader = db.query(Agent).filter(Agent.id == team.leader_agent_id).first()
     if leader is None or leader.status in ("archived", "disabled"):
         raise TeamConflict("团队 Leader 不可运行，请先更换 Leader")
-    item = db.query(WorkItem).filter(WorkItem.id == task_id).first()
+    if (leader.owner_id != team.owner_user_id and leader.team_id != team.id) and leader.visibility != "public":
+        raise TeamConflict("团队 Leader 已撤回公开权限，请先更换 Leader")
+    item_query = db.query(WorkItem).filter(WorkItem.id == task_id)
+    if workspace_id is not None:
+        item_query = item_query.filter(WorkItem.workspace_id == workspace_id)
+    item = item_query.first()
     if item is None:
         raise NotFound("任务不存在")
     marker = f"[team:{team.id}]"
-    existing = db.query(WorkItem).filter(
+    from services.task_status_catalog import terminal_status_keys
+    terminal_keys = terminal_status_keys(db, item.workspace_id)
+    existing_query = db.query(WorkItem).filter(
         WorkItem.parent_id == item.id,
         WorkItem.is_leader_task == 1,
         WorkItem.assignee_id == str(leader.id),
         WorkItem.description.contains(marker),
-        WorkItem.status.notin_(("done", "cancelled")),
-    ).first()
+        WorkItem.status.notin_(terminal_keys),
+    )
+    if workspace_id is not None:
+        existing_query = existing_query.filter(WorkItem.workspace_id == workspace_id)
+    existing = existing_query.first()
     if existing:
         item.assignee_kind = "team"
         item.assignee_id = str(team.id)
-        db.commit()
+        if commit:
+            db.commit()
         return {"ok": True, "deduped": True, "leader_task": existing.to_dict()}
 
     item.assignee_kind = "team"
     item.assignee_id = str(team.id)
     item.updated_at = _now()
+    from services.workspaces import allocate_task_identity
+    workspace_id, task_number, task_prefix = allocate_task_identity(db, item.workspace_id)
     leader_task = WorkItem(
+        workspace_id=workspace_id, number=task_number, identifier_prefix=task_prefix,
         title=f"[leader] {item.title}",
         description=f"{marker} 由团队 {team.name} 承接的任务 #{item.id}。团队成员共享任务上下文，由 Leader 负责执行。",
         creator_id=actor,
@@ -713,6 +770,7 @@ def assign_task_to_team(db: Session, team: Team, actor: str, task_id: int) -> di
         project_id=item.project_id,
     )
     db.add(leader_task)
-    db.commit()
-    db.refresh(leader_task)
+    if commit:
+        db.commit()
+        db.refresh(leader_task)
     return {"ok": True, "deduped": False, "leader_task": leader_task.to_dict()}

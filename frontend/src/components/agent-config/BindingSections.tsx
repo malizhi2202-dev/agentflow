@@ -8,22 +8,22 @@
  * - 12 编排引用：只读（引用关系由编排持有，原型同此口径）。
  */
 import { useEffect, useState } from 'react';
-import { Plus, X, Wifi, WifiOff, ExternalLink, Loader2, Upload, Database } from 'lucide-react';
-import { Section, Unwired } from './Section';
+import { Plus, X, Wifi, WifiOff, Loader2, Upload, Database } from 'lucide-react';
+import { Section } from './Section';
 import { F } from './fields';
 import ChannelConfigComponent from '../ChannelConfig';
 
-/* ───────────────────────── 9 · 对外集成（9A IM 通道） ───────────────────────── */
+/* ───────────────────────── 9 · 消息通道 ───────────────────────── */
 
 export function IntegrationsSection({ agentId, isNew }: { agentId?: number; isNew: boolean }) {
   return (
     <Section
-      id="sec9" no={9} title="对外集成"
-      note="出站到外部系统（GitHub / CI / 通知）与入站 IM 通道是两条链路，凭据各自属「连接」所有权，不随运行时搬迁。"
-      extra={<span className="chip info">9A = 集成（IM 通道）</span>}
+      id="sec9" no={9} title="消息通道"
+      note="配置这个 Agent 负责的入站 IM 机器人。外部服务连接与凭据在平台“对外集成”中管理。"
+      extra={<span className="chip info">IM · 入站</span>}
     >
       <div>
-        <p className="section-title" style={{ fontSize: 11.5 }}>9A · 集成（IM 通道）· 入站</p>
+        <p className="section-title" style={{ fontSize: 11.5 }}>IM 通道 · 入站</p>
         <p className="page-note" style={{ marginBottom: 8 }}>
           通道 × Agent = 唯一 bot：一个 bot 只服务一个 Agent，杜绝路由歧义；密钥写-only，界面永不回显。
           连接 / 断开 / 改密都是即时请求，**不受本页「保存全部」与「放弃」影响**。
@@ -33,17 +33,7 @@ export function IntegrationsSection({ agentId, isNew }: { agentId?: number; isNe
         ) : (
           <ChannelConfigComponent agentId={agentId} />
         )}
-        <div className="toolbar" style={{ marginTop: 8 }}>
-          <a className="btn btn-ghost btn-sm" href="#sec9" aria-label="连接管理说明">
-            <ExternalLink size={12} /> 连接管理 →「对外集成」页
-          </a>
-        </div>
       </div>
-
-      <Unwired>
-        出站连接（GitHub issue 跟踪 / CI / Notion / Slack 的「连接 + 凭据主体 + 本 Agent 用途」表）：
-        对外连接（GitHub / CI / 通知）暂不支持配置。
-      </Unwired>
     </Section>
   );
 }
@@ -70,7 +60,7 @@ export function SkillsSection({ agentId, isNew }: { agentId?: number; isNew: boo
 
   useEffect(function () {
     // 目录一次拉全；绑定关系按 Agent 拉（拉不到不影响其它分区，本区就地显错）
-    fetch('/api/tools?type=skill')
+    fetch('/api/tools/catalog?type=skill')
       .then(function (r) { return r.json(); })
       .then(function (d) { setCatalog(d.tools || []); })
       .catch(function () { setCatalog([]); });
@@ -96,6 +86,17 @@ export function SkillsSection({ agentId, isNew }: { agentId?: number; isNew: boo
       .catch(function (e) { setError('解绑失败：' + ((e && e.message) || String(e))); });
   }
 
+  function setEnabled(toolId: number, enabled: boolean) {
+    if (!agentId) return;
+    fetch('/api/agents/' + agentId + '/tools/' + toolId + '/enabled', {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ enabled }),
+    }).then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      loadBound(agentId);
+    }).catch(function (e) { setError('技能状态更新失败：' + ((e && e.message) || String(e))); });
+  }
+
   const boundIds = bound.map(function (t: any) { return t.id; });
   const options = catalog.filter(function (s: any) { return boundIds.indexOf(s.id) < 0; });
 
@@ -114,6 +115,13 @@ export function SkillsSection({ agentId, isNew }: { agentId?: number; isNew: boo
               return (
                 <span key={t.id} className="chip" style={{ background: 'var(--purple-bg)', color: 'var(--purple)', borderColor: 'var(--purple)' }}>
                   {t.name}
+                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4, marginLeft: 6 }}>
+                    <input type="checkbox" aria-label={'启用 ' + t.name}
+                      checked={t.enabled !== false}
+                      disabled={t.available === false}
+                      onChange={function (event) { setEnabled(t.id, event.target.checked); }} />
+                    启用
+                  </label>
                   <button type="button" onClick={function () { unbind(t.id); }} title={'解绑 ' + t.name}
                     aria-label={'解绑 ' + t.name}
                     style={{ background: 'none', border: 'none', color: 'var(--purple)', cursor: 'pointer', padding: 0, display: 'flex', alignItems: 'center' }}>
@@ -161,6 +169,7 @@ export function KnowledgeSection({ agentId, isNew }: { agentId?: number; isNew: 
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState<any>({ source_type: 'http_api', url: '', name: '', description: '', config_json: {} });
   const [uploading, setUploading] = useState(false);
+  const [refreshingId, setRefreshingId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(function () {
@@ -213,16 +222,43 @@ export function KnowledgeSection({ agentId, isNew }: { agentId?: number; isNew: 
       });
   }
 
-  function upload(file: File) {
+  function upload(file: File, replaceSourceId?: number) {
     if (!agentId) return;
     setUploading(true);
     const fd = new FormData();
     fd.append('file', file);
     fd.append('name', file.name);
+    if (replaceSourceId !== undefined) fd.append('replace_source_id', String(replaceSourceId));
     fetch('/api/agents/' + agentId + '/knowledge-sources/upload', { method: 'POST', body: fd })
       .then(function (r) { return r.json(); })
-      .then(function (d) { if (d.ok && d.source) setSources([d.source].concat(sources)); setUploading(false); })
-      .catch(function () { setUploading(false); });
+      .then(function (d) {
+        if (d.ok && d.source) {
+          setSources(function (current) {
+            return replaceSourceId === undefined
+              ? [d.source].concat(current)
+              : current.map(function (source: any) { return source.id === replaceSourceId ? Object.assign({}, source, d.source) : source; });
+          });
+        } else {
+          setError(d.detail || '文件上传失败');
+        }
+      })
+      .catch(function (e) { setError('文件上传失败：' + ((e && e.message) || String(e))); })
+      .finally(function () { setUploading(false); });
+  }
+
+  function refreshSource(sourceId: number) {
+    if (!agentId) return;
+    setRefreshingId(sourceId);
+    fetch('/api/agents/' + agentId + '/knowledge-sources/' + sourceId + '/refresh', { method: 'POST' })
+      .then(async function (r) {
+        const d = await r.json();
+        if (!r.ok || !d.source) throw new Error(d.detail || '刷新索引失败');
+        setSources(function (current) {
+          return current.map(function (source: any) { return source.id === sourceId ? Object.assign({}, source, d.source) : source; });
+        });
+      })
+      .catch(function (e) { setError((e && e.message) || '刷新索引失败'); })
+      .finally(function () { setRefreshingId(null); });
   }
 
   return (
@@ -237,7 +273,8 @@ export function KnowledgeSection({ agentId, isNew }: { agentId?: number; isNew: 
         {sources.map(function (ks: any) {
           const isProcessing = ks.status && ['uploading', 'processing', 'indexing'].indexOf(ks.status) >= 0;
           return (
-            <div key={ks.id} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 10px', background: 'var(--bg-input)', borderRadius: 6, border: '1px solid var(--border)' }}>
+            <div key={ks.id} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 10px', background: 'var(--bg-input)', borderRadius: 6, border: '1px solid var(--border)' }}>
               <span className="chip mono">{ks.source_type}</span>
               <span style={{ flex: 1, fontSize: 12, fontWeight: 500 }}>{ks.name || ks.url}</span>
               <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>{ks.url}</span>
@@ -247,6 +284,7 @@ export function KnowledgeSection({ agentId, isNew }: { agentId?: number; isNew: 
                 </span>
               ) : null}
               {ks.status === 'indexed' ? <span className="chip ok">已索引</span> : null}
+              {ks.status === 'stale' ? <span className="chip warn">索引已过期</span> : null}
               {ks.status === 'failed' ? <span className="chip bad">失败</span> : null}
               {ks.last_test_ok === true ? <span title="连接正常"><Wifi size={12} color="var(--green)" /></span> : null}
               {ks.last_test_ok === false ? <span title="连接失败"><WifiOff size={12} color="var(--red)" /></span> : null}
@@ -256,6 +294,29 @@ export function KnowledgeSection({ agentId, isNew }: { agentId?: number; isNew: 
               <button type="button" className="btn btn-ghost btn-sm" aria-label={'断开知识源 ' + (ks.name || ks.id)}
                 title="断开（只移出本 Agent 检索范围）" onClick={function () { deleteSource(ks.id); }}
                 style={{ color: 'var(--red)' }}><X size={12} /></button>
+            </div>
+            {ks.status === 'stale' ? (
+              <div className="page-note" style={{ margin: '-2px 0 2px 10px', color: 'var(--orange)' }}>
+                旧索引已停用 · {ks.refreshable ? '可从保留文件刷新索引' : '请上传替换文件'}
+                {ks.refreshable ? (
+                  <button type="button" className="btn btn-ghost btn-sm" disabled={refreshingId === ks.id}
+                    onClick={function () { refreshSource(ks.id); }} aria-label={'刷新索引 ' + (ks.name || ks.id)}>
+                    {refreshingId === ks.id ? '刷新中…' : '刷新索引'}
+                  </button>
+                ) : (
+                  <label className="btn btn-ghost btn-sm" style={{ cursor: uploading ? 'wait' : 'pointer' }}>
+                    上传替换文件
+                    <input type="file" accept=".pdf,.docx,.txt,.md,.py,.js,.json"
+                      aria-label={'上传替换文件 ' + (ks.name || ks.id)} disabled={uploading}
+                      onChange={function (e) {
+                        const file = e.target.files && e.target.files[0];
+                        if (file) upload(file, ks.id);
+                        e.currentTarget.value = '';
+                      }} style={{ display: 'none' }} />
+                  </label>
+                )}
+              </div>
+            ) : null}
             </div>
           );
         })}
@@ -360,7 +421,7 @@ export function SceneBindingSection({ data, patch, isNew }: { data: any; patch: 
   }, []);
   return (
     <Section id="sec12" no={12} title="场景调用"
-      note="可选绑定一个场景，供外部 Agent runtime 通过调用接口复用；场景结束节点的输出会返回给调用方。绑定不会在保存 Agent 时自动运行。">
+      note="可选绑定场景。调用完成后，结果会返回当前对话。">
       {isNew ? <p className="page-note">先保存 Agent，再回来绑定场景。</p> : (
         <label className="field">
           <span className="field-label">绑定场景</span>
@@ -372,7 +433,6 @@ export function SceneBindingSection({ data, patch, isNew }: { data: any; patch: 
         </label>
       )}
       {error ? <p role="alert" className="page-note">{error}</p> : null}
-      <p className="page-note">运行入口：<code>POST /api/agents/{'{agent_id}'}/invoke-scene</code>，请求体传入 <code>{'{ "input": ... }'}</code>。</p>
     </Section>
   );
 }

@@ -3,6 +3,7 @@
 所有「必须人批 / 缺一不可 / 永久禁改」的规则都在**状态转换层**，不在提示词里。
 """
 from __future__ import annotations
+from time_utils import utcnow
 
 import datetime
 import fnmatch
@@ -47,7 +48,7 @@ class GateError(RsiError):
 
 
 def _now() -> datetime.datetime:
-    return datetime.datetime.utcnow()
+    return utcnow()
 
 
 # ── 自动化类目开关（R6-4）────────────────────────────────
@@ -273,8 +274,10 @@ def list_reviews(db: Session, memory_id: int | None = None,
 
 def list_memories(db: Session, layer: str | None = None, status: str | None = None,
                   domain: str | None = None, life_status: str | None = None,
-                  limit: int = 100) -> list[dict]:
+                  limit: int = 100, owner_id: str | None = None) -> list[dict]:
     q = db.query(Memory)
+    if owner_id is not None:
+        q = q.filter((Memory.owner_id == owner_id) | (Memory.visibility == "public"))
     if layer:
         q = q.filter(Memory.layer == layer)
     if status:
@@ -283,7 +286,43 @@ def list_memories(db: Session, layer: str | None = None, status: str | None = No
         q = q.filter(Memory.domain == domain)
     if life_status:
         q = q.filter(Memory.life_status == life_status)
-    return [m.to_dict() for m in q.order_by(Memory.id.desc()).limit(limit).all()]
+    rows = q.order_by(Memory.id.desc()).limit(limit).all()
+    return [memory_dict_for_user(memory, owner_id) for memory in rows]
+
+
+def memory_is_usable_by(memory: Memory, user_id: str, *,
+                        agent_owner_id: str | None = None) -> bool:
+    """Authorize a live Memory use and preserve public-grant revocation on Agent mounts."""
+    if not user_id or memory.status != "promoted" or memory.life_status != "active":
+        return False
+    if memory.quarantine_until is not None and memory.quarantine_until > _now():
+        return False
+    # A private source may be mounted only to its own owner's Agent. If another
+    # Agent mounted it while public, revoking public stops that relationship even
+    # when the caller happens to own the source.
+    if (agent_owner_id is not None and memory.owner_id != agent_owner_id
+            and memory.visibility != "public"):
+        return False
+    return memory.owner_id == user_id or memory.visibility == "public"
+
+
+def memory_dict_for_user(memory: Memory, user_id: str | None) -> dict:
+    """Serialize a Memory without exposing another owner's provenance/governance."""
+    data = memory.to_dict()
+    if user_id is not None and memory.owner_id != user_id:
+        # Public means the reusable knowledge can be read. Its source chain,
+        # evidence, owner identity and internal governance state remain private.
+        for key in (
+            "owner_id", "evidence", "source_ref", "source_run_id",
+            "source_conversation_id", "status", "life_status", "quarantine_until",
+            "confounded", "source_seq", "cites_seq", "pollution_flagged",
+            "post_ingest_scan", "decay_score", "last_used_at",
+        ):
+            data.pop(key, None)
+        # Safe capability hint: callers may choose only eligible public source
+        # rows without learning the owner's private governance state.
+        data["mountable"] = memory_is_usable_by(memory, user_id)
+    return data
 
 
 def quarantine_source(db: Session, source_ref: str,
@@ -608,7 +647,8 @@ def _vendor_of(model: str) -> str:
 
 
 def create_golden_set(db: Session, *, name: str, cases: list, produced_by: str = "",
-                      kind: str = "eval_set", owner_id: str = "") -> GoldenSet:
+                      kind: str = "eval_set", owner_id: str = "",
+                      domain_id: int | None = None) -> GoldenSet:
     """建金标集（未冻结态）。cases 必填非空。"""
     if not (name or "").strip():
         raise RsiError("金标集必须有名字")
@@ -623,6 +663,7 @@ def create_golden_set(db: Session, *, name: str, cases: list, produced_by: str =
         produced_by=(produced_by or "").strip().lower(),
         eval_mark=hashlib.sha256(payload.encode()).hexdigest()[:16],
         owner_id=owner_id,
+        domain_id=domain_id,
     )
     db.add(row)
     db.commit()

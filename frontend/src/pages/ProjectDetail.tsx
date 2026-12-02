@@ -1,43 +1,325 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, FileText, Bot, Clock, MessageSquare, ExternalLink, ChevronDown, ChevronRight, Network, Plus, ClipboardList, Search, CalendarDays, Flag, RefreshCw } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { ArrowLeft, FileText, Bot, Clock, MessageSquare, ExternalLink, ChevronDown, ChevronRight, Network, Plus, ClipboardList, Search, CalendarDays, Flag, RefreshCw, Pencil, GitBranch } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts';
-import { useProjects } from '../stores/projects';
+import { useProjects, type ProjectPlanningStatus, type ProjectPriority } from '../stores/projects';
 import { useAgents } from '../stores/agents';
+import { useAuth } from '../stores/auth';
+import { useRuntimes } from '../stores/runtimes';
 import ChatWindow from '../components/ChatWindow';
 import EntityBreakdownPanel from '../components/EntityBreakdownPanel';
+import ProjectMemorySpace from '../components/project/ProjectMemorySpace';
+import ProjectMembers from '../components/project/ProjectMembers';
 import Pagination from '../components/ui/Pagination';
-import { useClientPagination } from '../components/ui/useClientPagination';
-import { STATUS_LABEL, type TaskStatus } from '../stores/collab';
+import { STATUS_LABEL, taskIdentifier, type TaskStatus } from '../stores/collab';
+import { invalidateCache } from '../utils/requestDedup';
+import { subscribeToChatEvents } from '../utils/chatEvents';
+import { subscribeToProjectUpdates } from '../utils/projectEvents';
+import '../styles/project-resources.css';
 
 interface Props { projectId: number; onBack: () => void; onSelectTask?: (id: number) => void; onNavigateAgent?: (agent: any) => void; }
 
-const PROJECT_TABS = ['overview', 'tasks', 'chat', 'agent', 'orchestration', 'monitor', 'history'] as const;
+const PROJECT_TABS = ['overview', 'tasks', 'resources', 'members', 'memory', 'chat', 'agent', 'orchestration', 'monitor', 'history'] as const;
 const PROJECT_TAB_LABELS: Record<(typeof PROJECT_TABS)[number], string> = {
-  overview: '概览', tasks: '项目任务', chat: '对话', agent: 'Agent', orchestration: '场景', monitor: '监控', history: '历史',
+  overview: '概览', tasks: '项目任务', resources: '代码资源', members: '成员', memory: '记忆空间', chat: '对话', agent: 'Agent', orchestration: '场景', monitor: '监控', history: '历史',
+};
+const PROJECT_PLANNING_LABELS: Record<ProjectPlanningStatus, string> = {
+  planned: '计划中', in_progress: '进行中', paused: '已暂停', completed: '已完成', cancelled: '已取消',
+};
+const PROJECT_PRIORITY_LABELS: Record<ProjectPriority, string> = {
+  urgent: '紧急', high: '高', medium: '中', low: '低', none: '未设置',
+};
+type ProjectPlanningDraft = {
+  description: string;
+  icon: string;
+  priority: ProjectPriority;
+  planning_status: ProjectPlanningStatus;
+  start_date: string;
+  due_date: string;
+};
+const SCENE_RUN_LABELS: Record<string, string> = {
+  queued: '等待运行时上线', running: '运行中', succeeded: '已完成',
+  failed: '失败', cancelled: '已取消',
 };
 
 export default function ProjectDetail({ projectId, onBack, onSelectTask, onNavigateAgent }: Props) {
   const { projects, fetchProjects } = useProjects();
   const { agents, fetchAgents } = useAgents();
+  const { registry: runtimeRegistry, executors, fetchRegistry, fetchExecutors } = useRuntimes();
+  const currentUser = useAuth((state) => state.currentUser);
   const [projectSquads, setProjectSquads] = useState<any[]>([]);
   const [projectTeams, setProjectTeams] = useState<any[]>([]);
+  const [projectUsers, setProjectUsers] = useState<{ id: string; name: string }[]>([]);
+  const [editingAssignment, setEditingAssignment] = useState(false);
+  const [assignmentLead, setAssignmentLead] = useState('');
+  const [assignmentAgent, setAssignmentAgent] = useState('');
+  const [assignmentVisibility, setAssignmentVisibility] = useState<'private' | 'public'>('private');
+  const [assignmentBusy, setAssignmentBusy] = useState(false);
+  const [assignmentError, setAssignmentError] = useState('');
+  const [editingPlanning, setEditingPlanning] = useState(false);
+  const [planningDraft, setPlanningDraft] = useState<ProjectPlanningDraft>({
+    description: '', icon: '', priority: 'none', planning_status: 'planned', start_date: '', due_date: '',
+  });
+  const [planningBusy, setPlanningBusy] = useState(false);
+  const [planningError, setPlanningError] = useState('');
 
   const [tab, setTab] = useState<(typeof PROJECT_TABS)[number]>('overview');
+  const [projectResources, setProjectResources] = useState<any[]>([]);
+  const [resourceLabel, setResourceLabel] = useState('');
+  const [editingResourceDisplayId, setEditingResourceDisplayId] = useState<number | null>(null);
+  const [resourceDisplayLabel, setResourceDisplayLabel] = useState('');
+  const [resourceDisplayPosition, setResourceDisplayPosition] = useState('0');
+  const [resourceUrl, setResourceUrl] = useState('');
+  const [resourceRef, setResourceRef] = useState('');
+  const [resourceBranchHint, setResourceBranchHint] = useState('');
+  const [resourceKind, setResourceKind] = useState<'github_repo' | 'local_directory'>('github_repo');
+  const [resourceLocalPath, setResourceLocalPath] = useState('');
+  const [resourceExecutorId, setResourceExecutorId] = useState('');
+  const [resourceExecutionMode, setResourceExecutionMode] = useState<'in_place' | 'worktree'>('in_place');
+  const [editingRepoResourceId, setEditingRepoResourceId] = useState<number | null>(null);
+  const [editingLocalResourceId, setEditingLocalResourceId] = useState<number | null>(null);
+  const [resourceBusy, setResourceBusy] = useState(false);
+  const [resourceError, setResourceError] = useState('');
   const loadedAgentDetails = useRef(new Set<number>());
 
   // 衍生：项目 + 绑定 Agent（提前计算，供 useEffect 使用）
   const project = projects.find(p => p.id === projectId);
+  const projectTabs = PROJECT_TABS.filter((item) => item !== 'memory' || Boolean(project?.memory_space));
   const projectLeadAgentId = project?.lead_kind === 'agent' ? Number(project.lead_id)
     : project?.lead_kind === 'team' ? Number(projectTeams.find((team) => String(team.id) === String(project.lead_id))?.leader_agent_id)
     : project?.lead_kind === 'squad' ? Number(projectSquads.find((s) => String(s.id) === String(project.lead_id))?.leader_agent_id)
       : null;
   const boundAgent = project ? agents.find(a => a.id === (project.agent_id || projectLeadAgentId)) : undefined;
+  const localDirectoryExecutors = executors.filter((executor) => !executor.revoked && runtimeRegistry.some((runtime) =>
+    runtime.executor_id === executor.id && runtime.status === 'online' && runtime.task_execution_ready
+    && runtime.capabilities?.includes('local_directory_v1')));
+  const selectedExecutorSupportsWorktree = runtimeRegistry.some((runtime) =>
+    runtime.executor_id === resourceExecutorId && runtime.status === 'online'
+    && runtime.task_execution_ready && runtime.capabilities?.includes('local_directory_worktree_v1'));
   const orchId = project?.orchestration_id ?? null;          // 闭包内重新收窄用
+  const openAssignment = () => {
+    setAssignmentLead(project?.lead_kind && project?.lead_id ? `${project.lead_kind}:${project.lead_id}` : '');
+    setAssignmentAgent(project?.agent_id ? String(project.agent_id) : '');
+    setAssignmentVisibility(project?.visibility === 'public' ? 'public' : 'private');
+    setAssignmentError('');
+    setEditingAssignment(true);
+  };
+  const saveAssignment = async () => {
+    if (!project || assignmentBusy) return;
+    setAssignmentBusy(true); setAssignmentError('');
+    try {
+      const [lead_kind, ...leadParts] = assignmentLead.split(':');
+      const response = await fetch(`/api/projects/${projectId}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ lead_kind: assignmentLead ? lead_kind : null, lead_id: assignmentLead ? leadParts.join(':') : null,
+          agent_id: assignmentAgent ? Number(assignmentAgent) : null,
+          ...(project.owner_id === currentUser?.id ? { visibility: assignmentVisibility } : {}) }) });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.detail || '项目分配保存失败');
+      invalidateCache('/api/projects');
+      await fetchProjects();
+      setEditingAssignment(false);
+    } catch (error: any) { setAssignmentError(error.message || '项目分配保存失败'); }
+    finally { setAssignmentBusy(false); }
+  };
+  const openPlanningEditor = () => {
+    setPlanningDraft({
+      description: project?.description || '', icon: project?.icon || '',
+      priority: project?.priority || 'none', planning_status: project?.planning_status || 'planned',
+      start_date: project?.start_date || '', due_date: project?.due_date || '',
+    });
+    setPlanningError('');
+    setEditingPlanning(true);
+  };
+  const savePlanning = async () => {
+    if (!project || planningBusy) return;
+    setPlanningBusy(true); setPlanningError('');
+    try {
+      const response = await fetch(`/api/projects/${projectId}`, {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          planning_status: planningDraft.planning_status, priority: planningDraft.priority,
+          description: planningDraft.description, icon: planningDraft.icon,
+          start_date: planningDraft.start_date || null, due_date: planningDraft.due_date || null,
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.detail || '项目规划保存失败');
+      invalidateCache('/api/projects');
+      await fetchProjects();
+      setEditingPlanning(false);
+    } catch (error: any) { setPlanningError(error.message || '项目规划保存失败'); }
+    finally { setPlanningBusy(false); }
+  };
+
+  useEffect(() => {
+    if (tab === 'memory' && !project?.memory_space) setTab('overview');
+  }, [projectId, project?.memory_space, tab]);
+
+  const refreshProjectResources = async () => {
+    const response = await fetch(`/api/projects/${projectId}/resources`);
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.detail || '项目代码资源读取失败');
+    setProjectResources(Array.isArray(data.resources) ? data.resources : []);
+  };
+  useEffect(() => {
+    if (tab === 'resources') {
+      setResourceError('');
+      void refreshProjectResources().catch((error: any) => setResourceError(error.message || '项目代码资源读取失败'));
+      void fetchExecutors();
+      void fetchRegistry();
+    }
+  }, [tab, projectId, fetchExecutors, fetchRegistry]);
+  const addProjectResource = async () => {
+    if (resourceBusy) return;
+    if (resourceKind === 'github_repo' && !resourceUrl.trim()) return;
+    if (resourceKind === 'local_directory' && (!resourceLocalPath.trim() || !resourceExecutorId)) return;
+    setResourceBusy(true); setResourceError('');
+    try {
+      const editingLocal = resourceKind === 'local_directory' && editingLocalResourceId !== null;
+      const editingRepo = resourceKind === 'github_repo' && editingRepoResourceId !== null;
+      const editingResourceId = editingLocal ? editingLocalResourceId : editingRepo ? editingRepoResourceId : null;
+      const url = `/api/projects/${projectId}/resources${editingResourceId !== null ? `/${editingResourceId}` : ''}`;
+      const body = editingLocal
+        ? { type: 'local_directory', local_path: resourceLocalPath.trim(),
+          executor_id: resourceExecutorId, execution_mode: resourceExecutionMode }
+        : resourceKind === 'github_repo'
+          ? { ...(editingRepo ? {} : { type: 'github_repo' }), url: resourceUrl.trim(), ref: resourceRef.trim(), default_branch_hint: resourceBranchHint.trim(), label: resourceLabel.trim() || null }
+          : { type: 'local_directory', local_path: resourceLocalPath.trim(), executor_id: resourceExecutorId, execution_mode: resourceExecutionMode, label: resourceLabel.trim() || null };
+      const response = await fetch(url, {
+        method: editingResourceId !== null ? 'PUT' : 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.detail || '关联仓库失败');
+      setProjectResources((rows) => editingResourceId !== null
+        ? rows.map((row) => row.id === editingResourceId ? data.resource : row)
+        : [...rows, data.resource]);
+      setResourceUrl(''); setResourceRef(''); setResourceBranchHint(''); setResourceLocalPath(''); setResourceLabel('');
+      setEditingLocalResourceId(null); setEditingRepoResourceId(null);
+      invalidateCache('/api/projects');
+      await fetchProjects();
+    } catch (error: any) { setResourceError(error.message || '项目资源保存失败'); }
+    finally { setResourceBusy(false); }
+  };
+  const saveResourceDisplay = async (resourceId: number) => {
+    if (resourceBusy) return;
+    const position = Number(resourceDisplayPosition);
+    if (!Number.isInteger(position) || position < 0) {
+      setResourceError('显示顺序必须是大于等于 0 的整数');
+      return;
+    }
+    setResourceBusy(true); setResourceError('');
+    try {
+      const response = await fetch(`/api/projects/${projectId}/resources/${resourceId}`, {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ label: resourceDisplayLabel.trim() || null, position }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.detail || '资源显示设置保存失败');
+      setProjectResources((rows) => rows.map((row) => row.id === resourceId ? data.resource : row));
+      setEditingResourceDisplayId(null);
+      invalidateCache('/api/projects');
+      await fetchProjects();
+    } catch (error: any) { setResourceError(error.message || '资源显示设置保存失败'); }
+    finally { setResourceBusy(false); }
+  };
+  const removeProjectResource = async (resourceId: number) => {
+    if (resourceBusy) return;
+    setResourceBusy(true); setResourceError('');
+    try {
+      const response = await fetch(`/api/projects/${projectId}/resources/${resourceId}`, { method: 'DELETE' });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.detail || '移除仓库失败');
+      setProjectResources((rows) => rows.filter((row) => row.id !== resourceId));
+      if (editingLocalResourceId === resourceId) setEditingLocalResourceId(null);
+      if (editingRepoResourceId === resourceId) setEditingRepoResourceId(null);
+      invalidateCache('/api/projects');
+      await fetchProjects();
+    } catch (error: any) { setResourceError(error.message || '移除仓库失败'); }
+    finally { setResourceBusy(false); }
+  };
 
   // Agent tab: 消耗数据 + 会话
   const [breakdown, setBreakdown] = useState<any>(null);
   const [sessions, setSessions] = useState<any[]>([]);
   const [orchInfo, setOrchInfo] = useState<any>(null);
+  const [sceneOptions, setSceneOptions] = useState<any[]>([]);
+  const [projectSceneId, setProjectSceneId] = useState<number | null>(orchId);
+  const [sceneCanUseProject, setSceneCanUseProject] = useState(false);
+  const [sceneInput, setSceneInput] = useState('{}');
+  const [sceneBusy, setSceneBusy] = useState(false);
+  const [sceneError, setSceneError] = useState('');
+  const [sceneRun, setSceneRun] = useState<any>(null);
+  const [sceneRuns, setSceneRuns] = useState<any[]>([]);
+  const isProjectManager = project?.owner_id === currentUser?.id || currentUser?.role === 'admin';
+
+  useEffect(() => {
+    setProjectSceneId(orchId == null ? null : Number(orchId));
+  }, [projectId, orchId]);
+
+  const refreshSceneRuns = async (sceneId: number) => {
+    const response = await fetch(`/api/orchestration/${sceneId}/runs?limit=10&offset=0`);
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.detail || '场景运行历史读取失败');
+    setSceneRuns(Array.isArray(data.runs) ? data.runs : []);
+  };
+
+  useEffect(() => {
+    if (tab !== 'orchestration') return;
+    let cancelled = false;
+    setSceneError('');
+    fetch('/api/orchestration').then(async (response) => {
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.detail || '场景列表读取失败');
+      return Array.isArray(data) ? data : (data.instances || []);
+    }).then((rows) => { if (!cancelled) setSceneOptions(rows); })
+      .catch((error: any) => { if (!cancelled) setSceneError(error.message || '场景列表读取失败'); });
+    fetch(`/api/projects/${projectId}/members?limit=1&offset=0`).then((response) => {
+      if (!cancelled) setSceneCanUseProject(response.ok);
+    }).catch(() => { if (!cancelled) setSceneCanUseProject(false); });
+    if (projectSceneId != null) {
+      refreshSceneRuns(projectSceneId).catch((error: any) => {
+        if (!cancelled) setSceneError(error.message || '场景运行历史读取失败');
+      });
+    } else setSceneRuns([]);
+    return () => { cancelled = true; };
+  }, [tab, projectId, projectSceneId]);
+
+  const saveProjectScene = async () => {
+    if (!isProjectManager || sceneBusy) return;
+    setSceneBusy(true); setSceneError('');
+    try {
+      const response = await fetch(`/api/projects/${projectId}`, {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ orchestration_id: projectSceneId }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.detail || '场景关联保存失败');
+      setProjectSceneId(data.orchestration_id == null ? null : Number(data.orchestration_id));
+      invalidateCache('/api/projects');
+      await fetchProjects();
+    } catch (error: any) { setSceneError(error.message || '场景关联保存失败'); }
+    finally { setSceneBusy(false); }
+  };
+
+  const invokeProjectScene = async () => {
+    if (projectSceneId == null || sceneBusy || !sceneCanUseProject) return;
+    setSceneBusy(true); setSceneError('');
+    try {
+      let input: unknown;
+      try { input = JSON.parse(sceneInput); }
+      catch { throw new Error('场景输入必须是有效 JSON'); }
+      if (!input || Array.isArray(input) || typeof input !== 'object') throw new Error('场景输入必须是 JSON 对象');
+      const response = await fetch(`/api/projects/${projectId}/invoke-scene`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ input }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.detail || '场景运行失败');
+      setSceneRun(data);
+      await refreshSceneRuns(projectSceneId);
+    } catch (error: any) { setSceneError(error.message || '场景运行失败'); }
+    finally { setSceneBusy(false); }
+  };
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [sessPage, setSessPage] = useState(1);
 
@@ -69,6 +351,49 @@ export default function ProjectDetail({ projectId, onBack, onSelectTask, onNavig
   const [chatLoading, setChatLoading] = useState(false);
   const [chatError, setChatError] = useState<string | null>(null);
   const [chatConversationId, setChatConversationId] = useState<number | null>(null);
+  const [chatArchived, setChatArchived] = useState(false);
+  const [chatAgentId, setChatAgentId] = useState('');
+  const chatAgent = agents.find((agent) => String(agent.id) === chatAgentId) || boundAgent;
+  const chatScope = `${projectId}:${chatAgent?.id || ''}`;
+  const activeChatScope = useRef(chatScope);
+  activeChatScope.current = chatScope;
+  useEffect(() => {
+    let cancelled = false;
+    setChatMessages([]); setChatConversationId(null); setChatArchived(false); setChatError(null); setChatLoading(false);
+    if (!chatAgent?.id) return;
+    setChatLoading(true);
+    fetch(`/api/chat/conversations?agent_id=${chatAgent.id}&project_id=${projectId}`)
+      .then(async (response) => {
+        if (!response.ok) throw new Error('会话读取失败');
+        const sessions = await response.json();
+        const latest = (Array.isArray(sessions) ? sessions : []).find((session: any) => session.channel_type === 'web');
+        if (!latest || cancelled) return;
+        const history = await fetch(`/api/chat/${latest.id}/messages`);
+        if (!history.ok) throw new Error('历史消息读取失败');
+        const messages = await history.json();
+        if (!cancelled) { setChatConversationId(latest.id); setChatArchived(Boolean(latest.archived_at));
+          setChatMessages(Array.isArray(messages) ? messages.filter((message: any) => message.status !== 'cancelled') : []); }
+      }).catch((error) => { if (!cancelled) setChatError(error.message); })
+      .finally(() => { if (!cancelled) setChatLoading(false); });
+    return () => { cancelled = true; };
+  }, [projectId, chatAgent?.id]);
+  useEffect(() => {
+    if (tab !== 'chat' || !chatConversationId || chatLoading) return;
+    const scope = chatScope;
+    const refreshMessages = async () => {
+      try {
+        const response = await fetch(`/api/chat/${chatConversationId}/messages?limit=100`);
+        if (!response.ok) return;
+        const rows = await response.json();
+        if (activeChatScope.current === scope && Array.isArray(rows)) {
+          setChatMessages(rows.filter((message: any) => message.status !== 'cancelled'));
+        }
+      } catch { /* 下一轮继续读取 */ }
+    };
+    const interval = setInterval(() => { void refreshMessages(); }, 2000);
+    const unsubscribe = subscribeToChatEvents(chatConversationId, () => { void refreshMessages(); });
+    return () => { clearInterval(interval); unsubscribe(); };
+  }, [tab, chatConversationId, chatLoading, chatScope]);
   const [projectTasks, setProjectTasks] = useState<any[]>([]);
   const [taskTitle, setTaskTitle] = useState('');
   const [taskDescription, setTaskDescription] = useState('');
@@ -78,25 +403,33 @@ export default function ProjectDetail({ projectId, onBack, onSelectTask, onNavig
   const [showTaskComposer, setShowTaskComposer] = useState(false);
   const [taskSearch, setTaskSearch] = useState('');
   const [taskStatusFilter, setTaskStatusFilter] = useState('all');
-  const filteredProjectTasks = useMemo(() => projectTasks.filter((task: any) => {
-    const query = taskSearch.trim().toLowerCase();
-    const matchesText = !query || [task.title, task.description, task.assignee_id]
-      .some((value) => String(value || '').toLowerCase().includes(query));
-    return matchesText && (taskStatusFilter === 'all' || task.status === taskStatusFilter);
-  }), [projectTasks, taskSearch, taskStatusFilter]);
-  const taskPagination = useClientPagination(filteredProjectTasks, 10, `${projectId}:${taskSearch}:${taskStatusFilter}`);
+  const [taskPage, setTaskPage] = useState(1);
+  const [taskTotal, setTaskTotal] = useState(0);
+  const taskRequestId = useRef(0);
 
   const refreshProjectTasks = () => {
+    const requestId = ++taskRequestId.current;
+    const params = new URLSearchParams({ project_id: String(projectId), limit: '10', offset: String((taskPage - 1) * 10) });
+    if (taskSearch.trim()) params.set('q', taskSearch.trim());
+    if (taskStatusFilter !== 'all') params.set('status', taskStatusFilter);
     setTaskError('');
     setTaskLoading(true);
-    return fetch(`/api/tasks?project_id=${projectId}&limit=500`)
+    return fetch(`/api/tasks?${params.toString()}`)
     .then((r) => r.ok ? r.json() : Promise.reject(new Error('项目任务读取失败')))
-    .then((d) => setProjectTasks(d.tasks || []))
-    .catch((e) => setTaskError(e.message || '项目任务读取失败'))
-    .finally(() => setTaskLoading(false));
+    .then((d) => {
+      if (requestId !== taskRequestId.current) return;
+      setProjectTasks(d.tasks || []);
+      setTaskTotal(Number(d.total ?? d.tasks?.length ?? 0));
+    })
+    .catch((e) => { if (requestId === taskRequestId.current) setTaskError(e.message || '项目任务读取失败'); })
+    .finally(() => { if (requestId === taskRequestId.current) setTaskLoading(false); });
   };
 
-  useEffect(() => { if (tab === 'tasks') void refreshProjectTasks(); }, [tab, projectId]);
+  useEffect(() => {
+    if (tab !== 'tasks') return;
+    const timer = window.setTimeout(() => { void refreshProjectTasks(); }, 180);
+    return () => window.clearTimeout(timer);
+  }, [tab, projectId, taskSearch, taskStatusFilter, taskPage]);
 
   const createProjectTask = async () => {
     const title = taskTitle.trim();
@@ -124,18 +457,28 @@ export default function ProjectDetail({ projectId, onBack, onSelectTask, onNavig
     fetchProjects(); fetchAgents();
     fetch('/api/squads').then((r) => r.json()).then((d) => setProjectSquads(d.squads || [])).catch(() => setProjectSquads([]));
     fetch('/api/teams').then((r) => r.json()).then((d) => setProjectTeams(d.teams || [])).catch(() => setProjectTeams([]));
+    fetch('/api/auth/list').then((r) => r.ok ? r.json() : Promise.reject()).then((d) => setProjectUsers(d.users || [])).catch(() => setProjectUsers([]));
   }, []);
 
+  useEffect(() => subscribeToProjectUpdates((updatedProjectId) => {
+    void fetchProjects();
+    if (updatedProjectId === projectId) {
+      void refreshProjectResources().catch((error: any) => setResourceError(error.message || '项目代码资源读取失败'));
+    }
+  }), [fetchProjects, projectId]);
+
   const sendChatMessage = (content: string) => {
-    if (!boundAgent) { setChatError('项目未指定默认 Agent 或团队负责人。可从项目任务中选择负责人执行。'); return; }
+    if (!chatAgent || chatLoading) { setChatError('请选择对话 Agent，等待当前操作完成。'); return; }
+    const scope = chatScope;
     setChatLoading(true); setChatError(null);
     const tempMsg = { id: Date.now(), role: 'user', content, status: 'done', created_at: new Date().toISOString() };
     setChatMessages(prev => [...prev, tempMsg]);
-    fetch('/api/agents/' + boundAgent.id + '/chat', {
+    fetch('/api/agents/' + chatAgent.id + '/chat', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ content, conversation_id: chatConversationId, project_id: projectId }),
+      body: JSON.stringify({ content, conversation_id: chatConversationId, project_id: projectId, async: true }),
     }).then(r => r.json()).then(d => {
+      if (activeChatScope.current !== scope) return;
       if (d.ok) {
         setChatMessages(prev => prev.filter(m => m.id !== tempMsg.id).concat([d.user_message, d.agent_message]));
         setChatConversationId(d.conversation_id);
@@ -145,24 +488,45 @@ export default function ProjectDetail({ projectId, onBack, onSelectTask, onNavig
         setChatError(d.detail || '发送失败');
       }
       setChatLoading(false);
-    }).catch(() => { setChatLoading(false); setChatError('网络错误'); });
+    }).catch(() => { if (activeChatScope.current === scope) { setChatLoading(false); setChatError('网络错误'); } });
+  };
+
+  const stopProjectChatRun = async (agentMessageId: number) => {
+    const scope = chatScope;
+    try {
+      const response = await fetch(`/api/chat/runs/${agentMessageId}/stop`, { method: 'POST' });
+      const data = await response.json();
+      if (activeChatScope.current !== scope) return null;
+      if (!response.ok) { setChatError(data.detail || '停止运行失败'); return null; }
+      if (data.restore_to_input) {
+        const removed = new Set<number>(data.removed_message_ids || []);
+        setChatMessages(prev => prev.filter(message => !removed.has(message.id)));
+      }
+      return { restore_to_input: data.restore_to_input === true, content: String(data.content || '') };
+    } catch (error: any) {
+      if (activeChatScope.current === scope) setChatError(error.message || '停止运行失败');
+      return null;
+    }
   };
 
   if (!project) return <div style={{ padding: 40, color: 'var(--text-weak)' }}>加载中...</div>;
 
   return (
-    <div style={{ padding: 24, height: '100%', overflow: 'auto' }}>
+    <div style={{ padding: 24, height: '100%', minHeight: 0, overflow: 'auto', ...(tab === 'chat' ? { display: 'flex', flexDirection: 'column' as const } : {}) }}>
       {/* 头部 */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 16 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 16, flexShrink: 0, flexWrap: 'wrap' }}>
         <button onClick={onBack} style={{ padding: 6, background: 'none', border: 'none', cursor: 'pointer', color: 'var(--color-text-secondary)' }}><ArrowLeft size={18} /></button>
         <FileText size={20} color="var(--color-primary)" />
-        <h1 style={{ fontFamily: 'var(--font-display)', fontSize: 22, fontWeight: 600, margin: 0, flex: 1 }}>{project.name}</h1>
+        <h1 style={{ fontFamily: 'var(--font-display)', fontSize: 22, fontWeight: 600, margin: 0, flex: '1 1 160px', minWidth: 0, overflowWrap: 'anywhere' }}>{project.name}</h1>
         <span className="chip">负责人 · {project.lead_name || boundAgent?.name || (project.lead_kind && project.lead_id ? `${project.lead_kind} ${project.lead_id}` : '未设置')}</span>
+        <button type="button" className="btn btn-ghost btn-sm" aria-label="管理项目代码资源" onClick={() => setTab('resources')}>
+          <GitBranch size={14} /> 代码资源{projectResources.length ? ` · ${projectResources.length}` : ''}
+        </button>
       </div>
 
       {/* Tab 导航 */}
-      <div role="tablist" aria-label="项目详情分区" style={{ display: 'flex', gap: 4, marginBottom: 12, borderBottom: '1px solid var(--border)', overflowX: 'auto' }}>
-        {PROJECT_TABS.map((t, index) => (
+      <div role="tablist" aria-label="项目详情分区" style={{ display: 'flex', gap: 4, marginBottom: 12, borderBottom: '1px solid var(--border)', overflowX: 'auto', flexShrink: 0 }}>
+        {projectTabs.map((t, index) => (
           <button key={t} id={`project-tab-${t}`} role="tab" aria-controls={`project-panel-${t}`}
                   aria-selected={tab === t} tabIndex={tab === t ? 0 : -1}
                   className={`btn btn-ghost btn-sm${tab === t ? ' active' : ''}`}
@@ -171,14 +535,14 @@ export default function ProjectDetail({ projectId, onBack, onSelectTask, onNavig
                   onClick={() => setTab(t)}
                   onKeyDown={(event) => {
                     let next: number | null = null;
-                    if (event.key === 'ArrowRight') next = (index + 1) % PROJECT_TABS.length;
-                    else if (event.key === 'ArrowLeft') next = (index + PROJECT_TABS.length - 1) % PROJECT_TABS.length;
+                    if (event.key === 'ArrowRight') next = (index + 1) % projectTabs.length;
+                    else if (event.key === 'ArrowLeft') next = (index + projectTabs.length - 1) % projectTabs.length;
                     else if (event.key === 'Home') next = 0;
-                    else if (event.key === 'End') next = PROJECT_TABS.length - 1;
+                    else if (event.key === 'End') next = projectTabs.length - 1;
                     if (next === null) return;
                     event.preventDefault();
-                    setTab(PROJECT_TABS[next]);
-                    document.getElementById(`project-tab-${PROJECT_TABS[next]}`)?.focus();
+                    setTab(projectTabs[next]);
+                    document.getElementById(`project-tab-${projectTabs[next]}`)?.focus();
                   }}>
             {PROJECT_TAB_LABELS[t]}
           </button>
@@ -196,9 +560,48 @@ export default function ProjectDetail({ projectId, onBack, onSelectTask, onNavig
             </div>
           </div>
 
+          {/* Planning lifecycle is separate from runtime execution status. */}
+          <section aria-labelledby="project-planning-title" style={{ background: 'var(--bg-card, #181a1f)', borderRadius: 8, padding: 16, border: '1px solid var(--border-normal, #2a2d35)' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 12 }}>
+              <h3 id="project-planning-title" style={{ fontSize: 13, fontWeight: 600, margin: 0, display: 'flex', alignItems: 'center', gap: 6 }}><Flag size={14} /> 项目规划</h3>
+              {(project.owner_id === currentUser?.id || currentUser?.role === 'admin') && !editingPlanning && <button type="button" className="btn btn-sm" onClick={openPlanningEditor}>编辑规划</button>}
+            </div>
+            {!editingPlanning ? <>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: 10, fontSize: 12 }}>
+                <div><span style={{ color: 'var(--text-secondary)' }}>规划状态</span><strong style={{ display: 'block', marginTop: 4 }}>{PROJECT_PLANNING_LABELS[project.planning_status || 'planned']}</strong></div>
+                <div><span style={{ color: 'var(--text-secondary)' }}>优先级</span><strong style={{ display: 'block', marginTop: 4 }}>{PROJECT_PRIORITY_LABELS[project.priority || 'none']}</strong></div>
+                <div><span style={{ color: 'var(--text-secondary)' }}>运行状态</span><strong style={{ display: 'block', marginTop: 4 }}>{project.status}</strong></div>
+                <div><span style={{ color: 'var(--text-secondary)' }}>开始日期</span><strong style={{ display: 'block', marginTop: 4 }}>{project.start_date || '—'}</strong></div>
+                <div><span style={{ color: 'var(--text-secondary)' }}>截止日期</span><strong style={{ display: 'block', marginTop: 4 }}>{project.due_date || '—'}</strong></div>
+              </div>
+              {project.icon && <div style={{ marginTop: 12, fontSize: 18 }} aria-label="项目图标">{project.icon}</div>}
+              <p style={{ margin: '12px 0 0', fontSize: 12, lineHeight: 1.6, whiteSpace: 'pre-wrap' }}>{project.description || '暂无项目描述'}</p>
+            </> : <div style={{ display: 'grid', gap: 12 }}>
+              <label>规划状态<select aria-label="规划状态" className="input" value={planningDraft.planning_status} onChange={(event) => setPlanningDraft({ ...planningDraft, planning_status: event.target.value as ProjectPlanningStatus })}>
+                {Object.entries(PROJECT_PLANNING_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              </select></label>
+              <label>优先级<select aria-label="项目优先级" className="input" value={planningDraft.priority} onChange={(event) => setPlanningDraft({ ...planningDraft, priority: event.target.value as ProjectPriority })}>
+                {Object.entries(PROJECT_PRIORITY_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              </select></label>
+              <label>项目描述<textarea aria-label="项目描述" className="input" rows={3} maxLength={10000} value={planningDraft.description} onChange={(event) => setPlanningDraft({ ...planningDraft, description: event.target.value })} /></label>
+              <label>项目图标<input aria-label="项目图标" className="input" maxLength={64} value={planningDraft.icon} onChange={(event) => setPlanningDraft({ ...planningDraft, icon: event.target.value })} /></label>
+              <label>开始日期<input aria-label="项目开始日期" className="input" type="date" value={planningDraft.start_date} onChange={(event) => setPlanningDraft({ ...planningDraft, start_date: event.target.value })} /></label>
+              <label>截止日期<input aria-label="项目截止日期" className="input" type="date" value={planningDraft.due_date} onChange={(event) => setPlanningDraft({ ...planningDraft, due_date: event.target.value })} /></label>
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+                <button type="button" className="btn btn-ghost btn-sm" onClick={() => setEditingPlanning(false)}>取消</button>
+                <button type="button" className="btn btn-primary btn-sm" onClick={() => void savePlanning()} disabled={planningBusy}>{planningBusy ? '保存中…' : '保存规划'}</button>
+              </div>
+              {planningError && <p role="alert" className="form-error">{planningError}</p>}
+            </div>}
+          </section>
+
           {/* 项目负责人与默认执行 Agent（可选） */}
           <div style={{ background: 'var(--bg-card, #181a1f)', borderRadius: 8, padding: 16, border: '1px solid var(--border-normal, #2a2d35)' }}>
-            <h3 style={{ fontSize: 13, fontWeight: 600, margin: '0 0 12px 0', display: 'flex', alignItems: 'center', gap: 6 }}><Bot size={14} /> 默认执行 Agent</h3>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 12 }}>
+              <h3 style={{ fontSize: 13, fontWeight: 600, margin: 0, display: 'flex', alignItems: 'center', gap: 6 }}><Bot size={14} /> 项目分配</h3>
+              <button type="button" className="btn btn-sm" onClick={openAssignment}>{project.lead_id || project.agent_id ? '重新选择' : '设置负责人 / Agent'}</button>
+            </div>
+            <p style={{ fontSize: 12, color: 'var(--text-secondary)' }}>负责人：{project.lead_name || '未设置'}</p>
             {boundAgent ? (
               <>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
@@ -213,6 +616,21 @@ export default function ProjectDetail({ projectId, onBack, onSelectTask, onNavig
             ) : (
               <div style={{ fontSize: 12, color: 'var(--text-dim)', textAlign: 'center', padding: 12 }}>项目可以不设默认执行 Agent；任务可单独指派给成员、Agent 或团队。</div>
             )}
+            {editingAssignment && <div className="project-assignment-editor">
+              <label>项目负责人<select aria-label="选择项目负责人" className="input" value={assignmentLead} onChange={(event) => setAssignmentLead(event.target.value)}>
+                <option value="">不指定</option>
+                <optgroup label="用户">{projectUsers.map((user) => <option key={user.id} value={`member:${user.id}`}>{user.name || user.id}</option>)}</optgroup>
+                <optgroup label="Agent">{agents.map((agent) => <option key={agent.id} value={`agent:${agent.id}`}>{agent.name}</option>)}</optgroup>
+                <optgroup label="团队">{projectTeams.filter((team) => team.status === 'active' && team.leader_agent_id).map((team) => <option key={team.id} value={`team:${team.id}`}>{team.name}</option>)}</optgroup>
+              </select></label>
+              <label>默认执行 Agent<select aria-label="选择默认执行 Agent" className="input" value={assignmentAgent} onChange={(event) => setAssignmentAgent(event.target.value)}>
+                <option value="">不指定</option>
+                {agents.map((agent) => <option key={agent.id} value={agent.id}>{agent.name}</option>)}
+              </select></label>
+              {project.owner_id === currentUser?.id && <label>公开范围<select aria-label="项目公开范围" className="input" value={assignmentVisibility} onChange={(event) => setAssignmentVisibility(event.target.value as 'private' | 'public')}><option value="private">仅自己与授权协作者</option><option value="public">登录用户可查看</option></select></label>}
+              <div className="project-assignment-actions"><button type="button" className="btn btn-ghost btn-sm" onClick={() => setEditingAssignment(false)}>取消</button><button type="button" className="btn btn-primary btn-sm" onClick={() => void saveAssignment()} disabled={assignmentBusy}>{assignmentBusy ? '保存中…' : '保存分配'}</button></div>
+              {assignmentError && <p role="alert">{assignmentError}</p>}
+            </div>}
           </div>
 
           {/* 时间 */}
@@ -227,7 +645,7 @@ export default function ProjectDetail({ projectId, onBack, onSelectTask, onNavig
               <div><h2>项目任务</h2><p>任务、负责人和执行进度集中在这里。</p></div>
             </div>
             <div className="project-task-actions">
-              <span className="project-task-total">共 {projectTasks.length} 项</span>
+              <span className="project-task-total">符合条件 {taskTotal} 项</span>
               <button type="button" className="btn project-task-refresh" onClick={() => void refreshProjectTasks()} disabled={taskLoading} aria-label="刷新项目任务"><RefreshCw size={14} />刷新</button>
               <button type="button" className="btn btn-primary" onClick={() => setShowTaskComposer((value) => !value)} aria-expanded={showTaskComposer}>
                 <Plus size={14} /> {showTaskComposer ? '收起' : '新建任务'}
@@ -246,20 +664,30 @@ export default function ProjectDetail({ projectId, onBack, onSelectTask, onNavig
 
           {taskError && <p role="alert" className="project-task-error">{taskError}</p>}
           <div className="project-task-toolbar">
-            <label className="project-task-search"><Search size={15} /><input aria-label="搜索项目任务" placeholder="搜索标题、说明或负责人" value={taskSearch} onChange={(e) => setTaskSearch(e.target.value)} /></label>
-            <label className="project-task-status-filter"><span>状态</span><select className="input" aria-label="按状态筛选任务" value={taskStatusFilter} onChange={(e) => setTaskStatusFilter(e.target.value)}>
+            <label className="project-task-search"><Search size={15} /><input aria-label="搜索项目任务" placeholder="搜索标题、说明或负责人" value={taskSearch} onChange={(e) => { setTaskSearch(e.target.value); setTaskPage(1); }} /></label>
+            <label className="project-task-status-filter"><span>状态</span><select className="input" aria-label="按状态筛选任务" value={taskStatusFilter} onChange={(e) => { setTaskStatusFilter(e.target.value); setTaskPage(1); }}>
               <option value="all">全部状态</option>
               {(Object.entries(STATUS_LABEL) as [TaskStatus, string][]).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             </select></label>
-            <span className="project-task-result-count">显示 {filteredProjectTasks.length} 项</span>
+            <span className="project-task-result-count">匹配 {taskTotal} 项</span>
           </div>
 
           {taskLoading ? <div className="project-task-empty"><span className="spinner" /> 正在加载项目任务…</div>
-            : filteredProjectTasks.length === 0 ? <div className="project-task-empty"><ClipboardList size={26} /><strong>{projectTasks.length ? '没有符合条件的任务' : '这个项目还没有任务'}</strong><span>{projectTasks.length ? '调整搜索词或状态筛选。' : '点击“新建任务”添加第一项工作。'}</span></div>
+            : projectTasks.length === 0 ? <div className="project-task-empty"><ClipboardList size={26} /><strong>{taskTotal ? '没有符合条件的任务' : '这个项目还没有任务'}</strong><span>{taskTotal ? '调整搜索词或状态筛选。' : '点击“新建任务”添加第一项工作。'}</span></div>
             : <div className="project-task-table-wrap"><table className="project-task-table">
               <thead><tr><th>任务</th><th>状态</th><th>负责人</th><th>优先级</th><th>截止日期</th><th>最近更新</th><th><span className="sr-only">打开</span></th></tr></thead>
-              <tbody>{taskPagination.items.map((task: any) => <tr key={task.id}>
-                <td><button type="button" className="project-task-open" onClick={() => onSelectTask?.(task.id)}><span className="project-task-number">TASK-{task.id}</span><strong>{task.title}</strong>{task.description && <small>{task.description}</small>}</button></td>
+              <tbody>{projectTasks.map((task: any) => <tr key={task.id}>
+                <td><button type="button" className="project-task-open" onClick={() => onSelectTask?.(task.id)}><span className="project-task-number">{taskIdentifier(task)}</span><strong>{task.title}</strong>
+                  {task.description && !(taskSearch.trim() && task.match_source === 'description') && <small>{task.description}</small>}
+                  {taskSearch.trim() && task.match_source && (() => {
+                    const excerpt = task.match_source === 'comment' ? task.matched_comment_snippet
+                      : task.match_source === 'description' ? task.matched_description_snippet : task.matched_snippet;
+                    if (!excerpt) return null;
+                    const sourceLabels: Record<string, string> = { title: '标题', description: '说明', comment: '讨论', creator: '创建者', assignee: '负责人' };
+                    const sourceLabel = sourceLabels[task.match_source] || '内容';
+                    return <small className="project-task-search-match"><b>命中{sourceLabel}</b>{excerpt}</small>;
+                  })()}
+                </button></td>
                 <td><span className={`project-task-status status-${task.status}`}>{STATUS_LABEL[task.status as TaskStatus] || task.status}</span></td>
                 <td><span className={`project-task-assignee${task.assignee_id ? '' : ' is-unassigned'}`}>{task.assignee_kind === 'agent' ? (agents.find((agent) => String(agent.id) === String(task.assignee_id))?.name || `Agent ${task.assignee_id}`) : task.assignee_kind === 'team' ? (projectTeams.find((team) => String(team.id) === String(task.assignee_id))?.name || `团队 ${task.assignee_id}`) : task.assignee_kind === 'member' ? `成员 ${task.assignee_id}` : task.assignee_kind === 'squad' ? `小队 ${task.assignee_id}` : '未指派'}</span></td>
                 <td><span className={`project-task-priority priority-${task.priority >= 70 ? 'high' : task.priority < 30 ? 'low' : 'normal'}`}><Flag size={12} />{task.priority >= 70 ? '高' : task.priority < 30 ? '低' : '普通'}</span></td>
@@ -268,32 +696,132 @@ export default function ProjectDetail({ projectId, onBack, onSelectTask, onNavig
                 <td><button type="button" className="project-task-arrow" aria-label={`打开任务 ${task.title}`} onClick={() => onSelectTask?.(task.id)}>↗</button></td>
               </tr>)}</tbody>
             </table></div>}
-          {!taskLoading && filteredProjectTasks.length > 0 && <Pagination {...taskPagination} pageSize={10} onPageChange={taskPagination.setPage} />}
+          {!taskLoading && taskTotal > 0 && <Pagination page={taskPage} pageCount={Math.max(1, Math.ceil(taskTotal / 10))} total={taskTotal} pageSize={10} onPageChange={setTaskPage} />}
         </section>
       )}
 
+      {tab === 'members' && (
+        <div id="project-panel-members" role="tabpanel" aria-labelledby="project-tab-members">
+          <ProjectMembers projectId={projectId} workspaceId={project.workspace_id} projectName={project.name}
+            onOwnershipChanged={fetchProjects}
+            canManage={project.owner_id === currentUser?.id || currentUser?.role === 'admin'} />
+        </div>
+      )}
+
+      {tab === 'resources' && (
+        <section id="project-panel-resources" role="tabpanel" aria-labelledby="project-tab-resources"
+                 className="project-resources-panel" style={{ display: 'grid', gap: 16 }}>
+          <header style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+            <div><h2 style={{ margin: 0, fontSize: 18 }}>项目代码资源</h2>
+              <p style={{ margin: '5px 0 0', color: 'var(--text-secondary)', fontSize: 12 }}>关联 Git 仓库，或将某台执行器上的本地目录绑定到项目。</p></div>
+            <span className="chip">{projectResources.length} 个资源</span>
+          </header>
+          {resourceError && <div role="alert" className="alert alert-error">{resourceError}</div>}
+          {projectResources.length ? <div className="project-resource-list">
+            {[...projectResources].sort((left, right) => (left.position ?? 0) - (right.position ?? 0) || left.id - right.id).map((resource) => <article key={resource.id} data-testid={`project-resource-card-${resource.id}`} className="project-resource-card">
+              <div className="project-resource-card-header">
+                <div className="project-resource-heading"><strong style={{ display: 'block', fontSize: 14 }}>{resource.label?.trim() || (resource.type === 'local_directory' ? '本机目录' : 'Git 仓库')}</strong>
+                  <span className="chip" style={{ marginTop: 6, display: 'inline-flex' }}>顺序 {resource.position ?? 0}</span>
+                </div>
+                {(project.owner_id === currentUser?.id || currentUser?.role === 'admin') && <div className="project-resource-actions" role="group" aria-label={`${resource.label?.trim() || '代码资源'}操作`}>
+                  <button type="button" className="btn btn-ghost btn-sm" disabled={resourceBusy} onClick={() => {
+                    setEditingResourceDisplayId(resource.id); setResourceDisplayLabel(resource.label || '');
+                    setResourceDisplayPosition(String(resource.position ?? 0)); setResourceError('');
+                  }}>编辑名称与顺序</button>
+                  {resource.type === 'github_repo' && <button type="button" className="btn btn-ghost btn-sm" disabled={resourceBusy} onClick={() => {
+                    setResourceKind('github_repo'); setResourceUrl(resource.url || ''); setResourceRef(resource.ref || '');
+                    setResourceBranchHint(resource.default_branch_hint || ''); setResourceLabel(resource.label || '');
+                    setEditingRepoResourceId(resource.id); setEditingLocalResourceId(null); setResourceError('');
+                  }}><Pencil size={13} />编辑 Git 仓库</button>}
+                  {resource.type === 'local_directory' && <button type="button" className="btn btn-ghost btn-sm" disabled={resourceBusy || !resource.url} onClick={() => {
+                    setResourceKind('local_directory'); setResourceLocalPath(resource.url); setResourceExecutorId(resource.executor_id || '');
+                    setResourceExecutionMode(resource.execution_mode === 'worktree' ? 'worktree' : 'in_place');
+                    setEditingLocalResourceId(resource.id); setEditingRepoResourceId(null); setResourceError('');
+                  }}><Pencil size={13} />编辑本机目录</button>}
+                  <button type="button" className="btn btn-ghost btn-sm" disabled={resourceBusy} onClick={() => void removeProjectResource(resource.id)}>移除</button>
+                </div>}
+              </div>
+              <div className="project-resource-details">
+                {resource.type === 'local_directory' ? <>
+                  <code className="project-resource-url">{resource.url || (resource.path_configured ? '目录路径仅项目拥有者可见' : '未配置路径')}</code>
+                  <div className="project-resource-meta">
+                    <span>执行器 · {executors.find((item) => item.id === resource.executor_id)?.name || resource.executor_id || '未知'}</span>
+                    <span>模式 · {resource.execution_mode === 'worktree' ? '并行 worktree' : '原地执行'}</span>
+                  </div>
+                </> : <>
+                  <a className="project-resource-url" href={resource.url} target="_blank" rel="noreferrer" title={resource.url}>{resource.url}</a>
+                  <div className="project-resource-meta">
+                    <span>执行 ref · {resource.ref || '运行时默认'}</span>
+                    {resource.default_branch_hint && <span>默认分支提示 · {resource.default_branch_hint}</span>}
+                  </div>
+                </>}
+              </div>
+              {editingResourceDisplayId === resource.id && <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 120px auto', gap: 8, alignItems: 'end', marginTop: 12 }}>
+                <label style={{ display: 'grid', gap: 5, fontSize: 12 }}>资源名称<input className="input" aria-label="资源名称" value={resourceDisplayLabel} onChange={(event) => setResourceDisplayLabel(event.target.value)} /></label>
+                <label style={{ display: 'grid', gap: 5, fontSize: 12 }}>显示顺序<input className="input" aria-label="显示顺序" type="number" min="0" step="1" value={resourceDisplayPosition} onChange={(event) => setResourceDisplayPosition(event.target.value)} /></label>
+                <button type="button" className="btn btn-primary btn-sm" disabled={resourceBusy} onClick={() => void saveResourceDisplay(resource.id)}>保存资源显示设置</button>
+              </div>}
+            </article>)}
+          </div> : <div style={{ border: '1px dashed var(--border)', borderRadius: 12, padding: '28px 18px', textAlign: 'center', color: 'var(--text-secondary)' }}>
+            <div style={{ fontSize: 14, fontWeight: 600 }}>项目还没有代码资源</div>
+            <p style={{ fontSize: 12, margin: '6px 0 0' }}>添加仓库，或绑定某台执行器能访问的本地目录。</p>
+          </div>}
+          {(project.owner_id === currentUser?.id || currentUser?.role === 'admin') && <form onSubmit={(event) => { event.preventDefault(); void addProjectResource(); }} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 10, alignItems: 'end', padding: 16, border: '1px solid var(--border)', borderRadius: 12, background: 'var(--bg-card, var(--surface))' }}>
+            <label style={{ display: 'grid', gap: 5, fontSize: 12 }}>资源类型<select aria-label="项目资源类型" className="input" value={resourceKind} onChange={(event) => { setResourceKind(event.target.value as 'github_repo' | 'local_directory'); setEditingLocalResourceId(null); setEditingRepoResourceId(null); }}><option value="github_repo">Git 仓库</option><option value="local_directory">本机目录</option></select></label>
+            {resourceKind === 'github_repo' ? <>
+            <label style={{ display: 'grid', gap: 5, fontSize: 12 }}>资源显示名称<input className="input" aria-label="资源显示名称" placeholder="可选，例如：前端应用" value={resourceLabel} onChange={(event) => setResourceLabel(event.target.value)} /></label>
+            <label style={{ display: 'grid', gap: 5, fontSize: 12 }}>仓库 URL<input className="input" aria-label="项目仓库 URL" placeholder="https://github.com/org/repo.git" value={resourceUrl} onChange={(event) => setResourceUrl(event.target.value)} /></label>
+            <label style={{ display: 'grid', gap: 5, fontSize: 12 }}>固定 ref<input className="input" aria-label="仓库 ref" placeholder="可留空" value={resourceRef} onChange={(event) => setResourceRef(event.target.value)} /></label>
+            <label style={{ display: 'grid', gap: 5, fontSize: 12 }}>默认分支提示<input className="input" aria-label="默认分支提示" placeholder="可留空" value={resourceBranchHint} onChange={(event) => setResourceBranchHint(event.target.value)} /></label>
+            </> : <>
+              <label style={{ display: 'grid', gap: 5, fontSize: 12 }}>资源显示名称<input className="input" aria-label="资源显示名称" placeholder="可选，例如：开发目录" value={resourceLabel} onChange={(event) => setResourceLabel(event.target.value)} /></label>
+              <label style={{ display: 'grid', gap: 5, fontSize: 12 }}>执行器<select aria-label="本地目录执行器" className="input" disabled={editingLocalResourceId !== null} value={resourceExecutorId} onChange={(event) => setResourceExecutorId(event.target.value)}><option value="">选择在线执行器</option>{localDirectoryExecutors.map((executor) => <option key={executor.id} value={executor.id}>{executor.name}</option>)}</select></label>
+              <label style={{ display: 'grid', gap: 5, fontSize: 12 }}>执行器上的绝对路径<input className="input" aria-label="执行器本地目录" placeholder="/home/user/project" value={resourceLocalPath} onChange={(event) => setResourceLocalPath(event.target.value)} /></label>
+              <label style={{ display: 'grid', gap: 5, fontSize: 12 }}>执行方式<select aria-label="本地目录执行方式" className="input" value={resourceExecutionMode} onChange={(event) => setResourceExecutionMode(event.target.value as 'in_place' | 'worktree')}><option value="in_place">原地执行（串行修改源目录）</option><option value="worktree" disabled={!selectedExecutorSupportsWorktree}>隔离 worktree（并行执行）</option></select></label>
+            </>}
+            {resourceKind === 'local_directory' && editingLocalResourceId !== null && <div style={{ gridColumn: '1 / -1', color: 'var(--text-secondary)', fontSize: 12 }}>本机目录绑定的执行器不可直接更换；需要换机时，请移除资源后重新绑定。</div>}
+            <button type="submit" className="btn btn-primary" disabled={resourceBusy || (resourceKind === 'github_repo' ? !resourceUrl.trim() : !resourceExecutorId || !resourceLocalPath.trim() || (resourceExecutionMode === 'worktree' && !selectedExecutorSupportsWorktree))}>{resourceBusy ? '保存中…' : resourceKind === 'github_repo' ? editingRepoResourceId !== null ? '保存仓库' : '关联仓库' : editingLocalResourceId ? '保存本机目录' : '绑定本机目录'}</button>
+            {resourceKind === 'local_directory' && resourceExecutionMode === 'worktree' && !selectedExecutorSupportsWorktree && <div role="status" style={{ gridColumn: '1 / -1', color: 'var(--amber)', fontSize: 12 }}>所选执行器尚未声明 worktree 能力。升级并重新连接执行器后才能启用隔离模式。</div>}
+          </form>}
+          {project.owner_id === currentUser?.id && <div style={{ borderLeft: '3px solid var(--amber, #d99b32)', padding: '8px 12px', color: 'var(--text-secondary)', fontSize: 12, background: 'var(--bg-subtle, transparent)' }}>
+            {resourceExecutionMode === 'in_place' ? '原地模式会让 Agent 直接读写所选目录，不会自动切换分支、暂存或清理文件。' : '隔离 worktree 会把当前 Git 状态复制到任务分支，Agent 不会直接改动源目录；未提交与未跟踪内容会一并带入。'}路径由目标执行器验证；网页服务器不会访问该路径。{localDirectoryExecutors.length === 0 && <span> 当前没有在线且支持任务执行的执行器。</span>}
+          </div>}
+        </section>
+      )}
+
+      {tab === 'memory' && project?.memory_space && (
+        <div id="project-panel-memory" role="tabpanel" aria-labelledby="project-tab-memory">
+          <ProjectMemorySpace projectId={projectId} canManage={project.owner_id === currentUser?.id || currentUser?.role === 'admin'} canMountKnowledge={project.owner_id === currentUser?.id} visibility={project.memory_space.visibility} onVisibilityChange={() => fetchProjects()} />
+        </div>
+      )}
+
       <div id="project-panel-chat" role="tabpanel" aria-labelledby="project-tab-chat"
-           hidden={tab !== 'chat'} style={{ height: 'calc(100vh - 200px)', minHeight: 400 }}>
-          {boundAgent ? (
+           hidden={tab !== 'chat'} style={{ flex: 1, minHeight: 0, ...(tab === 'chat' ? { display: 'flex', flexDirection: 'column' as const } : {}) }}>
+          <label style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>对话对象<select aria-label="项目对话 Agent" className="input" value={chatAgent?.id || ''} onChange={(event) => setChatAgentId(event.target.value)}><option value="">选择 Agent</option>{agents.filter((agent) => !['archived', 'disabled'].includes(agent.status)).map((agent) => <option key={agent.id} value={agent.id}>{agent.name}</option>)}</select></label>
+          {chatAgent ? (
             <ChatWindow
-              agentId={boundAgent.id}
-              agentName={boundAgent.name}
+              key={chatScope}
+              agentId={chatAgent.id}
+              agentName={chatAgent.name}
               messages={chatMessages}
               loading={chatLoading}
               error={chatError}
               onSend={sendChatMessage}
+              onStop={stopProjectChatRun}
+              readOnly={chatArchived}
+              agent={chatAgent}
               onRetry={() => setChatError(null)}
               extraHeader={
                 <span style={{ fontSize: 11, color: 'var(--text-dim)', display: 'flex', alignItems: 'center', gap: 4 }}>
-                  <MessageSquare size={12} /> 项目专属对话 · Agent: {boundAgent.name}
+                  <MessageSquare size={12} /> 项目对话 · 会话仅自己可见 · {chatAgent.name}
                 </span>
               }
             />
           ) : (
             <div style={{ textAlign: 'center', padding: 60, color: 'var(--text-dim)' }}>
               <MessageSquare size={48} style={{ marginBottom: 16, opacity: 0.3 }} />
-              <p style={{ fontSize: 14, margin: '0 0 8px' }}>项目没有默认对话 Agent</p>
-              <p style={{ fontSize: 12, margin: 0 }}>项目任务可单独设置负责人；项目负责人可作为默认派发目标。</p>
+              <p style={{ fontSize: 14, margin: '0 0 8px' }}>选择 Agent 开始项目对话</p>
+              <p style={{ fontSize: 12, margin: 0 }}>可直接使用有权调用的 Agent，无需先绑定项目。</p>
             </div>
           )}
       </div>
@@ -452,34 +980,76 @@ export default function ProjectDetail({ projectId, onBack, onSelectTask, onNavig
       )}
 
       {tab === 'orchestration' && (
-        <div id="project-panel-orchestration" role="tabpanel" aria-labelledby="project-tab-orchestration" style={{ display: 'flex', flexDirection: 'column', gap: 16, maxWidth: 700 }}>
-          {orchId ? (
-            <>
-              {orchInfo && (
-                <div style={panel}>
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                    <h3 style={{ ...sectionTitle, margin: 0 }}>
-                      <Network size={14} color="#a855f7" style={{ marginRight: 6 }} />
-                      {orchInfo.name}
-                    </h3>
-                    <a href={`/orchestration/${orchId}/edit`} style={{ padding: '6px 14px', fontSize: 11, background: 'var(--color-primary)', color: '#fff', border: 'none', borderRadius: 4, cursor: 'pointer', textDecoration: 'none', display: 'flex', alignItems: 'center', gap: 4 }}>
-                      <ExternalLink size={12} /> 查看详情
-                    </a>
-                  </div>
-                  <div style={{ fontSize: 11, color: 'var(--text-dim)', marginTop: 8 }}>
-                    {orchInfo.status} · {orchInfo.agent_count} Agents · 优先级 {orchInfo.priority}
-                  </div>
-                </div>
+        <div id="project-panel-orchestration" role="tabpanel" aria-labelledby="project-tab-orchestration" style={{ display: 'flex', flexDirection: 'column', gap: 16, maxWidth: 900 }}>
+          <section style={{ ...panel, display: 'grid', gap: 12 }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+              <div>
+                <h3 style={{ ...sectionTitle, margin: 0 }}><Network size={15} color="#a855f7" style={{ marginRight: 7 }} />项目场景</h3>
+                <div style={{ color: 'var(--text-dim)', fontSize: 12, marginTop: 5 }}>场景只在你明确运行时启动；每次运行记录到当前项目和工作区。</div>
+              </div>
+              {projectSceneId != null && sceneOptions.some((scene) => Number(scene.id) === projectSceneId) && (
+                <a href={`/orchestration/${projectSceneId}/edit`} style={{ fontSize: 12, color: 'var(--color-primary)', textDecoration: 'none', display: 'inline-flex', gap: 5, alignItems: 'center' }}>
+                  <ExternalLink size={13} /> 打开场景
+                </a>
               )}
-              <EntityBreakdownPanel entityType="orchestration" entityId={orchId} entityName={orchInfo?.name || '编排组'} />
-            </>
-          ) : (
-            <div style={{ textAlign: 'center', padding: 60, color: 'var(--text-dim)' }}>
-              <Network size={48} style={{ marginBottom: 16, opacity: 0.3 }} />
-              <p style={{ fontSize: 14, margin: '0 0 8px' }}>项目未绑定编排组</p>
-              <p style={{ fontSize: 12, margin: 0 }}>创建项目时可选择绑定编排组，或联系管理员绑定</p>
             </div>
-          )}
+            <div style={{ display: 'flex', gap: 8, alignItems: 'end', flexWrap: 'wrap' }}>
+              <label style={{ display: 'grid', gap: 5, flex: '1 1 280px', fontSize: 12, color: 'var(--text-secondary)' }}>
+                关联场景
+                <select aria-label="项目关联场景" className="input" value={projectSceneId ?? ''}
+                  disabled={!isProjectManager || sceneBusy}
+                  onChange={(event) => setProjectSceneId(event.target.value ? Number(event.target.value) : null)}>
+                  <option value="">不关联场景</option>
+                  {sceneOptions.map((scene) => <option key={scene.id} value={scene.id}>{scene.name}{scene.visibility === 'public' ? ' · 公开' : ''}</option>)}
+                </select>
+              </label>
+              {isProjectManager && <button type="button" className="btn btn-primary btn-sm" onClick={() => void saveProjectScene()} disabled={sceneBusy}>
+                {sceneBusy ? '处理中…' : '保存场景关联'}
+              </button>}
+            </div>
+            {!isProjectManager && <div style={{ fontSize: 12, color: 'var(--text-dim)' }}>只有项目拥有者或管理员可以更改场景关联。</div>}
+          </section>
+
+          {projectSceneId != null && <>
+            <section style={{ ...panel, display: 'grid', gap: 10 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
+                <div>
+                  <h3 style={{ ...sectionTitle, marginBottom: 4 }}>{sceneOptions.find((scene) => Number(scene.id) === projectSceneId)?.name || orchInfo?.name || '已关联场景'}</h3>
+                  <div style={{ color: 'var(--text-dim)', fontSize: 11 }}>运行以当前用户和项目成员权限执行，不会借用 Agent 所有者权限。</div>
+                </div>
+                <button type="button" className="btn btn-primary btn-sm" onClick={() => void invokeProjectScene()} disabled={sceneBusy || !sceneCanUseProject}>
+                  {sceneBusy ? '运行中…' : '运行场景'}
+                </button>
+              </div>
+              <label style={{ display: 'grid', gap: 5, fontSize: 12, color: 'var(--text-secondary)' }}>
+                场景输入 JSON
+                <textarea aria-label="场景输入 JSON" className="input" rows={5} value={sceneInput} onChange={(event) => setSceneInput(event.target.value)}
+                  disabled={!sceneCanUseProject || sceneBusy} style={{ fontFamily: 'var(--font-mono)', resize: 'vertical' }} />
+              </label>
+              {!sceneCanUseProject && <div role="status" style={{ color: 'var(--text-dim)', fontSize: 12 }}>当前账号只有项目查看权限，不能启动项目场景。</div>}
+              {sceneRun && <div aria-live="polite" style={{ border: '1px solid var(--color-border)', borderRadius: 8, padding: 12, background: 'var(--bg-subtle, transparent)' }}>
+                <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 8, fontSize: 12 }}>
+                  <strong>最近运行</strong><span style={tag}>{SCENE_RUN_LABELS[sceneRun.status] || sceneRun.status || '状态未知'}</span><span style={{ color: 'var(--text-dim)' }}>运行 #{sceneRun.run_id ?? sceneRun.id ?? '—'}</span>
+                </div>
+                <div style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', fontSize: 12, color: 'var(--color-text)' }}>
+                  {sceneRun.output != null
+                    ? (typeof sceneRun.output === 'string' ? sceneRun.output : JSON.stringify(sceneRun.output, null, 2))
+                    : sceneRun.error || (sceneRun.status === 'queued'
+                      ? '运行已加入队列，关联的运行时上线后会继续处理。'
+                      : sceneRun.status === 'running' ? '场景正在执行，完成后会显示结果。' : '本次运行没有返回文本结果。')}
+                </div>
+              </div>}
+            </section>
+            <section style={panel}>
+              <h3 style={sectionTitle}>最近运行记录</h3>
+              {sceneRuns.length ? <div style={{ display: 'grid', gap: 8 }}>
+                {sceneRuns.map((run) => <div key={run.run_id ?? run.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', borderBottom: '1px solid var(--color-border)', padding: '7px 0', fontSize: 12 }}>
+                  <span>运行 #{run.run_id ?? run.id}</span><span style={tag}>{SCENE_RUN_LABELS[run.status] || run.status || '状态未知'}</span><span style={{ color: 'var(--text-dim)' }}>{run.started_at || run.created_at || ''}</span>
+                </div>)}
+              </div> : <div style={{ color: 'var(--text-dim)', fontSize: 12 }}>此场景暂无当前账号可见的运行记录。</div>}
+            </section>
+          </>}
+          {sceneError && <div role="alert" style={{ color: 'var(--color-danger, #dc2626)', fontSize: 12 }}>{sceneError}</div>}
         </div>
       )}
 
@@ -497,9 +1067,6 @@ export default function ProjectDetail({ projectId, onBack, onSelectTask, onNavig
     </div>
   );
 }
-
-const btn1: React.CSSProperties = { padding: '6px 14px', background: 'var(--color-primary)', color: '#fff', border: 'none', borderRadius: 4, cursor: 'pointer', fontSize: 12, display: 'flex', alignItems: 'center', gap: 4 };
-const btnDanger: React.CSSProperties = { padding: '6px 14px', background: 'var(--color-danger)', color: '#fff', border: 'none', borderRadius: 4, cursor: 'pointer', fontSize: 12, display: 'flex', alignItems: 'center', gap: 4 };
 
 // Agent tab styles
 const panel: React.CSSProperties = { background: 'var(--bg-card, #181a1f)', borderRadius: 8, padding: 16, border: '1px solid var(--border-normal, #2a2d35)' };

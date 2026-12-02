@@ -5,8 +5,11 @@
  * 原型把记忆呈现为概览只读卡 + 抽屉；本仓已有完整 CRUD，v26 裁定保留为顶层栏
  * （差异登记 RULINGS §五点六 R26-2，退役条件=并入概览卡的后继批次）。
  */
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Plus, X } from 'lucide-react';
+import { useAuth } from '../../stores/auth';
+import { useAgents } from '../../stores/agents';
+import KnowledgeSourceMounts from '../knowledge/KnowledgeSourceMounts';
 
 var lbl: React.CSSProperties = { fontSize: 11, fontWeight: 500, color: 'var(--text-dim)', display: 'block', marginBottom: 4 };
 var inp: React.CSSProperties = { width: '100%', padding: '8px', background: 'var(--bg-input)', color: 'var(--color-text)', border: '1px solid var(--border)', borderRadius: 4, fontSize: 12, boxSizing: 'border-box' };
@@ -17,8 +20,25 @@ const chIcon = function (ch: string) {
 };
 
 export default function MemoryPane({ agentId }: { agentId: number }) {
+  var currentUserId = useAuth(function (state) { return state.currentUser?.id; });
+  var storedAgentOwnerId = useAgents(function (state) {
+    return state.agents.find(function (agent) { return agent.id === agentId; })?.owner_id;
+  });
+  var [resolvedAgentOwnerId, setResolvedAgentOwnerId] = useState<string | null>(null);
+  var agentOwnerId = storedAgentOwnerId || resolvedAgentOwnerId;
+  var isAgentOwner = !!currentUserId && agentOwnerId === currentUserId;
   var [memories, setMemories] = useState<any[]>([]);
   var [memoryChannels, setMemoryChannels] = useState<any>({});
+  var [memorySpaces, setMemorySpaces] = useState<any[]>([]);
+  var [mountableSpaces, setMountableSpaces] = useState<any[]>([]);
+  var [selectedSpaceId, setSelectedSpaceId] = useState('');
+  var [spaceBusy, setSpaceBusy] = useState(false);
+  var [spaceError, setSpaceError] = useState('');
+  var [rsiMemoryMounts, setRsiMemoryMounts] = useState<any[]>([]);
+  var [mountableRsiMemories, setMountableRsiMemories] = useState<any[]>([]);
+  var [selectedRsiMemoryId, setSelectedRsiMemoryId] = useState('');
+  var [rsiMountBusy, setRsiMountBusy] = useState(false);
+  var [rsiMountError, setRsiMountError] = useState('');
   var [showMemForm, setShowMemForm] = useState(false);
   var [memForm, setMemForm] = useState<any>({ channel: 'web', key: '', value: '', memory_type: 'fact', priority: 5 });
 
@@ -31,7 +51,153 @@ export default function MemoryPane({ agentId }: { agentId: number }) {
     fetch('/api/agents/' + agentId + '/memory/channels')
       .then(function (r) { return r.json(); }).then(function (d) { setMemoryChannels(d.channels || {}); });
   };
+  var loadMemorySpaces = function () {
+    if (!isAgentOwner) return;
+    Promise.all([
+      fetch('/api/agents/' + agentId + '/memory-spaces').then(function (r) { return r.ok ? r.json() : []; }),
+      fetch('/api/projects').then(function (r) { return r.ok ? r.json() : { projects: [] }; }),
+    ]).then(function (results) {
+      var mounted = Array.isArray(results[0]) ? results[0] : [];
+      var projects = Array.isArray(results[1]?.projects) ? results[1].projects : [];
+      var mountedIds = new Set(mounted.map(function (item: any) { return item.memory_space_id; }));
+      var available = projects.map(function (project: any) { return project.memory_space; })
+        .filter(function (space: any) { return space && !mountedIds.has(space.id); });
+      setMemorySpaces(mounted);
+      setMountableSpaces(available);
+      setSelectedSpaceId(function (current) {
+        return available.some(function (space: any) { return String(space.id) === current; })
+          ? current : String(available[0]?.id || '');
+      });
+    }).catch(function () { setSpaceError('记忆空间读取失败'); });
+  };
   useEffect(function () { loadMemories(); loadMemoryStats(); }, [agentId]);
+  useEffect(function () {
+    if (isAgentOwner) {
+      loadMemorySpaces();
+      return;
+    }
+    setMemorySpaces([]);
+    setMountableSpaces([]);
+    setSelectedSpaceId('');
+    setSpaceError('');
+  }, [agentId, isAgentOwner]);
+
+  // Ownership is read from the shared Agent list first; deep-linked selections fall back to its existing detail endpoint.
+  useEffect(function () {
+    var cancelled = false;
+    setResolvedAgentOwnerId(storedAgentOwnerId || null);
+    if (storedAgentOwnerId) return function () { cancelled = true; };
+    fetch('/api/agents/' + agentId)
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (agent) { if (!cancelled && agent?.owner_id) setResolvedAgentOwnerId(agent.owner_id); })
+      .catch(function () { /* fail closed: without owner identity these controls stay hidden */ });
+    return function () { cancelled = true; };
+  }, [agentId, storedAgentOwnerId]);
+
+  var loadRsiMemoryMounts = useCallback(function () {
+    return fetch('/api/agents/' + agentId + '/mounted-memories')
+      .then(function (r) {
+        return r.json().then(function (data) {
+          if (!r.ok) throw new Error(data?.detail || '已挂载记忆读取失败');
+          return Array.isArray(data) ? data : [];
+        });
+      });
+  }, [agentId]);
+  var loadMountableRsiMemories = useCallback(function () {
+    return fetch('/api/rsi/memories')
+      .then(function (r) {
+        return r.json().then(function (data) {
+          if (!r.ok) throw new Error(data?.detail || '可挂载记忆读取失败');
+          var sources = Array.isArray(data) ? data : Array.isArray(data?.memories) ? data.memories : [];
+          return sources.filter(function (memory: any) {
+            return memory.mountable === true || (
+              memory.owner_id === currentUserId
+              && memory.status === 'promoted'
+              && memory.life_status === 'active'
+            );
+          });
+        });
+      });
+  }, [currentUserId]);
+  useEffect(function () {
+    var cancelled = false;
+    if (!isAgentOwner) {
+      setRsiMemoryMounts([]);
+      setMountableRsiMemories([]);
+      setSelectedRsiMemoryId('');
+      setRsiMountError('');
+      return function () { cancelled = true; };
+    }
+    setRsiMountError('');
+    Promise.all([loadRsiMemoryMounts(), loadMountableRsiMemories()])
+      .then(function (results) {
+        if (cancelled) return;
+        var mounts = results[0];
+        var sources = results[1];
+        setRsiMemoryMounts(mounts);
+        setMountableRsiMemories(sources);
+        setSelectedRsiMemoryId(function (current) {
+          return sources.some(function (memory: any) { return String(memory.id) === current; })
+            ? current : String(sources[0]?.id || '');
+        });
+      }).catch(function (error) {
+        if (!cancelled) setRsiMountError(error?.message || 'RSI 记忆挂载读取失败');
+      });
+    return function () { cancelled = true; };
+  }, [agentId, isAgentOwner, currentUserId, loadRsiMemoryMounts, loadMountableRsiMemories]);
+
+  var mountMemorySpace = function () {
+    if (!isAgentOwner || !selectedSpaceId) return;
+    setSpaceBusy(true); setSpaceError('');
+    fetch('/api/agents/' + agentId + '/memory-spaces', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ memory_space_id: Number(selectedSpaceId) }),
+    }).then(function (r) { return r.json().then(function (data) { return { ok: r.ok, data: data }; }); })
+      .then(function (result) {
+        if (!result.ok) throw new Error(result.data?.detail || '挂载记忆空间失败');
+        loadMemorySpaces();
+      }).catch(function (error) { setSpaceError(error.message || '挂载记忆空间失败'); })
+      .finally(function () { setSpaceBusy(false); });
+  };
+  var unmountMemorySpace = function (spaceId: number) {
+    if (!isAgentOwner) return;
+    setSpaceBusy(true); setSpaceError('');
+    fetch('/api/agents/' + agentId + '/memory-spaces/' + spaceId, { method: 'DELETE' })
+      .then(function (r) { if (!r.ok) throw new Error('移除记忆空间失败'); loadMemorySpaces(); })
+      .catch(function (error) { setSpaceError(error.message || '移除记忆空间失败'); })
+      .finally(function () { setSpaceBusy(false); });
+  };
+
+  var mountRsiMemory = function () {
+    if (!isAgentOwner || !selectedRsiMemoryId) return;
+    setRsiMountBusy(true); setRsiMountError('');
+    fetch('/api/agents/' + agentId + '/mounted-memories', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ memory_id: Number(selectedRsiMemoryId) }),
+    }).then(function (r) {
+      return r.json().then(function (data) {
+        if (!r.ok) throw new Error(data?.detail || '挂载 RSI 记忆失败');
+        return data;
+      });
+    }).then(function (mount) {
+      setRsiMemoryMounts(function (current) {
+        return current.some(function (item) { return item.memory_id === mount.memory_id; })
+          ? current.map(function (item) { return item.memory_id === mount.memory_id ? mount : item; })
+          : current.concat([mount]);
+      });
+    }).catch(function (error) { setRsiMountError(error.message || '挂载 RSI 记忆失败'); })
+      .finally(function () { setRsiMountBusy(false); });
+  };
+  var unmountRsiMemory = function (memoryId: number) {
+    if (!isAgentOwner) return;
+    setRsiMountBusy(true); setRsiMountError('');
+    fetch('/api/agents/' + agentId + '/mounted-memories/' + memoryId, { method: 'DELETE' })
+      .then(function (r) {
+        if (!r.ok) throw new Error('移除 RSI 记忆失败');
+        setRsiMemoryMounts(function (current) { return current.filter(function (item) { return item.memory_id !== memoryId; }); });
+      }).catch(function (error) { setRsiMountError(error.message || '移除 RSI 记忆失败'); })
+      .finally(function () { setRsiMountBusy(false); });
+  };
 
   var saveMemory = function () {
     fetch('/api/agents/' + agentId + '/memory', {
@@ -48,6 +214,63 @@ export default function MemoryPane({ agentId }: { agentId: number }) {
 
   return (
     <div style={{ maxWidth: 900 }}>
+      <section aria-label="Agent RSI 记忆挂载" style={{ border: '1px solid var(--border)', borderRadius: 8, padding: 12, marginBottom: 16, background: 'var(--bg-card)' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 10 }}>
+          <div><strong style={{ fontSize: 13 }}>RSI 记忆引用</strong><div style={hintS}>单独挂载已晋升的记忆；来源权限会在每次 Agent 运行时重新检查</div></div>
+          {isAgentOwner && <div style={{ display: 'flex', gap: 6, minWidth: 260 }}>
+            <select aria-label="选择 RSI 记忆" value={selectedRsiMemoryId} onChange={function (e) { setSelectedRsiMemoryId(e.target.value); }} style={inp}>
+              {mountableRsiMemories.length === 0 && <option value="">没有可挂载的记忆</option>}
+              {mountableRsiMemories.map(function (memory: any) {
+                var mounted = rsiMemoryMounts.some(function (item) { return item.memory_id === memory.id; });
+                return <option key={memory.id} value={memory.id} disabled={mounted}>
+                  {memory.cue || memory.content || ('RSI 记忆 #' + memory.id)}{memory.mountable === true && memory.visibility === 'public' ? ' · 公开' : ''}{mounted ? ' · 已挂载' : ''}
+                </option>;
+              })}
+            </select>
+            <button className="btn btn-primary btn-sm" disabled={!selectedRsiMemoryId || rsiMountBusy || rsiMemoryMounts.some(function (item) { return String(item.memory_id) === selectedRsiMemoryId; })} onClick={mountRsiMemory}>挂载 RSI 记忆</button>
+          </div>}
+        </div>
+        {!isAgentOwner && <div style={hintS}>仅 Agent 拥有者可以查看和管理 RSI 记忆挂载</div>}
+        {rsiMountError && <div role="alert" style={{ color: 'var(--color-danger, #e56b6f)', fontSize: 11, marginBottom: 8 }}>{rsiMountError}</div>}
+        {isAgentOwner && <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 8 }}>
+          {rsiMemoryMounts.map(function (mount: any) {
+            var source = mount.available ? mount.memory : null;
+            var title = source?.cue || source?.content || ('RSI 记忆 #' + mount.memory_id);
+            return <article key={mount.memory_id} aria-label={mount.available ? ('已挂载的 RSI 记忆 ' + mount.memory_id) : '不可用的 RSI 记忆'} style={{ border: '1px solid var(--border)', borderRadius: 6, padding: 10, display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'center' }}>
+              <div style={{ minWidth: 0 }}><strong style={{ fontSize: 12 }}>{mount.available ? title : ('记忆 #' + mount.memory_id)}</strong><div style={hintS}>{mount.available ? '实时引用 · 运行时重新校验权限' : '来源已不可用'}</div></div>
+              <button className="btn btn-ghost btn-sm" disabled={rsiMountBusy} aria-label={'移除 RSI 记忆 ' + mount.memory_id} onClick={function () { unmountRsiMemory(mount.memory_id); }}>移除</button>
+            </article>;
+          })}
+          {rsiMemoryMounts.length === 0 && <div style={{ color: 'var(--text-dim)', fontSize: 11, padding: 8 }}>尚未挂载 RSI 记忆</div>}
+        </div>}
+      </section>
+      {isAgentOwner && <KnowledgeSourceMounts target="agent" targetId={agentId} canManage={isAgentOwner} />}
+      <section aria-label="项目记忆空间" style={{ border: '1px solid var(--border)', borderRadius: 8, padding: 12, marginBottom: 16, background: 'var(--bg-card)' }}>
+        <div style={{ marginBottom: 10 }}>
+          <strong style={{ fontSize: 13 }}>项目记忆空间</strong>
+          <div style={hintS}>Agent 只读取明确挂载且当前仍有权限的项目空间</div>
+        </div>
+        {isAgentOwner ? <>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6, minWidth: 260, marginBottom: 10 }}>
+            <select aria-label="选择记忆空间" value={selectedSpaceId} onChange={function (e) { setSelectedSpaceId(e.target.value); }} style={inp}>
+              {mountableSpaces.length === 0 && <option value="">没有可挂载的空间</option>}
+              {mountableSpaces.map(function (space: any) { return <option key={space.id} value={space.id}>{space.name} · {space.visibility === 'public' ? '公开' : '私有'}</option>; })}
+            </select>
+            <button className="btn btn-primary btn-sm" disabled={!selectedSpaceId || spaceBusy} onClick={mountMemorySpace}>挂载</button>
+          </div>
+          {spaceError && <div role="alert" style={{ color: 'var(--color-danger, #e56b6f)', fontSize: 11, marginBottom: 8 }}>{spaceError}</div>}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 8 }}>
+            {memorySpaces.map(function (mount: any) {
+              var space = mount.memory_space;
+              return <article key={mount.memory_space_id} style={{ border: '1px solid var(--border)', borderRadius: 6, padding: 10, display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'center' }}>
+                <div style={{ minWidth: 0 }}><strong style={{ fontSize: 12 }}>{space?.name || '记忆空间'}</strong><div style={hintS}>{mount.available ? (space.visibility === 'public' ? '公开引用 · 实时读取' : '本人空间 · 实时读取') : '拥有者已收回公开权限，当前不可读取'}</div></div>
+                <button className="btn btn-ghost btn-sm" disabled={spaceBusy} onClick={function () { unmountMemorySpace(mount.memory_space_id); }}>移除</button>
+              </article>;
+            })}
+            {memorySpaces.length === 0 && <div style={{ color: 'var(--text-dim)', fontSize: 11, padding: 8 }}>尚未挂载项目空间</div>}
+          </div>
+        </> : <div style={hintS}>仅 Agent 拥有者可查看和管理项目记忆空间挂载</div>}
+      </section>
       {/* 跨渠道统计卡片 */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: 8, marginBottom: 16 }}>
         {Object.keys(memoryChannels).map(function (ch: string) {

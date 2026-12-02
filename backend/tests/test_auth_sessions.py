@@ -1,5 +1,7 @@
 """P0-1 身份链：服务端会话 / PAT / must_change / 来源闸门（中间件级 + 服务级）。"""
+from time_utils import utcnow
 import datetime
+from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 import sys
@@ -11,25 +13,22 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 os.environ.setdefault("ENCRYPTION_KEY", "test-key-for-ci-32bytes!!")
 
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
-from sqlalchemy.pool import StaticPool
 
 import auth
 import config
 import database
 from models import Base
-from models.session import PatToken, SessionToken
+from models.session import CliLoginGrant, PatToken, SessionToken
 from passwords import hash_password
-from services import cluster_store, session_service
+from services import cluster_store, session_service, user_store
 
 PW = "correct-horse-battery-staple"
 
 
 def _new_engine():
-    engine = create_engine(
-        "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
-    )
+    from tests._mysql_harness import reset_mysql_test_engine
+    engine = reset_mysql_test_engine()
     Base.metadata.create_all(engine)
     return engine
 
@@ -48,6 +47,7 @@ class _AuthTestBase(unittest.TestCase):
             patch.object(auth, "_audit_file", return_value=self.audit_file),
             patch.object(session_service, "SessionLocal", self.Session),
             patch.object(cluster_store, "SessionLocal", self.Session),
+            patch.object(user_store, "SessionLocal", self.Session),
             # 隔离数据库：身份链用例不该依赖「仓库里恰好有一份已迁移的库」。
             # /api/admin/workflow 会读 change_log（波 5 声明式账本），不接这份内存库就会 500。
             patch.object(database, "SessionLocal", self.Session),
@@ -139,6 +139,59 @@ class _AuthTestBase(unittest.TestCase):
 
 
 class TestIdentityChain(_AuthTestBase):
+    def test_self_profile_update_is_scoped_validated_and_round_trips(self):
+        self._write_users([self._user("admin"), self._user("bob", role="user")])
+        admin = self._client()
+        bob = self._client()
+        self._login(admin, "admin", PW)
+        self._login(bob, "bob", PW)
+
+        changed = admin.patch("/api/auth/me", json={
+            "name": "  管理员  ", "language": "zh-Hans",
+            "timezone": "Asia/Shanghai", "profile_description": "  项目协调者  ",
+        })
+        self.assertEqual(200, changed.status_code, changed.text)
+        profile = changed.json()["user"]
+        self.assertEqual("管理员", profile["name"])
+        self.assertEqual("Asia/Shanghai", profile["timezone"])
+        self.assertEqual("项目协调者", profile["profile_description"])
+        self.assertEqual("admin", admin.get("/api/auth/me").json()["user"]["id"])
+        self.assertEqual("bob", bob.get("/api/auth/me").json()["user"]["name"])
+
+        invalid_timezone = admin.patch("/api/auth/me", json={"timezone": "Mars/Base"})
+        self.assertEqual(400, invalid_timezone.status_code)
+        invalid_language = admin.patch("/api/auth/me", json={"language": "xx"})
+        self.assertEqual(400, invalid_language.status_code)
+        too_long = admin.patch("/api/auth/me", json={"profile_description": "中" * 2001})
+        self.assertEqual(400, too_long.status_code)
+
+    def test_self_profile_update_cannot_change_role_or_permissions(self):
+        client = self._client()
+        self._login(client)
+        changed = client.patch("/api/auth/me", json={
+            "name": "Admin", "role": "member", "custom_permissions": ["user:manage"],
+            "active": False,
+        })
+        self.assertEqual(200, changed.status_code, changed.text)
+        self.assertEqual("admin", changed.json()["user"]["role"])
+        self.assertEqual([], changed.json()["user"]["custom_permissions"])
+        self.assertTrue(changed.json()["user"]["active"])
+
+    def test_self_profile_update_persists_in_authoritative_user_table(self):
+        user_store.replace_all([self._user("admin")])
+        client = self._client()
+        self._login(client)
+        changed = client.patch("/api/auth/me", json={
+            "name": "Table Admin", "language": "en", "timezone": "UTC",
+            "profile_description": "Stored in MySQL",
+        })
+        self.assertEqual(200, changed.status_code, changed.text)
+        persisted = user_store.get("admin")
+        self.assertEqual("Table Admin", persisted["name"])
+        self.assertEqual("en", persisted["language"])
+        self.assertEqual("UTC", persisted["timezone"])
+        self.assertEqual("Stored in MySQL", persisted["profile_description"])
+
     def test_missing_credentials_is_401(self):
         r = self._client().get("/api/admin/workflow")
         self.assertEqual(401, r.status_code)
@@ -182,17 +235,84 @@ class TestIdentityChain(_AuthTestBase):
         c2.cookies.set("af_session", old)
         self.assertEqual(401, c2.get("/api/auth/me").status_code)
 
+    def test_refresh_rotates_near_deadline_and_replay_fails(self):
+        c = self._client()
+        self.assertEqual(200, self._login(c).status_code)
+        original = self._cookie(c)
+
+        early = c.post("/api/auth/refresh")
+        self.assertEqual(200, early.status_code, early.text)
+        self.assertFalse(early.json()["renewed"])
+        self.assertEqual(original, self._cookie(c))
+        self.assertNotIn("token", early.json())
+
+        self._set_expiry(absolute=utcnow() + datetime.timedelta(minutes=10))
+        renewed = c.post("/api/auth/refresh")
+        self.assertEqual(200, renewed.status_code, renewed.text)
+        self.assertTrue(renewed.json()["renewed"])
+        self.assertNotIn("token", renewed.json())
+        self.assertNotEqual(original, self._cookie(c))
+        self.assertEqual(200, c.get("/api/auth/me").status_code)
+
+        replay = self._client()
+        replay.cookies.set("af_session", original)
+        self.assertEqual(401, replay.post("/api/auth/refresh").status_code)
+        self.assertEqual(401, replay.get("/api/auth/me").status_code)
+
+    def test_refresh_rejects_pat_and_expired_cookie(self):
+        c = self._client()
+        self._login(c)
+        pat = session_service.create_pat("admin", "refresh-denied", [])
+        machine = self._client()
+        machine.headers.update({"Authorization": f"Bearer {pat['token']}"})
+        self.assertEqual(400, machine.post("/api/auth/refresh").status_code)
+        self._set_expiry(absolute=utcnow() - datetime.timedelta(seconds=1))
+        self.assertEqual(401, c.post("/api/auth/refresh").status_code)
+
+    def test_concurrent_refresh_mints_only_one_replacement(self):
+        c = self._client()
+        self._login(c)
+        original = self._cookie(c)
+        self._set_expiry(absolute=utcnow() + datetime.timedelta(minutes=10))
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(
+                lambda _: session_service.refresh_session(original, "admin"), range(2)))
+        self.assertEqual(1, sum(bool(result and result["renewed"]) for result in results))
+        self.assertEqual(1, sum(result is None for result in results))
+        with self.Session() as db:
+            live = [row for row in db.query(SessionToken).filter_by(user_id="admin").all()
+                    if row.revoked_at is None]
+        self.assertEqual(1, len(live))
+
+    def test_refreshed_session_still_obeys_account_changes(self):
+        self._write_users([self._user("admin"), self._user("bob", role="user")])
+        admin = self._client()
+        bob = self._client()
+        self._login(admin)
+        self._login(bob, "bob")
+        self._set_expiry(absolute=utcnow() + datetime.timedelta(minutes=10))
+        self.assertTrue(bob.post("/api/auth/refresh").json()["renewed"])
+
+        changed = admin.put("/api/auth/users/bob", json={"role": "admin"})
+        self.assertEqual(200, changed.status_code, changed.text)
+        self.assertEqual(401, bob.post("/api/auth/refresh").status_code)
+
+        self._login(bob, "bob")
+        disabled = admin.put("/api/auth/users/bob", json={"active": False})
+        self.assertEqual(200, disabled.status_code, disabled.text)
+        self.assertEqual(401, bob.post("/api/auth/refresh").status_code)
+
     def test_idle_and_absolute_expiry(self):
         c = self._client()
         self._login(c)
-        self._set_expiry(expires_at=datetime.datetime.utcnow() - datetime.timedelta(seconds=1))
+        self._set_expiry(expires_at=utcnow() - datetime.timedelta(seconds=1))
         self.assertEqual(401, c.get("/api/auth/me").status_code)
 
         c = self._client()
         self._login(c)
         self._set_expiry(
-            expires_at=datetime.datetime.utcnow() + datetime.timedelta(minutes=30),
-            absolute=datetime.datetime.utcnow() - datetime.timedelta(seconds=1),
+            expires_at=utcnow() + datetime.timedelta(minutes=30),
+            absolute=utcnow() - datetime.timedelta(seconds=1),
         )
         self.assertEqual(401, c.get("/api/auth/me").status_code)
 
@@ -297,6 +417,237 @@ class TestSessionRotation(_AuthTestBase):
 
 
 class TestPat(_AuthTestBase):
+    def test_cli_subprocess_browser_handoff_saves_private_profile(self):
+        import pathlib
+        import select
+        import socket
+        import subprocess
+        import threading
+        import time
+        from urllib.parse import parse_qs, urlencode, urlsplit
+        from urllib.request import urlopen
+        import uvicorn
+
+        owner = self._client()
+        self._login(owner)
+        with socket.socket() as sock:
+            sock.bind(("127.0.0.1", 0))
+            port = sock.getsockname()[1]
+        server = uvicorn.Server(uvicorn.Config(
+            self._app, host="127.0.0.1", port=port, log_level="error", lifespan="off", ws="none",
+        ))
+        server_thread = threading.Thread(target=server.run, daemon=True)
+        server_thread.start()
+        process = None
+        try:
+            deadline = time.monotonic() + 10
+            while not server.started and server_thread.is_alive() and time.monotonic() < deadline:
+                time.sleep(0.02)
+            self.assertTrue(server.started)
+            address = f"http://127.0.0.1:{port}"
+            config_path = pathlib.Path(self.tmp.name) / "cli.json"
+            cli = pathlib.Path(__file__).resolve().parents[2] / "scripts" / "agentflow_cli.py"
+            process = subprocess.Popen(
+                [sys.executable, str(cli), "auth", "login", "--no-browser",
+                 "--api-url", address, "--app-url", address],
+                env={**os.environ, "AGENTFLOW_CLI_CONFIG": str(config_path)},
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+            )
+            self.assertTrue(select.select([process.stderr], [], [], 10)[0], "CLI 没有输出登录地址")
+            login_line = process.stderr.readline()
+            self.assertIn("/auth/cli?", login_line)
+            params = parse_qs(urlsplit(login_line.split("：", 1)[1].strip()).query)
+            callback = params["callback_url"][0]
+            state = params["state"][0]
+            issued = owner.post("/api/auth/cli-grants", json={
+                "callback_url": callback, "state": state,
+            })
+            self.assertEqual(200, issued.status_code, issued.text)
+            with urlopen(f"{callback}?{urlencode({'code': issued.json()['code'], 'state': state})}", timeout=10) as response:
+                self.assertEqual(200, response.status)
+            stdout, stderr = process.communicate(timeout=20)
+            self.assertEqual(0, process.returncode, stderr)
+            self.assertIn("已登录为 admin", stdout)
+            self.assertEqual(0o600, config_path.stat().st_mode & 0o777)
+            saved = json.loads(config_path.read_text(encoding="utf-8"))
+            self.assertEqual("admin", saved["user_id"])
+            self.assertEqual(address, saved["api_url"])
+            self.assertNotIn(saved["token"], stdout + stderr)
+            self.assertEqual(200, self._client().get("/api/auth/me", headers={
+                "Authorization": f"Bearer {saved['token']}",
+            }).status_code)
+        finally:
+            if process is not None and process.poll() is None:
+                process.terminate()
+                process.communicate(timeout=5)
+            server.should_exit = True
+            server_thread.join(timeout=10)
+
+    def test_cli_grant_is_single_use_state_bound_and_issues_identity_pat(self):
+        owner = self._client()
+        self._login(owner)
+        callback = "http://127.0.0.1:45872/callback"
+        state = "a" * 32
+        issued = owner.post("/api/auth/cli-grants", json={
+            "callback_url": callback, "state": state,
+        })
+        self.assertEqual(200, issued.status_code, issued.text)
+        self.assertEqual("no-store", issued.headers.get("cache-control"))
+        code = issued.json()["code"]
+        with open(self.audit_file, encoding="utf-8") as audit:
+            self.assertNotIn(code, audit.read())
+        db = self.Session()
+        try:
+            grant = db.query(CliLoginGrant).one()
+            self.assertNotEqual(code, grant.code_hash)
+        finally:
+            db.close()
+
+        wrong = self._client().post("/api/auth/cli-grants/redeem", json={
+            "code": code, "state": "b" * 32,
+        })
+        self.assertEqual(401, wrong.status_code)
+        redeemed = self._client().post("/api/auth/cli-grants/redeem", json={
+            "code": code, "state": state,
+        })
+        self.assertEqual(200, redeemed.status_code, redeemed.text)
+        self.assertEqual("no-store", redeemed.headers.get("cache-control"))
+        pat = redeemed.json()["token"]
+        self.assertTrue(pat.startswith(session_service.PAT_PREFIX))
+        self.assertEqual("admin", self._client().get("/api/auth/me", headers={
+            "Authorization": f"Bearer {pat}",
+        }).json()["user"]["id"])
+        self.assertEqual(403, self._client().get("/api/auth/users", headers={
+            "Authorization": f"Bearer {pat}",
+        }).status_code)
+        self.assertEqual(401, self._client().post("/api/auth/cli-grants/redeem", json={
+            "code": code, "state": state,
+        }).status_code)
+
+    def test_cli_grant_rejects_bad_callback_pat_source_expiry_and_disabled_user(self):
+        owner = self._client()
+        self._login(owner)
+        for callback in ("https://127.0.0.1:1234/callback", "http://evil.com:1234/callback",
+                         "http://127.0.0.1:1234/other", "http://127.0.0.1:1234/callback?x=1",
+                         "http://127.0.0.1:1234@evil.com/callback"):
+            response = owner.post("/api/auth/cli-grants", json={
+                "callback_url": callback, "state": "a" * 32,
+            })
+            self.assertEqual(400, response.status_code, callback)
+        self.assertEqual(401, self._client().post("/api/auth/cli-grants", json={
+            "callback_url": "http://localhost:1234/callback", "state": "a" * 32,
+        }).status_code)
+        limited = owner.post("/api/auth/tokens", json={"name": "identity", "scopes": []})
+        self.assertEqual(200, limited.status_code, limited.text)
+        self.assertEqual(403, self._client().post("/api/auth/cli-grants", json={
+            "callback_url": "http://localhost:1234/callback", "state": "a" * 32,
+        }, headers={"Authorization": f"Bearer {limited.json()['token']['token']}"}).status_code)
+
+        issue = lambda: owner.post("/api/auth/cli-grants", json={
+            "callback_url": "http://localhost:1234/callback", "state": "a" * 32,
+        }).json()["code"]
+        expired_code = issue()
+        db = self.Session()
+        try:
+            db.query(CliLoginGrant).filter_by(code_hash=session_service.hash_token(expired_code)).update({
+                "expires_at": utcnow() - datetime.timedelta(seconds=1),
+            })
+            db.commit()
+        finally:
+            db.close()
+        self.assertEqual(401, self._client().post("/api/auth/cli-grants/redeem", json={
+            "code": expired_code, "state": "a" * 32,
+        }).status_code)
+
+        disabled_code = issue()
+        self._write_users([self._user("admin", active=False)])
+        self.assertEqual(401, self._client().post("/api/auth/cli-grants/redeem", json={
+            "code": disabled_code, "state": "a" * 32,
+        }).status_code)
+
+    def test_cli_grant_concurrent_redeem_creates_only_one_pat(self):
+        from concurrent.futures import ThreadPoolExecutor
+
+        owner = self._client()
+        self._login(owner)
+        state = "b" * 32
+        issued = owner.post("/api/auth/cli-grants", json={
+            "callback_url": "http://127.0.0.1:45679/callback", "state": state,
+        })
+        self.assertEqual(200, issued.status_code, issued.text)
+        code = issued.json()["code"]
+
+        def exchange():
+            return self._client().post("/api/auth/cli-grants/redeem", json={
+                "code": code, "state": state,
+            }).status_code
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(lambda _: exchange(), range(2)))
+        self.assertEqual(sorted(results), [200, 401])
+        db = self.Session()
+        try:
+            self.assertEqual(1, db.query(PatToken).filter_by(name="AgentFlow CLI").count())
+        finally:
+            db.close()
+
+    def test_pat_cannot_request_permissions_the_user_does_not_have(self):
+        self._write_users([self._user("admin"), self._user("bob", role="user")])
+        bob = self._client()
+        self._login(bob, "bob")
+
+        response = bob.post("/api/auth/tokens", json={
+            "name": "privilege-escalation", "scopes": ["user:manage"],
+        })
+
+        self.assertEqual(403, response.status_code, response.text)
+        self.assertIn("权限", response.json()["detail"])
+
+    def test_pat_scopes_restrict_permission_checks_even_for_an_admin_account(self):
+        owner = self._client()
+        self._login(owner)
+        created = owner.post("/api/auth/tokens", json={
+            "name": "read-only", "scopes": ["project:read"],
+        })
+        self.assertEqual(200, created.status_code, created.text)
+        token = created.json()["token"]["token"]
+
+        response = self._client().get("/api/auth/users", headers={
+            "Authorization": f"Bearer {token}",
+        })
+
+        self.assertEqual(403, response.status_code, response.text)
+
+        from models.agent import Agent
+        db = self.Session()
+        try:
+            db.add(Agent(owner_id="alice", name="private-agent", runtime="codex",
+                         model_provider="openai", model_name="test", api_key_encrypted=""))
+            db.commit()
+        finally:
+            db.close()
+        agents = self._client().get("/api/agents", headers={
+            "Authorization": f"Bearer {token}",
+        })
+        self.assertEqual(200, agents.status_code, agents.text)
+        self.assertNotIn("private-agent", [row["name"] for row in agents.json()["agents"]])
+
+    def test_pat_loses_a_scope_when_the_account_permission_is_revoked(self):
+        owner = self._client()
+        self._login(owner)
+        created = owner.post("/api/auth/tokens", json={
+            "name": "temporary-user-manager", "scopes": ["user:manage"],
+        })
+        self.assertEqual(200, created.status_code, created.text)
+        token = created.json()["token"]["token"]
+
+        self._write_users([self._user("admin", role="user")])
+        response = self._client().get("/api/auth/users", headers={
+            "Authorization": f"Bearer {token}",
+        })
+
+        self.assertEqual(403, response.status_code, response.text)
+
     def test_pat_bearer_auth_and_revoke(self):
         c = self._client()
         self._login(c)
@@ -325,15 +676,191 @@ class TestPat(_AuthTestBase):
         self.assertEqual(400, c.post("/api/auth/tokens", json={
             "name": "x", "scopes": ["not-a-permission"]}).status_code)
         self.assertEqual(400, c.post("/api/auth/tokens", json={
-            "name": "x", "scopes": []}).status_code)
+            "name": "x"}).status_code)
+
+    def test_member_can_create_identity_only_pat_without_global_permission(self):
+        self._write_users([self._user("admin"), self._user("bob", role="user")])
+        bob = self._client()
+        self._login(bob, "bob")
+        created = bob.post("/api/auth/tokens", json={
+            "name": "member-cli", "scopes": [], "expires_days": 90,
+        })
+        self.assertEqual(200, created.status_code, created.text)
+        self.assertEqual([], created.json()["token"]["scopes"])
+        token = created.json()["token"]["token"]
+        headers = {"Authorization": f"Bearer {token}"}
+        self.assertEqual("bob", self._client().get("/api/auth/me", headers=headers).json()["user"]["id"])
+        self.assertEqual(403, self._client().get("/api/auth/users", headers=headers).status_code)
 
     def test_unknown_pat_is_401(self):
         c = self._client()
         self.assertEqual(401, c.get("/api/auth/me", headers={
             "Authorization": "Bearer af_pat_nope"}).status_code)
 
+    def test_current_pat_renews_in_place_inside_seven_day_window(self):
+        owner = self._client()
+        self._login(owner)
+        created = owner.post("/api/auth/tokens", json={
+            "name": "daemon", "scopes": ["project:read"], "expires_days": 30,
+        })
+        self.assertEqual(200, created.status_code, created.text)
+        issued = created.json()["token"]
+        raw_token = issued["token"]
+        db = self.Session()
+        try:
+            row = db.query(PatToken).filter_by(id=issued["id"]).one()
+            row.expires_at = utcnow() + datetime.timedelta(days=3)
+            db.commit()
+        finally:
+            db.close()
+
+        cli = self._client()
+        response = cli.post("/api/auth/tokens/current/renew", headers={
+            "Authorization": f"Bearer {raw_token}",
+        })
+
+        self.assertEqual(200, response.status_code, response.text)
+        result = response.json()
+        self.assertTrue(result["renewed"])
+        self.assertTrue(result["expires_at"].endswith("Z"))
+        renewed_expiry = datetime.datetime.fromisoformat(result["expires_at"])
+        self.assertGreater(renewed_expiry.astimezone(datetime.timezone.utc),
+                           utcnow().replace(tzinfo=datetime.timezone.utc)
+                           + datetime.timedelta(days=89))
+        self.assertNotIn("token", result)
+        self.assertEqual(200, cli.get("/api/auth/me", headers={
+            "Authorization": f"Bearer {raw_token}",
+        }).status_code)
+        db = self.Session()
+        try:
+            row = db.query(PatToken).filter_by(id=issued["id"]).one()
+            self.assertEqual(["project:read"], json.loads(row.scopes_json))
+        finally:
+            db.close()
+
+    def test_current_pat_renewal_is_noop_outside_window_and_cookie_session_is_rejected(self):
+        owner = self._client()
+        self._login(owner)
+        created = owner.post("/api/auth/tokens", json={
+            "name": "later", "scopes": ["project:read"], "expires_days": 30,
+        })
+        issued = created.json()["token"]
+        raw_token = issued["token"]
+        expected = utcnow() + datetime.timedelta(days=30)
+        db = self.Session()
+        try:
+            db.query(PatToken).filter_by(id=issued["id"]).update(
+                {PatToken.expires_at: expected}, synchronize_session=False)
+            db.commit()
+        finally:
+            db.close()
+
+        response = self._client().post("/api/auth/tokens/current/renew", headers={
+            "Authorization": f"Bearer {raw_token}",
+        })
+        self.assertEqual(200, response.status_code, response.text)
+        self.assertFalse(response.json()["renewed"])
+        self.assertAlmostEqual(expected.replace(tzinfo=datetime.timezone.utc).timestamp(),
+                               datetime.datetime.fromisoformat(response.json()["expires_at"]).timestamp(),
+                               delta=1)
+        self.assertEqual(400, owner.post("/api/auth/tokens/current/renew").status_code)
+
+    def test_current_pat_renewal_rejects_expired_and_revoked_credentials(self):
+        owner = self._client()
+        self._login(owner)
+        for name, expiry_days, revoke in (("expired", -1, False), ("revoked", 3, True)):
+            with self.subTest(name=name):
+                created = owner.post("/api/auth/tokens", json={
+                    "name": name, "scopes": ["project:read"], "expires_days": 30,
+                })
+                issued = created.json()["token"]
+                db = self.Session()
+                try:
+                    row = db.query(PatToken).filter_by(id=issued["id"]).one()
+                    row.expires_at = utcnow() + datetime.timedelta(days=expiry_days)
+                    if revoke:
+                        row.revoked_at = utcnow()
+                    db.commit()
+                finally:
+                    db.close()
+                response = self._client().post("/api/auth/tokens/current/renew", headers={
+                    "Authorization": f"Bearer {issued['token']}",
+                })
+                self.assertEqual(401, response.status_code, response.text)
+
+    def test_pat_renewal_service_requires_the_token_owner(self):
+        owner = self._client()
+        self._login(owner)
+        issued = owner.post("/api/auth/tokens", json={
+            "name": "owner-check", "scopes": ["project:read"], "expires_days": 3,
+        }).json()["token"]
+
+        self.assertIsNone(session_service.renew_pat(issued["token"], "bob"))
+
+        db = self.Session()
+        try:
+            row = db.query(PatToken).filter_by(id=issued["id"]).one()
+            self.assertGreater(row.expires_at, utcnow() + datetime.timedelta(days=2))
+        finally:
+            db.close()
+
+    def test_current_pat_renewal_at_seven_day_boundary_is_eligible(self):
+        owner = self._client()
+        self._login(owner)
+        issued = owner.post("/api/auth/tokens", json={
+            "name": "boundary", "scopes": ["project:read"], "expires_days": 30,
+        }).json()["token"]
+        db = self.Session()
+        try:
+            row = db.query(PatToken).filter_by(id=issued["id"]).one()
+            row.expires_at = utcnow() + datetime.timedelta(days=7)
+            db.commit()
+        finally:
+            db.close()
+
+        response = self._client().post("/api/auth/tokens/current/renew", headers={
+            "Authorization": f"Bearer {issued['token']}",
+        })
+
+        self.assertEqual(200, response.status_code, response.text)
+        self.assertTrue(response.json()["renewed"], response.text)
+
+    def test_concurrent_current_pat_renewal_extends_once_and_keeps_token_live(self):
+        from concurrent.futures import ThreadPoolExecutor
+
+        owner = self._client()
+        self._login(owner)
+        issued = owner.post("/api/auth/tokens", json={
+            "name": "parallel", "scopes": ["project:read"], "expires_days": 30,
+        }).json()["token"]
+        db = self.Session()
+        try:
+            row = db.query(PatToken).filter_by(id=issued["id"]).one()
+            row.expires_at = utcnow() + datetime.timedelta(days=2)
+            db.commit()
+        finally:
+            db.close()
+
+        def renew():
+            client = self._client()
+            return client.post("/api/auth/tokens/current/renew", headers={
+                "Authorization": f"Bearer {issued['token']}",
+            })
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            responses = list(pool.map(lambda _index: renew(), range(2)))
+        self.assertEqual([200, 200], sorted(response.status_code for response in responses))
+        self.assertEqual(1, sum(response.json()["renewed"] for response in responses))
+        self.assertTrue(all(response.json()["expires_at"] for response in responses))
+        self.assertEqual(200, self._client().get("/api/auth/me", headers={
+            "Authorization": f"Bearer {issued['token']}",
+        }).status_code)
+
 
 class TestDeploymentGate(_AuthTestBase):
+    def test_login_user_store_uses_the_isolated_test_database(self):
+        self.assertIs(user_store.SessionLocal, self.Session)
+
     def test_source_gate_rejects_non_loopback_but_keeps_cors_headers(self):
         c = self._client(host="10.1.2.3")
         r = c.get("/api/auth/me", headers={"Origin": config.CORS_ORIGIN})
@@ -403,34 +930,58 @@ class TestSessionService(unittest.TestCase):
         db = self.Session()
         old = SessionToken(
             token_hash=session_service.hash_token("old"), user_id="u",
-            created_at=datetime.datetime.utcnow(),
-            last_seen=datetime.datetime.utcnow(),
-            expires_at=datetime.datetime.utcnow() - datetime.timedelta(days=10),
-            absolute_expires_at=datetime.datetime.utcnow() - datetime.timedelta(days=10),
+            created_at=utcnow(),
+            last_seen=utcnow(),
+            expires_at=utcnow() - datetime.timedelta(days=10),
+            absolute_expires_at=utcnow() - datetime.timedelta(days=10),
         )
         fresh = SessionToken(
             token_hash=session_service.hash_token("fresh"), user_id="u",
-            created_at=datetime.datetime.utcnow(),
-            last_seen=datetime.datetime.utcnow(),
-            expires_at=datetime.datetime.utcnow() + datetime.timedelta(minutes=10),
-            absolute_expires_at=datetime.datetime.utcnow() + datetime.timedelta(hours=1),
+            created_at=utcnow(),
+            last_seen=utcnow(),
+            expires_at=utcnow() + datetime.timedelta(minutes=10),
+            absolute_expires_at=utcnow() + datetime.timedelta(hours=1),
         )
         db.add_all([old, fresh]); db.commit(); db.close()
 
-        removed = session_service.cleanup_expired(db=self.Session())
+        db = self.Session()
+        try:
+            removed = session_service.cleanup_expired(db=db)
+        finally:
+            db.close()
         self.assertEqual(1, removed)
-        self.assertEqual(1, len(session_service.list_sessions("u", db=self.Session())))
+        db = self.Session()
+        try:
+            self.assertEqual(1, len(session_service.list_sessions("u", db=db)))
+        finally:
+            db.close()
 
     def test_pat_expiry_filters_list_and_resolve(self):
-        row = session_service.create_pat("u", "t", ["project:read"], expires_days=1,
-                                         db=self.Session())
-        self.assertEqual(1, len(session_service.list_pats("u", db=self.Session())))
+        db = self.Session()
+        try:
+            row = session_service.create_pat("u", "t", ["project:read"], expires_days=1,
+                                             db=db)
+        finally:
+            db.close()
+        db = self.Session()
+        try:
+            self.assertEqual(1, len(session_service.list_pats("u", db=db)))
+        finally:
+            db.close()
         db = self.Session()
         tok = db.query(PatToken).filter(PatToken.id == row["id"]).first()
-        tok.expires_at = datetime.datetime.utcnow() - datetime.timedelta(seconds=1)
+        tok.expires_at = utcnow() - datetime.timedelta(seconds=1)
         db.commit(); db.close()
-        self.assertIsNone(session_service.resolve_pat(row["token"], db=self.Session()))
-        self.assertEqual([], session_service.list_pats("u", db=self.Session()))
+        db = self.Session()
+        try:
+            self.assertIsNone(session_service.resolve_pat(row["token"], db=db))
+        finally:
+            db.close()
+        db = self.Session()
+        try:
+            self.assertEqual([], session_service.list_pats("u", db=db))
+        finally:
+            db.close()
 
 
 if __name__ == "__main__":

@@ -274,8 +274,9 @@ export function topologyToYaml(
     });
 
   const routeName = (node: Node | undefined, fallback: string): string => {
-    if (node?.id === 'scene-start') return 'START';
-    if (node?.id === 'scene-end') return 'END';
+    const id = String(node?.id || fallback);
+    if (id === 'scene-start') return 'START';
+    if (id === 'scene-end') return 'END';
     return String(node?.data?.label || fallback);
   };
   const routes: Record<string, unknown>[] = [];

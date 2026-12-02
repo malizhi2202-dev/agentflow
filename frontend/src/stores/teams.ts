@@ -3,7 +3,7 @@ import { create } from 'zustand';
 import { safeFetch, dedupedFetch, invalidateCache } from '../utils/requestDedup';
 
 export type TeamStatus = 'active' | 'paused' | 'archived';
-export const MEMBER_ROLES = ['owner', 'admin', 'member', 'viewer'] as const;
+export const MEMBER_ROLES = ['owner', 'member'] as const;
 export type MemberRole = (typeof MEMBER_ROLES)[number];
 export const ASSET_KINDS = ['agents', 'tools', 'knowledge_sources', 'domains'] as const;
 export type AssetKind = (typeof ASSET_KINDS)[number];
@@ -21,6 +21,7 @@ export interface TeamQuota {
 export interface TeamSummary {
   id: number; slug: string; name: string; description: string;
   owner_user_id: string; status: TeamStatus; quota: TeamQuota;
+  visibility?: 'private' | 'public';
   leader_agent_id?: number | null; leader_name?: string | null; leader_status?: string | null; instructions?: string;
   member_count?: number; asset_counts?: Record<string, number>;
   agent_count?: number;
@@ -80,6 +81,7 @@ interface TeamsState {
   }) => Promise<WriteResult>;
   fetchTeamDetail: (ref: string) => Promise<void>;
   clearDetail: () => void;
+  setTeamVisibility: (ref: string, visibility: 'private' | 'public') => Promise<WriteResult>;
   setTeamStatus: (ref: string, status: TeamStatus) => Promise<WriteResult>;
   updateExecutionProfile: (ref: string, leaderAgentId: number | null, instructions: string) => Promise<WriteResult>;
   addMember: (ref: string, userId: string, role: MemberRole) => Promise<WriteResult>;
@@ -142,6 +144,12 @@ export const useTeams = create<TeamsState>((set, get) => ({
   },
 
   clearDetail: () => set({ detail: null, detailError: null }),
+
+  setTeamVisibility: async (ref, visibility) => {
+    const out = await writeJson(`/api/teams/${encodeURIComponent(ref)}/visibility`, { visibility }, 'PUT');
+    if (out.ok) { await get().fetchTeams(); await get().fetchTeamDetail(ref); }
+    return out;
+  },
 
   setTeamStatus: async (ref, status) => {
     const out = await writeJson(`/api/teams/${encodeURIComponent(ref)}/status`, { status });

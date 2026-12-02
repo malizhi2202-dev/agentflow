@@ -204,7 +204,7 @@ CHANGE → REQUIREMENT → DESIGN → UI-DESIGN → TASK
 | **Icons** | Lucide React | 1.23 |
 | **Backend Framework** | FastAPI (Python) | 0.110+ |
 | **ORM** | SQLAlchemy | 2.0 |
-| **Database** | SQLite / MySQL | — |
+| **Database** | MySQL 8.0+ (only supported database) | — |
 | **Cache** | Redis | 5.0 (Optional) |
 | **YAML Processing** | PyYAML + jsonschema | 6.0 / 4.0 |
 
@@ -217,7 +217,7 @@ CHANGE → REQUIREMENT → DESIGN → UI-DESIGN → TASK
 | **YAML as single source of truth** | Versionable, diffable, CI/CD-friendly, declarative semantics |
 | **Name→ID stable mapping** | `agentNameToId()` prevents edge ID drift across YAML parses |
 | **canvasDirtyRef guard** | Prevents infinite sync loop when manually syncing canvas→YAML |
-| **SQLite default, MySQL optional** | Zero-config local dev, swappable for production |
+| **MySQL only** | One database implementation for development, tests, and production |
 | **X-User-Id header injection** | Transparent auth via global fetch interceptor |
 
 ---
@@ -250,7 +250,7 @@ CHANGE → REQUIREMENT → DESIGN → UI-DESIGN → TASK
 │      └─────────┴─────────┴─────────┴─────────────┘         │
 │                         │                                    │
 │              ┌──────────┴──────────┐                        │
-│              │   SQLite / MySQL     │                        │
+│              │        MySQL         │                        │
 │              │   Redis (Optional)   │                        │
 │              └─────────────────────┘                        │
 └──────────────────────────────────────────────────────────────┘
@@ -292,8 +292,8 @@ YAML Editor                  Topology Canvas (React Flow)
 | **Python** | 3.10+ | Backend runtime | ✅ |
 | **Node.js** | 18+ | Frontend build | ✅ |
 | **npm** | 9+ | Package manager | ✅ |
-| **SQLite** | 3.x | Default database (built-in) | ✅ |
-| **MySQL** | 8.0+ | Production database (optional) | ❌ |
+| **MySQL** | 8.0+ | Required database | ✅ |
+
 | **Redis** | 5.0+ | Metrics cache (optional) | ❌ |
 
 ---
@@ -342,7 +342,7 @@ npm run dev
 http://localhost:5173
 ```
 
-First launch auto-creates SQLite database (`platform.db`). No extra config needed.
+Set `DATABASE_URL` to a MySQL 8.0+ server before startup. Missing or non-MySQL URLs are rejected.
 
 ### Language Selection
 
@@ -426,7 +426,7 @@ AgentFlow/
 │   ├── backend/
 │   │   ├── main.py                   # FastAPI Entry + Auth Middleware
 │   │   ├── config.py                 # Config (Port, CORS, Paths)
-│   │   ├── database.py               # SQLAlchemy Engine + Dual Backend
+│   │   ├── database.py               # MySQL SQLAlchemy engine
 │   │   ├── auth.py                   # User Auth + Password Management
 │   │   ├── routes/                   # 20 API Route Modules
 │   │   │   ├── orchestration_api.py  # Orchestration CRUD + apply/validate
@@ -481,20 +481,16 @@ AgentFlow/
 | `HOST` | `127.0.0.1` | Backend listen address |
 | `PORT` | `8000` | Backend port |
 | `CORS_ORIGIN` | `http://localhost:5173` | Allowed frontend origin |
-| `DATABASE_URL` | (empty=SQLite) | MySQL connection string |
+| `DATABASE_URL` | Required | MySQL connection string, e.g. `mysql+pymysql://user:password@localhost:3306/agentflow` |
 | `REDIS_URL` | (empty=skip) | Redis cache URL |
 | `PROMPTS_DIR_NAME` | `prompts` | Prompts/templates directory name |
 | `SCAN_INTERVAL` | `5` | Filesystem scan interval (seconds) |
 | `UI_LANG` | `zh` | UI language: `zh` (Chinese) or `en` (English) |
 
-### Database Switching
+### Database
 
 ```bash
-# Default SQLite (zero-config)
-uvicorn main:app
-
-# Switch to MySQL
-DATABASE_URL="mysql+aiomysql://root:password@localhost:3306/platform" uvicorn main:app
+DATABASE_URL="mysql+pymysql://user:password@localhost:3306/agentflow" uvicorn main:app
 ```
 
 ---

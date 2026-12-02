@@ -1,10 +1,13 @@
 """Agent API 路由 — CRUD + 执行."""
+from time_utils import utcnow
+import json
 from fastapi import APIRouter, Depends, HTTPException, Request
-from sqlalchemy import select
+from sqlalchemy import and_, exists, select, or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from database import get_db
 from models.agent import Agent
+from models.workspace import WorkspaceMember
 from services.audit_service import log_audit
 from services.agent_channel import CLI_RUNTIMES, checked_provider, provider_for_runtime
 from services.agent_trigger import AgentRunError, trigger_agent_run
@@ -36,6 +39,138 @@ def _filter_owner(q, user: dict):
     return q
 
 
+def _filter_visible(q, user: dict):
+    if not user:
+        return q
+    ordinary = (Agent.system_key.is_(None) if user.get("role") == "admin"
+                else and_(Agent.system_key.is_(None),
+                          or_(Agent.owner_id == user["id"], Agent.visibility == "public")))
+    mika_member = exists().where(and_(WorkspaceMember.workspace_id == Agent.workspace_id,
+                                      WorkspaceMember.user_id == user["id"]))
+    return q.filter(or_(ordinary, and_(Agent.system_key == "mika", mika_member)))
+
+
+def _visible_agent_dict(agent: Agent, user: dict) -> dict:
+    data = agent.to_dict()
+    from services import runtime_exec
+    if agent.runtime in CLI_RUNTIMES:
+        # Report the effective channel for legacy rows whose provider column
+        # predates the runtime-authoritative CLI rule.
+        data["model_provider"] = provider_for_runtime(agent.runtime)
+    data["execution_mode"] = "cli" if runtime_exec.enabled(agent.runtime) else "provider"
+    if agent.owner_id != user["id"] and user.get("role") != "admin":
+        data["runtime_registry_id"] = None
+        for key in ("custom_env", "custom_args", "mcp_config", "api_key"):
+            data[key] = None
+        # Public Agent access allows chat, not inspection of its owner-only
+        # instructions or enforcement policy. Keep these keys present for the
+        # existing detail form/API shape while making the public view fail-closed.
+        for key in (
+            "system_prompt", "role_def", "sop", "gate_pre_check",
+            "gate_post_check", "io_filter",
+        ):
+            data[key] = None
+        cfg = agent.model_config_json or {}
+        data["model_config_json"] = {"capabilities": cfg.get("capabilities", [])}
+        data["has_custom_env"] = bool(agent.custom_env)
+        data["mcp_config_redacted"] = bool(agent.mcp_config)
+    return data
+
+
+def _runtime_binding(db: Session, owner_id: str, runtime: str, runtime_id,
+                     *, allow_existing_offline: bool = False,
+                     runtime_profile_id: str | None = None) -> int | None:
+    if runtime_id in (None, "", 0, "0"):
+        return None
+    try:
+        runtime_id = int(runtime_id)
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=400, detail="执行器运行时编号无效")
+    from models.runtime_registry import RuntimeRegistry
+    from services import runtime_registry
+    row = db.query(RuntimeRegistry).filter_by(id=runtime_id, owner_id=owner_id).first()
+    ready = bool(row and runtime_registry._task_execution_ready(db, row))
+    supported_offline = False
+    if row and allow_existing_offline:
+        from models.runtime_executor import RuntimeExecutor
+        executor = db.query(RuntimeExecutor).filter_by(id=row.executor_id, owner_id=owner_id).first()
+        try:
+            capabilities = json.loads(row.capabilities_json or "[]")
+        except (TypeError, ValueError):
+            capabilities = []
+        supported_offline = bool(executor and executor.revoked_at is None and
+                                 isinstance(capabilities, list) and "task_execute_v1" in capabilities)
+    if (row is None or row.cli != runtime or row.profile_id != runtime_profile_id
+            or not (ready or supported_offline)):
+        raise HTTPException(status_code=400, detail="所选执行器未就绪、不可用或与 Agent 运行时不匹配")
+    return row.id
+
+
+def _validate_model_options(db: Session, runtime: str, runtime_id: int | None,
+                            model_name: str, thinking_level: str | None,
+                            service_tier: str | None) -> None:
+    """Reject per-model settings that the bound runtime has not advertised."""
+    thinking = (thinking_level or "").strip()
+    tier = (service_tier or "").strip()
+    if not thinking and not tier:
+        return
+    if tier and runtime != "codex":
+        raise HTTPException(status_code=400, detail="当前运行时不支持 Codex 服务档位")
+    if not runtime_id:
+        raise HTTPException(status_code=409, detail="先选择具体 Codex 运行时并刷新模型目录，再设置模型档位")
+    from models.runtime_model_discovery import RuntimeModelCatalog
+    catalog = db.get(RuntimeModelCatalog, runtime_id)
+    if catalog is None:
+        raise HTTPException(status_code=409, detail="Codex 模型目录尚未发现；先刷新模型列表后重试")
+    from services.runtime_model_discovery import CATALOG_SERVE_SECONDS
+    if (utcnow() - catalog.stored_at).total_seconds() > CATALOG_SERVE_SECONDS:
+        raise HTTPException(status_code=409, detail="Codex 模型目录已过期；刷新模型列表后重试")
+    try:
+        models = json.loads(catalog.models_json or "[]")
+    except (TypeError, ValueError):
+        models = []
+    selected = next((item for item in models
+                     if isinstance(item, dict) and item.get("id") == model_name), None)
+    if selected is None:
+        raise HTTPException(status_code=400, detail="所选模型不在该运行时当前可选目录中")
+    thinking_meta = selected.get("thinking")
+    allowed_thinking = (thinking_meta.get("supported", [])
+                        if isinstance(thinking_meta, dict) else [])
+    if thinking and thinking not in allowed_thinking:
+        raise HTTPException(status_code=400, detail="所选模型不支持该思考档位")
+    tiers = selected.get("service_tiers", [])
+    if selected.get("supports_explicit_standard_service_tier") and "standard" not in tiers:
+        tiers = [*tiers, "standard"]
+    if tier and tier not in tiers:
+        raise HTTPException(status_code=400, detail="所选模型不支持该服务档位")
+
+
+def _runtime_profile_binding(db: Session, user: dict, runtime: str,
+                             profile_id, workspace_id) -> tuple[int | None, str | None]:
+    """Resolve a profile only inside a workspace the acting user currently belongs to."""
+    from models.workspace_runtime_profile import WorkspaceRuntimeProfile
+    from services.workspaces import user_in_workspace
+
+    if profile_id in (None, "", 0, "0"):
+        if workspace_id in (None, "", 0, "0"):
+            return None, None
+        workspace_user = user_in_workspace(db, user, workspace_id)
+        return workspace_user["workspace_id"], None
+    # A profile id alone uses the user's default workspace, never a global lookup.
+    # An explicitly supplied but unauthorized workspace must fail closed.
+    workspace_user = user_in_workspace(db, user, workspace_id)
+    profile = db.query(WorkspaceRuntimeProfile).filter_by(
+        id=str(profile_id), workspace_id=workspace_user["workspace_id"],
+    ).with_for_update().first()
+    if profile is None:
+        raise HTTPException(status_code=404, detail="工作区运行时配置不存在")
+    if not profile.enabled:
+        raise HTTPException(status_code=409, detail="运行时配置已停用，不能绑定到新 Agent")
+    if profile.runtime_type != runtime:
+        raise HTTPException(status_code=400, detail="Agent runtime 与所选运行时配置不匹配")
+    return workspace_user["workspace_id"], profile.id
+
+
 def _parse_scene_id(value) -> int | None:
     if value in (None, "", 0, "0"):
         return None
@@ -47,7 +182,7 @@ def _parse_scene_id(value) -> int | None:
 
 @router.get("")
 def api_list_agents(status: str | None = None, domain_id: int | None = None, capability: str | None = None, request: Request = None, db: Session = Depends(get_db)):
-    q = _filter_owner(db.query(Agent), _user(request))
+    q = _filter_visible(db.query(Agent), _user(request))
     if status:
         q = q.filter(Agent.status == status)
     if domain_id is not None:
@@ -60,7 +195,7 @@ def api_list_agents(status: str | None = None, domain_id: int | None = None, cap
         # 过滤 capability: 匹配 model_config_json 中的 capabilities 数组
         q = q.filter(Agent.model_config_json.contains(f'"{capability}"'))
     agents = q.order_by(Agent.updated_at.desc()).all()
-    return {"agents": [a.to_dict() for a in agents], "total": len(agents)}
+    return {"agents": [_visible_agent_dict(a, _user(request)) for a in agents], "total": len(agents)}
 
 
 @router.post("")
@@ -73,17 +208,40 @@ def api_create_agent(payload: dict, request: Request = None, db: Session = Depen
                             detail="runtime 必填（取值来自运行时发现注册表 /api/runtimes）")
     if runtime not in SUPPORTED_RUNTIMES:
         raise HTTPException(status_code=400, detail=f"不支持的 runtime: '{runtime}'。支持: {sorted(SUPPORTED_RUNTIMES)}")
+    workspace_id, runtime_profile_id = _runtime_profile_binding(
+        db, user, runtime, payload.get("runtime_profile_id"),
+        payload.get("workspace_id") or request.headers.get("X-Workspace-ID"),
+    )
     # provider 不再由表单提交：按运行时推导（显式传入仍校验）。凭据不再收（api_key 字段已裁撤）。
     model_provider = _checked_provider(runtime, payload.get("model_provider"))
     scene_id = _parse_scene_id(payload.get("scene_id"))
     if scene_id:
         scene = db.query(OrchestrationInstance).filter(
-            OrchestrationInstance.id == scene_id, OrchestrationInstance.owner_id == user["id"]
+            OrchestrationInstance.id == scene_id,
+            or_(OrchestrationInstance.owner_id == user["id"],
+                OrchestrationInstance.visibility == "public"),
         ).first()
         if scene is None:
-            raise HTTPException(status_code=400, detail="绑定场景不存在或不属于当前工作区")
+            raise HTTPException(status_code=400, detail="绑定场景不存在或不可见")
+    runtime_registry_id = _runtime_binding(
+        db, user["id"], runtime, payload.get("runtime_registry_id"),
+        runtime_profile_id=runtime_profile_id,
+    )
+    catalog_runtime_id = runtime_registry_id
+    if catalog_runtime_id is None and runtime_profile_id:
+        from models.runtime_registry import RuntimeRegistry
+        registered = (db.query(RuntimeRegistry).filter_by(
+            owner_id=user["id"], profile_id=runtime_profile_id, cli=runtime,
+        ).order_by(RuntimeRegistry.last_seen.desc()).first())
+        catalog_runtime_id = registered.id if registered else None
+    _validate_model_options(db, runtime, catalog_runtime_id, str(payload.get("model_name") or ""),
+                            payload.get("thinking_level"), payload.get("service_tier"))
     agent = Agent(owner_id=user["id"], name=payload["name"], description=payload.get("description", ""), runtime=runtime, model_provider=model_provider, model_name=payload.get("model_name", ""), model_config_json=payload.get("model_config_json", {}), api_key_encrypted="", workflow_id=payload.get("workflow_id"), token_soft_limit=payload.get("token_soft_limit", 800000), token_hard_limit=payload.get("token_hard_limit", 1000000), domain_id=payload.get("domain_id"),
+                  runtime_registry_id=runtime_registry_id,
+                  workspace_id=workspace_id,
+                  runtime_profile_id=runtime_profile_id,
                   scene_id=scene_id,
+                  visibility="private",
                   # T-05：人设三件落库（此前只收不存）
                   system_prompt=payload.get("system_prompt"), role_def=payload.get("role_def"), sop=payload.get("sop"),
                   # v23（multica 迁移）：展示与配置块
@@ -98,16 +256,16 @@ def api_create_agent(payload: dict, request: Request = None, db: Session = Depen
     db.commit()
     db.refresh(agent)
     log_audit(user["id"], user.get("name", user["id"]), "agent.create", agent.name, "agent", "created", request.client.host if request.client else "127.0.0.1")
-    return agent.to_dict()
+    return _visible_agent_dict(agent, user)
 
 
 @router.get("/{agent_id}")
 def api_get_agent(agent_id: int, request: Request = None, db: Session = Depends(get_db)):
-    q = _filter_owner(db.query(Agent).filter(Agent.id == agent_id), _user(request))
+    q = _filter_visible(db.query(Agent).filter(Agent.id == agent_id), _user(request))
     a = q.first()
     if not a:
         raise HTTPException(status_code=404, detail="Agent 不存在")
-    d = a.to_dict()
+    d = _visible_agent_dict(a, _user(request))
     if a.workflow_id:
         from models.workflow import Workflow
         wf = db.query(Workflow).filter(Workflow.id == a.workflow_id).first()
@@ -125,15 +283,32 @@ def api_update_agent(agent_id: int, payload: dict, request: Request = None, db: 
         raise HTTPException(status_code=404, detail="Agent 不存在")
     # T-05：人设三件也是可编辑字段（以前漏在这里 → 编辑后不落库）
     runtime_changed = "runtime" in payload
+    if "runtime_profile_id" in payload or "workspace_id" in payload or runtime_changed:
+        previous_profile_id = a.runtime_profile_id
+        profile_value = payload.get("runtime_profile_id", a.runtime_profile_id)
+        workspace_value = payload.get(
+            "workspace_id", a.workspace_id or request.headers.get("X-Workspace-ID"),
+        )
+        a.workspace_id, a.runtime_profile_id = _runtime_profile_binding(
+            db, user, payload.get("runtime", a.runtime), profile_value, workspace_value,
+        )
+        if previous_profile_id != a.runtime_profile_id and "runtime_registry_id" not in payload:
+            a.runtime_registry_id = None
     if "scene_id" in payload:
         scene_id = _parse_scene_id(payload.get("scene_id"))
         if scene_id:
             scene = db.query(OrchestrationInstance).filter(
-                OrchestrationInstance.id == scene_id, OrchestrationInstance.owner_id == user["id"]
+                OrchestrationInstance.id == scene_id,
+                or_(OrchestrationInstance.owner_id == user["id"],
+                    OrchestrationInstance.visibility == "public"),
             ).first()
             if scene is None:
-                raise HTTPException(status_code=400, detail="绑定场景不存在或不属于当前工作区")
+                raise HTTPException(status_code=400, detail="绑定场景不存在或不可见")
         a.scene_id = scene_id
+    if "visibility" in payload:
+        if payload["visibility"] not in ("private", "public"):
+            raise HTTPException(status_code=400, detail="visibility 必须是 private 或 public")
+        a.visibility = payload["visibility"]
     for f in ("name", "description", "model_name", "model_config_json",
               "system_prompt", "role_def", "sop",
               "workflow_id", "token_soft_limit", "token_hard_limit", "domain_id",
@@ -146,40 +321,99 @@ def api_update_agent(agent_id: int, payload: dict, request: Request = None, db: 
         if payload["runtime"] not in SUPPORTED_RUNTIMES:
             raise HTTPException(status_code=400, detail=f"不支持的 runtime: '{payload['runtime']}'。支持: {sorted(SUPPORTED_RUNTIMES)}")
         a.runtime = payload["runtime"]
+    if "runtime_registry_id" in payload:
+        a.runtime_registry_id = _runtime_binding(db, a.owner_id, a.runtime,
+                                                 payload.get("runtime_registry_id"),
+                                                 allow_existing_offline=str(payload.get("runtime_registry_id")) == str(a.runtime_registry_id),
+                                                 runtime_profile_id=a.runtime_profile_id)
+    elif runtime_changed and a.runtime_registry_id:
+        a.runtime_registry_id = None
     # provider：显式给就校验；否则**仅在运行时变了时**跟随新运行时推导。
     # 不无条件改写旧行——一次改名顺手把存量 Agent 的模型通道换掉，是静默换通道。
     if "model_provider" in payload:
         a.model_provider = _checked_provider(a.runtime, payload["model_provider"])
+    elif a.runtime in CLI_RUNTIMES:
+        # Canonicalize old CLI agents even when this edit only changes an
+        # unrelated field. New and legacy rows then converge on one channel.
+        a.model_provider = provider_for_runtime(a.runtime)
     elif runtime_changed:
         a.model_provider = provider_for_runtime(a.runtime)
+    if any(key in payload for key in ("model_name", "thinking_level", "service_tier")) or runtime_changed or "runtime_registry_id" in payload or "runtime_profile_id" in payload:
+        catalog_runtime_id = a.runtime_registry_id
+        if catalog_runtime_id is None and a.runtime_profile_id:
+            from models.runtime_registry import RuntimeRegistry
+            registered = (db.query(RuntimeRegistry).filter_by(
+                owner_id=a.owner_id, profile_id=a.runtime_profile_id, cli=a.runtime,
+            ).order_by(RuntimeRegistry.last_seen.desc()).first())
+            catalog_runtime_id = registered.id if registered else None
+        _validate_model_options(
+            db, a.runtime, catalog_runtime_id,
+            str(payload.get("model_name", a.model_name) or ""),
+            payload.get("thinking_level", a.thinking_level),
+            payload.get("service_tier", a.service_tier),
+        )
     db.commit()
     db.refresh(a)
     log_audit(user["id"], user.get("name", user["id"]), "agent.update", a.name, "agent", "updated", request.client.host if request.client else "127.0.0.1")
-    return a.to_dict()
+    return _visible_agent_dict(a, user)
 
 
 @router.delete("/{agent_id}")
 def api_delete_agent(agent_id: int, request: Request = None, db: Session = Depends(get_db)):
     user = _user(request)
     q = _filter_owner(db.query(Agent).filter(Agent.id == agent_id), user)
-    a = q.first()
+    a = q.with_for_update().first()
     if not a:
         raise HTTPException(status_code=404, detail="Agent 不存在")
+    if a.system_key == "mika":
+        raise HTTPException(status_code=409, detail="工作区内置 Mika 不可删除")
     if a.status == "running":
         raise HTTPException(status_code=400, detail="运行中 Agent 不可删除")
-    # Teams/Squads deliberately use RESTRICT for their leaders; report the
-    # relationship as a user-facing conflict instead of leaking a DB 500.
+    # Team leadership is a canonical permission/lifecycle relation. A retained
+    # Squad alias is checked only because legacy MySQL schemas keep an actual
+    # RESTRICT foreign key on squads.leader_agent_id; it grants no Team access.
     from models.teams import Squad, Team
     team = db.query(Team).filter(Team.leader_agent_id == agent_id).first()
     if team:
         raise HTTPException(status_code=409, detail=f"该 Agent 是团队「{team.name}」的负责人，请先更换团队负责人")
     squad = db.query(Squad).filter(Squad.leader_agent_id == agent_id).first()
     if squad:
-        raise HTTPException(status_code=409, detail=f"该 Agent 是小队「{squad.name}」的 Leader，请先更换小队 Leader")
+        mapped_team = db.query(Team).filter(Team.legacy_squad_id == squad.id).first()
+        if mapped_team:
+            detail = (f"旧小队兼容记录 #{squad.id} 仍通过外键引用该 Agent"
+                      f"（映射团队「{mapped_team.name}」）；请先更新兼容记录 Leader")
+        else:
+            detail = f"未映射的旧小队记录 #{squad.id} 仍通过外键引用该 Agent，需先解决迁移冲突"
+        raise HTTPException(status_code=409, detail=detail)
     for scene in db.query(OrchestrationInstance).filter(OrchestrationInstance.owner_id == a.owner_id).all():
         scene_agent_ids = scene.agent_ids if isinstance(scene.agent_ids, list) else []
         if str(agent_id) in {str(value) for value in scene_agent_ids}:
             raise HTTPException(status_code=409, detail=f"该 Agent 仍在场景「{scene.name}」中使用，请先从场景移除后再删除")
+
+    from models.conversation import Conversation
+    from models.conversation_member import ConversationMember
+    from models.agent_grant import ConversationAgentGrant
+    active_group_member = db.query(ConversationMember.id).filter_by(
+        agent_id=agent_id, left_at=None).first()
+    active_group_grant = db.query(ConversationAgentGrant.id).filter_by(
+        agent_id=agent_id, revoked_at=None).first()
+    if active_group_member or active_group_grant:
+        raise HTTPException(409, "该Agent仍有活跃群成员或调用授权引用，请先移除或撤销")
+    historical_group_member = db.query(ConversationMember.id).filter_by(agent_id=agent_id).first()
+    historical_group_grant = db.query(ConversationAgentGrant.id).filter_by(agent_id=agent_id).first()
+    group_default = db.query(Conversation.id).filter_by(kind="group", agent_id=agent_id).first()
+    if historical_group_member or historical_group_grant or group_default:
+        raise HTTPException(409, "该Agent仍被群历史引用；保留Agent以保护群历史，可改为归档")
+    foreign_private_conversation = db.query(Conversation.id).filter(
+        Conversation.kind == "direct",
+        Conversation.agent_id == agent_id,
+        Conversation.owner_id != user["id"],
+    ).first()
+    if foreign_private_conversation:
+        raise HTTPException(
+            status_code=409,
+            detail="该 Agent 仍被其他用户的私密会话引用；为保护会话历史，暂不能删除 Agent",
+        )
 
     agent_name = a.name  # Cache before commit; committed deletes detach/expire the ORM instance.
     # Clean owned configuration and conversation rows explicitly. Several deployed
@@ -189,7 +423,6 @@ def api_delete_agent(agent_id: int, request: Request = None, db: Session = Depen
     from models.agent_probe_latest import AgentProbeLatest
     from models.agent_tool import AgentTool
     from models.channel_config import ChannelConfig
-    from models.conversation import Conversation
     from models.knowledge_source import KnowledgeSource
     from models.knowledge_tag import KnowledgeSourceTag
     from models.message import Message
@@ -197,9 +430,10 @@ def api_delete_agent(agent_id: int, request: Request = None, db: Session = Depen
     from models.rsi import Memory as RsiMemory
     from models.scheduler_queue import SchedulerQueue
     from models.scheduled_task import ScheduledTask
-    from models.teams import SquadMember, TeamAgentMember
+    from models.teams import TeamAgentMember
     try:
-        conversation_ids = [row[0] for row in db.query(Conversation.id).filter(Conversation.agent_id == agent_id).all()]
+        conversation_ids = [row[0] for row in db.query(Conversation.id).filter(
+            Conversation.kind == "direct", Conversation.agent_id == agent_id).all()]
         if conversation_ids:
             db.query(RsiMemory).filter(RsiMemory.source_conversation_id.in_(conversation_ids)).update(
                 {RsiMemory.source_conversation_id: None}, synchronize_session=False
@@ -216,9 +450,6 @@ def api_delete_agent(agent_id: int, request: Request = None, db: Session = Depen
         db.query(AgentProbe).filter(AgentProbe.agent_id == agent_id).delete(synchronize_session=False)
         db.query(AgentTool).filter(AgentTool.agent_id == agent_id).delete(synchronize_session=False)
         db.query(ScheduledTask).filter(ScheduledTask.agent_id == agent_id).delete(synchronize_session=False)
-        db.query(SquadMember).filter(
-            SquadMember.member_kind == "agent", SquadMember.member_id == str(agent_id)
-        ).delete(synchronize_session=False)
         db.query(TeamAgentMember).filter(TeamAgentMember.agent_id == agent_id).delete(synchronize_session=False)
 
         # Projects remain valid without a default Agent; keep queue rows as
@@ -263,6 +494,13 @@ def api_agent_invoke_scene(agent_id: int, payload: dict, request: Request = None
     """Invoke the optional Scene bound to this Agent and return its END output."""
     from services.orchestration_executor import SceneExecutionError, execute_scene
     user = _user(request)
+    from services.workspaces import user_in_workspace
+    try:
+        workspace_user = user_in_workspace(
+            db, user, request.headers.get("X-Workspace-ID"),
+        )
+    except HTTPException as exc:
+        raise HTTPException(status_code=404, detail="工作区不存在") from exc
     agent = _filter_owner(db.query(Agent).filter(Agent.id == agent_id), user).first()
     if agent is None:
         raise HTTPException(status_code=404, detail="Agent 不存在")
@@ -272,12 +510,16 @@ def api_agent_invoke_scene(agent_id: int, payload: dict, request: Request = None
         raise HTTPException(status_code=400, detail="该 Agent 尚未绑定场景")
     scene = db.query(OrchestrationInstance).filter(
         OrchestrationInstance.id == agent.scene_id,
-        OrchestrationInstance.owner_id == agent.owner_id,
+        or_(OrchestrationInstance.owner_id == agent.owner_id,
+            OrchestrationInstance.visibility == "public"),
     ).first()
     if scene is None:
         raise HTTPException(status_code=404, detail="绑定场景不存在")
     try:
-        return {"ok": True, **execute_scene(db, scene, user["id"], payload.get("input", {}))}
+        return {"ok": True, **execute_scene(
+            db, scene, user["id"], payload.get("input", {}),
+            workspace_id=workspace_user["workspace_id"],
+        )}
     except SceneExecutionError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
 
@@ -301,12 +543,12 @@ def api_stop_agent(agent_id: int, request: Request = None, db: Session = Depends
         owner_id=user["id"],
         domain_id=a.domain_id,
         channel="web",
-        key=f"decision_{a.id}_{datetime.utcnow().strftime('%Y%m%d_%H%M%S')}",
+        key=f"decision_{a.id}_{utcnow().strftime('%Y%m%d_%H%M%S')}",
         value=_json.dumps({
             "action": "agent_stopped",
             "agent_name": a.name,
             "tokens_used": a.total_tokens_used,
-            "timestamp": datetime.utcnow().isoformat(),
+            "timestamp": utcnow().isoformat(),
         }),
         memory_type="decision",
         priority=7,
@@ -348,8 +590,8 @@ def api_create_scheduled_task(agent_id: int, payload: dict, request: Request = N
         enabled=payload.get("enabled", True),
         owner_id=user["id"],
         last_run=None,
-        created_at=dt.datetime.utcnow(),
-        updated_at=dt.datetime.utcnow(),
+        created_at=dt.utcnow(),
+        updated_at=dt.utcnow(),
     )
     if not task.cron_expr:
         raise HTTPException(status_code=400, detail="cron_expr 不能为空")
@@ -380,7 +622,7 @@ def api_update_scheduled_task(agent_id: int, task_id: int, payload: dict, reques
             setattr(task, field, payload[field])
     if "enabled" in payload:
         task.enabled = bool(payload["enabled"])
-    task.updated_at = dt.datetime.utcnow()
+    task.updated_at = dt.utcnow()
     db.commit()
     db.refresh(task)
     return {"ok": True, "task": task.to_dict()}
@@ -418,8 +660,27 @@ def api_list_agent_tools(agent_id: int, request: Request = None, db: Session = D
     rows = db.query(AgentTool).filter(AgentTool.agent_id == agent_id).all()
     tool_ids = [r.tool_id for r in rows]
     tools = db.query(Tool).filter(Tool.id.in_(tool_ids)).all() if tool_ids else []
-    return {"tools": [{"id": t.id, "name": t.name, "type": t.type,
-                       "description": t.description or ""} for t in tools]}
+    tools_by_id = {tool.id: tool for tool in tools}
+    if tool_ids:
+        from services.agent_execution_context import tool_access_filter
+        available_ids = {row[0] for row in db.query(Tool.id).filter(
+            Tool.id.in_(tool_ids), Tool.status == "active",
+            tool_access_filter(db, user["id"]),
+        ).all()}
+    else:
+        available_ids = set()
+    result = []
+    for mount in rows:
+        tool = tools_by_id.get(mount.tool_id)
+        if tool is None or tool.id not in available_ids:
+            # Keep the relation visible so the Agent owner can remove legacy
+            # mounts, but do not leak source identity or configuration after revoke.
+            result.append({"id": mount.tool_id, "name": "不可用的工具", "available": False})
+        else:
+            result.append({"id": tool.id, "name": tool.name, "type": tool.type,
+                           "description": tool.description or "", "available": True,
+                           "enabled": bool(mount.enabled)})
+    return {"tools": result}
 
 
 @router.post("/{agent_id}/tools")
@@ -439,8 +700,15 @@ def api_bind_agent_tool(agent_id: int, payload: dict, request: Request = None, d
     tool = db.query(Tool).filter(Tool.id == tool_id).first()
     if tool is None:
         raise HTTPException(status_code=404, detail="工具不存在")
-    if user.get("role") != "admin" and tool.owner_id != user["id"]:
+    if tool.status != "active":
         raise HTTPException(status_code=404, detail="工具不存在")
+    if user.get("role") != "admin":
+        from services.agent_execution_context import tool_access_filter
+        readable = db.query(Tool.id).filter(
+            Tool.id == tool_id, tool_access_filter(db, user["id"]),
+        ).first()
+        if readable is None:
+            raise HTTPException(status_code=404, detail="工具不存在")
     already = db.query(AgentTool).filter(
         AgentTool.agent_id == agent_id, AgentTool.tool_id == tool_id).first()
     if already is None:
@@ -450,6 +718,37 @@ def api_bind_agent_tool(agent_id: int, payload: dict, request: Request = None, d
               f"{agent.name} → {tool.name}", "agent", "bound",
               request.client.host if request.client else "127.0.0.1")
     return {"ok": True, "tool_id": tool_id}
+
+
+@router.put("/{agent_id}/tools/{tool_id}/enabled")
+def api_set_agent_tool_enabled(agent_id: int, tool_id: int, payload: dict,
+                               request: Request = None, db: Session = Depends(get_db)):
+    """暂停/恢复 Agent 的技能或 MCP 绑定；停用保留关系，但执行时不注入。"""
+    from models.agent_tool import AgentTool
+    from models.tool import Tool
+
+    user = _user(request)
+    agent = _filter_owner(db.query(Agent).filter(Agent.id == agent_id), user).first()
+    if not agent:
+        raise HTTPException(status_code=404, detail="Agent 不存在")
+    enabled = payload.get("enabled")
+    if not isinstance(enabled, bool):
+        raise HTTPException(status_code=400, detail="enabled 必须是布尔值")
+    mount = db.query(AgentTool).filter_by(agent_id=agent_id, tool_id=tool_id).with_for_update().first()
+    if mount is None:
+        raise HTTPException(status_code=404, detail="未绑定该技能")
+    tool = db.query(Tool).filter(
+        Tool.id == tool_id, Tool.type.in_(("skill", "mcp")),
+    ).first()
+    if tool is None:
+        raise HTTPException(status_code=404, detail="未绑定该技能或 MCP 工具")
+    mount.enabled = enabled
+    db.commit()
+    log_audit(user["id"], user.get("name", user["id"]), f"agent.{tool.type}_toggle",
+              f"{agent.name} → {tool.name}: {'enabled' if enabled else 'disabled'}",
+              "agent", "updated",
+              request.client.host if request.client else "127.0.0.1")
+    return {"ok": True, "tool_id": tool_id, "enabled": enabled}
 
 
 @router.delete("/{agent_id}/tools/{tool_id}")

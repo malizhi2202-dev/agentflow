@@ -6,11 +6,6 @@ import unittest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 os.environ.setdefault("ENCRYPTION_KEY", "test-key-for-ci-32bytes!!")
 
-from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker
-from sqlalchemy.pool import StaticPool
-
-from models import Base
 from models.agent import Agent
 from services import chat_service
 
@@ -51,7 +46,7 @@ class TestPersist(AuthHarness, unittest.TestCase):
         agent = db.query(Agent).filter(Agent.id == created["id"]).first()
         self.assertEqual(agent.system_prompt, "你是严谨的写作者")
         # chat_service 读的是 agent.system_prompt（落库后才能生效）
-        self.assertEqual(chat_service._system_prompt_for(agent), "你是严谨的写作者")
+        self.assertEqual(chat_service._system_prompt_for(agent), "你是严谨的写作者\n\n角色职责：\n写手\n\n执行规约：\n先列提纲")
         db.close()
 
     def test_null_prompt_falls_back_to_description(self):
@@ -60,7 +55,7 @@ class TestPersist(AuthHarness, unittest.TestCase):
         agent = db.query(Agent).filter(Agent.id == created["id"]).first()
         agent.description = "一个写作助手"
         db.commit()
-        self.assertEqual(chat_service._system_prompt_for(agent), "一个写作助手")
+        self.assertEqual(chat_service._system_prompt_for(agent), "一个写作助手\n\n角色职责：\n写手\n\n执行规约：\n先列提纲")
         db.close()
 
 

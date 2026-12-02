@@ -1,0 +1,12 @@
+{
+  "passed": true,
+  "schema": "af_test_2258344_f6d3dec409",
+  "production_database_selected": false,
+  "model_credentials": "isolated_fake_seed",
+  "chat_dispatch_worker": "disabled_in_launcher",
+  "backend": "http://127.0.0.1:35437",
+  "frontend": "http://127.0.0.1:46635",
+  "redis": "redis://127.0.0.1:37785/0",
+  "browser_exit_code": 0,
+  "isolated_schema_dropped": true
+}

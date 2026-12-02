@@ -11,7 +11,7 @@
  * 「分区直达」锚点条退场：直达职责由 5+7 子栏承接（meta.ts 的 secN 编号与锚点 id 保留，
  * 与升格原型 agent-detail__config.html 仍可对照深链）。
  *
- * 未接入的一律显式标注（`<Unwired>`），不塞示例数据 —— 判据是「后端有没有这一列 + PUT 收不收」。
+ * 每个显示的编辑项都对应实际可读写的配置；未实现的入口已从表单移除。
  */
 import { Save, RotateCcw } from 'lucide-react';
 import { IM_ANCHOR_NOTE } from './meta';
@@ -59,6 +59,7 @@ export default function AgentConfigEditor({
       case 'mcp':
         return (
           <McpSection
+            agentId={agentId} isNew={isNew}
             text={draft.mcpText} setText={draft.setMcpText} error={draft.mcpError}
           />
         );

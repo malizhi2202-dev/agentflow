@@ -1,4 +1,5 @@
 """运行时追踪器 — 拦截工具/Agent/项目/模型调用，实时写入 metrics."""
+from time_utils import utcnow
 
 import time
 import uuid
@@ -29,7 +30,7 @@ class RuntimeTracer:
                 total_tokens=total, duration_ms=duration_ms,
                 tool_name=tool_name, tool_calls=tool_calls,
                 status=status, error_msg=error_msg,
-                timestamp=datetime.datetime.utcnow()
+                timestamp=utcnow()
             )
             db.add(m)
             # 同时写入聚合 bucket
@@ -37,7 +38,7 @@ class RuntimeTracer:
                 entity_type=entity_type, entity_id=entity_id, owner_id=owner_id,
                 model_name=model_name, token_count=total,
                 tool_hit_count=tool_calls, execution_time_ms=duration_ms,
-                status=status, timestamp=datetime.datetime.utcnow()
+                status=status, timestamp=utcnow()
             )
             db.add(agg)
             # ── P2-4 产生端：写 trace_spans（此前这张表零写入）──

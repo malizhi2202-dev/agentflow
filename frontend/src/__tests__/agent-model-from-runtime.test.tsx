@@ -49,10 +49,136 @@ const BASE_ROUTES = {
 beforeEach(() => {
   invalidateCache();
   vi.clearAllMocks();
-  useRuntimes.setState({ registry: [], registryLoading: false, registryError: null });
+  useRuntimes.setState({ registry: [], registryLoading: false, registryError: null, agentOptions: [], agentOptionsLoaded: false });
 });
 
 describe('创建 Agent：模型相关字段的形态', () => {
+  it('按精确远程运行时发现模型，强制刷新且不可用模型不进入下拉', async () => {
+    const calls = mockApi({
+      ...BASE_ROUTES,
+      'GET /api/runtimes': { body: { runtimes: [RT({ id: 31, cli: 'dsh', models: ['passive'], executor_id: 'exec-1' })] } },
+      'GET /api/agent-runtime-options': { body: { runtimes: [RT({ id: 31, cli: 'dsh', models: ['passive'], executor_id: 'exec-1' })] } },
+      'POST /api/runtimes/31/models': { body: {
+        id: 'req-1', runtime_id: 31, status: 'completed', supported: true,
+        models: [{ id: 'live', label: 'Live', default: true }],
+        unavailable_models: [{ id: 'future', label: 'Future', reason: '升级 CLI' }],
+      } },
+    });
+    render(<AgentDetail agent={{ id: 7, name: 'A', runtime: 'dsh', runtime_registry_id: 31 }}
+      onBack={() => {}} onSave={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: '设置' }));
+    const select = await screen.findByLabelText('模型') as HTMLSelectElement;
+    await waitFor(() => expect(Array.from(select.options).map((option) => option.value)).toContain('live'));
+    expect(Array.from(select.options).map((option) => option.value)).not.toContain('future');
+    expect(screen.getByText(/升级 CLI/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /刷新模型列表/ }));
+    await waitFor(() => expect(calls.some((call) => call.method === 'POST' &&
+      call.url === '/api/runtimes/31/models?force=true')).toBe(true));
+  });
+
+  it('DSh 模型选定后使用目录中的思考与服务档位', async () => {
+    mockApi({
+      ...BASE_ROUTES,
+      'GET /api/runtimes': { body: { runtimes: [RT({ id: 31, cli: 'dsh', executor_id: 'exec-1' })] } },
+      'GET /api/agent-runtime-options': { body: { runtimes: [RT({ id: 31, cli: 'dsh', executor_id: 'exec-1' })] } },
+      'POST /api/runtimes/31/models': { body: {
+        id: 'req-1', runtime_id: 31, status: 'completed', supported: true,
+        models: [{ id: 'gpt-live', label: 'GPT Live', default: true,
+          thinking: { supported: ['low', 'high', 'ultra'], default: 'low' },
+          service_tiers: ['priority'] }], unavailable_models: [],
+      } },
+    });
+    render(<AgentDetail agent={{ id: 7, name: 'A', runtime: 'dsh', runtime_registry_id: 31 }}
+      onBack={() => {}} onSave={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: '设置' }));
+    const model = await screen.findByLabelText('模型') as HTMLSelectElement;
+    await waitFor(() => expect(Array.from(model.options).map((option) => option.value)).toContain('gpt-live'));
+    fireEvent.change(model, { target: { value: 'gpt-live' } });
+    const thinking = screen.getByLabelText('thinking 档') as HTMLSelectElement;
+    const tier = screen.getByLabelText('服务档') as HTMLSelectElement;
+    await waitFor(() => expect(Array.from(thinking.options).map((option) => option.value)).toContain('ultra'));
+    expect(Array.from(thinking.options).map((option) => option.value)).not.toContain('medium');
+    expect(Array.from(tier.options).map((option) => option.value)).toContain('priority');
+    expect(Array.from(tier.options).map((option) => option.value)).not.toContain('normal');
+  });
+
+  it('同一 DSh 有多台远程机器时不把第一台的被动目录当作当前模型', async () => {
+    mockApi({
+      ...BASE_ROUTES,
+      'GET /api/runtimes': { body: { runtimes: [
+        RT({ id: 31, cli: 'dsh', models: ['first-only'], executor_id: 'exec-1' }),
+        RT({ id: 32, cli: 'dsh', models: ['second-only'], executor_id: 'exec-2' }),
+      ] } },
+      'GET /api/agent-runtime-options': { body: { runtimes: [
+        RT({ id: 31, cli: 'dsh', models: ['first-only'], executor_id: 'exec-1' }),
+        RT({ id: 32, cli: 'dsh', models: ['second-only'], executor_id: 'exec-2' }),
+      ] } },
+    });
+    render(<AgentDetail agent={{ id: 7, name: 'A', runtime: 'dsh' }} onBack={() => {}} onSave={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: '设置' }));
+    const select = await screen.findByLabelText('模型') as HTMLSelectElement;
+    await waitFor(() => expect(screen.getByText(/选择具体任务执行器或工作区运行时配置/)).toBeTruthy());
+    expect(Array.from(select.options).map((option) => option.value)).not.toContain('first-only');
+    expect(Array.from(select.options).map((option) => option.value)).not.toContain('second-only');
+  });
+
+  it('新建 Agent 只提供 Hermes/DSh 并优先选择 DSh', async () => {
+    mockApi({
+      ...BASE_ROUTES,
+      'GET /api/runtimes': {
+        body: { runtimes: [
+          RT({ id: 3, cli: 'ollama', machine_name: '本机 Ollama', models: ['qwen3'] }),
+          RT({ id: 4, cli: 'codex', machine_name: '平台本机', models: [], source: 'local_provider' }),
+          RT({ id: 5, cli: 'dsh', machine_name: '平台本机', models: [], source: 'local_provider' }),
+          RT({ id: 6, cli: 'hermes', machine_name: '平台本机', models: [], source: 'local_provider' }),
+        ] },
+      },
+      'GET /api/agent-runtime-options': { body: { runtimes: [] } },
+    });
+    render(<AgentDetail agent={{ name: '', description: '', runtime: 'codex', model_name: 'gpt-6-luna' }} onBack={() => {}} onSave={() => {}} />);
+    fireEvent.click(await screen.findByRole('button', { name: '设置' }));
+    const runtimeSelect = await screen.findByLabelText('运行时') as HTMLSelectElement;
+    await waitFor(() => expect(runtimeSelect.value).toBe('dsh'));
+    expect(Array.from(runtimeSelect.options).map((option) => option.value)).toContain('hermes');
+    expect(Array.from(runtimeSelect.options).map((option) => option.value)).not.toContain('codex');
+    expect(Array.from(runtimeSelect.options).map((option) => option.value)).not.toContain('ollama');
+  });
+
+  it('本机已安装但没有 daemon 注册的 DSh 仍可在 Agent 表单选择', async () => {
+    mockApi({
+      ...BASE_ROUTES,
+      'GET /api/runtimes': { body: { runtimes: [] } },
+      'GET /api/agent-runtime-options': {
+        body: { runtimes: [RT({ source: 'local_provider', machine_name: '平台本机', models: [] })] },
+      },
+    });
+    render(<AgentDetail agent={{ name: '', description: '' }} onBack={() => {}} onSave={() => {}} />);
+    const select = await screen.findByLabelText('运行时') as HTMLSelectElement;
+    await waitFor(() => expect(Array.from(select.options).some((option) => option.value === 'dsh')).toBe(true));
+    const local = Array.from(select.options).find((option) => option.value === 'dsh');
+    expect(local?.disabled).toBe(false);
+    expect(local?.textContent).toContain('本机 CLI');
+    expect(local?.textContent).toContain('登录态未检测');
+  });
+
+  it('已有 Agent 只能保留 Hermes/DSh 运行时', async () => {
+    mockApi({
+      ...BASE_ROUTES,
+      'GET /api/runtimes': { body: { runtimes: [] } },
+      'GET /api/agent-runtime-options': {
+        body: { runtimes: [RT({ cli: 'hermes', machine_name: '平台本机', models: [],
+          source: 'local_provider', display_name: 'Hermes' })] },
+      },
+    });
+    render(<AgentDetail agent={{ id: 8, name: 'Legacy', runtime: 'hermes' }} onBack={() => {}} onSave={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: '设置' }));
+    const select = await screen.findByLabelText('运行时') as HTMLSelectElement;
+    const hermes = await waitFor(() => Array.from(select.options).find((option) => option.value === 'hermes'));
+    expect(hermes?.disabled).toBe(false);
+    expect(hermes?.textContent).toContain('Hermes');
+    expect(Array.from(select.options).map(option => option.value)).not.toContain('codex');
+  });
+
   // AG-01：Provider / API Key 两个字段彻底消失，且没有任何密码输入框
   it('AG-01 表单不再出现「模型 Provider」「API Key」，也没有密码框', async () => {
     mockApi({ ...BASE_ROUTES, 'GET /api/runtimes': { body: { runtimes: [RT()] } } });
@@ -116,7 +242,7 @@ describe('创建 Agent：模型相关字段的形态', () => {
   it('AG-05 没有发现任何运行时给出空态提示', async () => {
     mockApi({ ...BASE_ROUTES, 'GET /api/runtimes': { body: { runtimes: [] } } });
     render(<AgentDetail agent={{ name: '', description: '' }} onBack={() => {}} onSave={() => {}} />);
-    await waitFor(() => expect(screen.getByText(/尚未发现任何运行时/)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/没有发现可用的 DSh 或 Hermes/)).toBeTruthy());
   });
 
   // AG-06：切换运行时 → 旧模型不在新目录里就清空（不存一个跑不动的模型）

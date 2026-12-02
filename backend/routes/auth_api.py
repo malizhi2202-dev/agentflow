@@ -9,11 +9,17 @@
 """
 
 import json
+import re
 from datetime import datetime
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from fastapi import APIRouter, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from sqlalchemy.orm import Session
 
 import config
+import database
+from database import get_db
+from models.user import AppUser
 from auth import (
     load_users, _save_users, get_user, get_current_user,
     has_permission, get_user_permissions, write_audit,
@@ -22,9 +28,32 @@ from auth import (
 )
 from passwords import needs_rehash, generate_password, is_weak
 from config import discover_projects
-from services import deploy_guard, session_service
+from services import cli_login_service, deploy_guard, session_service
+from services.workspaces import user_in_workspace
+from time_utils import utcnow
 
 router = APIRouter()
+
+_PROFILE_LANGUAGES = {"en", "zh-Hans", "ko", "ja", "fr"}
+_MAX_PROFILE_DESCRIPTION = 2000
+
+
+def _normalized_account_email(value: object) -> str:
+    if not isinstance(value, str):
+        raise HTTPException(status_code=400, detail="邮箱地址无效")
+    email = value.strip().lower()
+    if email and (len(email) > 320 or not re.fullmatch(
+        r"[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+",
+        email,
+    )):
+        raise HTTPException(status_code=400, detail="邮箱地址无效")
+    return email
+
+
+def _ensure_unique_account_email(users: list[dict], email: str, *, exclude_id: str = "") -> None:
+    if email and any(row.get("id") != exclude_id and
+                     str(row.get("email") or "").strip().lower() == email for row in users):
+        raise HTTPException(status_code=409, detail="邮箱已绑定到其他用户")
 
 _SECRET_FIELDS = ("password_hash", "legacy_sha256")
 
@@ -89,6 +118,244 @@ async def me(request: Request):
     }
 
 
+def _validate_onboarding_questionnaire(value: object) -> dict:
+    if not isinstance(value, dict) or set(value) - {
+        "version", "role", "role_other", "role_skipped", "use_case", "use_case_other",
+        "use_case_skipped", "source", "source_other", "source_skipped",
+    } or value.get("version") != 2:
+        raise HTTPException(status_code=400, detail="invalid onboarding questionnaire")
+    for key in ("role", "role_other", "use_case_other", "source_other"):
+        if key in value and (not isinstance(value[key], str) or len(value[key]) > 200):
+            raise HTTPException(status_code=400, detail=f"invalid {key}")
+    for key in ("role_skipped", "use_case_skipped", "source_skipped"):
+        if key in value and not isinstance(value[key], bool):
+            raise HTTPException(status_code=400, detail=f"invalid {key}")
+    for key in ("use_case", "source"):
+        entries = value.get(key, [])
+        if not isinstance(entries, list) or len(entries) > 8 or any(
+            not isinstance(item, str) or not item.strip() or len(item) > 100 for item in entries
+        ):
+            raise HTTPException(status_code=400, detail=f"invalid {key}")
+    return value
+
+
+@router.patch("/api/me/onboarding")
+def patch_onboarding(request: Request, payload: dict, db: Session = Depends(get_db)):
+    user = get_current_user(request)
+    if len(json.dumps(payload, ensure_ascii=False).encode("utf-8")) > 16 * 1024:
+        raise HTTPException(status_code=413, detail="onboarding payload too large")
+    if set(payload) - {"questionnaire"}:
+        raise HTTPException(status_code=400, detail="invalid onboarding payload")
+    row = db.query(AppUser).filter(AppUser.id == user["id"]).with_for_update().one_or_none()
+    if row is None:
+        raise HTTPException(status_code=503, detail="user store unavailable")
+    if "questionnaire" in payload:
+        row.onboarding_questionnaire = _validate_onboarding_questionnaire(payload["questionnaire"])
+    db.commit()
+    db.refresh(row)
+    return _public_user(row.to_dict())
+
+
+@router.post("/api/me/onboarding/complete")
+def complete_onboarding(request: Request, payload: dict, db: Session = Depends(get_db)):
+    user = get_current_user(request)
+    if set(payload) - {"workspace_id", "completion_path"}:
+        raise HTTPException(status_code=400, detail="invalid onboarding payload")
+    if payload.get("completion_path") not in (None, "full", "runtime_skipped", "skip_existing", "invite_accept"):
+        raise HTTPException(status_code=400, detail="invalid completion_path")
+    if payload.get("workspace_id") is not None:
+        workspace_id = payload["workspace_id"]
+        if isinstance(workspace_id, bool) or not str(workspace_id).isdigit():
+            raise HTTPException(status_code=400, detail="invalid workspace_id")
+        user_in_workspace(db, user, str(workspace_id))
+    row = db.query(AppUser).filter(AppUser.id == user["id"]).with_for_update().one_or_none()
+    if row is None:
+        raise HTTPException(status_code=503, detail="user store unavailable")
+    if row.onboarded_at is None:
+        row.onboarded_at = utcnow()
+    db.commit()
+    db.refresh(row)
+    return _public_user(row.to_dict())
+
+
+@router.get("/api/me/onboarding/mika")
+def mika_onboarding_status(request: Request, workspace_id: int, db: Session = Depends(get_db)):
+    from models.agent import Agent
+    from models.runtime_registry import RuntimeRegistry
+    from services import runtime_registry
+
+    user = user_in_workspace(db, get_current_user(request), workspace_id)
+    agent = db.query(Agent).filter_by(workspace_id=workspace_id, system_key="mika").one_or_none()
+    runtime = (db.query(RuntimeRegistry).filter_by(id=agent.runtime_registry_id).one_or_none()
+               if agent and agent.runtime_registry_id else None)
+    runtime_ready = bool(runtime and runtime.cli == "dsh" and
+                         runtime_registry.chat_execution_ready(db, runtime))
+    config_matches = bool(agent and agent.runtime == "dsh" and not agent.model_name)
+    available = bool(agent and config_matches and runtime_ready and
+                     agent.status not in ("archived", "disabled"))
+    return {"available": available,
+            "needs_configuration": bool(agent and not available),
+            "can_configure": bool(agent is None or agent.owner_id == user["id"] or
+                                  user.get("role") == "admin"),
+            "agent_id": agent.id if agent else None,
+            "runtime": agent.runtime if agent else None}
+
+
+@router.post("/api/me/onboarding/mika")
+def open_mika_onboarding(request: Request, payload: dict, db: Session = Depends(get_db)):
+    """Create one built-in workspace Agent and one private opening per member."""
+    from models.agent import Agent
+    from models.conversation import Conversation
+    from models.message import Message
+    from models.runtime_registry import RuntimeRegistry
+    from models.workspace import Workspace, WorkspaceMember
+    from models.workspace_runtime_profile import WorkspaceRuntimeProfile
+    from services import runtime_registry
+
+    if set(payload) - {"workspace_id", "runtime_id", "language"}:
+        raise HTTPException(status_code=400, detail="invalid onboarding payload")
+    try:
+        workspace_id = int(payload["workspace_id"])
+        runtime_id = int(payload.get("runtime_id") or 0)
+    except (KeyError, TypeError, ValueError):
+        raise HTTPException(status_code=400, detail="workspace_id required")
+    if workspace_id < 1 or runtime_id < 0 or type(payload.get("workspace_id")) is bool or type(payload.get("runtime_id")) is bool:
+        raise HTTPException(status_code=400, detail="invalid workspace or runtime")
+    language = payload.get("language", "zh")
+    if language not in ("zh", "en", "ko", "ja"):
+        raise HTTPException(status_code=400, detail="invalid language")
+    user = user_in_workspace(db, get_current_user(request), workspace_id)
+    workspace = db.query(Workspace).filter_by(id=workspace_id).with_for_update().one()
+    membership = db.query(WorkspaceMember.id).filter_by(
+        workspace_id=workspace_id, user_id=user["id"]).with_for_update().first()
+    if membership is None:
+        raise HTTPException(status_code=404, detail="工作区不存在")
+    account = db.query(AppUser).filter_by(id=user["id"]).with_for_update().one_or_none()
+    if account is None:
+        raise HTTPException(status_code=503, detail="user store unavailable")
+    agent = db.query(Agent).filter_by(workspace_id=workspace_id, system_key="mika").with_for_update().one_or_none()
+    bound_runtime = (db.query(RuntimeRegistry).filter_by(id=agent.runtime_registry_id).one_or_none()
+                     if agent and agent.runtime_registry_id else None)
+    configured = bool(agent and agent.runtime == "dsh" and not agent.model_name
+                      and bound_runtime and bound_runtime.cli == "dsh"
+                      and runtime_registry.chat_execution_ready(db, bound_runtime))
+    if not configured:
+        if agent and agent.owner_id != user["id"] and user.get("role") != "admin":
+            raise HTTPException(status_code=403, detail="请由 Mika 的拥有者或管理员重新绑定 DSh")
+        if runtime_id < 1:
+            raise HTTPException(status_code=409, detail="请先连接可执行的 DSh 运行时")
+        runtime = db.query(RuntimeRegistry).filter_by(id=runtime_id, owner_id=user["id"]).one_or_none()
+        if not runtime or runtime.cli != "dsh":
+            raise HTTPException(status_code=409, detail="工作区内置 Agent 仅使用 DSh 运行时")
+        if not runtime_registry.chat_execution_ready(db, runtime):
+            raise HTTPException(status_code=409, detail="DSh 运行时不可执行")
+        if runtime.profile_id:
+            profile = db.query(WorkspaceRuntimeProfile).filter_by(
+                id=runtime.profile_id, workspace_id=workspace_id, enabled=True).one_or_none()
+            if profile is None:
+                raise HTTPException(status_code=409, detail="运行时不属于当前工作区")
+        if agent is None:
+            agent = Agent(owner_id=user["id"], workspace_id=workspace_id, system_key="mika",
+                          name="Mika", description="工作区协作助手", runtime="dsh",
+                          runtime_registry_id=runtime.id, runtime_profile_id=runtime.profile_id,
+                          model_provider="cli", model_name="",
+                          model_config_json={}, api_key_encrypted="", visibility="private")
+            db.add(agent)
+            db.flush()
+        else:
+            agent.runtime = "dsh"
+            agent.runtime_registry_id = runtime.id
+            agent.runtime_profile_id = runtime.profile_id
+            agent.model_provider = "cli"
+            agent.model_name = ""
+            agent.thinking_level = None
+            agent.service_tier = None
+            agent.updated_at = utcnow()
+    if agent.status in ("archived", "disabled"):
+        raise HTTPException(status_code=409, detail="Mika 当前不可运行")
+    bound_runtime = db.query(RuntimeRegistry).filter_by(id=agent.runtime_registry_id).one_or_none()
+    if not bound_runtime or not runtime_registry.chat_execution_ready(db, bound_runtime):
+        raise HTTPException(status_code=409, detail="Mika 运行时离线")
+    conversation = db.query(Conversation).filter_by(
+        agent_id=agent.id, owner_id=user["id"], channel_type="web",
+        channel_conversation_id="onboarding:mika",
+    ).with_for_update().one_or_none()
+    started = False
+    if conversation is None:
+        conversation = Conversation(agent_id=agent.id, owner_id=user["id"],
+                                    workspace_id=workspace_id, channel_type="web",
+                                    channel_conversation_id="onboarding:mika",
+                                    title=f"认识 {agent.name}")
+        db.add(conversation)
+        db.flush()
+        profile = account.onboarding_questionnaire or {}
+        kickoff = json.dumps({"kind": "onboarding_kickoff", "role": profile.get("role", ""),
+                              "use_case": profile.get("use_case", []), "workspace": workspace.name,
+                              "opening_already_sent": True}, ensure_ascii=False)
+        greetings = {
+            "zh": f"你好，欢迎来到 {workspace.name}。我是 {agent.name}，可以帮你梳理目标、创建任务并协调执行。告诉我你想先完成什么。",
+            "en": f"Welcome to {workspace.name}. I'm {agent.name}. Tell me what you would like to accomplish first.",
+            "ko": f"{workspace.name}에 오신 것을 환영합니다. 저는 {agent.name}입니다. 먼저 하고 싶은 일을 알려 주세요.",
+            "ja": f"{workspace.name}へようこそ。私は{agent.name}です。まず取り組みたいことを教えてください。",
+        }
+        db.add_all((
+            Message(conversation_id=conversation.id, role="user", content=kickoff,
+                    status="done", channel_message_id="onboarding:mika:kickoff",
+                    decision_json={"kind": "onboarding_kickoff"}),
+            Message(conversation_id=conversation.id, agent_id=agent.id, role="agent",
+                    content=greetings[language], status="done"),
+        ))
+        started = True
+    elif conversation.archived_at is not None:
+        raise HTTPException(status_code=409, detail="Mika 首会话已归档")
+    if account.onboarded_at is None:
+        account.onboarded_at = utcnow()
+    db.commit()
+    return {"started": started, "agent_id": agent.id,
+            "conversation_id": conversation.id, "user": _public_user(account.to_dict())}
+
+
+@router.patch("/api/auth/me")
+async def update_me(request: Request, payload: dict):
+    """Update only the authenticated user's editable profile preferences."""
+    user = get_current_user(request)
+    fields: dict = {}
+    if "name" in payload:
+        name = payload.get("name")
+        if not isinstance(name, str) or not name.strip() or len(name.strip()) > 128:
+            raise HTTPException(status_code=400, detail="name must contain 1–128 characters")
+        fields["name"] = name.strip()
+    if "language" in payload:
+        language = payload.get("language")
+        if not isinstance(language, str) or language not in _PROFILE_LANGUAGES:
+            raise HTTPException(status_code=400, detail="unsupported language")
+        fields["language"] = language
+    if "timezone" in payload:
+        timezone = payload.get("timezone")
+        if not isinstance(timezone, str):
+            raise HTTPException(status_code=400, detail="timezone must be an IANA timezone")
+        timezone = timezone.strip()
+        if timezone:
+            try:
+                ZoneInfo(timezone)
+            except (ZoneInfoNotFoundError, ValueError):
+                raise HTTPException(status_code=400, detail="invalid timezone")
+        fields["timezone"] = timezone or None
+    if "profile_description" in payload:
+        description = payload.get("profile_description")
+        if not isinstance(description, str) or len(description.strip()) > _MAX_PROFILE_DESCRIPTION:
+            raise HTTPException(status_code=400, detail="profile_description exceeds 2000 characters")
+        fields["profile_description"] = description.strip()
+
+    updated = _update_user_fields(user["id"], **fields) if fields else get_user(user["id"])
+    if updated is None:
+        raise HTTPException(status_code=404, detail="用户不存在")
+    if fields:
+        write_audit(user, "auth:profile_updated", user["id"], "user",
+                    f"更新个人资料字段：{', '.join(sorted(fields))}", request=request)
+    return {"user": _public_user(updated)}
+
+
 # ── 登录 / 登出 / 会话 ────────────────────────────────────
 
 @router.post("/api/auth/login")
@@ -149,6 +416,27 @@ async def logout(request: Request, response: Response):
     return {"ok": True}
 
 
+@router.post("/api/auth/refresh")
+async def refresh_session(request: Request, response: Response):
+    """Renew a live interactive cookie session without exposing it in JSON."""
+    user = get_current_user(request)
+    if getattr(request.state, "auth_source", None) != "session":
+        raise HTTPException(status_code=400, detail="仅交互会话可以刷新")
+    token = request.cookies.get("__Host-session") or request.cookies.get("af_session")
+    result = session_service.refresh_session(token or "", user["id"])
+    if result is None:
+        raise HTTPException(status_code=401, detail="会话已失效")
+    if result["renewed"]:
+        session_service.set_session_cookie(response, result["token"])
+        write_audit(user, "auth:session_refreshed", user["id"], "session",
+                    "续签交互会话", request=request)
+    return {
+        "renewed": result["renewed"],
+        "expires_at": result["expires_at"].isoformat(),
+        "check_again_in_seconds": result["check_again_in_seconds"],
+    }
+
+
 @router.get("/api/auth/sessions")
 async def my_sessions(request: Request):
     """我的活跃会话（可列可撤）。"""
@@ -207,6 +495,46 @@ async def change_password(request: Request, response: Response, payload: dict):
 
 # ── PAT 令牌（脚本/Agent 用）──────────────────────────────
 
+@router.post("/api/auth/cli-grants")
+async def issue_cli_grant(request: Request, response: Response, payload: dict):
+    """Explicit browser approval produces a short, one-use code for the CLI callback."""
+    user = get_current_user(request)
+    if getattr(request.state, "auth_source", None) != "session":
+        raise HTTPException(status_code=403, detail="CLI 授权需要浏览器会话")
+    if user.get("must_change_password"):
+        raise HTTPException(status_code=403, detail="请先修改初始口令")
+    callback_url = payload.get("callback_url")
+    state = payload.get("state")
+    db = database.SessionLocal()
+    try:
+        try:
+            code = cli_login_service.issue(db, user["id"], callback_url, state)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+    finally:
+        db.close()
+    response.headers["Cache-Control"] = "no-store"
+    write_audit(user, "auth:cli_grant_issued", user["id"], "login", "批准 CLI 登录", request=request)
+    return {"code": code, "callback_url": callback_url, "state": state}
+
+
+@router.post("/api/auth/cli-grants/redeem")
+async def redeem_cli_grant(request: Request, response: Response, payload: dict):
+    """Redeem once; PAT and consumed marker commit in the same MySQL transaction."""
+    db = database.SessionLocal()
+    try:
+        try:
+            result = cli_login_service.redeem(db, payload.get("code"), payload.get("state"))
+        except cli_login_service.InvalidGrant as exc:
+            raise HTTPException(status_code=401, detail=str(exc)) from exc
+    finally:
+        db.close()
+    response.headers["Cache-Control"] = "no-store"
+    write_audit({"id": result["user_id"], "name": result["user_id"]},
+                "auth:cli_grant_redeemed", result["user_id"], "login", "CLI 登录成功", request=request)
+    return result
+
+
 @router.get("/api/auth/tokens")
 async def list_tokens(request: Request):
     user = get_current_user(request)
@@ -214,15 +542,39 @@ async def list_tokens(request: Request):
     return {"tokens": rows, "total": len(rows)}
 
 
+@router.post("/api/auth/tokens/current/renew")
+async def renew_current_token(request: Request):
+    """Renew only the live PAT that authenticated this request."""
+    user = get_current_user(request)
+    if getattr(request.state, "auth_source", None) != "pat":
+        raise HTTPException(status_code=400, detail="only personal access tokens can be renewed")
+    authorization = request.headers.get("authorization", "")
+    scheme, separator, token = authorization.partition(" ")
+    token = token.strip()
+    if not separator or scheme.lower() != "bearer" or not token.startswith(session_service.PAT_PREFIX):
+        raise HTTPException(status_code=400, detail="only personal access tokens can be renewed")
+    result = session_service.renew_pat(token, user["id"])
+    if result is None:
+        raise HTTPException(status_code=401, detail="token is no longer valid")
+    return {
+        # AgentFlow stores timestamps as naive UTC; make the wire format
+        # explicit and match Mutica's RFC3339 UTC timestamp.
+        "expires_at": result["expires_at"].isoformat(timespec="seconds") + "Z",
+        "renewed": result["renewed"],
+    }
+
+
 @router.post("/api/auth/tokens")
 async def create_token(request: Request, payload: dict):
     user = get_current_user(request)
     name = (payload.get("name") or "").strip()
-    scopes = payload.get("scopes") or []
+    scopes = payload.get("scopes")
     if not isinstance(scopes, list) or any(s not in PERMISSION_DEFS for s in scopes):
         raise HTTPException(status_code=400, detail="scopes 必须是权限目录里的权限点")
-    if not scopes:
-        raise HTTPException(status_code=400, detail="scopes 不能为空（最小权限原则）")
+    # 显式空列表是仅身份令牌：没有全局权限，资源仍按当前用户 ACL 逐次判断。
+    allowed_scopes = set(get_user_permissions(user)["effective_permissions"])
+    if not set(scopes).issubset(allowed_scopes):
+        raise HTTPException(status_code=403, detail="令牌权限不能超过当前账号权限")
     days = payload.get("expires_days")
     try:
         row = session_service.create_pat(
@@ -283,6 +635,9 @@ async def create_user(request: Request, payload: dict):
     if any(u["id"] == new_id for u in data.get("users", [])):
         raise HTTPException(status_code=400, detail=f"用户 ID '{new_id}' 已存在")
 
+    email = _normalized_account_email(payload.get("email", ""))
+    _ensure_unique_account_email(data.get("users", []), email)
+
     # P0-2：出厂口令已废——不传口令则随机生成并只回显一次，且强制首登修改
     generated = None
     password = payload.get("password") or ""
@@ -294,6 +649,7 @@ async def create_user(request: Request, payload: dict):
     new_user = {
         "id": new_id,
         "name": payload.get("name", new_id),
+        "email": email,
         "role": payload.get("role", "user"),
         "password_hash": hash_password(password),
         "must_change_password": bool(generated),
@@ -331,12 +687,17 @@ async def update_user(user_id: str, request: Request, response: Response, payloa
             old_role = u.get("role", "user")
             old_active = u.get("active", True)
             old_permissions = u.get("custom_permissions", [])
+            old_email = str(u.get("email") or "").strip().lower()
             password_changed = False
 
             # 更新字段
             for field in ("name", "role", "active", "custom_permissions"):
                 if field in payload:
                     u[field] = payload[field]
+            if "email" in payload:
+                email = _normalized_account_email(payload["email"])
+                _ensure_unique_account_email(data.get("users", []), email, exclude_id=user_id)
+                u["email"] = email
             # 密码单独处理：管理员重置 → 强制对方下次登录先改密
             if payload.get("password"):
                 if is_weak(payload["password"]):
@@ -397,6 +758,10 @@ async def update_user(user_id: str, request: Request, response: Response, payloa
                     f"更新用户 {u.get('name', user_id)}",
                     request=request,
                 )
+
+            if "email" in payload and str(u.get("email") or "").strip().lower() != old_email:
+                write_audit(current, "user:update_email", user_id, "user",
+                            "更新用户邮箱", request=request)
 
             return {"ok": True, "user": _public_user(u)}
 

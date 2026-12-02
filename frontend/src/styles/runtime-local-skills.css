@@ -1,0 +1,26 @@
+.runtime-local-skills-backdrop {
+  position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center;
+  padding: 20px; background: color-mix(in srgb, #090e18 58%, transparent);
+}
+.runtime-local-skills-panel {
+  width: min(760px, 100%); max-height: min(82vh, 820px); overflow: auto;
+  padding: 20px; border: 1px solid var(--border); border-radius: 14px;
+  background: var(--bg-panel); box-shadow: 0 24px 80px #0005;
+}
+.runtime-local-skills-list { display: grid; gap: 8px; padding: 0; list-style: none; }
+.runtime-local-skills-list li {
+  display: flex; align-items: center; justify-content: space-between; gap: 14px;
+  padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px;
+  background: var(--bg-card, var(--bg-panel));
+}
+.runtime-local-skills-list p { margin: 4px 0; color: var(--text-secondary); }
+.runtime-local-skills-list small { color: var(--text-muted); overflow-wrap: anywhere; }
+.runtime-local-skills-message { padding: 10px 12px; border-radius: 8px; background: var(--bg-soft); }
+.runtime-local-skills-rename { display: flex; align-items: end; gap: 10px; padding-top: 12px; }
+.runtime-local-skills-rename label { display: grid; gap: 4px; color: var(--text-muted); }
+.runtime-local-skills-rename input { min-width: 220px; }
+@media (max-width: 640px) {
+  .runtime-local-skills-backdrop { padding: 8px; }
+  .runtime-local-skills-panel { max-height: 92vh; padding: 14px; }
+  .runtime-local-skills-list li, .runtime-local-skills-rename { align-items: stretch; flex-direction: column; }
+}

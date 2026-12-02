@@ -55,7 +55,13 @@ export default function AgentNodePool({ agents, existingNames, onDragStart, onAd
           <div
             key={agent.id}
             draggable
-            onDragStart={(e) => { e.dataTransfer.setData('application/json', JSON.stringify(agent)); onDragStart(agent); }}
+            onDragStart={(e) => {
+              const payload = JSON.stringify(agent);
+              e.dataTransfer.setData('application/json', payload);
+              e.dataTransfer.setData('text/plain', payload);
+              e.dataTransfer.effectAllowed = 'move';
+              onDragStart(agent);
+            }}
             style={{
               padding: '8px 10px', marginBottom: 4, borderRadius: 'var(--r-sm)',
               background: 'var(--bg-card)', border: '1px solid var(--border)',
