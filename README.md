@@ -220,149 +220,32 @@ Backend (FastAPI + SQLAlchemy + MySQL + Redis)
 
 ## 项目结构
 
-```
+```text
 agentflow/
-├── backend/
-│   ├── main.py                      # FastAPI 入口 + 认证中间件
-│   ├── config.py                    # 配置
-│   ├── database.py                  # MySQL SQLAlchemy 引擎
-│   ├── auth.py                      # 用户认证 + 密码管理
-│   ├── routes/                      # 24 个 API 路由
-│   │   ├── orchestration_api.py     # 编排 CRUD + apply/validate
-│   │   ├── agents_api.py            # Agent CRUD
-│   │   ├── agent_knowledge_api.py   # Agent 知识库
-│   │   ├── workflows_api.py         # 工作流管理
-│   │   ├── tools_api.py             # 工具库
-│   │   ├── metrics_api.py           # 指标 + 链追踪
-│   │   ├── projects_api.py          # 项目管理
-│   │   ├── chat_api.py              # 对话中心
-│   │   ├── channel_api.py           # 渠道管理 + OAuth
-│   │   ├── artifact.py              # 产物查看
-│   │   ├── changes.py               # Change 列表
-│   │   ├── change_detail.py         # Change 详情
-│   │   ├── auth_api.py              # 认证
-│   │   ├── audit_api.py             # 审计日志
-│   │   ├── roles_api.py             # 角色 CRUD
-│   │   ├── roles_custom_api.py      # 自定义角色
-│   │   ├── runtime_api.py           # 运行时
-│   │   ├── health.py                # 健康检查
-│   │   ├── admin_api.py             # 管理功能
-│   │   ├── git_safety.py            # Git 安全
-│   │   ├── search.py                # 搜索
-│   │   ├── assembly_api.py          # 工作流组装
-│   │   └── token_usage.py           # Token 统计
-│   ├── models/                      # 13 个 ORM 模型
-│   │   ├── agent.py                 # Agent
-│   │   ├── agent_memory.py          # Agent 记忆
-│   │   ├── channel_config.py        # 渠道配置
-│   │   ├── conversation.py          # 对话
-│   │   ├── knowledge_source.py      # 知识源
-│   │   ├── message.py               # 消息
-│   │   ├── metrics.py               # 指标
-│   │   ├── orchestration.py         # 编排
-│   │   ├── project.py               # 项目
-│   │   ├── role_custom.py           # 自定义角色
-│   │   ├── tool.py                  # 工具
-│   │   └── workflow.py              # 工作流
-│   ├── services/                    # 20 个业务服务
-│   │   ├── chat_service.py          # 对话服务
-│   │   ├── channel_adapter.py       # 渠道适配器
-│   │   ├── oauth_provider.py        # OAuth 抽象
-│   │   ├── oauth_feishu.py          # 飞书 OAuth
-│   │   ├── oauth_dingtalk.py        # 钉钉 OAuth
-│   │   ├── oauth_mock.py            # OAuth Mock
-│   │   ├── gate_resolver.py         # 门禁解析
-│   │   ├── metrics_service.py       # 指标服务
-│   │   ├── metrics_scheduler.py     # 指标调度
-│   │   ├── orchestration_parser.py  # 编排解析
-│   │   ├── runtime_tracer.py        # 运行时追踪
-│   │   ├── runtime_watcher.py       # 文件系统监控
-│   │   ├── template_service.py      # 模板服务
-│   │   ├── encryption_service.py    # 加密服务
-│   │   ├── security_service.py      # 安全服务
-│   │   ├── snapshot_service.py      # 快照服务
-│   │   ├── audit_service.py         # 审计服务
-│   │   └── tool_service.py          # 工具服务
-│   ├── engine/                      # 编排引擎
-│   │   ├── reconcile_loop.py        # 控制循环
-│   │   ├── scheduler.py             # 优先级调度
-│   │   ├── yaml_schema.py           # YAML Schema 校验
-│   │   └── gate_registry.py         # 安全闸门注册
-│   ├── runtime/adapters/            # 运行时适配器
-│   │   ├── claude_code.py
-│   │   ├── codex.py
-│   │   ├── hermes.py
-│   │   └── xiaolongxia.py
-│   ├── parsers/                     # 工作流工件解析
-│   └── tests/                       # 7 个测试文件
-├── frontend/
-│   ├── src/
-│   │   ├── pages/                   # 20 个页面
-│   │   │   ├── Home.tsx             # 仪表盘
-│   │   │   ├── Detail.tsx           # Change 详情
-│   │   │   ├── OrchestrationPage.tsx    # 编排画布
-│   │   │   ├── OrchestrationListPage.tsx # 编排列表
-│   │   │   ├── OrchDocPage.tsx      # 编排 YAML 文档
-│   │   │   ├── ConversationCenter.tsx # 对话中心
-│   │   │   ├── AgentBuilder.tsx     # Agent 创建
-│   │   │   ├── AgentDetail.tsx      # Agent 详情
-│   │   │   ├── ProjectManager.tsx   # 项目管理
-│   │   │   ├── ProjectDetail.tsx    # 项目详情
-│   │   │   ├── Roles.tsx            # 角色列表
-│   │   │   ├── RoleDetail.tsx       # 角色详情
-│   │   │   ├── RoleMarket.tsx       # 角色市场
-│   │   │   ├── MonitoringDashboard.tsx # 监控仪表盘
-│   │   │   ├── Runtime.tsx          # 运行时
-│   │   │   ├── AuditLog.tsx         # 审计日志
-│   │   │   ├── SecurityPage.tsx     # 安全
-│   │   │   ├── DocEditor.tsx        # 文档编辑
-│   │   │   ├── AssemblyView.tsx     # 工作流组装
-│   │   │   └── LoginPage.tsx        # 登录
-│   │   ├── components/              # 25 个组件
-│   │   │   ├── OrchestrationCanvas.tsx  # 拓扑画布 (React Flow)
-│   │   │   ├── EdgeEditor.tsx       # 连线配置面板
-│   │   │   ├── TopologyMonitor.tsx  # 拓扑监控
-│   │   │   ├── TraceViewer.tsx      # 调用链追踪
-│   │   │   ├── ChatWindow.tsx       # 聊天窗口
-│   │   │   ├── ChannelConfig.tsx    # 渠道配置
-│   │   │   ├── QrScanModal.tsx      # 扫码弹窗
-│   │   │   ├── YamlEditor.tsx       # YAML 编辑器
-│   │   │   ├── AgentNodePool.tsx    # Agent 节点池
-│   │   │   ├── EntityMonitor.tsx    # 实体监控
-│   │   │   ├── EntityBreakdownPanel.tsx # 实体拆解面板
-│   │   │   ├── ArtifactTab.tsx      # 产物页
-│   │   │   ├── GateTab.tsx          # 门禁页
-│   │   │   ├── TaskTab.tsx          # 任务页
-│   │   │   ├── StatsTab.tsx         # 统计页
-│   │   │   ├── HealthTab.tsx        # 健康页
-│   │   │   ├── WorkflowTab.tsx      # 工作流页
-│   │   │   ├── ChangeCard.tsx       # Change 卡片
-│   │   │   ├── ConfirmDialog.tsx    # 确认弹窗
-│   │   │   ├── UserSelect.tsx       # 用户选择
-│   │   │   ├── ErrorBoundary.tsx    # 错误边界
-│   │   │   ├── ProjectSwitcher.tsx  # 项目切换
-│   │   │   ├── SearchBar.tsx        # 搜索栏
-│   │   │   ├── TabNav.tsx           # Tab 导航
-│   │   │   └── TopBar.tsx           # 顶栏
-│   │   ├── stores/                  # 9 个 Zustand Store
-│   │   │   ├── auth.ts
-│   │   │   ├── changes.ts
-│   │   │   ├── agents.ts
-│   │   │   ├── metrics.ts
-│   │   │   ├── projects.ts
-│   │   │   ├── tools.ts
-│   │   │   ├── workflows.ts
-│   │   │   ├── chat.ts
-│   │   │   └── orchestration.ts
-│   │   ├── hooks/
-│   │   │   ├── useFileNames.ts
-│   │   │   └── useTheme.ts
-│   │   ├── lib/
-│   │   │   └── orchestration-sync.ts    # YAML ↔ 画布双向转换
-│   │   ├── styles/
-│   │   │   └── tokens.css               # Design tokens
-│   │   └── __tests__/                   # 5 个测试文件
-│   └── vite.config.ts
+├── backend/                 # FastAPI：接口、服务、模型、运行时和测试
+│   ├── main.py              # API 服务入口
+│   ├── models/              # 数据模型；迁移集中在 migrations.py
+│   ├── routes/              # HTTP 接口
+│   ├── services/            # 业务、权限、执行与协作逻辑
+│   ├── engine/              # 编排与调度
+│   ├── runtime/             # 外部运行时适配
+│   └── tests/               # 后端测试与隔离数据库夹具
+├── frontend/                # React + TypeScript + Vite
+│   └── src/
+│       ├── pages/           # 页面
+│       ├── components/      # 组件，按功能分目录
+│       ├── stores/          # 状态管理
+│       └── styles/          # 样式与设计变量
+├── scripts/                 # 运维、CLI、开发和验收入口，见 scripts/README.md
+│   ├── acceptance/          # 证据收集与校验
+│   ├── e2e/                 # 端到端验收
+│   └── manual/legacy/       # 保留的历史手工测试
+├── deploy/systemd/          # 服务部署模板
+├── docs/                    # 使用/设计文档、开发计划与静态图片
+├── .specs/                  # 需求、设计、任务与交付证据
+├── .github/                 # CI 配置
+├── STATE.md                 # 当前交付状态入口
+└── CLAUDE.md                # 仓库协作约定
 ```
 
 ---

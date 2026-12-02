@@ -20,7 +20,7 @@
 
 > ⚠ The "Core Advantages" and feature sections below describe the **code as it is today** (older version), not the design target. The two have drifted: see `PRODUCT-DESIGN.html` §1.6.0 (upgrade waves) and §1.6.7.
 
-![demo](./demo.gif)
+![demo](./docs/assets/demo.gif)
 
 > 📖 [中文版 / Chinese Version](./README.md)
 
@@ -411,63 +411,31 @@ Home → View Active Changes → Enter Detail → View Gates / Tasks / Token Usa
 
 ## 📁 Project Structure
 
-```
-AgentFlow/
-├── .specs/                           # Project Specs + AI Artifacts
-│   ├── CONTEXT.md                    # Shared Project Context
-│   ├── ARCHITECTURE.md               # Architecture Decision Records
-│   └── <change-id>/                  # Per-change Artifact Directory
-│       ├── CHANGE.md
-│       ├── REQUIREMENT.md
-│       ├── DESIGN.md
-│       ├── TASK.md
-│       └── ...
-├── agentflow/                        # This Product (Web Dashboard)
-│   ├── backend/
-│   │   ├── main.py                   # FastAPI Entry + Auth Middleware
-│   │   ├── config.py                 # Config (Port, CORS, Paths)
-│   │   ├── database.py               # MySQL SQLAlchemy engine
-│   │   ├── auth.py                   # User Auth + Password Management
-│   │   ├── routes/                   # 20 API Route Modules
-│   │   │   ├── orchestration_api.py  # Orchestration CRUD + apply/validate
-│   │   │   ├── agents_api.py         # Agent CRUD
-│   │   │   ├── workflows_api.py      # Workflow Management
-│   │   │   ├── tools_api.py          # Tool Library
-│   │   │   ├── metrics_api.py        # Metrics + Trace
-│   │   │   ├── projects_api.py       # Project Management
-│   │   │   └── ...
-│   │   ├── models/                   # 7 ORM Models
-│   │   ├── services/                 # 14 Business Services
-│   │   │   ├── reconcile_loop.py     # K8s-style Control Loop
-│   │   │   ├── runtime_watcher.py    # Filesystem Watcher
-│   │   │   ├── template_service.py   # Template Rendering
-│   │   │   └── ...
-│   │   └── engine/                   # Engine
-│   │       ├── yaml_schema.py        # YAML Validation
-│   │       ├── scheduler.py          # Priority Scheduling
-│   │       └── gate_registry.py      # Security Gate Registry
-│   └── frontend/
-│       ├── src/
-│       │   ├── pages/                # 30 Page Components
-│       │   │   ├── OrchestrationPage.tsx   # Orchestration Canvas
-│       │   │   ├── Home.tsx               # Dashboard
-│       │   │   ├── WorkflowEditor.tsx     # Workflow Editor
-│       │   │   └── ...
-│       │   ├── components/           # 21 Reusable Components
-│       │   │   ├── OrchestrationCanvas.tsx # Topology Canvas (React Flow)
-│       │   │   ├── EdgeEditor.tsx         # Edge Config Panel
-│       │   │   ├── TopologyMonitor.tsx    # Topology Monitor
-│       │   │   ├── TraceViewer.tsx        # Trace Viewer
-│       │   │   └── ...
-│       │   ├── stores/               # 8 Zustand Stores
-│       │   ├── lib/
-│       │   │   └── orchestration-sync.ts  # YAML ↔ Canvas Converter
-│       │   └── hooks/
-│       └── vite.config.ts
-├── STATE.md                          # Project State (AI Entry Point)
-├── CLAUDE.md                         # AI Instructions
-├── README.md                         # Chinese README
-└── README.en.md                      # This File (English README)
+```text
+agentflow/
+├── backend/                 # FastAPI application and Python tests
+│   ├── main.py              # API entry point
+│   ├── models/              # ORM models; migrations.py owns schema changes
+│   ├── routes/              # HTTP endpoints
+│   ├── services/            # Business logic, access control and execution
+│   ├── engine/              # Orchestration and scheduling
+│   ├── runtime/             # External runtime adapters
+│   └── tests/               # Tests and isolated database fixtures
+├── frontend/src/            # React application
+│   ├── pages/               # Pages
+│   ├── components/          # Components grouped by feature
+│   ├── stores/              # State management
+│   └── styles/              # Styles and tokens
+├── scripts/                 # Operational tools; see scripts/README.md
+│   ├── acceptance/          # Evidence collection and validation
+│   ├── e2e/                 # End-to-end acceptance
+│   └── manual/legacy/       # Historical manual tests
+├── deploy/systemd/          # Service deployment templates
+├── docs/                    # Documentation, plans and static assets
+├── .specs/                  # Requirements, designs, tasks and evidence
+├── .github/                 # CI configuration
+├── STATE.md                 # Delivery status entry point
+└── CLAUDE.md                # Repository working conventions
 ```
 
 ---

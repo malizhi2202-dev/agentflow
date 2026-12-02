@@ -5,6 +5,11 @@ __pycache__
 dist
 frontend/dist
 .vite
+.pytest_cache/
+htmlcov/
+*.tsbuildinfo
+.superpowers/
+output/
 
 # 运行期数据（不入库）
 audit.jsonl
