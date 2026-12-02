@@ -80,6 +80,11 @@ function baseRoutes(over: Record<string, { status?: number; body: any }> = {}) {
     'GET /api/projects': { body: { projects: [PROJECT] } },
     'GET /api/chat/conversations': { body: [CONV_RUNNING, CONV_QUEUED] },
     'GET /api/chat/1/messages': { body: [MSG_DONE, MSG_QUEUED, MSG_FAILED] },
+    // 会话页的两个附属面板：不 mock 会让它们各自弹一条 alert，
+    // 干扰「本轮要断言的那条错误」的选择器（getByRole('alert') 多重匹配）。
+    'GET /api/chat/1/pending-runs': { body: { runs: [] } },
+    'GET /api/chat/pending-runs': { body: { items: [], total: 0 } },
+    'GET /api/chat/groups': { body: [] },
     ...over,
   };
 }

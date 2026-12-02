@@ -305,10 +305,10 @@ export default function ChatWindow({
         setSwarmAgentIds([agentId, ...candidates.slice(0, 3).map(item => item.id)]);
         setDiscussion({ content: trimmed, candidates });
       } else sendConfirmed(trimmed);
-    } catch (error) {
-      if (version === recommendationGeneration.current) {
-        setDiscussion({ content: trimmed, candidates: [] });
-      }
+    } catch {
+      // 推荐接口不可用不应阻断发送：这是可选增强（帮用户决定要不要拉多 Agent 讨论），
+      // 失败就按普通单 Agent 消息直接发出去，避免「后端一抖，人就发不了话」。
+      if (version === recommendationGeneration.current) sendConfirmed(trimmed);
     } finally {
       if (version === recommendationGeneration.current) {
         recommendationBusy.current = false; setRecommending(false);

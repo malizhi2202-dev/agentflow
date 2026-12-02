@@ -67,12 +67,18 @@ export function RuntimeSection({ data, patch, isNew }: { data: any; patch: (p: a
   }, [workspaceId]);
 
   const discoveredRuntimes = registry.agentOptions.length ? registry.agentOptions : registry.registry;
+  // Agent 常规运行时限定 DSh / Hermes；但已注册任务执行器的 CLI（如 Codex）同样要能选中，
+  // 否则「把任务派给该机器执行」在界面上无路可走（见「任务执行器」下拉的说明文案）。
   const availableRuntimes = discoveredRuntimes.filter(function (runtime) {
-    return runtime.cli === 'hermes' || runtime.cli === 'dsh';
+    return runtime.cli === 'hermes' || runtime.cli === 'dsh'
+      || (runtime.task_execution_ready && !!runtime.executor_id);
   });
   const options = uniqueRuntimesByCli(availableRuntimes);
+  // 工作区运行时配置是管理员/用户在工作区内显式登记的执行端，本身带 enabled 开关；
+  // 不再按「Agent 聊天运行时只认 DSh/Hermes」二次收窄，否则 Codex 等执行端无法绑定。
   const selectableProfiles = profiles.filter(function (profile) {
-    return profile.runtime_type === 'hermes' || profile.runtime_type === 'dsh';
+    return profile.runtime_type === 'hermes' || profile.runtime_type === 'dsh'
+      || (profile.enabled === true || profile.runtime_type === 'codex' || profile.runtime_type === 'claude_code');
   });
   const known = options.some(function (rt) { return rt.cli === data.runtime; });
   const remoteCandidates = availableRuntimes.filter(function (rt) {
@@ -98,7 +104,9 @@ export function RuntimeSection({ data, patch, isNew }: { data: any; patch: (p: a
   const selectableTiers = selectedModel?.supports_explicit_standard_service_tier
     && !serviceOptions.includes('standard') ? ['standard', ...serviceOptions] : serviceOptions;
   const current = options.find(function (rt) { return rt.cli === data.runtime; });
-  const taskTargets = (availableRuntimes || []).filter(function (rt) {
+  // 任务执行器候选取自全量发现结果：codex 等 CLI 也能注册 daemon 承接任务，
+  // 不能沿用上方只允许 hermes/dsh 作为「Agent 运行时」的收窄口径。
+  const taskTargets = (discoveredRuntimes || []).filter(function (rt) {
     return rt.cli === data.runtime && rt.status === 'online' && rt.task_execution_ready &&
       rt.source !== 'local_provider' && rt.mine && !!rt.executor_id;
   });
@@ -162,9 +170,15 @@ export function RuntimeSection({ data, patch, isNew }: { data: any; patch: (p: a
   }
 
   // 新建 Agent 按用户约定优先选择 DSh，其次 Hermes。
+  // 允许列表 = 运行时选择器可选项 + 已注册任务执行器的 CLI（如 codex）：
+  // 后者绑到 Agent 是为了把「任务」派给该机器执行，同属合法运行时。
+  const taskExecutorClis = discoveredRuntimes
+    .filter(function (rt) { return rt.task_execution_ready && !!rt.executor_id; })
+    .map(function (rt) { return rt.cli; });
   useEffect(function () {
     if (!isNew || options.length === 0) return;
-    if (data.runtime && data.runtime !== 'hermes' && data.runtime !== 'dsh') {
+    const allowed = ['hermes', 'dsh'].concat(taskExecutorClis);
+    if (data.runtime && allowed.indexOf(data.runtime) < 0) {
       patch({ runtime: '', runtime_registry_id: null, runtime_profile_id: null,
         model_name: '', thinking_level: '', service_tier: '' });
       return;

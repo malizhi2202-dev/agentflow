@@ -62,9 +62,11 @@ describe('task custom-property filters', () => {
     }));
 
     render(<BoardFilters value={EMPTY_FILTERS} onChange={vi.fn()} total={0} view="board" />);
-    const status = await screen.findByLabelText('按状态筛选');
+    await screen.findByLabelText('按状态筛选');
     await waitFor(() => expect(facetRequests).toBe(2));
-    expect(await within(status).findByRole('option', { name: '待做 (4)' })).toBeInTheDocument();
+    // 状态筛选已从单选 <select> 改为 <details> 折叠多选，选项是带计数的复选框，
+    // 不再是 role="option"；断言按当前 UI 形态取复选框。
+    await waitFor(() => expect(screen.getByLabelText('筛选状态 待做').closest('label')).toHaveTextContent('待做 (4)'));
   });
 
   it('offers each scalar type its supported comparison operators', async () => {
