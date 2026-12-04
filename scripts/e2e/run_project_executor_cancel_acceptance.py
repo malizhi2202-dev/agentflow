@@ -111,7 +111,9 @@ try:
             last_probe = f"{type(exc).__name__}: {exc}"
         time.sleep(.2)
     else:
-        raise TimeoutError(f"isolated server startup timed out; last_probe={last_probe}; log={area / 'server.log'}")
+        server_log.flush()
+        log_tail = (area / "server.log").read_text(encoding="utf-8", errors="replace")[-6000:]
+        raise TimeoutError(f"isolated server startup timed out; last_probe={last_probe}; server_log_tail={log_tail}")
 
     client = httpx.Client(base_url=base, timeout=30)
     login = client.post("/api/auth/login", json={"user_id": user, "password": password})
