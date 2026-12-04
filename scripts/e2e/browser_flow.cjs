@@ -2328,7 +2328,15 @@ async function main() {
     await page.getByRole('heading', { name: /需我处理/ }).waitFor();
     await page.getByRole('button', { name: '已归档' }).click();
     await page.getByRole('heading', { name: /已归档通知/ }).waitFor();
-    await page.getByText('浏览器归档筛选验收通知', { exact: true }).waitFor();
+    const archivedReadback = await page.evaluate(async taskId => {
+      const response = await fetch('/api/inbox/archived/page?limit=20&offset=0');
+      return { status: response.status, body: await response.json(), taskId };
+    }, inboxFixture.taskId);
+    if (archivedReadback.status !== 200 || !archivedReadback.body.items?.some(
+      item => item.work_item_id === inboxFixture.taskId && item.archived)) {
+      throw new Error(`Archived task notification missing from readback: ${JSON.stringify(archivedReadback)}`);
+    }
+    await page.getByText(`任务 #${inboxFixture.taskId}`, { exact: false }).waitFor();
     const statusFacet = page.getByLabel('归档状态 · 待做 · 1');
     await statusFacet.waitFor();
     const statusResponse = page.waitForResponse(response => response.url().includes('/api/inbox/archived/page')
