@@ -7,6 +7,29 @@ import { useAgents } from '../stores/agents';
 afterEach(() => vi.unstubAllGlobals());
 
 describe('任务详情主体操作', () => {
+  it('收到跨会话任务事件后刷新打开的详情和评论', async () => {
+    useAuth.setState({ currentUser: { id: 'alice', name: 'Alice', role: 'member' } as any, isAdmin: false });
+    useAgents.setState({ agents: [] as any, fetchAgents: vi.fn() } as any);
+    let version = 1;
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      const data = url === '/api/tasks/5'
+        ? { task: { id: 5, title: `任务版本 ${version}`, creator_id: 'alice', status: 'todo' } }
+        : url.endsWith('/runs') ? { runs: [] }
+          : url.includes('/comments') ? { comments: [{ id: 1, author_kind: 'member', author_id: 'alice', body: `评论版本 ${version}` }], total: 1 }
+            : url.includes('/children') ? { tasks: [], total: 0 }
+              : { events: [], total: 0 };
+      return { ok: true, json: async () => data } as Response;
+    }));
+
+    render(<TaskDetail taskId={5} onBack={vi.fn()} />);
+    expect(await screen.findByRole('heading', { name: '任务版本 1' })).toBeInTheDocument();
+    expect(screen.getByText('评论版本 1')).toBeInTheDocument();
+    version = 2;
+    act(() => window.dispatchEvent(new CustomEvent('agentflow:web-sync', { detail: { type: 'task:updated' } })));
+    expect(await screen.findByRole('heading', { name: '任务版本 2' })).toBeInTheDocument();
+    expect(screen.getByText('评论版本 2')).toBeInTheDocument();
+  });
+
   it('团队普通成员作为来源原请求者时可以重试失败运行', async () => {
     useAuth.setState({ currentUser: { id: 'alice', name: 'Alice', role: 'member' } as any, isAdmin: false });
     useAgents.setState({ agents: [] as any, fetchAgents: vi.fn() } as any);

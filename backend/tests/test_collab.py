@@ -992,6 +992,29 @@ class TestTaskRoutes(unittest.TestCase):
             ).order_by(ChangeLog.id).all()
             self.assertEqual([event.action for event in events], ["create", "update"])
 
+    def test_comment_create_edit_delete_publish_task_change(self):
+        from models.declarative import ChangeLog
+
+        client = self._client("alice")
+        created = client.post("/api/tasks", json={"title": "评论同步"})
+        self.assertEqual(created.status_code, 200, created.text)
+        task_id = created.json()["task"]["id"]
+        added = client.post(f"/api/tasks/{task_id}/comment", json={"body": "第一版"})
+        self.assertEqual(added.status_code, 200, added.text)
+        comment = added.json()["comment"]
+        edited = client.put(f"/api/tasks/{task_id}/comments/{comment['id']}", json={
+            "body": "第二版", "expected_revision": comment["revision"], "agent_mentions": [],
+        })
+        self.assertEqual(edited.status_code, 200, edited.text)
+        deleted = client.delete(f"/api/tasks/{task_id}/comments/{comment['id']}")
+        self.assertEqual(deleted.status_code, 200, deleted.text)
+        with self.Session() as db:
+            events = db.query(ChangeLog).filter_by(
+                resource_type="task", resource_id=str(task_id),
+            ).order_by(ChangeLog.id).all()
+            self.assertEqual([event.action for event in events],
+                             ["create", "update", "update", "update"])
+
     def test_task_date_writes_reject_invalid_calendar_dates(self):
         client = self._client("alice")
         for field, value in (("start_date", "2026-02-30"), ("due_date", "20261130"),

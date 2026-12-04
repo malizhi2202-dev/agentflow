@@ -260,6 +260,7 @@ function TaskDetailContent({ taskId, onBack, onOpenTask, onOpenProject, onContin
       const commentsData = await commentsResponse.json();
       const childrenData = await childrenResponse.json();
       if (controller.signal.aborted) return;
+      if (taskResponse.status === 404) setTask(null);
       if (!taskResponse.ok) throw new Error(taskData.detail || '任务详情读取失败');
       if (!runsResponse.ok) throw new Error(runsData.detail || '运行记录读取失败');
       if (!commentsResponse.ok) throw new Error(commentsData.detail || '评论读取失败');
@@ -277,6 +278,16 @@ function TaskDetailContent({ taskId, onBack, onOpenTask, onOpenProject, onContin
   useEffect(() => {
     void refresh();
     return () => refreshRequest.current?.abort();
+  }, [refresh]);
+  useEffect(() => {
+    const onSync = (event: Event) => {
+      const type = (event as CustomEvent<{ type?: string }>).detail?.type;
+      if (type !== 'task:updated' && type !== 'run:updated' && type !== 'resync') return;
+      void refresh(true);
+      setTimelineReloadKey((key) => key + 1);
+    };
+    window.addEventListener('agentflow:web-sync', onSync);
+    return () => window.removeEventListener('agentflow:web-sync', onSync);
   }, [refresh]);
   useEffect(() => {
     const controller = new AbortController();

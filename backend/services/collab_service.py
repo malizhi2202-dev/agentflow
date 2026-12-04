@@ -1497,6 +1497,9 @@ def add_comment(db: Session, item: WorkItem, actor: str, body: str,
                body=body, mentions=mentions, commit=False)
     else:
         notify(db, item, "comment", actor=actor, action_required=False, body=body, commit=False)
+    from services import declarative
+    declarative.append_change(db, "task", str(item.id), actor, "update",
+                              payload={"id": item.id})
     if commit:
         db.commit()
         db.refresh(comment)

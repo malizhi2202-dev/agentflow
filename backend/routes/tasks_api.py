@@ -5106,6 +5106,9 @@ def update_task_comment(task_id: int, comment_id: int, payload: dict, request: R
         # unchanged body as an edit that should cancel and replay old work.
         _finalize_task_read(db, user, task_id, request)
         comment.agent_mentions_json = json.dumps(new_mentions, separators=(",", ":"))
+        from services import declarative
+        declarative.append_change(db, "task", str(task_id), user["id"], "update",
+                                  payload={"id": task_id})
         db.commit()
         db.refresh(comment)
         return {"ok": True, "comment": comment.to_dict(), "runs": []}
@@ -5123,6 +5126,9 @@ def update_task_comment(task_id: int, comment_id: int, payload: dict, request: R
     if updated.rowcount != 1:
         db.rollback()
         raise HTTPException(status_code=409, detail="评论已被其他操作修改，请刷新后重试")
+    from services import declarative
+    declarative.append_change(db, "task", str(task_id), user["id"], "update",
+                              payload={"id": task_id})
     replay_runs = _cancel_comment_trigger_runs(db, task_id, comment_id)
     if targets and item.status == "in_review":
         collab_service.change_status(db, item, user["id"], "in_progress")
@@ -5297,6 +5303,9 @@ def delete_task_comment(task_id: int, comment_id: int, request: Request,
     for replay in replay_runs:
         background_tasks.add_task(collab_service.execute_queued_task_run,
                                   replay.run_id, replay.work_item_id, replay.agent_id)
+    from services import declarative
+    declarative.append_change(db, "task", str(task_id), user["id"], "update",
+                              payload={"id": task_id})
     db.commit()
     db.refresh(comment)
     return {"ok": True, "comment": comment.to_dict()}
