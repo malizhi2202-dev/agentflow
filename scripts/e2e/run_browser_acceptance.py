@@ -410,7 +410,7 @@ def main() -> int:
                    DATABASE_URL=database_url, DEPLOY_MODE="localhost",
                    AUTH_DEBUG_HEADER_ENABLED="false", RUNTIME_EXEC_ENABLED="false",
                    METRICS_DEMO="false")
-        env["RUNTIME_EXEC_ENABLED"] = "true"
+        env["RUNTIME_EXEC_ENABLED"] = "true" if mode == "online" else "false"
         env["RUNTIME_CMD_DSH"] = f"{sys.executable} {cli_fixture} {{prompt}}"
         env["RSI_CLI_NODE"] = sys.executable
         env["RSI_CLI_DSH_BIN"] = str(cli_fixture)
