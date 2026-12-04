@@ -90,6 +90,7 @@ export { TASK_STATUSES };
 export const STATUS_LABEL: Record<TaskStatus, string> = BUILTIN_STATUS_LABELS;
 
 let taskListRequestGeneration = 0;
+let inboxRequestGeneration = 0;
 
 type WriteResult = { ok: boolean; data?: any; error?: string };
 export interface TaskListQuery {
@@ -165,6 +166,7 @@ interface CollabState {
   inboxError: string | null;
   inboxLoading: boolean;
   inboxIncludeArchived: boolean;
+  inboxFilters: InboxArchiveFilters | null;
   inboxTotal: number;
   inboxOffset: number;
   inboxHasMore: boolean;
@@ -199,7 +201,7 @@ interface CollabState {
 export const useCollab = create<CollabState>((set, get) => ({
   tasks: [], tasksError: null, tasksLoading: false,
   actionRequired: [], muted: [], unreadCount: 0, inboxError: null, inboxLoading: false,
-  inboxIncludeArchived: false, inboxTotal: 0, inboxOffset: 0, inboxHasMore: false,
+  inboxIncludeArchived: false, inboxFilters: null, inboxTotal: 0, inboxOffset: 0, inboxHasMore: false,
 
   fetchTasks: async (opts) => {
     const requestGeneration = ++taskListRequestGeneration;
@@ -353,13 +355,14 @@ export const useCollab = create<CollabState>((set, get) => ({
   },
 
   fetchInbox: async (opts) => {
+    const requestGeneration = ++inboxRequestGeneration;
     const includeArchived = opts?.includeArchived ?? get().inboxIncludeArchived;
     const offset = Math.max(0, opts?.offset ?? 0);
+    const filters = includeArchived ? opts?.filters ?? get().inboxFilters ?? undefined : undefined;
     set({ inboxLoading: true, inboxError: null });
     let url = '/api/inbox';
     if (includeArchived) {
       const params = new URLSearchParams({ limit: '20', offset: String(offset) });
-      const filters = opts?.filters;
       if (filters?.statuses.length) params.set('statuses', filters.statuses.join(','));
       if (filters?.priorities.length) params.set('priorities', filters.priorities.join(','));
       if (filters?.actors.length) params.set('actors', filters.actors.join(','));
@@ -367,6 +370,7 @@ export const useCollab = create<CollabState>((set, get) => ({
       url = `/api/inbox/archived/page?${params.toString()}`;
     }
     const result = await safeFetch(url, { cache: 'no-store' });
+    if (requestGeneration !== inboxRequestGeneration) return;
     if (!result.ok) {
       set({ inboxLoading: false, inboxError: result.error || '收件箱读取失败' });
       return;
@@ -379,6 +383,7 @@ export const useCollab = create<CollabState>((set, get) => ({
       muted: items.filter((item) => !(item.action_required && !item.read)),
       unreadCount: includeArchived ? get().unreadCount : (result.data?.unread_count || 0),
       inboxIncludeArchived: includeArchived,
+      inboxFilters: filters ?? null,
       inboxTotal: result.data?.total || 0,
       inboxOffset: result.data?.offset || 0,
       inboxHasMore: Boolean(result.data?.has_more),
