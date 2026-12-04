@@ -3957,10 +3957,21 @@ async function main() {
           : 'project-scene-reference-run-queue-and-history',
         'task-comment-all-mention-edit-delete', 'task-single-delete-confirm-and-return',
         'mobile-scene-card-readable'] }));
+  } catch (error) {
+    console.error(error.stack || error);
+    process.exitCode = 1;
   } finally {
-    if (browser) await browser.close();
-    vite.httpServer?.closeAllConnections();
-    await vite.close();
+    const cleanupTimeout = setTimeout(() => {
+      console.error('Browser acceptance cleanup timed out');
+      process.exit(1);
+    }, 15000);
+    try {
+      if (browser) await browser.close();
+      vite.httpServer?.closeAllConnections();
+      await vite.close();
+    } finally {
+      clearTimeout(cleanupTimeout);
+    }
   }
 }
 main().catch(e => { console.error(e.stack || e); process.exitCode = 1; });
