@@ -2664,7 +2664,7 @@ async function main() {
     await page.keyboard.press('Escape');
     await page.getByRole('button', { name: '添加子任务' }).click();
     await page.getByLabel('子任务标题').fill('浏览器验收子任务');
-    await page.getByRole('button', { name: '创建子任务' }).click();
+    await page.getByRole('button', { name: '创建子任务', exact: true }).click();
     const childRow = page.locator('.task-child-row').filter({ hasText: '浏览器验收子任务' });
     await childRow.waitFor({ timeout: 15000 });
     let taskId = null;
@@ -3937,6 +3937,7 @@ async function main() {
         'mobile-scene-card-readable'] }));
   } finally {
     if (browser) await browser.close();
+    vite.httpServer?.closeAllConnections();
     await vite.close();
   }
 }

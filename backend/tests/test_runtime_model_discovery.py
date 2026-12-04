@@ -223,8 +223,22 @@ class RuntimeModelDiscoveryTests(AuthHarness, unittest.TestCase):
         spec.loader.exec_module(daemon)
         with tempfile.TemporaryDirectory() as tmp:
             cli = Path(tmp) / "model-cli"
-            cli.write_text("#!/usr/bin/env python3\nimport sys\n"
-                           "print('provider/live-a\\nprovider/live-b' if '--list-models' in sys.argv else 'v1')\n")
+            cli.write_text(
+                "#!/usr/bin/env python3\n"
+                "import json, sys\n"
+                "if 'app-server' in sys.argv:\n"
+                "    for line in sys.stdin:\n"
+                "        request = json.loads(line)\n"
+                "        if 'id' not in request:\n"
+                "            continue\n"
+                "        result = {'data': [\n"
+                "            {'model': 'provider/live-a', 'displayName': 'Live A'},\n"
+                "            {'model': 'provider/live-b', 'displayName': 'Live B'},\n"
+                "        ], 'nextCursor': None} if request['method'] == 'model/list' else {}\n"
+                "        print(json.dumps({'id': request['id'], 'result': result}), flush=True)\n"
+                "else:\n"
+                "    print('v1')\n"
+            )
             cli.chmod(0o755)
             with socket.socket() as sock:
                 sock.bind(("127.0.0.1", 0))
