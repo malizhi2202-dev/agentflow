@@ -4,6 +4,11 @@ on: [push, pull_request]
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3]
     services:
       mysql:
         image: mysql:8.4
@@ -28,17 +33,21 @@ jobs:
       - name: 后端全量单测
         env:
           AGENTFLOW_TEST_DATABASE_URL: mysql+pymysql://root:ci-test-password@127.0.0.1:3306/mysql
-        run: python scripts/run_backend_mysql_tests.py -m unittest discover -s tests
+        run: python scripts/run_backend_mysql_shard.py --shard ${{ matrix.shard }} --shards 4
       - name: 原型对齐检查（缺失/部分页族=0）
+        if: matrix.shard == 0
         run: python scripts/proto_parity_check.py --strict
       - name: 前端依赖
+        if: matrix.shard == 0
         run: cd frontend && npm ci --legacy-peer-deps
       - name: 前端类型/单测/构建
+        if: matrix.shard == 0
         run: |
           cd frontend
           npx tsc --noEmit
           npx vitest run
           npm run build
       - name: 冻结 v1.1 Web 导航对齐
+        if: matrix.shard == 0
         run: node scripts/check-v11-web-nav.mjs
       # E2E 需要 MySQL + 前端 dev server，默认不在 CI 跑（--with-e2e 手动/独立 job）
