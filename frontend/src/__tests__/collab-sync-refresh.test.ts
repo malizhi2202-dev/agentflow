@@ -65,3 +65,29 @@ it('收件箱切换筛选后丢弃旧请求的迟到结果', async () => {
   expect(useCollab.getState().inboxIncludeArchived).toBe(true);
   expect(useCollab.getState().actionRequired).toHaveLength(0);
 });
+
+it('切到已归档的请求尚未完成时，同步刷新保持已归档视图', async () => {
+  let resolveArchive: ((value: Response) => void) | undefined;
+  const pendingArchive = new Promise<Response>((resolve) => { resolveArchive = resolve; });
+  let archiveCalls = 0;
+  const fetchMock = vi.fn((input: RequestInfo | URL) => String(input).startsWith('/api/inbox/archived/page?')
+    ? ++archiveCalls === 1 ? pendingArchive
+      : Promise.resolve(new Response(JSON.stringify({ items: [], total: 0, offset: 0 }), {
+        headers: { 'Content-Type': 'application/json' },
+      }))
+    : Promise.reject(new Error(`Unexpected inbox request: ${String(input)}`)));
+  vi.stubGlobal('fetch', fetchMock);
+  const filters: InboxArchiveFilters = { statuses: ['todo'], priorities: [], actors: [], unreadOnly: false };
+  const switching = useCollab.getState().fetchInbox({ includeArchived: true, filters });
+  expect(useCollab.getState().inboxIncludeArchived).toBe(true);
+  expect(useCollab.getState().inboxFilters).toEqual(filters);
+  const state = useCollab.getState();
+  await state.fetchInbox({ includeArchived: state.inboxIncludeArchived, offset: state.inboxOffset });
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+  expect(fetchMock).toHaveBeenNthCalledWith(2,
+    '/api/inbox/archived/page?limit=20&offset=0&statuses=todo', { cache: 'no-store' });
+  resolveArchive?.(new Response(JSON.stringify({ items: [], total: 0, offset: 0 }), {
+    headers: { 'Content-Type': 'application/json' },
+  }));
+  await switching;
+});

@@ -359,7 +359,10 @@ export const useCollab = create<CollabState>((set, get) => ({
     const includeArchived = opts?.includeArchived ?? get().inboxIncludeArchived;
     const offset = Math.max(0, opts?.offset ?? 0);
     const filters = includeArchived ? opts?.filters ?? get().inboxFilters ?? undefined : undefined;
-    set({ inboxLoading: true, inboxError: null });
+    // Publish the requested view before the read completes. Sync events can
+    // arrive while a tab switches to Archive and must refresh that same view.
+    set({ inboxLoading: true, inboxError: null, inboxIncludeArchived: includeArchived,
+      inboxFilters: filters ?? null, inboxOffset: offset });
     let url = '/api/inbox';
     if (includeArchived) {
       const params = new URLSearchParams({ limit: '20', offset: String(offset) });
