@@ -194,7 +194,9 @@ try:
             break
         time.sleep(.1)
     else:
-        raise TimeoutError(f"first run did not reach its partial edit; artifacts={area}")
+        executor_error = state_dir / "executor-error.log"
+        detail = executor_error.read_text(encoding="utf-8", errors="replace")[-6000:] if executor_error.exists() else "no executor traceback"
+        raise TimeoutError(f"first run did not reach its partial edit; run={first}; executor={detail}; artifacts={area}")
 
     call("POST", f"/api/tasks/{task_id}/runs/{first['id']}/stop")
     deadline = time.monotonic() + 30

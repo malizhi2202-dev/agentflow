@@ -32,6 +32,6 @@ jobs:
       - name: Show isolated server logs on failure
         if: failure()
         run: |
-          for file in /tmp/agentflow-project-cancel-*/server.log /tmp/agentflow-project-cancel-*/daemon.log; do
+          for file in /tmp/agentflow-project-cancel-*/server.log /tmp/agentflow-project-cancel-*/daemon.log /tmp/agentflow-project-cancel-*/daemon-state/executor-error.log; do
             if [ -f "$file" ]; then echo "=== $file"; tail -n 120 "$file"; fi
           done
