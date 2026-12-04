@@ -88,6 +88,26 @@ class TaskSavedViewTests(AuthHarness, unittest.TestCase):
         })
         self.assertEqual(response.status_code, 400, response.text)
 
+    def test_current_web_filter_shape_round_trips(self):
+        filters = {
+            "statuses": ["todo"], "priorities": ["high"], "assignees": ["agent:1"],
+            "creators": ["alice"], "projects": ["1"], "labels": [1],
+            "includeNoAssignee": False, "includeNoProject": False, "runningOnly": False,
+            "dateFilter": None, "sort": "position",
+            "tableColumns": ["title", "project", "assignee"],
+            "tableColumnWidths": {"project": 320},
+        }
+        response = self.alice.post("/api/tasks/views", json={"name": "当前页面完整筛选", "filters": filters})
+        self.assertEqual(response.status_code, 201, response.text)
+        view_id = response.json()["view"]["id"]
+        fetched = self.alice.get(f"/api/tasks/views/{view_id}")
+        self.assertEqual(fetched.json()["view"]["filters"], filters)
+
+        invalid = self.alice.post("/api/tasks/views", json={
+            "name": "无效多值筛选", "filters": {"assignees": "agent:1"},
+        })
+        self.assertEqual(invalid.status_code, 400, invalid.text)
+
     def test_saved_view_names_are_unique_per_owner(self):
         payload = {"name": "同名视图", "filters": {}}
         self.assertEqual(self.alice.post("/api/tasks/views", json=payload).status_code, 201)

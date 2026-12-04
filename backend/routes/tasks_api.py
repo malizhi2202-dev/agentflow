@@ -429,7 +429,8 @@ def _saved_view_fields(payload: dict, *, db: Session, user: dict, partial: bool 
             "priorityLevel",
             "assigneeKind", "assigneeId", "creatorId", "projectId", "includeArchived", "sort", "direction",
             "labelId", "propertyFilters", "groupBy", "boardGroupBy", "tableGroupBy", "tableColumns",
-            "tableColumnWidths",
+            "tableColumnWidths", "statuses", "priorities", "assignees", "creators", "projects",
+            "labels", "includeNoAssignee", "includeNoProject", "runningOnly", "dateFilter",
         }
         unknown = set(filters) - allowed
         if unknown:
@@ -441,12 +442,34 @@ def _saved_view_fields(payload: dict, *, db: Session, user: dict, partial: bool 
             "priorityLevel": {"", *PRIORITY_LEVELS},
             "due": {"", "none", "overdue", "upcoming"},
             "assigneeKind": {"", "member", "agent", "team", "squad"},
-            "sort": {"title", "status", "priority", "priority_level", "start_date", "due_date", "created_at", "updated_at"},
+            "sort": {"title", "status", "priority", "priority_level", "start_date", "due_date", "created_at", "updated_at", "position"},
             "direction": {"asc", "desc"},
         }
-        boolean_fields = {"urgent", "agentAssignee", "includeArchived", "scheduled"}
+        boolean_fields = {"urgent", "agentAssignee", "includeArchived", "scheduled",
+                          "includeNoAssignee", "includeNoProject", "runningOnly"}
         text_limits = {"search": 200, "assigneeId": 64, "creatorId": 64, "projectId": 16, "labelId": 16}
         for key, value in filters.items():
+            if key in {"statuses", "priorities", "assignees", "creators", "projects", "labels"}:
+                if not isinstance(value, list) or len(value) > 100 or len(value) != len(set(map(str, value))):
+                    raise HTTPException(status_code=400, detail=f"筛选字段 {key} 的值无效")
+                if key == "statuses" and any(not isinstance(item, str) or item not in _task_status_keys(db, user) for item in value):
+                    raise HTTPException(status_code=400, detail="筛选字段 statuses 的值无效")
+                if key == "priorities" and any(not isinstance(item, str) or item not in PRIORITY_LEVELS for item in value):
+                    raise HTTPException(status_code=400, detail="筛选字段 priorities 的值无效")
+                if key in {"assignees", "creators", "projects"} and any(
+                        not isinstance(item, str) or len(item) > 80 for item in value):
+                    raise HTTPException(status_code=400, detail=f"筛选字段 {key} 的值无效")
+                if key == "labels" and any(not isinstance(item, int) or isinstance(item, bool) or item <= 0 for item in value):
+                    raise HTTPException(status_code=400, detail="筛选字段 labels 的值无效")
+                continue
+            if key == "dateFilter":
+                if value is not None and (not isinstance(value, dict) or set(value) != {"field", "from", "to"}
+                        or value.get("field") not in {"created_at", "updated_at"}
+                        or any(not isinstance(value.get(part), str) or
+                               (value[part] and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value[part]))
+                               for part in ("from", "to"))):
+                    raise HTTPException(status_code=400, detail="筛选字段 dateFilter 的值无效")
+                continue
             if key == "tableColumns":
                 allowed_columns = {"title", "identifier", "status", "triage", "priority", "assignee", "project",
                                    "start_date", "due_date", "labels"}
