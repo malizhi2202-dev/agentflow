@@ -51,6 +51,14 @@ jobs:
         run: |
           export PLAYWRIGHT_NODE_MODULES="$RUNNER_TEMP/browser-tools/node_modules"
           python scripts/e2e/run_browser_acceptance.py
+      - name: Verify all 23 Web pages open against MySQL
+        env:
+          AGENTFLOW_TEST_DATABASE_URL: mysql+pymysql://root:ci-test-password@127.0.0.1:3306/mysql
+          WEB_NAV_SMOKE_UI_ONLY: '1'
+          BROWSER_ACCEPTANCE_MODE: offline
+        run: |
+          export PLAYWRIGHT_NODE_MODULES="$RUNNER_TEMP/browser-tools/node_modules"
+          python scripts/e2e/run_browser_acceptance.py
       - name: Show isolated server logs on failure
         if: failure()
         run: |

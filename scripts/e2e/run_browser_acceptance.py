@@ -352,6 +352,7 @@ def main() -> int:
     runtime_rename_only = os.environ.get("RUNTIME_RENAME_UI_ONLY") == "1"
     runtime_model_only = os.environ.get("RUNTIME_MODEL_UI_ONLY") == "1"
     swarm_only = os.environ.get("SWARM_UI_ONLY") == "1"
+    web_nav_smoke_only = os.environ.get("WEB_NAV_SMOKE_UI_ONLY") == "1"
     decision_default_canary = f"DECISION_DEFAULT_{secrets.token_hex(8)}" if decision_opt_in_only else ""
     decision_override_canary = f"DECISION_OVERRIDE_{secrets.token_hex(8)}" if decision_opt_in_only else ""
     with tempfile.TemporaryDirectory(prefix="agentflow-browser-") as temp:
@@ -497,12 +498,13 @@ def main() -> int:
                       "runtimeRenameOnly": runtime_rename_only,
                       "runtimeModelOnly": runtime_model_only,
                       "swarmOnly": swarm_only,
+                      "webNavSmokeOnly": web_nav_smoke_only,
                       "usageRuntimeId": evaluation_domain_id["usage_runtime_id"],
                       "decisionDefaultCanary": decision_default_canary,
                       "decisionOverrideCanary": decision_override_canary,
                       "queueOnly": os.environ.get("QUEUE_UI_ONLY") == "1"}
             config["onboardingOnly"] = onboarding_only
-            config["loginUser"] = "onboard" if onboarding_only else "alice"
+            config["loginUser"] = "onboard" if onboarding_only else "admin" if web_nav_smoke_only else "alice"
             node_env = dict(os.environ, BROWSER_ACCEPTANCE_CONFIG=json.dumps(config))
             result = subprocess.run(["node", str(FLOW)], cwd=FRONTEND, env=node_env, check=False)
             return_code = result.returncode

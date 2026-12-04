@@ -73,6 +73,46 @@ async function main() {
     await page.getByRole('button', { name: new RegExp(`${cfg.loginUser || 'alice'}.*${cfg.loginUser || 'alice'}`) }).click();
     await page.getByPlaceholder('密码').fill(cfg.password);
     await page.getByRole('button', { name: '登录' }).click();
+    if (cfg.webNavSmokeOnly) {
+      const workspaceOnboarding = page.getByRole('heading', { name: '先创建或加入一个工作区' });
+      if (await workspaceOnboarding.waitFor({ state: 'visible', timeout: 15000 })
+        .then(() => true).catch(() => false)) {
+        page.once('dialog', dialog => dialog.accept('Web 23 页导航验收空间'));
+        await page.getByRole('button', { name: '创建工作区' }).click();
+      }
+      await page.getByRole('heading', { name: '工作台' }).last().waitFor({ timeout: 15000 });
+      const labels = [
+        '工作台', '对话中心', '收件箱', '审批', '团队',
+        '项目', '任务', '任务状态', 'Agent', '工具库', '知识库', '记忆中心',
+        '场景', '自动化', 'Agent 管控', '运行时',
+        '决策模型目录', '微调工厂', '监控', '告警中心', '用户管理', '审计日志', '安全策略',
+      ];
+      const nav = page.locator('nav .app-nav-link');
+      if (await nav.count() !== labels.length) {
+        throw new Error(`Expected ${labels.length} visible navigation pages, got ${await nav.count()}`);
+      }
+      const actual = await nav.evaluateAll(buttons => buttons.map(button => button.getAttribute('aria-label')));
+      if (JSON.stringify(actual) !== JSON.stringify(labels)) {
+        throw new Error(`Navigation order differs from frozen v1.1: ${JSON.stringify(actual)}`);
+      }
+      const visited = [];
+      for (const label of labels) {
+        await page.locator(`nav .app-nav-link[aria-label="${label}"]`).click();
+        await page.locator(`nav .app-nav-link[aria-label="${label}"][aria-current="page"]`).waitFor();
+        await page.getByText('正在加载页面…', { exact: true }).waitFor({ state: 'hidden', timeout: 15000 });
+        await page.waitForTimeout(500);
+        if (await page.getByRole('heading', { name: '页面渲染出错' }).count()) {
+          throw new Error(`${label} rendered the error boundary`);
+        }
+        const content = await page.locator('main.app-workspace > div:last-child').innerText();
+        if (!content.trim()) throw new Error(`${label} rendered an empty workspace`);
+        visited.push(label);
+      }
+      if (errors.length) throw new Error(`Navigation browser errors: ${JSON.stringify(errors)}`);
+      console.log(JSON.stringify({ passed: true, mode: cfg.mode, visited, errors,
+        checks: ['frozen-23-navigation-order', 'all-pages-active-and-rendered', 'no-browser-errors'] }));
+      return;
+    }
     if (cfg.onboardingOnly) {
       await page.getByRole('heading', { name: '欢迎，onboard' }).waitFor({ timeout: 15000 });
       await page.getByPlaceholder('例如：开发者、项目负责人').fill('开发者');
