@@ -254,6 +254,36 @@ class TestWatchOwnerIsolation(AuthHarness, unittest.TestCase):
 class TestTaskWatchIsolation(AuthHarness, unittest.TestCase):
     users = [("root", "admin"), ("alice", "member"), ("bob", "member")]
 
+    def test_delete_hint_reaches_only_previous_readers_still_in_workspace(self):
+        from models.declarative import ChangeLog
+        from models.workspace import WorkspaceMember
+        from routes import watch_api
+
+        with patch.object(watch_api, "SessionLocal", self.Session):
+            client = self.client("bob")
+            created = client.post("/api/tasks", json={"title": "private delete sync"})
+            self.assertEqual(created.status_code, 200, created.text)
+            task_id = created.json()["task"]["id"]
+            deleted = client.delete(f"/api/tasks/{task_id}")
+            self.assertEqual(deleted.status_code, 204, deleted.text)
+            event = self.db.query(ChangeLog).filter_by(
+                resource_type="task", resource_id=str(task_id), action="delete",
+            ).one()
+            readers = event.to_event()["payload"]["_acl"]["reader_ids"]
+            self.assertIn("bob", readers)
+            self.assertNotIn("alice", readers)
+            owner = client.get(f"/api/watch?since={event.id - 1}&max_polls=0")
+            other = self.client("alice").get(f"/api/watch?since={event.id - 1}&max_polls=0")
+            self.assertIn("event: task:updated", owner.text)
+            self.assertNotIn("_acl", owner.text)
+            self.assertNotIn("event: task:updated", other.text)
+            self.db.query(WorkspaceMember).filter_by(
+                workspace_id=1, user_id="bob",
+            ).delete()
+            self.db.commit()
+            revoked = client.get(f"/api/watch?since={event.id - 1}&max_polls=0")
+            self.assertNotIn("event: task:updated", revoked.text)
+
     def test_task_hint_is_visible_only_to_current_task_readers(self):
         from routes import watch_api
         task = WorkItem(title="private sync task", creator_id="bob", workspace_id=1)

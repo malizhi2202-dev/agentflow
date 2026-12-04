@@ -9,12 +9,13 @@ ROOT="$(pwd)"
 # 解释器解析（v24-doc-refresh E-1）：旧版硬编码 `/tmp/afvenv2/bin/python`——那是 /tmp 下的
 # 临时 venv，重启即失，本地门禁第一步就跑不起来。改为**按序探测**，且允许 PY 覆盖：
 #   1) $PY（显式指定，最优先）
-#   2) 仓内持久 venv（.venv/bin/python）
+#   2) 仓内持久 venv（Linux/macOS 与 Windows Git Bash）
 #   3) PATH 上的 python3
 # 注意：`/tmp` 下的路径**不再**作为默认——依赖环境不应放在临时目录里。
 PY="${PY:-}"
 if [ -z "$PY" ]; then
-  for _cand in "$ROOT/.venv/bin/python" "$(command -v python3 || true)"; do
+  for _cand in "$ROOT/backend/.venv/bin/python" "$ROOT/backend/.venv/Scripts/python.exe" \
+               "$ROOT/.venv/bin/python" "$(command -v python3 || true)"; do
     if [ -n "$_cand" ] && [ -x "$_cand" ]; then PY="$_cand"; break; fi
   done
 fi
@@ -31,7 +32,11 @@ step() { echo; echo "===== $* ====="; }
 run() { echo "\$ $*"; "$@"; local rc=$?; [ $rc -ne 0 ] && fail=1; return $rc; }
 
 step "后端：pyflakes（未定义名）"
-run bash -c "set -o pipefail; $PY -m pyflakes \$(git ls-files '*.py') 2>&1 | grep -E 'undefined name' && exit 1 || exit 0"
+if ! "$PY" -c "import pyflakes"; then
+  fail=1
+else
+  run bash -c "set -o pipefail; '$PY' -m pyflakes \$(git ls-files '*.py') 2>&1 | grep -E 'undefined name' && exit 1 || exit 0"
+fi
 
 step "后端：全量单测（目标 0 失败）"
 if [ "$WITH_COV" = "1" ] && $PY -c "import coverage" 2>/dev/null; then

@@ -1179,14 +1179,14 @@ def _stage_summary(db: Session, workspace_id: int, rows: list[WorkItem]) -> dict
     }
 
 
-def _delete_work_items(db: Session, items: list[WorkItem]) -> int:
+def _delete_work_items(db: Session, items: list[WorkItem], actor: str = "system") -> int:
     from services.team_activity import serialize_active_work_item_runs
 
     with serialize_active_work_item_runs(db, [item.id for item in items]):
-        return _delete_work_items_locked(db, items)
+        return _delete_work_items_locked(db, items, actor)
 
 
-def _delete_work_items_locked(db: Session, items: list[WorkItem]) -> int:
+def _delete_work_items_locked(db: Session, items: list[WorkItem], actor: str) -> int:
     """Delete task context atomically, request cancellation, and detach surviving children."""
     ids = [item.id for item in items]
     if not ids:
@@ -1202,12 +1202,44 @@ def _delete_work_items_locked(db: Session, items: list[WorkItem]) -> int:
             for row in [*attachments, *comment_attachments]
         ])
     now = collab_service._now()
+    from services import declarative
+    detached_child_ids = [row[0] for row in db.query(WorkItem.id).filter(
+        WorkItem.parent_id.in_(ids), WorkItem.id.notin_(ids),
+    ).all()]
+    for item in items:
+        readers = []
+        member_ids = db.query(WorkspaceMember.user_id).filter_by(
+            workspace_id=item.workspace_id,
+        ).all()
+        for (user_id,) in member_ids:
+            account = db.get(AppUser, user_id)
+            if account is None:
+                legacy = get_account(user_id)
+                role = legacy.get("role", "member") if legacy and legacy.get("active", True) else None
+            else:
+                role = account.role if account.active else None
+            if role is None:
+                continue
+            try:
+                _visible(db, {"id": user_id, "role": role,
+                              "workspace_id": item.workspace_id}, item.id)
+            except HTTPException:
+                continue
+            readers.append(str(user_id))
+        declarative.append_change(db, "task", str(item.id), actor, "delete",
+                                  payload={"id": item.id, "_acl": {
+                                      "workspace_id": item.workspace_id,
+                                      "reader_ids": sorted(set(readers)),
+                                  }})
     # Mutica preserves children when their parent issue is removed. If a child
     # is itself selected for deletion, it is removed in this same transaction.
     db.query(WorkItem).filter(WorkItem.parent_id.in_(ids), WorkItem.id.notin_(ids)).update(
         {WorkItem.parent_id: None, WorkItem.stage: None, WorkItem.updated_at: now,
          WorkItem.revision: WorkItem.revision + 1}, synchronize_session=False,
     )
+    for child_id in detached_child_ids:
+        declarative.append_change(db, "task", str(child_id), actor, "update",
+                                  payload={"id": child_id})
     for item in items:
         runs = db.query(WorkItemRun).filter(
             WorkItemRun.work_item_id == item.id,
@@ -2957,6 +2989,10 @@ def _batch_update_tasks(payload: dict, request: Request, background_tasks: Backg
         if ("priority" in updates or "priority_level" in updates
                 or "start_date" in date_updates or "due_date" in date_updates
                 or "position" in updates or "stage" in updates):
+            if not status_changed:
+                from services import declarative
+                declarative.append_change(db, "task", str(item.id), user["id"], "update",
+                                          payload={"id": item.id})
             db.commit()
             db.refresh(item)
             if ("priority" in updates or "priority_level" in updates
@@ -3057,7 +3093,7 @@ def batch_delete_tasks(payload: dict, request: Request, db: Session = Depends(ge
         items.append(item)
     final_items = _finalize_task_mutations(db, user, ids, request)
     items = [final_items[task_id] for task_id in ids]
-    return {"ok": True, "deleted": _delete_work_items(db, items)}
+    return {"ok": True, "deleted": _delete_work_items(db, items, user["id"])}
 
 
 @router.post("")
@@ -4024,6 +4060,9 @@ def _update_task_locked(task_id: int, payload: dict, request: Request,
         except collab_service.TransitionError as exc:
             raise HTTPException(status_code=400, detail=str(exc))
     elif changed:
+        from services import declarative
+        declarative.append_change(db, "task", str(item.id), user["id"], "update",
+                                  payload={"id": item.id})
         db.commit()
     if changed or status_changed:
         db.refresh(item)
@@ -4059,7 +4098,7 @@ def delete_task(task_id: int, request: Request, db: Session = Depends(get_db)):
     item = _visible(db, user, task_id)
     _require_task_manager(db, user, item)
     item = _finalize_task_mutation(db, user, task_id, request)
-    _delete_work_items(db, [item])
+    _delete_work_items(db, [item], user["id"])
     return Response(status_code=204)
 
 

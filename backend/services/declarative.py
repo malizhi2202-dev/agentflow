@@ -211,6 +211,12 @@ def list_visible_changes(db: Session, user: dict, since: int = 0,
         ChangeLog.resource_type == "task",
         WorkItem.workspace_id.in_(workspace_ids),
     )
+    deleted_task_readable = and_(
+        ChangeLog.resource_type == "task",
+        ChangeLog.action == "delete",
+        current_snapshot_workspace_member,
+        snapshot_reader,
+    )
     run_task = aliased(WorkItem)
     run_task_ids = db.query(run_task.id).filter(
         run_task.id == WorkItemRun.work_item_id,
@@ -218,7 +224,8 @@ def list_visible_changes(db: Session, user: dict, since: int = 0,
     )
     run_readable = and_(ChangeLog.resource_type == "run", WorkItemRun.work_item_id.in_(run_task_ids))
     q = q.filter(or_(workflow_readable, project_readable, deleted_project_readable,
-                     approval_readable, task_readable, run_readable))
+                     approval_readable, task_readable, deleted_task_readable,
+                     run_readable))
     if since:
         q = q.filter(ChangeLog.id > since)
     rows = q.order_by(ChangeLog.id.asc()).limit(limit).all()
@@ -282,6 +289,23 @@ def can_view_change(db: Session, event: dict, user: dict) -> bool:
                 return False
         return True
     if resource_type == "task":
+        if event.get("action") == "delete":
+            payload = event.get("payload")
+            acl = payload.get("_acl") if isinstance(payload, dict) else None
+            if not isinstance(acl, dict) or str(payload.get("id")) != resource_id:
+                return False
+            workspace_id = acl.get("workspace_id")
+            if type(workspace_id) is not int or workspace_id <= 0:
+                return False
+            user_id = str(user.get("id") or "")
+            reader_ids = acl.get("reader_ids")
+            if (not user_id or not isinstance(reader_ids, list)
+                    or any(not isinstance(reader, str) for reader in reader_ids)
+                    or user_id not in reader_ids):
+                return False
+            return db.query(WorkspaceMember.id).filter_by(
+                workspace_id=workspace_id, user_id=user_id,
+            ).first() is not None
         task = db.query(WorkItem).filter(WorkItem.id == int(resource_id)).first()
         if not task or str(task.id) != resource_id:
             return False

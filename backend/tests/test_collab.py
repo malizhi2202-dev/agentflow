@@ -976,6 +976,22 @@ class TestTaskRoutes(unittest.TestCase):
         self.assertIsNone(updated.json()["task"]["start_date"])
         self.assertIsNone(updated.json()["task"]["due_date"])
 
+    def test_task_field_edit_publishes_change_in_same_transaction(self):
+        from models.declarative import ChangeLog
+
+        client = self._client("alice")
+        created = client.post("/api/tasks", json={"title": "编辑前"})
+        self.assertEqual(created.status_code, 200, created.text)
+        task_id = created.json()["task"]["id"]
+        updated = client.put(f"/api/tasks/{task_id}", json={"title": "编辑后"})
+        self.assertEqual(updated.status_code, 200, updated.text)
+        with self.Session() as db:
+            self.assertEqual(db.get(WorkItem, task_id).title, "编辑后")
+            events = db.query(ChangeLog).filter_by(
+                resource_type="task", resource_id=str(task_id),
+            ).order_by(ChangeLog.id).all()
+            self.assertEqual([event.action for event in events], ["create", "update"])
+
     def test_task_date_writes_reject_invalid_calendar_dates(self):
         client = self._client("alice")
         for field, value in (("start_date", "2026-02-30"), ("due_date", "20261130"),
@@ -1039,6 +1055,24 @@ class TestTaskRoutes(unittest.TestCase):
         unchanged = alice.get(f"/api/tasks/{created[0]['id']}").json()["task"]
         self.assertEqual(unchanged["priority"], 80)
 
+    def test_batch_field_edit_publishes_each_task_change(self):
+        from models.declarative import ChangeLog
+
+        client = self._client("alice")
+        tasks = [client.post("/api/tasks", json={"title": f"批量编辑 {i}"}).json()["task"]
+                 for i in range(2)]
+        response = client.post("/api/tasks/batch", json={
+            "ids": [task["id"] for task in tasks], "updates": {"priority": 80},
+        })
+        self.assertEqual(response.status_code, 200, response.text)
+        with self.Session() as db:
+            for task in tasks:
+                self.assertEqual(db.get(WorkItem, task["id"]).priority, 80)
+                events = db.query(ChangeLog).filter_by(
+                    resource_type="task", resource_id=str(task["id"]),
+                ).order_by(ChangeLog.id).all()
+                self.assertEqual([event.action for event in events], ["create", "update"])
+
     def test_batch_assignment_registers_human_owner_without_starting_runs(self):
         alice = self._client("alice")
         created = [alice.post("/api/tasks", json={"title": f"批量指派 {i}"}).json()["task"]
@@ -1056,6 +1090,7 @@ class TestTaskRoutes(unittest.TestCase):
                 [task["id"] for task in created])).count(), 0)
 
     def test_batch_delete_cancels_runs_detaches_surviving_children_and_cleans_task_threads(self):
+        from models.declarative import ChangeLog
         alice = self._client("alice")
         parent = alice.post("/api/tasks", json={"title": "待删除父任务"}).json()["task"]
         child = alice.post("/api/tasks", json={"title": "保留的子任务", "parent_id": parent["id"]}).json()["task"]
@@ -1074,6 +1109,12 @@ class TestTaskRoutes(unittest.TestCase):
         self.assertEqual(alice.get(f"/api/tasks/{parent['id']}").status_code, 404)
         self.assertEqual(alice.get(f"/api/tasks/{child['id']}").json()["task"]["parent_id"], None)
         with self.Session() as db:
+            self.assertEqual(db.query(ChangeLog).filter_by(
+                resource_type="task", resource_id=str(parent["id"]), action="delete",
+            ).count(), 1)
+            self.assertEqual(db.query(ChangeLog).filter_by(
+                resource_type="task", resource_id=str(child["id"]), action="update",
+            ).count(), 1)
             self.assertEqual(db.query(WorkItemComment).filter_by(work_item_id=parent["id"]).count(), 0)
             self.assertEqual(db.query(WorkItemStatusEvent).filter_by(work_item_id=parent["id"]).count(), 0)
             self.assertEqual(db.query(WorkItemRunLease).filter_by(work_item_id=parent["id"]).count(), 1)
