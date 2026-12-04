@@ -86,7 +86,8 @@ class ChannelOutboundDeliveryTests(AuthHarness, unittest.TestCase):
         def complete_message(_agent_id, _content, _owner_id, db, _conversation_id=None,
                              _channel_type="web", _actor=None, _project_id=None,
                              _resume_message_ids=None, _enqueue_web=False,
-                             _execution_mode=None, _source_manifest=None, **_kwargs):
+                             _execution_mode=None, _source_manifest=None,
+                             _use_decision_model=None, _swarm_agent_ids=None, **_kwargs):
             message = db.query(Message).filter_by(id=_resume_message_ids[1]).one()
             message.content = "the final reply"
             message.status = "done"

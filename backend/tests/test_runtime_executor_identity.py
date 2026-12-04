@@ -95,6 +95,15 @@ class TestRuntimeExecutorIdentity(AuthHarness, unittest.TestCase):
         self.assertFalse(any(event["resource_type"] == "executor" for event in
                              declarative.list_visible_changes(
                                  self.db, {"id": "bob", "role": "member"})[0]))
+        from routes import watch_api
+        with patch.object(watch_api, "SessionLocal", self.Session):
+            owner_stream = self.client("alice").get("/api/watch?since=0&max_polls=0")
+            other_stream = self.client("bob").get("/api/watch?since=0&max_polls=0")
+        self.assertEqual(owner_stream.status_code, 200, owner_stream.text)
+        self.assertIn("event: runtime:updated", owner_stream.text)
+        self.assertIn(executor_id, owner_stream.text)
+        self.assertEqual(other_stream.status_code, 200, other_stream.text)
+        self.assertNotIn(executor_id, other_stream.text)
 
     def test_executor_report_uses_credential_identity_not_payload_machine_id(self):
         body = self.register().json()

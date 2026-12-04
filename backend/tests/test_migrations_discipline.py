@@ -241,7 +241,8 @@ class TestMigrationDiscipline(unittest.TestCase):
 
         with self.assertRaises(Exception) as missing_index:
             WorkItemSourceContext.__table__.create(bind=self.engine)
-        self.assertIn("Missing index", str(missing_index.exception))
+        self.assertRegex(str(missing_index.exception),
+                         r"Missing (?:index|unique key) for constraint")
         self.conn.rollback()
 
         self.assertTrue(migrations.ensure_work_item_source_context_parent_index(self.conn, "mysql"))

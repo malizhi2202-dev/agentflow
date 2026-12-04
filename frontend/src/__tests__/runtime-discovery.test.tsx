@@ -54,6 +54,29 @@ beforeEach(() => {
 });
 
 describe('运行时发现区块', () => {
+  it('同步刷新运行时注册表和执行器时读取服务端最新值', async () => {
+    let version = 0;
+    const fetchMock = vi.fn(async (url: string) => {
+      version += 1;
+      const body = String(url) === '/api/runtimes'
+        ? { runtimes: [ROW({ custom_name: `节点 ${version}` })] }
+        : { executors: [{ id: `executor-${version}` }] };
+      return new Response(JSON.stringify(body), {
+        headers: { 'Content-Type': 'application/json' },
+      });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    await useRuntimes.getState().fetchRegistry();
+    await useRuntimes.getState().fetchRegistry();
+    await useRuntimes.getState().fetchExecutors();
+    await useRuntimes.getState().fetchExecutors();
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+    expect(fetchMock).toHaveBeenCalledWith('/api/runtimes', { cache: 'no-store' });
+    expect(fetchMock).toHaveBeenCalledWith('/api/runtimes/executors', { cache: 'no-store' });
+    expect(useRuntimes.getState().registry[0].custom_name).toBe('节点 2');
+    expect(useRuntimes.getState().executors[0].id).toBe('executor-4');
+  });
+
   it('单个运行时用量按日、Agent、小时读取，成本与未计价用量分开', async () => {
     const tokenFields = { input_tokens: 12, output_tokens: 4, cache_read_tokens: 3,
       cache_write_tokens: 0, cost_usd_ticks: 0, uncosted_input_tokens: 12,
