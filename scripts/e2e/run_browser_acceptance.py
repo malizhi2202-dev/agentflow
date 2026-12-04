@@ -290,8 +290,10 @@ def seed_task_filter_date_running(
         db.close()
 
 FRONTEND = ROOT / "frontend"
-PLAYWRIGHT_ROOT = Path.home() / ".npm" / "_npx" / "e41f203b7505f1fb" / "node_modules"
-CHROME = Path.home() / ".cache" / "ms-playwright" / "chromium_headless_shell-1254" / "chrome-headless-shell-linux64" / "chrome-headless-shell"
+PLAYWRIGHT_ROOT = Path(os.environ.get(
+    "PLAYWRIGHT_NODE_MODULES", str(Path.home() / ".npm" / "_npx" / "e41f203b7505f1fb" / "node_modules"),
+))
+CHROME = os.environ.get("PLAYWRIGHT_CHROME", "")
 FLOW = ROOT / "scripts" / "e2e" / "browser_flow.cjs"
 
 

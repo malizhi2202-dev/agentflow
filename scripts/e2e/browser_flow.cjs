@@ -23,7 +23,10 @@ async function main() {
   await vite.listen();
   let browser;
   try {
-    browser = await chromium.launch({ headless: true, executablePath: cfg.chrome });
+    browser = await chromium.launch({
+      headless: true,
+      ...(cfg.chrome ? { executablePath: cfg.chrome } : {}),
+    });
     const page = cfg.sessionRefreshOnly
       ? await (await browser.newContext({ viewport: { width: 1440, height: 960 } })).newPage()
       : await browser.newPage({ viewport: { width: 1440, height: 960 } });
