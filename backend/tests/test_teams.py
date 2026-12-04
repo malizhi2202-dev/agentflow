@@ -16,6 +16,7 @@ from models.collab import WorkItem, WorkItemComment, WorkItemRun
 from models.knowledge_source import KnowledgeSource
 from models.teams import Team, TeamMember, TeamAgentMember
 from models.workspace import WorkspaceMember
+from models.user import AppUser
 from services import collab_service as cs
 from services import team_service as ts
 from tests._mysql_harness import reset_mysql_test_engine
@@ -34,6 +35,8 @@ class _Base(unittest.TestCase):
         workspace_id = self.db.execute(text("SELECT id FROM workspaces WHERE slug='default'")).scalar_one()
         self.db.add_all(WorkspaceMember(workspace_id=workspace_id, user_id=user["id"], role="member")
                         for user in (ADMIN, ALICE, BOB, CAROL))
+        self.db.add_all(AppUser(id=user["id"], name=user["id"], role=user["role"], active=True,
+                                password_hash="") for user in (ADMIN, ALICE, BOB, CAROL))
         self.db.commit()
 
     def tearDown(self):

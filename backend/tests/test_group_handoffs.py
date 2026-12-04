@@ -75,7 +75,7 @@ class GroupHandoffTests(AuthHarness, unittest.TestCase):
         self.assertEqual(child_answer.reply_to_message_id, handoff.question_message_id)
         from services.group_openai_responses import _snapshot
         with self.Session() as db:
-            _, input_text, _ = _snapshot(db, self.parent_id)
+            _, input_text = _snapshot(db, self.parent_id)
         self.assertIn('Risks are low', input_text)
         self._consume('Final plan')
         self.db.expire_all()
@@ -107,7 +107,7 @@ class GroupHandoffTests(AuthHarness, unittest.TestCase):
         self.assertEqual(self.db.get(ChatRun, self.parent_id).status, 'queued')
         from services.group_openai_responses import _snapshot
         with self.Session() as db:
-            _, input_text, _ = _snapshot(db, self.parent_id)
+            _, input_text = _snapshot(db, self.parent_id)
         self.assertIn('Friday', input_text)
         self.assertNotIn('Tomorrow', input_text)
         self._consume('@alice I will finish by Friday')
