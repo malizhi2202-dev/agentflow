@@ -2486,9 +2486,21 @@ async function main() {
     await projectDialog.getByLabel('项目目标').fill('验证项目内创建和查看任务');
     await projectDialog.getByLabel('创建时关联代码资源').selectOption('github_repo');
     await projectDialog.getByLabel('创建项目仓库 URL').fill('https://github.com/example/browser-acceptance.git');
+    const projectCreateResponse = page.waitForResponse(response =>
+      new URL(response.url()).pathname === '/api/projects' && response.request().method() === 'POST');
     await projectDialog.getByRole('button', { name: '创建项目', exact: true }).click();
+    const projectCreated = await projectCreateResponse;
+    if (!projectCreated.ok()) {
+      throw new Error(`Project creation returned HTTP ${projectCreated.status()}: ${await projectCreated.text()}; dialog=${await projectDialog.innerText()}`);
+    }
     const projectLink = page.getByRole('button', { name: '浏览器验收项目', exact: true });
-    await projectLink.waitFor({ timeout: 15000 });
+    await projectLink.waitFor({ timeout: 15000 }).catch(async error => {
+      const projects = await page.evaluate(async () => {
+        const response = await fetch('/api/projects');
+        return { status: response.status, body: await response.json() };
+      });
+      throw new Error(`Created project did not appear in list: ${error.message}; response=${await projectCreated.text()}; projects=${JSON.stringify(projects)}; screen=${(await page.locator('main.app-workspace').innerText()).slice(-1200)}`);
+    });
     await page.evaluate(async () => {
       for (let index = 0; index < 21; index += 1) {
         const response = await fetch('/api/projects', { method: 'POST', headers: { 'Content-Type': 'application/json' },
