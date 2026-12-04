@@ -97,7 +97,9 @@ class GroupAutoRoutingTests(AuthHarness, unittest.TestCase):
         self.assertEqual(replay.json()['route_job']['id'], second.json()['route_job']['id'])
         self.assertEqual(self.db.query(GroupRouteJob).count(), 2)
         self.assertEqual(self.db.query(GroupRequest).count(), 0)
-        human = self._send('human', mentions=[self.human])
+        human = self.alice.post(self.base+'/messages', json={
+            'content': 'Please draft a plan', 'client_message_id': 'human',
+            'mentions': [self.human]})
         self.assertEqual(human.status_code, 201, human.text)
         self.assertNotIn('route_job', human.json())
         explicit = self._send('explicit', mentions=[self.agents[94]])

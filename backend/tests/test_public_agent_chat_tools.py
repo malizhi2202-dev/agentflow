@@ -1232,7 +1232,7 @@ spec:
             self.assertEqual(error.exception.status_code, 404)
         with self.assertRaises(HTTPException) as error:
             send_chat_message(agent.id, {"content": "继续", "conversation_id": alice_conv["id"]}, bob, self.db)
-        self.assertEqual(error.exception.status_code, 400)
+        self.assertEqual(error.exception.status_code, 404)
 
     def test_native_tool_results_keep_protocol_ids_and_roles(self):
         agent = self._agent()

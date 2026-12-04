@@ -44,7 +44,7 @@ class GroupMembersSchemaTests(unittest.TestCase):
         self.conn.execute("INSERT INTO conversations (id, agent_id, owner_id) VALUES (2, 1, 'bob')")
         self.assertEqual(self.conn.execute("SELECT kind FROM conversations ORDER BY id").fetchall(),
                          (("direct",), ("direct",)))
-        self.assertFalse(Conversation.__table__.c.agent_id.nullable)
+        self.assertTrue(Conversation.__table__.c.agent_id.nullable)
         self.assertEqual(Conversation.__table__.c.kind.server_default.arg, "direct")
 
     def test_up_is_reentrant_and_matches_model_columns(self):
