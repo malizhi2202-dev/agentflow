@@ -25,7 +25,7 @@ def _serialize(db,request):
         'requester_user_id':request.requester_user_id,'status':request.status,'revision':request.revision,
         'nodes':[{'id':row.id,'agent_id':row.agent_id,'status':row.status,
                   'reason_code':(material_failure or 'attachment_parse_required' if material_pending else
-                                 'model_connection_required' if not (row.execution_scope_json or {}).get('model')
+                                 'model_connection_required' if row.runtime_name != 'hermes' and not (row.execution_scope_json or {}).get('model')
                                  else 'runtime_unavailable' if not group_runtime_available((row.execution_scope_json or {}).get('runtime_name'), (row.execution_scope_json or {}).get('model'))
                                  else 'confirmation_required' if request.status=='awaiting_confirmation'
                                  else 'runtime_qualification_required') if row.status=='blocked' else None}

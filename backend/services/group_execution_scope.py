@@ -21,8 +21,11 @@ def scope_hash(scope):
 
 
 def group_runtime_available(runtime, model=None):
-    # Group replies use the scoped, tool-free model connection frozen with the
-    # request. The Agent's CLI runtime is identity metadata, not the transport.
+    # Hermes uses its isolated CLI for authorized task actions. Other Agent
+    # runtimes use only the frozen, tool-free group model connection.
+    if runtime == 'hermes':
+        from services.runtime_exec import enabled
+        return enabled(runtime)
     return runtime in SUPPORTED_RUNTIMES and isinstance(model, dict)
 
 

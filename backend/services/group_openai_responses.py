@@ -180,10 +180,28 @@ def execute_group_response(session_factory, run_id):
     with session_factory() as db:
         scope, source = _snapshot(db, run_id)
         roster = _collaboration_roster(db, scope)
+        model = scope.get('model')
+        credential = None
+        if scope['runtime_name'] != 'hermes':
+            if not isinstance(model, dict):
+                raise HTTPException(409, '群聊模型连接尚未授权')
+            connection = db.get(GroupModelConnection, model['connection_id'])
+            if connection is None or connection.revoked_at is not None or connection.version != model['connection_version']:
+                raise HTTPException(409, '群聊模型连接已失效')
+            credential = _decrypt(connection)
         db.rollback()  # release all MySQL admission locks before external I/O
     agent_runtime = scope['runtime_name']
     if agent_runtime != 'hermes':
-        raise HTTPException(503, '群内文本回复目前要求Agent使用Hermes运行时')
+        answer = _invoke(credential, model, source, collaboration_roster=roster)
+        with session_factory() as db:
+            run = db.get(ChatRun, run_id)
+            if run is None or run.status not in ('queued', 'running'):
+                raise HTTPException(409, '群运行已停止')
+            current = validate_group_execution_scope(db, run)
+            if not hmac.compare_digest(run.scope_hash or '', scope_hash_from_scope(scope)) or current != scope:
+                raise HTTPException(409, '执行范围已变更')
+            db.rollback()
+        return answer
     from services.group_action_tools import catalog_for_run, execute_for_run, action_requested
     with session_factory() as db:
         catalog = catalog_for_run(db, run_id)
