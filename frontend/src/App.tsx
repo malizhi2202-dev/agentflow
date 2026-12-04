@@ -245,7 +245,7 @@ export default function App() {
       if (type === 'runtime:updated' || type === 'resync') {
         const runtimes = useRuntimes.getState();
         void Promise.all([
-          runtimes.fetchAll(),
+          ...(useAuth.getState().isAdmin ? [runtimes.fetchAll()] : []),
           runtimes.fetchRegistry(),
           runtimes.fetchExecutors(),
           runtimes.fetchAgentOptions(),

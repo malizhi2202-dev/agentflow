@@ -40,11 +40,7 @@ async function main() {
         return;
       }
       if (m.type() === 'error' && !/server responded with a status of 401 \(Unauthorized\)/.test(m.text())) {
-        const visibleScreen = await page.locator('body').innerText().catch(() => '');
-        const consoleArgs = await Promise.all(m.args().map(async (arg) => {
-          try { return await arg.jsonValue(); } catch { return '[unserializable console arg]'; }
-        }));
-        errors.push(`${m.text()} [page=${page.url()} source=${JSON.stringify(m.location())} args=${JSON.stringify(consoleArgs)} screen=${visibleScreen.slice(-420)}]`);
+        errors.push(`${m.text()} [page=${page.url()} source=${JSON.stringify(m.location())}]`);
       }
     });
     page.on('response', async r => {
