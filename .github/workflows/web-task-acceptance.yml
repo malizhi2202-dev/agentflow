@@ -1,6 +1,8 @@
 name: web-task-acceptance
 on:
   workflow_dispatch:
+  push:
+    branches: [codex/web-v11-completion]
 
 jobs:
   real-task:
