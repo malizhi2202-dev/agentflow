@@ -2863,7 +2863,7 @@ async function main() {
       return { projectId: project.id, secondProjectId: secondProject.id, secondTaskId };
     });
     // Reload after seeding so the task page's project directory includes both new lanes.
-    await page.reload({ waitUntil: 'networkidle' });
+    await page.reload({ waitUntil: 'domcontentloaded' });
     await page.getByRole('button', { name: '任务', exact: true }).click();
     await page.getByText('任务看板', { exact: true }).waitFor();
     const commentSearchFixture = await page.evaluate(async () => {
@@ -2955,7 +2955,7 @@ async function main() {
       return value.orderByGrouping?.project?.includes(String(projectId)) &&
         value.collapsedByGrouping?.project?.includes(String(projectId));
     }, swimlaneIds.secondProjectId);
-    await page.reload({ waitUntil: 'networkidle' });
+    await page.reload({ waitUntil: 'domcontentloaded' });
     await page.getByRole('button', { name: '任务', exact: true }).click();
     await page.getByText('任务看板', { exact: true }).waitFor();
     await page.getByRole('button', { name: '泳道', exact: true }).click();
@@ -3190,7 +3190,7 @@ async function main() {
     await page.getByText('表格列', { exact: true }).click();
     shots.push('/tmp/agentflow-browser-task-table-view.png');
     await page.screenshot({ path: shots.at(-1), fullPage: false });
-    await page.reload({ waitUntil: 'networkidle' });
+    await page.reload({ waitUntil: 'domcontentloaded' });
     await page.getByRole('button', { name: 'Agent', exact: true }).click();
     await page.getByRole('button', { name: '浏览器验收场景Agent', exact: true }).click();
     await page.getByRole('button', { name: '能力', exact: true }).click();
