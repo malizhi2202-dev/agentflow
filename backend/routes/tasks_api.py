@@ -2609,9 +2609,9 @@ def list_task_groups(
             WorkItem.priority_level,
         ).all()
         counts = {key: count for key, count in rows}
-        labels = {"urgent": "紧急", "high": "高", "medium": "中", "low": "低", "none": "无优先级"}
+        priority_labels = {"urgent": "紧急", "high": "高", "medium": "中", "low": "低", "none": "无优先级"}
         groups = [{"key": level, "kind": "priority_level", "priority_level": level,
-                   "label": labels[level], "count": counts.get(level, 0)}
+                   "label": priority_labels[level], "count": counts.get(level, 0)}
                   for level in PRIORITY_DISPLAY_ORDER]
     elif group_by == "project":
         rows = q.with_entities(WorkItem.project_id, func.count(WorkItem.id)).group_by(WorkItem.project_id).all()
