@@ -113,6 +113,11 @@ try:
     client = httpx.Client(base_url=base, timeout=30)
     login = client.post("/api/auth/login", json={"user_id": user, "password": password})
     assert login.status_code == 200, login.text
+    workspace = client.post("/api/workspaces", json={
+        "name": "任务取消恢复验收工作区", "issue_prefix": "EXE",
+    })
+    assert workspace.status_code == 201, workspace.text
+    client.headers["X-Workspace-ID"] = str(workspace.json()["workspace"]["id"])
 
     def call(method, path, **kwargs):
         response = client.request(method, path, **kwargs)
