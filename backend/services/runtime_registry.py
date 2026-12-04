@@ -78,6 +78,15 @@ def _status(last_seen: datetime.datetime | None) -> str:
     return "online" if age <= config.RUNTIME_OFFLINE_AFTER_SECONDS else "offline"
 
 
+def _publish_runtime_change(db, row: RuntimeRegistry, actor: str, *, was_public: bool = False) -> None:
+    """Publish an ID-only refresh hint in the same transaction as a registry edit."""
+    from services.declarative import append_change
+
+    db.flush()
+    append_change(db, "runtime", str(row.id), actor, "update",
+                  payload={"id": row.id, "_acl": {"was_public": was_public}})
+
+
 def report(db, owner_id: str, payload: dict, *, executor_id: str | None = None) -> dict:
     """daemon 上报：按 (machine_id, cli, protocol_family) 幂等 upsert（AC-1 / D2）。"""
     if not isinstance(payload, dict):
@@ -143,6 +152,19 @@ def report(db, owner_id: str, payload: dict, *, executor_id: str | None = None) 
                                   models_json="[]", capabilities_json="[]",
                                   visibility="private", last_seen=now)
             db.add(row)
+            changed = True
+        else:
+            changed = _status(row.last_seen) == "offline" or (
+                row.machine_name != machine_name
+                or row.profile_id != (profile_id or None)
+                or row.executor_id != executor_id
+                or row.binary_path != str(raw.get("binary_path") or "")[:512]
+                or row.source_file != str(raw.get("source_file") or "")[:64]
+                or row.version != str(raw.get("version") or "")[:64]
+                or row.models_json != json.dumps(_json_list(raw.get("models")), ensure_ascii=False)
+                or row.models_error != str(raw.get("models_error") or "")[:200]
+                or row.capabilities_json != json.dumps(_json_list(raw.get("capabilities")), ensure_ascii=False)
+            )
         # 只取白名单键：多余键（含任何凭据样式字段）不落库（AC-7）
         row.machine_name = machine_name
         row.profile_id = profile_id or None
@@ -157,6 +179,8 @@ def report(db, owner_id: str, payload: dict, *, executor_id: str | None = None) 
         row.owner_id = owner_id          # 上报者即 owner（机器级凭据归属）
         row.last_seen = now
         row.updated_at = now
+        if changed:
+            _publish_runtime_change(db, row, owner_id)
         registered += 1
     if executor_id:
         executor.last_seen = now
@@ -306,8 +330,11 @@ def set_visibility(db, runtime_id: int, viewer_id: str, public: bool) -> dict:
     row = db.query(RuntimeRegistry).filter(RuntimeRegistry.id == runtime_id).first()
     if row is None or row.owner_id != viewer_id:
         raise NotFound("运行时不存在")
+    was_public = row.visibility == "public"
     row.visibility = "public" if public else "private"
     row.updated_at = _now()
+    if was_public != public:
+        _publish_runtime_change(db, row, viewer_id, was_public=was_public)
     db.commit()
     return {"ok": True, "visibility": row.visibility}
 
@@ -341,6 +368,7 @@ def rename_runtime(db, runtime_id: int, viewer_id: str, custom_name: str,
     for target in targets:
         target.custom_name = name
         target.updated_at = now
+        _publish_runtime_change(db, target, viewer_id)
     db.commit()
     return {"ok": True, "custom_name": name, "updated": len(targets)}
 
@@ -352,6 +380,7 @@ def set_accepting(db, runtime_id: int, viewer_id: str, accepting: bool, *, is_ad
         raise NotFound("运行时不存在")
     row.accepting = bool(accepting)
     row.updated_at = _now()
+    _publish_runtime_change(db, row, viewer_id)
     db.commit()
     return {"ok": True, "id": row.id, "accepting": bool(row.accepting)}
 
@@ -416,6 +445,7 @@ def sync_server_shared_runtimes(db) -> int:
             row.visibility = "public"
             row.last_seen = now
             row.updated_at = now
+        _publish_runtime_change(db, row, config.AF_DAEMON_OWNER)
         synced += 1
     if synced:
         db.commit()

@@ -28,7 +28,9 @@ import database
 from models.agent import Agent
 from models.runtime_registry import RuntimeRegistry
 from models.runtime_executor import RuntimeExecutor
+from models.declarative import ChangeLog
 from services import runtime_registry as rr
+from services import declarative
 
 from tests._auth_harness import AuthHarness, PW  # noqa: E402
 
@@ -93,6 +95,30 @@ class TestServiceLayer(unittest.TestCase):
         self.assertEqual(len(rows), 1)
         self.assertEqual(rows[0].version, "v0.19.0")      # 更新为最后一次
         self.assertEqual(json.loads(rows[0].models_json), ["deepseek-chat"])
+
+    def test_runtime_change_stream_respects_visibility_and_refreshes_on_retraction(self):
+        rr.report(self.db, "alice", report_payload())
+        row = self.db.query(RuntimeRegistry).one()
+        self.assertEqual(self.db.query(ChangeLog).filter_by(resource_type="runtime").count(), 1)
+        rr.report(self.db, "alice", report_payload())
+        self.assertEqual(self.db.query(ChangeLog).filter_by(resource_type="runtime").count(), 1)
+        owner = {"id": "alice", "role": "member"}
+        other = {"id": "bob", "role": "member"}
+        self.assertEqual(len(declarative.list_visible_changes(self.db, owner)[0]), 1)
+        self.assertEqual(declarative.list_visible_changes(self.db, other)[0], [])
+
+        rr.set_visibility(self.db, row.id, "alice", True)
+        public_events = declarative.list_visible_changes(self.db, other)[0]
+        self.assertEqual(len(public_events), 2)
+        self.assertTrue(all(declarative.can_view_change(self.db, event, other)
+                            for event in public_events))
+
+        rr.set_visibility(self.db, row.id, "alice", False)
+        retraction = declarative.list_visible_changes(
+            self.db, other, since=public_events[-1]["id"])[0]
+        self.assertEqual(len(retraction), 1)
+        self.assertTrue(declarative.can_view_change(self.db, retraction[0], other))
+        self.assertEqual(rr.list_runtimes(self.db, "bob"), [])
 
     # AC-3
     def test_offline_after_threshold_keeps_row(self):

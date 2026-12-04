@@ -24,6 +24,7 @@ from models.collab import InboxItem, WorkItem, WorkItemRun
 from models.project import Project, ProjectMember
 from models.workflow import Workflow
 from models.workspace import WorkspaceMember
+from models.runtime_registry import RuntimeRegistry
 
 DEFAULT_API_VERSION = "agentflow/v1"
 SUPPORTED_KINDS = frozenset({"Workflow", "WorkflowConfig", "OrchestrationInstance"})
@@ -165,10 +166,14 @@ def list_visible_changes(db: Session, user: dict, since: int = 0,
         cast(InboxItem.id, String).collate("utf8mb4_unicode_ci")
         == ChangeLog.resource_id.collate("utf8mb4_unicode_ci")
     )
+    runtime_join = (
+        cast(RuntimeRegistry.id, String).collate("utf8mb4_unicode_ci")
+        == ChangeLog.resource_id.collate("utf8mb4_unicode_ci")
+    )
     q = (db.query(ChangeLog).outerjoin(Workflow, workflow_join)
          .outerjoin(Project, project_join).outerjoin(HumanApproval, approval_join)
          .outerjoin(WorkItem, task_join).outerjoin(WorkItemRun, run_join)
-         .outerjoin(InboxItem, inbox_join))
+         .outerjoin(InboxItem, inbox_join).outerjoin(RuntimeRegistry, runtime_join))
     user_id = str(user.get("id") or "")
     workflow_readable = ChangeLog.resource_type == "workflow"
     if user.get("role") != "admin":
@@ -229,9 +234,18 @@ def list_visible_changes(db: Session, user: dict, since: int = 0,
     )
     run_readable = and_(ChangeLog.resource_type == "run", WorkItemRun.work_item_id.in_(run_task_ids))
     inbox_readable = and_(ChangeLog.resource_type == "inbox", InboxItem.user_id == user_id)
+    runtime_readable = and_(
+        ChangeLog.resource_type == "runtime",
+        or_(RuntimeRegistry.owner_id == user_id,
+            RuntimeRegistry.visibility == "public",
+            RuntimeRegistry.host_kind == "server_shared",
+            and_(ChangeLog.action == "update",
+                 func.json_unquote(func.json_extract(
+                     ChangeLog.payload_json, "$._acl.was_public")) == "true")),
+    )
     q = q.filter(or_(workflow_readable, project_readable, deleted_project_readable,
                      approval_readable, task_readable, deleted_task_readable,
-                     run_readable, inbox_readable))
+                     run_readable, inbox_readable, runtime_readable))
     if since:
         q = q.filter(ChangeLog.id > since)
     rows = q.order_by(ChangeLog.id.asc()).limit(limit).all()
@@ -364,6 +378,15 @@ def can_view_change(db: Session, event: dict, user: dict) -> bool:
                             {**user, "workspace_id": workspace_id}).filter(
             InboxItem.id == row.id,
         ).first() is not None
+    if resource_type == "runtime":
+        row = db.query(RuntimeRegistry).filter(RuntimeRegistry.id == int(resource_id)).first()
+        if not row or str(row.id) != resource_id:
+            return False
+        payload = event.get("payload")
+        acl = payload.get("_acl") if isinstance(payload, dict) else None
+        was_public = isinstance(acl, dict) and acl.get("was_public") is True
+        return (row.owner_id == user.get("id") or row.visibility == "public"
+                or row.host_kind == "server_shared" or was_public)
     return False
 
 
