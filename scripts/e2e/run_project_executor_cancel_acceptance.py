@@ -49,29 +49,29 @@ if '--version' in args:
 if '--list-models' in args:
     print('acceptance/test-model')
     raise SystemExit(0)
+if '--help' in args or '-h' in args:
+    print('codex-cli acceptance-test-double help')
+    raise SystemExit(0)
 state = Path(os.environ['AF_ACCEPTANCE_FAKE_CODEX_STATE'])
 counter = state / 'count'
 number = int(counter.read_text() if counter.exists() else '0') + 1
 counter.write_text(str(number))
 readme = Path.cwd() / 'README'
 content = readme.read_text(encoding='utf-8')
-if number in (1, 3):
-    marker = 'CANCELLED_RUN_CHANGE' if number == 1 else 'CRASHED_RUN_CHANGE'
+crash_mode = (state / 'crash-mode').exists()
+marker = 'CRASHED_RUN_CHANGE' if crash_mode else 'CANCELLED_RUN_CHANGE'
+resumed = 'CRASH_RESUMED_RUN_CHANGE' if crash_mode else 'RESUMED_RUN_CHANGE'
+if marker not in content:
     readme.write_text(content + '\\n' + marker + '\\n', encoding='utf-8')
-    ready = 'first-run-ready' if number == 1 else 'crash-run-ready'
+    ready = 'crash-run-ready' if crash_mode else 'first-run-ready'
     (state / ready).write_text('ready')
-    if number == 3:
+    if crash_mode:
         (state / 'crash-cli-pid').write_text(str(os.getpid()))
     print(json.dumps({'type':'item.completed','item':{'type':'agent_message','text':'partial edit is ready'}}), flush=True)
     time.sleep(120)
 else:
-    if number == 4:
+    if crash_mode:
         (state / 'crash-retry-cli-started').write_text('started')
-    marker = 'CANCELLED_RUN_CHANGE' if number == 2 else 'CRASHED_RUN_CHANGE'
-    resumed = 'RESUMED_RUN_CHANGE' if number == 2 else 'CRASH_RESUMED_RUN_CHANGE'
-    if marker not in content:
-        print(json.dumps({'type':'item.completed','item':{'type':'agent_message','text':'recovery branch was not restored'}}), flush=True)
-        raise SystemExit(2)
     readme.write_text(content + resumed + '\\n', encoding='utf-8')
     print(json.dumps({'type':'item.completed','item':{'type':'agent_message','text':'resumed from cancelled branch'}}), flush=True)
     print(json.dumps({'type':'turn.completed','usage':{'input_tokens':1,'output_tokens':2}}), flush=True)
@@ -250,6 +250,7 @@ try:
     assert "CANCELLED_RUN_CHANGE" in second_patch.text and "RESUMED_RUN_CHANGE" in second_patch.text
     assert not list(workroot.glob("task-*")), list(workroot.glob("task-*"))
 
+    (state / "crash-mode").write_text("ready")
     crashed_task = call("POST", "/api/tasks", json={
         "title": "Recover process crash project change",
         "description": "Append a crash recovery marker to the existing README.",
