@@ -98,17 +98,20 @@ daemon = None
 client = None
 try:
     base = f"http://127.0.0.1:{port}"
-    for _ in range(100):
+    last_probe = "no response"
+    for _ in range(300):
         if server.poll() is not None:
             raise RuntimeError(f"isolated server exited; log={area / 'server.log'}")
         try:
-            if httpx.get(base + "/api/auth/me", timeout=1).status_code == 401:
+            response = httpx.get(base + "/api/auth/me", timeout=2, trust_env=False)
+            last_probe = f"HTTP {response.status_code}"
+            if response.status_code == 401:
                 break
-        except httpx.HTTPError:
-            pass
+        except httpx.HTTPError as exc:
+            last_probe = f"{type(exc).__name__}: {exc}"
         time.sleep(.2)
     else:
-        raise TimeoutError("isolated server startup timed out")
+        raise TimeoutError(f"isolated server startup timed out; last_probe={last_probe}; log={area / 'server.log'}")
 
     client = httpx.Client(base_url=base, timeout=30)
     login = client.post("/api/auth/login", json={"user_id": user, "password": password})
