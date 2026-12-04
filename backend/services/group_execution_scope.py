@@ -4,7 +4,7 @@ import hmac
 import json
 import time
 from fastapi import HTTPException
-from models.agent import Agent
+from models.agent import Agent, SUPPORTED_RUNTIMES
 from models.agent_grant import ConversationAgentGrant
 from models.conversation_member import ConversationMember
 from models.group_request import GroupRequest
@@ -20,12 +20,10 @@ def scope_hash(scope):
     return hashlib.sha256(json.dumps(scope,sort_keys=True,separators=(',',':'),ensure_ascii=False).encode()).hexdigest()
 
 
-def group_runtime_available(runtime):
-    # Group messages currently run as Hermes text only; no local tools are exposed.
-    if runtime != 'hermes':
-        return False
-    from services.runtime_exec import enabled
-    return enabled(runtime)
+def group_runtime_available(runtime, model=None):
+    # Group replies use the scoped, tool-free model connection frozen with the
+    # request. The Agent's CLI runtime is identity metadata, not the transport.
+    return runtime in SUPPORTED_RUNTIMES and isinstance(model, dict)
 
 
 def _handoff_resources(db, run, conversation, actor):

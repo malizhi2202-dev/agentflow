@@ -160,11 +160,11 @@ def consume_one_pending_group_material(session_factory=None):
                     expires_at=old_scope.get('expires_at'))
                 row.scope_hash = scope_hash(row.execution_scope_json)
                 from services.group_execution_scope import group_runtime_available
-                if group_runtime_available(row.runtime_name) and not (db.get(Message, request.source_message_id).group_policy_mode == 'suggest'):
+                if group_runtime_available(row.runtime_name, (row.execution_scope_json or {}).get('model')) and not (db.get(Message, request.source_message_id).group_policy_mode == 'suggest'):
                     row.status = 'queued'; queued = True
             request.status = 'queued' if queued else ('awaiting_confirmation' if
                 db.get(Message, request.source_message_id).group_policy_mode == 'suggest'
-                and any(group_runtime_available(row.runtime_name) for row in nodes) else 'awaiting_runtime')
+                and any(group_runtime_available(row.runtime_name, (row.execution_scope_json or {}).get('model')) for row in nodes) else 'awaiting_runtime')
         request.route_json = route
         event = record_chat_event(db, conversation_id,
             'request.material.failed' if failure else 'request.material.ready', {

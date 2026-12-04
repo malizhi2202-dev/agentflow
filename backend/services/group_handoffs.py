@@ -143,8 +143,8 @@ def apply_collaboration_action(db, conversation, run, scope, action):
             expires_at=scope['expires_at'])
         child.scope_hash = scope_hash(child.execution_scope_json)
         from services.group_execution_scope import group_runtime_available
-        if not group_runtime_available(child.runtime_name):
-            raise HTTPException(409, '协作目标Agent没有可用的Hermes运行时')
+        if not group_runtime_available(child.runtime_name, child.execution_scope_json.get('model')):
+            raise HTTPException(409, '协作目标Agent没有可用的群聊模型连接')
         child.status = 'queued'
     conversation.updated_at = utcnow()
     db.flush()

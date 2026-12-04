@@ -150,7 +150,7 @@ def consume_one_queued_group(session_factory=None):
                 return _reject_unclaimable(db, conversation, run, 'call_budget_exhausted')
             try:
                 scope = validate_group_execution_scope(db, run)
-                if not group_runtime_available(scope.get('runtime_name')):
+                if not group_runtime_available(scope.get('runtime_name'), scope.get('model')):
                     return _reject_unclaimable(db, conversation, run, 'runtime_unavailable', status='blocked')
             except HTTPException:
                 return _reject_unclaimable(db, conversation, run, 'scope_changed')

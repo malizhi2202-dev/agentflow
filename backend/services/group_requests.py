@@ -25,7 +25,7 @@ def _serialize(db,request):
         'requester_user_id':request.requester_user_id,'status':request.status,'revision':request.revision,
         'nodes':[{'id':row.id,'agent_id':row.agent_id,'status':row.status,
                   'reason_code':(material_failure or 'attachment_parse_required' if material_pending else
-                                 'runtime_unavailable' if not group_runtime_available((row.execution_scope_json or {}).get('runtime_name'))
+                                 'runtime_unavailable' if not group_runtime_available((row.execution_scope_json or {}).get('runtime_name'), (row.execution_scope_json or {}).get('model'))
                                  else 'confirmation_required' if request.status=='awaiting_confirmation'
                                  else 'runtime_qualification_required') if row.status=='blocked' else None}
                  for row in nodes]}
@@ -50,7 +50,7 @@ def create_request_for_message(db,conversation,actor,source,targets,*,material_p
         db.add(run);db.flush()
         run.execution_scope_json=freeze_group_execution_scope(db,run)
         run.scope_hash=scope_hash(run.execution_scope_json)
-        if group_runtime_available(run.runtime_name) and not material_pending:
+        if group_runtime_available(run.runtime_name, run.execution_scope_json.get('model')) and not material_pending:
             if source.group_policy_mode=='suggest' and not confirmed:
                 has_confirmation=True
             else:
@@ -137,8 +137,8 @@ def control_group_request(db, conversation_id, request_id, actor, payload, *, ac
         # Current ACL/model and frozen 15-minute admission must still be valid.
         for row in nodes:
             scope = validate_group_execution_scope(db, row)
-            if not group_runtime_available(scope.get('runtime_name')):
-                raise HTTPException(409, '群内回复要求Agent使用可用的Hermes运行时')
+            if not group_runtime_available(scope.get('runtime_name'), scope.get('model')):
+                raise HTTPException(409, '群内回复要求Agent具有可用的群聊模型连接')
         request.revision += 1
         db.flush()
         for row in nodes:
