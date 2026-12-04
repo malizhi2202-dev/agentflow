@@ -410,7 +410,11 @@ def main() -> int:
                    DATABASE_URL=database_url, DEPLOY_MODE="localhost",
                    AUTH_DEBUG_HEADER_ENABLED="false", RUNTIME_EXEC_ENABLED="false",
                    METRICS_DEMO="false")
-        env["RUNTIME_EXEC_ENABLED"] = "true" if mode == "online" else "false"
+        # The offline case still enables delegated execution so the stale
+        # registry row gates claims. Keep the local fixture from registering as
+        # a server-shared online runtime in that case.
+        env["RUNTIME_EXEC_ENABLED"] = "true"
+        env["SERVER_SHARED_RUNTIMES_ENABLED"] = "true" if mode == "online" else "false"
         env["RUNTIME_CMD_DSH"] = f"{sys.executable} {cli_fixture} {{prompt}}"
         env["RSI_CLI_NODE"] = sys.executable
         env["RSI_CLI_DSH_BIN"] = str(cli_fixture)
@@ -439,6 +443,17 @@ def main() -> int:
                 time.sleep(.2)
             else:
                 raise TimeoutError(f"isolated backend startup timed out; see {log.name}")
+
+            # Fail before the long UI flow if a shared server runtime has
+            # silently turned the intended offline DSh fixture online.
+            from database import SessionLocal
+            from models.runtime_registry import RuntimeRegistry
+            from services.runtime_registry import _status
+            with SessionLocal() as verify_db:
+                dsh_rows = verify_db.query(RuntimeRegistry).filter_by(cli="dsh").all()
+                online_dsh = any(_status(row.last_seen) == "online" for row in dsh_rows)
+            if online_dsh != (mode == "online"):
+                raise RuntimeError(f"browser {mode} runtime fixture mismatch: online_dsh={online_dsh}")
 
             if onboarding_only:
                 from services import user_store
