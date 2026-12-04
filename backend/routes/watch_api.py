@@ -107,8 +107,9 @@ async def watch(
                     yield _sse("project:updated", event.get("payload") or {}, event_id=event["id"])
                 elif event.get("resource_type") == "task" and event.get("action") == "delete":
                     yield _sse("task:updated", {"id": int(event["resource_id"])}, event_id=event["id"])
-                elif event.get("resource_type") in ("task", "run", "runtime", "approval", "inbox"):
-                    yield _sse(f"{event['resource_type']}:updated", event.get("payload") or {"id": event.get("resource_id")}, event_id=event["id"])
+                elif event.get("resource_type") in ("task", "run", "runtime", "executor", "approval", "inbox"):
+                    topic = "runtime" if event["resource_type"] == "executor" else event["resource_type"]
+                    yield _sse(f"{topic}:updated", event.get("payload") or {"id": event.get("resource_id")}, event_id=event["id"])
                 else:
                     yield _sse("change", event, event_id=event["id"])
             if polls >= max_polls:

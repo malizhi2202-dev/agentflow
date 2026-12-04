@@ -66,6 +66,36 @@ class TestRuntimeExecutorIdentity(AuthHarness, unittest.TestCase):
         self.assertNotIn("token_digest", listed)
         self.assertNotIn(body["token"], str(listed))
 
+    def test_executor_changes_refresh_owner_only_and_revoke_refreshes_registry(self):
+        from services import declarative
+
+        body = self.register().json()
+        executor_id = body["executor"]["id"]
+        self.assertEqual(self.report(body["executor"], body["token"]).status_code, 200)
+        runtime_id = self.db.query(RuntimeRegistry).one().id
+        self.assertEqual(self.client("alice").post(
+            f"/api/runtimes/executors/{executor_id}/rotate").status_code, 200)
+        self.assertEqual(self.client("alice").delete(
+            f"/api/runtimes/executors/{executor_id}").status_code, 200)
+
+        owner_events = declarative.list_visible_changes(
+            self.db, {"id": "alice", "role": "member"})[0]
+        executor_events = [event for event in owner_events
+                           if event["resource_type"] == "executor"]
+        self.assertEqual([event["action"] for event in executor_events],
+                         ["create", "rotate", "revoke"])
+        self.assertTrue(all(event["payload"] == {"id": executor_id}
+                            for event in executor_events))
+        self.assertTrue(any(event["resource_type"] == "runtime"
+                            and event["resource_id"] == str(runtime_id)
+                            for event in owner_events))
+        self.assertTrue(all(declarative.can_view_change(
+            self.db, event, {"id": "alice", "role": "member"})
+                            for event in executor_events))
+        self.assertFalse(any(event["resource_type"] == "executor" for event in
+                             declarative.list_visible_changes(
+                                 self.db, {"id": "bob", "role": "member"})[0]))
+
     def test_executor_report_uses_credential_identity_not_payload_machine_id(self):
         body = self.register().json()
         response = self.report(body["executor"], body["token"])

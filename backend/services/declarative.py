@@ -25,6 +25,7 @@ from models.project import Project, ProjectMember
 from models.workflow import Workflow
 from models.workspace import WorkspaceMember
 from models.runtime_registry import RuntimeRegistry
+from models.runtime_executor import RuntimeExecutor
 
 DEFAULT_API_VERSION = "agentflow/v1"
 SUPPORTED_KINDS = frozenset({"Workflow", "WorkflowConfig", "OrchestrationInstance"})
@@ -170,10 +171,15 @@ def list_visible_changes(db: Session, user: dict, since: int = 0,
         cast(RuntimeRegistry.id, String).collate("utf8mb4_unicode_ci")
         == ChangeLog.resource_id.collate("utf8mb4_unicode_ci")
     )
+    executor_join = (
+        RuntimeExecutor.id.collate("utf8mb4_unicode_ci")
+        == ChangeLog.resource_id.collate("utf8mb4_unicode_ci")
+    )
     q = (db.query(ChangeLog).outerjoin(Workflow, workflow_join)
          .outerjoin(Project, project_join).outerjoin(HumanApproval, approval_join)
          .outerjoin(WorkItem, task_join).outerjoin(WorkItemRun, run_join)
-         .outerjoin(InboxItem, inbox_join).outerjoin(RuntimeRegistry, runtime_join))
+         .outerjoin(InboxItem, inbox_join).outerjoin(RuntimeRegistry, runtime_join)
+         .outerjoin(RuntimeExecutor, executor_join))
     user_id = str(user.get("id") or "")
     workflow_readable = ChangeLog.resource_type == "workflow"
     if user.get("role") != "admin":
@@ -243,9 +249,12 @@ def list_visible_changes(db: Session, user: dict, since: int = 0,
                  func.json_unquote(func.json_extract(
                      ChangeLog.payload_json, "$._acl.was_public")) == "true")),
     )
+    executor_readable = and_(ChangeLog.resource_type == "executor",
+                             RuntimeExecutor.owner_id == user_id)
     q = q.filter(or_(workflow_readable, project_readable, deleted_project_readable,
                      approval_readable, task_readable, deleted_task_readable,
-                     run_readable, inbox_readable, runtime_readable))
+                     run_readable, inbox_readable, runtime_readable,
+                     executor_readable))
     if since:
         q = q.filter(ChangeLog.id > since)
     rows = q.order_by(ChangeLog.id.asc()).limit(limit).all()
@@ -256,6 +265,9 @@ def can_view_change(db: Session, event: dict, user: dict) -> bool:
     """Re-check current resource ACL immediately before an SSE event is sent."""
     resource_type = event.get("resource_type")
     resource_id = str(event.get("resource_id", ""))
+    if resource_type == "executor":
+        row = db.query(RuntimeExecutor).filter(RuntimeExecutor.id == resource_id).first()
+        return bool(row and row.owner_id == user.get("id"))
     if not resource_id.isascii() or not resource_id.isdecimal():
         return False
     if resource_type == "workflow":

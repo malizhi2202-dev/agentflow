@@ -106,9 +106,9 @@ export const useRuntimes = create<RuntimesState>((set, get) => ({
   fetchAll: async () => {
     set({ loading: true });
     const [summary, stats, sessions] = await Promise.all([
-      safeFetch('/api/runtime/summary'),
-      safeFetch('/api/runtime/stats'),
-      safeFetch('/api/runtime/sessions'),
+      safeFetch('/api/runtime/summary', { cache: 'no-store' }),
+      safeFetch('/api/runtime/stats', { cache: 'no-store' }),
+      safeFetch('/api/runtime/sessions', { cache: 'no-store' }),
     ]);
     const firstErr = [summary, stats, sessions].find((r) => !r.ok);
     set({
@@ -122,7 +122,7 @@ export const useRuntimes = create<RuntimesState>((set, get) => ({
 
   fetchRegistry: async () => {
     set({ registryLoading: true, registryError: null });
-    const res = await safeFetch('/api/runtimes');
+    const res = await safeFetch('/api/runtimes', { cache: 'no-store' });
     if (!res.ok) {
       set({ registryLoading: false, registryError: res.error || '运行时注册表读取失败' });
       return;
@@ -135,7 +135,7 @@ export const useRuntimes = create<RuntimesState>((set, get) => ({
 
   fetchExecutors: async () => {
     set({ executorsLoading: true, executorsError: null });
-    const res = await safeFetch('/api/runtimes/executors');
+    const res = await safeFetch('/api/runtimes/executors', { cache: 'no-store' });
     if (!res.ok) {
       set({ executorsLoading: false, executorsError: res.error || '执行器列表读取失败' });
       return;
@@ -148,7 +148,7 @@ export const useRuntimes = create<RuntimesState>((set, get) => ({
   revokeExecutor: (id) => executorWrite(`/api/runtimes/executors/${encodeURIComponent(id)}`, 'DELETE'),
 
   fetchAgentOptions: async () => {
-    const res = await safeFetch('/api/agent-runtime-options');
+    const res = await safeFetch('/api/agent-runtime-options', { cache: 'no-store' });
     if (!res.ok) {
       // 老版本后端兼容：已有 daemon 注册运行时仍可配置。
       set({ agentOptions: [], agentOptionsLoaded: true });

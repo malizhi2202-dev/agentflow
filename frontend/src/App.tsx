@@ -243,7 +243,13 @@ export default function App() {
         void inbox.fetchInbox({ includeArchived: inbox.inboxIncludeArchived, offset: inbox.inboxOffset });
       }
       if (type === 'runtime:updated' || type === 'resync') {
-        void useRuntimes.getState().fetchAll();
+        const runtimes = useRuntimes.getState();
+        void Promise.all([
+          runtimes.fetchAll(),
+          runtimes.fetchRegistry(),
+          runtimes.fetchExecutors(),
+          runtimes.fetchAgentOptions(),
+        ]);
       }
       window.dispatchEvent(new CustomEvent('agentflow:web-sync', { detail: { type } }));
     });

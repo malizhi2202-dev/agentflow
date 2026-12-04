@@ -35,6 +35,7 @@ jobs:
         run: >-
           python scripts/run_backend_mysql_tests.py -m unittest
           tests.test_runtime_registry.TestServiceLayer.test_runtime_change_stream_respects_visibility_and_refreshes_on_retraction
+          tests.test_runtime_executor_identity.TestRuntimeExecutorIdentity.test_executor_changes_refresh_owner_only_and_revoke_refreshes_registry
       - name: Show isolated server logs on failure
         if: failure()
         run: |

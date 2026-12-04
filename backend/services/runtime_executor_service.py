@@ -18,6 +18,13 @@ def _digest(token: str) -> str:
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
 
+def _publish_executor_change(db, row: RuntimeExecutor, action: str) -> None:
+    from services.declarative import append_change
+
+    append_change(db, "executor", row.id, row.owner_id, action,
+                  payload={"id": row.id})
+
+
 def create(db, owner_id: str, name: str) -> tuple[RuntimeExecutor, str]:
     label = (name or "").strip()
     if not label or len(label) > 128:
@@ -30,6 +37,7 @@ def create(db, owner_id: str, name: str) -> tuple[RuntimeExecutor, str]:
         name=label, token_digest=_digest(token), created_at=now, updated_at=now,
     )
     db.add(row)
+    _publish_executor_change(db, row, "create")
     db.commit()
     db.refresh(row)
     return row, token
@@ -56,6 +64,7 @@ def rotate(db, executor_id: str, owner_id: str) -> tuple[RuntimeExecutor, str]:
     token = "afex_" + secrets.token_urlsafe(48)
     row.token_digest = _digest(token)
     row.updated_at = utcnow()
+    _publish_executor_change(db, row, "rotate")
     db.commit()
     db.refresh(row)
     return row, token
@@ -77,6 +86,10 @@ def revoke(db, executor_id: str, owner_id: str) -> RuntimeExecutor:
         runtimes = db.query(RuntimeRegistry).filter_by(
             executor_id=row.id, owner_id=owner_id,
         ).all()
+        from services.runtime_registry import _publish_runtime_change
+        for runtime in runtimes:
+            _publish_runtime_change(db, runtime, owner_id)
+        _publish_executor_change(db, row, "revoke")
         runtime_ids = [runtime.id for runtime in runtimes]
         profile_ids = [runtime.profile_id for runtime in runtimes if runtime.profile_id]
         bound_agents = [Agent.runtime_registry_id.in_(runtime_ids)] if runtime_ids else []
