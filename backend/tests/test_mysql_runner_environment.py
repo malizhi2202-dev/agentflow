@@ -44,21 +44,27 @@ class MySQLRunnerEnvironmentTests(unittest.TestCase):
         self.assertNotIn("OPENAI_API_KEY", child)
 
     def test_backend_runner_admin_connection_has_no_selected_schema(self):
-        source = "mysql+pymysql://test@127.0.0.1/production_schema"
+        source = "mysql+pymysql://test:ci-password@127.0.0.1/production_schema"
         admin_urls = []
+        child_urls = []
 
         def fake_create_engine(url, **_kwargs):
             admin_urls.append(url)
             return _FakeEngine()
 
+        def fake_call(_command, **kwargs):
+            child_urls.append(kwargs["env"]["DATABASE_URL"])
+            return 0
+
         with patch.dict(os.environ, {"AGENTFLOW_TEST_DATABASE_URL": source}, clear=True), \
                 patch.object(run_backend_mysql_tests, "create_engine", fake_create_engine), \
-                patch.object(run_backend_mysql_tests.subprocess, "call", return_value=0), \
+                patch.object(run_backend_mysql_tests.subprocess, "call", side_effect=fake_call), \
                 patch.object(run_backend_mysql_tests.sys, "argv", ["run_backend_mysql_tests.py"]):
             self.assertEqual(run_backend_mysql_tests.main(), 0)
 
         self.assertEqual(len(admin_urls), 1)
         self.assertEqual(admin_urls[0].database, "")
+        self.assertIn(":ci-password@", child_urls[0])
 
     def test_acceptance_admin_connection_has_no_selected_schema(self):
         source = "mysql+pymysql://test@127.0.0.1/production_schema"

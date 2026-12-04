@@ -43,7 +43,9 @@ def main() -> int:
                 f"CREATE DATABASE `{database_name}` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
             ))
         test_url = url.set(database=database_name)
-        env = _child_environment(str(test_url))
+        # SQLAlchemy masks passwords in str(URL); the child needs the actual
+        # disposable database credentials to connect.
+        env = _child_environment(test_url.render_as_string(hide_password=False))
         command = sys.argv[1:] or ["-m", "unittest", "discover", "-s", "tests", "-q"]
         return subprocess.call([sys.executable, *command], cwd=BACKEND, env=env)
     finally:
