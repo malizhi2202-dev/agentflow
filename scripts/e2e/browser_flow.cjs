@@ -3026,14 +3026,14 @@ async function main() {
     const filteredRequest = page.waitForResponse((response) =>
       response.request().method() === 'GET' && new URL(response.url()).pathname === '/api/tasks' &&
       new URL(response.url()).searchParams.get('assignee_kind') === 'agent');
-    await page.getByLabel('按负责人类型筛选').selectOption('agent');
+    await page.getByRole('button', { name: '负责人含 Agent', exact: true }).click();
     await page.getByText('共 12 条', { exact: true }).waitFor({ timeout: 15000 });
     shots.push('/tmp/agentflow-browser-task-assignee-filter.png');
     await page.screenshot({ path: shots.at(-1), fullPage: false });
     const filteredResponse = await filteredRequest;
     if (!filteredResponse.ok()) throw new Error(`Filtered task list returned ${filteredResponse.status()}`);
     await page.getByRole('button', { name: '列表', exact: true }).click();
-    await page.getByLabel('按负责人类型筛选').selectOption('');
+    await page.getByRole('button', { name: '负责人含 Agent', exact: true }).click();
     const scheduledTask = await page.evaluate(async () => {
       const response = await fetch('/api/tasks', { method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ title: '浏览器验收已排期任务', start_date: '2026-03-01' }) });
