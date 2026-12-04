@@ -29,6 +29,12 @@ jobs:
           AGENTFLOW_TEST_DATABASE_URL: mysql+pymysql://root:ci-test-password@127.0.0.1:3306/mysql
           PYTHONPATH: backend:scripts/e2e
         run: python scripts/e2e/run_project_executor_cancel_acceptance.py
+      - name: Verify runtime refresh ACL against MySQL
+        env:
+          AGENTFLOW_TEST_DATABASE_URL: mysql+pymysql://root:ci-test-password@127.0.0.1:3306/mysql
+        run: >-
+          python scripts/run_backend_mysql_tests.py -m unittest
+          tests.test_runtime_registry.TestServiceLayer.test_runtime_change_stream_respects_visibility_and_refreshes_on_retraction
       - name: Show isolated server logs on failure
         if: failure()
         run: |
