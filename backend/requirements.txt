@@ -1,4 +1,6 @@
 fastapi>=0.110.0
+# FastAPI 0.165.1 native telemetry calls the pre-1.46 get_logger signature.
+opentelemetry-api>=1.45.3,<1.46
 uvicorn[standard]>=0.30.0
 sqlalchemy>=2.0.0
 PyMySQL>=1.1.0
