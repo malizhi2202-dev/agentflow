@@ -56,7 +56,7 @@
 - 审批创建与响应现与审批行同事务写入 `change_log`；账本读取和发送前均校验当前拥有者、工作区成员资格及关联任务可见性，发送 `approval:updated`；Web 审批页重新读取。已补后端隔离测试，但本机缺少后端依赖，尚未实际运行该测试。
 - 任务创建、状态变化、负责人变化、任务详情普通字段编辑、批量编辑普通字段变化、删除，以及评论新增/编辑/删除现与业务写入同事务写入 `change_log`；删除父任务后保留子任务的脱离变化也发布事件。删除事件保存删除前可读者快照，发送前检查当前工作区成员资格，SSE 仅发送任务 ID；其他任务事件发送前按当前任务 ACL 过滤，发送 `task:updated`。Web 任务列表和打开的任务详情都响应事件，后者重新读取评论与时间线。前端详情刷新测试已通过；后端新增回归测试尚未在 MySQL 运行；团队指派等其他任务变化仍需覆盖。
 - 运行记录创建入队、内建与远端执行器领取开始、正常完成，以及显式停止、权限撤销、执行早期失败、异常失败、执行器撤销、租约过期恢复等路径现写入 `change_log`，按关联任务 ACL 发送 `run:updated`；已扩展取消、恢复和远端领取回归断言，尚未在 MySQL 运行。工作区删除等会移除任务上下文的分支仍需单独验收，不能据此宣称所有运行反馈通过。
-- 新通知、已读/未读、全部已读、归档/恢复、归档已读及失败通知自动归档现写入 `inbox` 变更事件；账本先按收件人过滤，发送前按当前工作区与来源任务/自动化 ACL 复核。Web 收件箱列表读取已绕过短期缓存；已归档视图收到事件后保留筛选条件，并丢弃较旧请求的迟到响应。连续读取与归档筛选的前端测试通过，后端收件人隔离测试尚待 MySQL 实跑。`runtime:updated` 仍未查到对应业务发布点，不能记为同步通过。
+- 新通知、已读/未读、全部已读、归档/恢复、归档已读及失败通知自动归档现写入 `inbox` 变更事件；账本先按收件人过滤，发送前按当前工作区与来源任务/自动化 ACL 复核。Web 收件箱列表读取已绕过短期缓存；已归档视图收到事件后保留筛选条件，并丢弃较旧请求的迟到响应。连续读取与归档筛选的前端测试通过，后端收件人隔离测试尚待 MySQL 实跑。运行时上报、重命名、可见性及接单开关现发布 `runtime:updated` 的 ID 刷新事件；公开转私有会通知原可见客户端刷新。ACL 回归测试已添加，仍待 MySQL CI 实跑和跨客户端操作验收。
 
 
 1. **真实数据**：在隔离工作区通过 UI 创建项目、任务、对话与审批相关对象；核对 API 响应、MySQL 行及刷新后仍可读取。
@@ -74,6 +74,7 @@
 - 已在工作区建立 `backend/.venv` 并安装仓库后端依赖；经包装脚本复跑目标测试时，`127.0.0.1:3307` MySQL 连接被拒绝。Windows 系统 Python 可在提升权限环境运行，但后端依赖 Linux `fcntl`，因此此机仍不能完成真实后端验收。
 - 本轮修正 `scripts/ci.sh` 的解释器发现顺序，Windows Git Bash 会优先找到 `backend/.venv/Scripts/python.exe`，且 pyflakes 缺失时不会误报通过。随后真实重跑 `bash scripts/ci.sh`：前端类型检查、ESLint（2 条警告、0 错误）、文案、单测、旧原型比对、冻结 v1.1 导航比对和生产构建均通过；后端入口明确因未设置 `AGENTFLOW_TEST_DATABASE_URL` 而失败，CI 总退出码为 1。`gh auth status` 同时显示未登录，故 Linux/MySQL GitHub CI 尚无法触发。
 - 尝试通过 GitHub 连接器上传独立分支时，Git Tree 写入 API 返回 `403 Resource not accessible by integration`；连接器可读远端 `main`，但无法代替 Git 推送。随后启动 `gh auth login --web`，设备授权会话最终因本机 `127.0.0.1:10808` 代理连接被拒绝而退出；清空代理直连 GitHub 8 秒超时。`gh auth status` 仍未登录，因此远端 CI 继续待触发，先前设备代码已失效。
+- 2026-12-04 代理恢复后完成 `gh` 设备授权并推送 `codex/web-v11-completion`。首次真实 [GitHub CI](https://github.com/malizhi2202-dev/agentflow/actions/runs/47335092024) 启动了 Linux/MySQL，但测试包装器将 SQLAlchemy URL 用 `str()` 序列化，密码变为 `***`，后端测试大量报 MySQL 1045。已改为 `render_as_string(hide_password=False)` 并通过包装器本地单测；第二次 [CI](https://github.com/malizhi2202-dev/agentflow/actions/runs/47335814864) 正在跑后端全量测试，结果未确认。首次日志还确认 CI 缺 `redis-server`，工作流已补安装步骤，待新运行验证。
 - 最近的 Web 同步与审批改动后，重新运行 `npx vitest run --reporter=dot --silent`：94 个文件、774 项通过；`npx tsc --noEmit`、`npm run build` 通过，`npx eslint src` 为 0 错误、2 条既有警告。后端近期修改的 Python 模块用 `pyflakes` 扫描无未定义名，仍未经过 MySQL 单测。本机代理 10808 和 MySQL 3307 均未监听，`gh` 仍未登录。
 - 后端环境：本机可找到的嵌入式 Python 缺 `unittest` 与 `fastapi`；未发现监听中的 MySQL 3306/3307。真实项目、任务、审批、运行和双会话同步仍为待实操，不以模拟测试替代。
 
