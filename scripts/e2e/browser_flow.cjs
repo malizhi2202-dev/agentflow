@@ -2427,8 +2427,18 @@ async function main() {
     if (!firstCommand.includes('AF_EXECUTOR_ID') || !firstCommand.includes('AF_EXECUTOR_TOKEN')) {
       throw new Error('Executor registration did not reveal a complete one-time startup command');
     }
-    if (!(await page.getByText('远程任务执行尚未就绪').isVisible())) {
-      throw new Error('Executor UI must clearly distinguish runtime discovery from task execution');
+    const runtimeReadiness = await page.evaluate(async () => {
+      const response = await fetch('/api/runtimes', { cache: 'no-store' });
+      const data = await response.json();
+      return { status: response.status, runtimes: data.runtimes || [] };
+    });
+    if (runtimeReadiness.status !== 200) {
+      throw new Error(`Runtime registry readback failed: ${JSON.stringify(runtimeReadiness)}`);
+    }
+    const expectedReadiness = runtimeReadiness.runtimes.some(runtime => runtime.task_execution_ready)
+      ? '远程任务执行已就绪' : '远程任务执行尚未就绪';
+    if (!(await page.getByText(expectedReadiness).isVisible())) {
+      throw new Error(`Executor readiness UI disagrees with registry: expected ${expectedReadiness}, registry=${JSON.stringify(runtimeReadiness.runtimes)}`);
     }
     shots.push('/tmp/agentflow-browser-runtime-executor.png');
     await page.screenshot({ path: shots.at(-1), fullPage: false });
