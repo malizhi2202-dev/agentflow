@@ -2189,6 +2189,15 @@ def _inbox_actor_snapshot(actor: str | None) -> tuple[str | None, str | None]:
     return ("member", value[:64]) if value else (None, None)
 
 
+def _publish_inbox_change(db: Session, row: InboxItem | int, actor: str) -> None:
+    """Publish an ID-only notification hint in the same transaction as its row."""
+    from services import declarative
+    db.flush()
+    inbox_id = row.id if isinstance(row, InboxItem) else int(row)
+    declarative.append_change(db, "inbox", str(inbox_id), actor, "update",
+                              payload={"id": inbox_id})
+
+
 def _upsert_inbox(db: Session, user_id: str, item: WorkItem, event_type: str,
                   actor_type: str | None, actor_id: str | None,
                   relation: str, action_required: bool, body: str, title: str,
@@ -2205,14 +2214,16 @@ def _upsert_inbox(db: Session, user_id: str, item: WorkItem, event_type: str,
                             and previous_active.action_required
                             and previous_active.read_at is None)
     )
-    db.add(InboxItem(
+    notification = InboxItem(
         user_id=user_id, work_item_id=item.id, event_type=event_type,
         actor_type=actor_type, actor_id=actor_id,
         relation=relation, title=title, body=body,
         action_required=1 if still_requires_action else 0,
         has_failure=1 if is_failure else 0, merged_count=1,
         created_at=now, updated_at=now,
-    ))
+    )
+    db.add(notification)
+    _publish_inbox_change(db, notification, actor_id or "system")
     if commit:
         db.commit()
     return 1
@@ -2350,11 +2361,15 @@ def archived_inbox_page(db: Session, user_id: str, workspace_id: int,
 def archive_failures(db: Session, item: WorkItem) -> int:
     """规则③：把该任务的历史失败通知批量归档（所有收件人）。"""
     now = _now()
-    count = db.query(InboxItem).filter(
+    query = db.query(InboxItem).filter(
         InboxItem.work_item_id == item.id,
         InboxItem.has_failure == 1,
         InboxItem.archived_at.is_(None),
-    ).update({InboxItem.archived_at: now}, synchronize_session=False)
+    )
+    ids = [row[0] for row in query.with_entities(InboxItem.id).all()]
+    count = query.update({InboxItem.archived_at: now}, synchronize_session=False)
+    for inbox_id in ids:
+        _publish_inbox_change(db, inbox_id, "system")
     db.commit()
     return int(count or 0)
 
@@ -2505,6 +2520,7 @@ def mark_read(db: Session, user_id: str, inbox_id: int,
     row = _owned_row(db, user_id, inbox_id, workspace_id, principal)
     if row.read_at is None:
         row.read_at = _now()
+        _publish_inbox_change(db, row, user_id)
         db.commit()
     return row
 
@@ -2516,15 +2532,20 @@ def mark_unread(db: Session, user_id: str, inbox_id: int,
     row = _owned_row(db, user_id, inbox_id, workspace_id, principal)
     if row.read_at is not None:
         row.read_at = None
+        _publish_inbox_change(db, row, user_id)
         db.commit()
     return row
 
 
 def mark_all_read(db: Session, user_id: str, workspace_id: int | None = None,
                   principal: dict | None = None) -> int:
-    count = _inbox_query(db, user_id, workspace_id, principal).filter(
+    query = _inbox_query(db, user_id, workspace_id, principal).filter(
         InboxItem.read_at.is_(None),
-    ).update({InboxItem.read_at: _now()}, synchronize_session=False)
+    )
+    ids = [row[0] for row in query.with_entities(InboxItem.id).all()]
+    count = query.update({InboxItem.read_at: _now()}, synchronize_session=False)
+    for inbox_id in ids:
+        _publish_inbox_change(db, inbox_id, user_id)
     db.commit()
     return int(count or 0)
 
@@ -2537,7 +2558,10 @@ def archive(db: Session, user_id: str, inbox_id: int,
     if row.work_item_id is not None:
         query = query.filter(InboxItem.work_item_id == row.work_item_id)
     if query.filter(InboxItem.archived_at.is_(None)).count():
+        ids = [item[0] for item in query.filter(InboxItem.archived_at.is_(None)).with_entities(InboxItem.id).all()]
         query.update({InboxItem.archived_at: _now()}, synchronize_session=False)
+        for inbox_id in ids:
+            _publish_inbox_change(db, inbox_id, user_id)
         db.commit()
         db.refresh(row)
     return row
@@ -2552,7 +2576,10 @@ def unarchive(db: Session, user_id: str, inbox_id: int,
     if row.work_item_id is not None:
         query = query.filter(InboxItem.work_item_id == row.work_item_id)
     if query.filter(InboxItem.archived_at.is_not(None)).count():
+        ids = [item[0] for item in query.filter(InboxItem.archived_at.is_not(None)).with_entities(InboxItem.id).all()]
         query.update({InboxItem.archived_at: None}, synchronize_session=False)
+        for inbox_id in ids:
+            _publish_inbox_change(db, inbox_id, user_id)
         db.commit()
         db.refresh(row)
     return row
@@ -2589,6 +2616,9 @@ def archive_read(db: Session, user_id: str, only_closed_tasks: bool = False,
         _inbox_group_key().label("group_key"),
     ).subquery()
     q = active.filter(_inbox_group_key().in_(select(selected_groups.c.group_key)))
+    ids = [row[0] for row in q.with_entities(InboxItem.id).all()]
     count = q.update({InboxItem.archived_at: _now()}, synchronize_session=False)
+    for inbox_id in ids:
+        _publish_inbox_change(db, inbox_id, user_id)
     db.commit()
     return int(count or 0)

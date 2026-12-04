@@ -254,6 +254,34 @@ class TestWatchOwnerIsolation(AuthHarness, unittest.TestCase):
 class TestTaskWatchIsolation(AuthHarness, unittest.TestCase):
     users = [("root", "admin"), ("alice", "member"), ("bob", "member")]
 
+    def test_inbox_hint_is_visible_only_to_recipient_and_tracks_read(self):
+        from models.collab import InboxItem
+        from routes import watch_api
+
+        with patch.object(watch_api, "SessionLocal", self.Session):
+            created = self.client("alice").post("/api/tasks", json={
+                "title": "通知同步", "assignee_kind": "member", "assignee_id": "bob",
+            })
+            self.assertEqual(created.status_code, 200, created.text)
+            task_id = created.json()["task"]["id"]
+            notification = self.db.query(InboxItem).filter_by(
+                work_item_id=task_id, user_id="bob",
+            ).first()
+            self.assertIsNotNone(notification)
+            event = self.db.query(ChangeLog).filter_by(
+                resource_type="inbox", resource_id=str(notification.id),
+            ).order_by(ChangeLog.id).first()
+            self.assertIsNotNone(event)
+            recipient = self.client("bob").get(f"/api/watch?since={event.id - 1}&max_polls=0")
+            other = self.client("alice").get(f"/api/watch?since={event.id - 1}&max_polls=0")
+            self.assertIn("event: inbox:updated", recipient.text)
+            self.assertNotIn("event: inbox:updated", other.text)
+            read = self.client("bob").post(f"/api/inbox/{notification.id}/read")
+            self.assertEqual(read.status_code, 200, read.text)
+            self.assertEqual(self.db.query(ChangeLog).filter_by(
+                resource_type="inbox", resource_id=str(notification.id),
+            ).count(), 2)
+
     def test_delete_hint_reaches_only_previous_readers_still_in_workspace(self):
         from models.declarative import ChangeLog
         from models.workspace import WorkspaceMember

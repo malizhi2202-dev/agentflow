@@ -244,7 +244,7 @@ export const useCollab = create<CollabState>((set, get) => ({
     while (offset < total) {
       if (requestGeneration !== taskListRequestGeneration) return;
       params.set('offset', String(offset));
-      const result = await safeFetch(`/api/tasks?${params.toString()}`);
+      const result = await safeFetch(`/api/tasks?${params.toString()}`, { cache: 'no-store' });
       if (!result.ok) {
         if (requestGeneration === taskListRequestGeneration) {
           set({ tasksLoading: false, tasksError: result.error || '任务读取失败' });
@@ -298,7 +298,7 @@ export const useCollab = create<CollabState>((set, get) => ({
     if (opts?.groupKey) params.set('group_key', opts.groupKey);
     params.set('limit', String(opts?.limit ?? 25));
     params.set('offset', String(opts?.offset ?? 0));
-    const result = await safeFetch(`/api/tasks?${params.toString()}`);
+    const result = await safeFetch(`/api/tasks?${params.toString()}`, { cache: 'no-store' });
     if (!result.ok) {
       return { tasks: [], total: 0, limit: opts?.limit ?? 25, offset: opts?.offset ?? 0,
         error: result.error || '任务读取失败' };
@@ -314,7 +314,7 @@ export const useCollab = create<CollabState>((set, get) => ({
   fetchTasksForAgent: async (agentId, limit = 10, offset = 0) => {
     const params = new URLSearchParams({ assignee_kind: 'agent', assignee_id: String(agentId),
       limit: String(limit), offset: String(offset) });
-    const result = await safeFetch(`/api/tasks?${params.toString()}`);
+    const result = await safeFetch(`/api/tasks?${params.toString()}`, { cache: 'no-store' });
     if (!result.ok) return { tasks: [], total: 0, limit, offset, error: result.error || '任务读取失败' };
     return {
       tasks: (result.data?.tasks || []) as Task[],
@@ -366,7 +366,7 @@ export const useCollab = create<CollabState>((set, get) => ({
       if (filters?.unreadOnly) params.set('unread_only', 'true');
       url = `/api/inbox/archived/page?${params.toString()}`;
     }
-    const result = await safeFetch(url);
+    const result = await safeFetch(url, { cache: 'no-store' });
     if (!result.ok) {
       set({ inboxLoading: false, inboxError: result.error || '收件箱读取失败' });
       return;

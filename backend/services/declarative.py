@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session, aliased
 
 from models.declarative import ChangeLog, ResourceCondition
 from models.human_approval import HumanApproval
-from models.collab import WorkItem, WorkItemRun
+from models.collab import InboxItem, WorkItem, WorkItemRun
 from models.project import Project, ProjectMember
 from models.workflow import Workflow
 from models.workspace import WorkspaceMember
@@ -161,9 +161,14 @@ def list_visible_changes(db: Session, user: dict, since: int = 0,
         cast(WorkItemRun.id, String).collate("utf8mb4_unicode_ci")
         == ChangeLog.resource_id.collate("utf8mb4_unicode_ci")
     )
+    inbox_join = (
+        cast(InboxItem.id, String).collate("utf8mb4_unicode_ci")
+        == ChangeLog.resource_id.collate("utf8mb4_unicode_ci")
+    )
     q = (db.query(ChangeLog).outerjoin(Workflow, workflow_join)
          .outerjoin(Project, project_join).outerjoin(HumanApproval, approval_join)
-         .outerjoin(WorkItem, task_join).outerjoin(WorkItemRun, run_join))
+         .outerjoin(WorkItem, task_join).outerjoin(WorkItemRun, run_join)
+         .outerjoin(InboxItem, inbox_join))
     user_id = str(user.get("id") or "")
     workflow_readable = ChangeLog.resource_type == "workflow"
     if user.get("role") != "admin":
@@ -223,9 +228,10 @@ def list_visible_changes(db: Session, user: dict, since: int = 0,
         run_task.workspace_id.in_(workspace_ids),
     )
     run_readable = and_(ChangeLog.resource_type == "run", WorkItemRun.work_item_id.in_(run_task_ids))
+    inbox_readable = and_(ChangeLog.resource_type == "inbox", InboxItem.user_id == user_id)
     q = q.filter(or_(workflow_readable, project_readable, deleted_project_readable,
                      approval_readable, task_readable, deleted_task_readable,
-                     run_readable))
+                     run_readable, inbox_readable))
     if since:
         q = q.filter(ChangeLog.id > since)
     rows = q.order_by(ChangeLog.id.asc()).limit(limit).all()
@@ -334,6 +340,30 @@ def can_view_change(db: Session, event: dict, user: dict) -> bool:
         except HTTPException:
             return False
         return True
+    if resource_type == "inbox":
+        row = db.query(InboxItem).filter(InboxItem.id == int(resource_id)).first()
+        if not row or str(row.id) != resource_id or row.user_id != user.get("id"):
+            return False
+        if row.work_item_id is not None:
+            task = db.query(WorkItem).filter(WorkItem.id == row.work_item_id).first()
+            workspace_id = task.workspace_id if task else None
+        elif row.automation_id is not None:
+            from models.automation import AutomationRun
+            automation_run = db.query(AutomationRun).filter(
+                AutomationRun.automation_id == row.automation_id,
+            ).first()
+            workspace_id = automation_run.workspace_id if automation_run else None
+        else:
+            return False
+        if workspace_id is None or not db.query(WorkspaceMember.id).filter_by(
+            workspace_id=workspace_id, user_id=row.user_id,
+        ).first():
+            return False
+        from services.collab_service import _inbox_query
+        return _inbox_query(db, row.user_id, workspace_id,
+                            {**user, "workspace_id": workspace_id}).filter(
+            InboxItem.id == row.id,
+        ).first() is not None
     return False
 
 
