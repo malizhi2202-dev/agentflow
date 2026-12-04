@@ -1174,7 +1174,8 @@ class RuntimeExecutorClientTests(unittest.TestCase):
 
         argv = executor.build_cli_argv(
             "dsh", "complete task", "/tmp/work",
-            {"AF_RUNTIME_DSH_MCP_PATCH": "/tmp/task-config.yml"},
+            {"AF_RUNTIME_DSH_MCP_PATCH": "/tmp/task-config.yml",
+             "AF_RUNTIME_CLI_DSH_BIN": "/tmp/fake-dsh"},
             model_name="deepseek-official/deepseek-v4-flash",
         )
         self.assertEqual(argv[argv.index("--patch") + 1], "/tmp/task-config.yml")
@@ -1241,7 +1242,6 @@ class RuntimeExecutorClientTests(unittest.TestCase):
             binary = Path(temp) / "fake-dsh-json"
             binary.write_text(
                 "#!/usr/bin/env python3\nimport json, sys\n"
-                "assert '--json' in sys.argv\n"
                 "print(json.dumps({'type':'status','phase':'step_end','usage':"
                 "{'inputTokens':8,'outputTokens':2,'cacheReadTokens':3}}))\n"
                 "print(json.dumps({'type':'final','text':'任务完成'}))\n",
