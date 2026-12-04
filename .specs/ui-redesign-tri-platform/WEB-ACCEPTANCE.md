@@ -74,6 +74,7 @@
 - 已在工作区建立 `backend/.venv` 并安装仓库后端依赖；经包装脚本复跑目标测试时，`127.0.0.1:3307` MySQL 连接被拒绝。Windows 系统 Python 可在提升权限环境运行，但后端依赖 Linux `fcntl`，因此此机仍不能完成真实后端验收。
 - 本轮修正 `scripts/ci.sh` 的解释器发现顺序，Windows Git Bash 会优先找到 `backend/.venv/Scripts/python.exe`，且 pyflakes 缺失时不会误报通过。随后真实重跑 `bash scripts/ci.sh`：前端类型检查、ESLint（2 条警告、0 错误）、文案、单测、旧原型比对、冻结 v1.1 导航比对和生产构建均通过；后端入口明确因未设置 `AGENTFLOW_TEST_DATABASE_URL` 而失败，CI 总退出码为 1。`gh auth status` 同时显示未登录，故 Linux/MySQL GitHub CI 尚无法触发。
 - 尝试通过 GitHub 连接器上传独立分支时，Git Tree 写入 API 返回 `403 Resource not accessible by integration`；连接器可读远端 `main`，但无法代替 Git 推送。随后启动 `gh auth login --web`，设备授权会话最终因本机 `127.0.0.1:10808` 代理连接被拒绝而退出；清空代理直连 GitHub 8 秒超时。`gh auth status` 仍未登录，因此远端 CI 继续待触发，先前设备代码已失效。
+- 最近的 Web 同步与审批改动后，重新运行 `npx vitest run --reporter=dot --silent`：94 个文件、774 项通过；`npx tsc --noEmit`、`npm run build` 通过，`npx eslint src` 为 0 错误、2 条既有警告。后端近期修改的 Python 模块用 `pyflakes` 扫描无未定义名，仍未经过 MySQL 单测。本机代理 10808 和 MySQL 3307 均未监听，`gh` 仍未登录。
 - 后端环境：本机可找到的嵌入式 Python 缺 `unittest` 与 `fastapi`；未发现监听中的 MySQL 3306/3307。真实项目、任务、审批、运行和双会话同步仍为待实操，不以模拟测试替代。
 
 ## 完成定义
