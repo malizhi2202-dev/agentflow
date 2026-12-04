@@ -36,17 +36,33 @@ describe('ApprovalPage', () => {
     expect(await screen.findByText('审批 #1')).toBeInTheDocument();
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(
-      '/api/approvals?status=approved&q=&limit=20&offset=0', undefined,
+      '/api/approvals?status=approved&q=&limit=20&offset=0', { cache: 'no-store' },
     ));
     expect(screen.getByText('21 条请求')).toBeInTheDocument();
     fireEvent.change(screen.getByRole('textbox', { name: '搜索审批请求' }), { target: { value: '42' } });
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(
-      '/api/approvals?status=approved&q=42&limit=20&offset=0', undefined,
+      '/api/approvals?status=approved&q=42&limit=20&offset=0', { cache: 'no-store' },
     ));
     fireEvent.click(screen.getByRole('button', { name: '下一页' }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(
-      '/api/approvals?status=approved&q=42&limit=20&offset=20', undefined,
+      '/api/approvals?status=approved&q=42&limit=20&offset=20', { cache: 'no-store' },
     ));
     expect(await screen.findByText('审批 #21')).toBeInTheDocument();
+  });
+
+  it('列表读取失败时显示错误，重试重新请求服务端', async () => {
+    let fail = true;
+    const fetchMock = vi.fn(async () => fail
+      ? new Response(JSON.stringify({ detail: '数据库暂不可用' }), { status: 503, headers: { 'Content-Type': 'application/json' } })
+      : jsonResponse({ approvals: [], total: 0, limit: 20, offset: 0 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(<ApprovalPage />);
+    expect(await screen.findByRole('alert')).toHaveTextContent('数据库暂不可用');
+    expect(screen.queryByText('暂无审批请求')).not.toBeInTheDocument();
+    fail = false;
+    fireEvent.click(screen.getByRole('button', { name: '重试' }));
+    expect(await screen.findByText('暂无审批请求')).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(4);
   });
 });

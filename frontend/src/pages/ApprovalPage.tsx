@@ -23,6 +23,7 @@ export default function ApprovalPage() {
   const [responseStatus, setResponseStatus] = useState<'approved' | 'rejected'>('approved');
   const [submitting, setSubmitting] = useState(false);
   const [message, setMessage] = useState('');
+  const [loadError, setLoadError] = useState('');
   const [statusFilter, setStatusFilter] = useState('pending');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
@@ -34,21 +35,29 @@ export default function ApprovalPage() {
   const fetchApprovals = useCallback(async () => {
     const requestId = ++requestIdRef.current;
     setLoading(true);
+    setLoadError('');
     const offset = (page - 1) * pageSize;
     const params = new URLSearchParams({ status: statusFilter, q: search.trim(), limit: String(pageSize), offset: String(offset) });
     const pendingParams = new URLSearchParams({ status: 'pending', limit: '1', offset: '0' });
     try {
       const [result, pendingResult] = await Promise.all([
-        safeFetch(`/api/approvals?${params.toString()}`),
-        safeFetch(`/api/approvals?${pendingParams.toString()}`),
+        safeFetch(`/api/approvals?${params.toString()}`, { cache: 'no-store' }),
+        safeFetch(`/api/approvals?${pendingParams.toString()}`, { cache: 'no-store' }),
       ]);
       if (requestId !== requestIdRef.current) return;
       if (result.ok && result.data) {
         setApprovals(result.data.approvals || []);
         setTotal(Number(result.data.total) || 0);
+      } else {
+        setApprovals([]);
+        setTotal(0);
+        setLoadError(result.error || '审批请求读取失败');
       }
       if (pendingResult.ok && pendingResult.data) {
         setPendingCount(Number(pendingResult.data.total) || 0);
+      } else {
+        setPendingCount(0);
+        setLoadError((current) => current || pendingResult.error || '待处理数量读取失败');
       }
     } finally {
       if (requestId === requestIdRef.current) setLoading(false);
@@ -271,6 +280,8 @@ export default function ApprovalPage() {
           <Loader2 size={24} style={{ animation: 'spin 1s linear infinite', marginBottom: 8 }} />
           <p>加载中...</p>
         </div>
+      ) : loadError ? (
+        <div className="task-detail-error" role="alert">{loadError}<button className="btn btn-sm" onClick={() => void fetchApprovals()}>重试</button></div>
       ) : approvals.length === 0 ? (
         <div style={{ textAlign: 'center', padding: 60, color: 'var(--text-dim)' }}>
           <ShieldCheck size={40} style={{ opacity: 0.3, marginBottom: 12 }} />
