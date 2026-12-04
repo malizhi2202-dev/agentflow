@@ -3094,10 +3094,16 @@ async function main() {
     shots.push('/tmp/agentflow-browser-task-priority-level.png');
     await page.screenshot({ path: shots.at(-1), fullPage: false });
     await page.getByRole('button', { name: '表格', exact: true }).click();
+    const tableSearchResponse = page.waitForResponse((response) => {
+      const url = new URL(response.url());
+      return response.request().method() === 'GET' && url.pathname === '/api/tasks'
+        && url.searchParams.get('q') === '浏览器验收表格父任务';
+    });
     await page.getByPlaceholder('搜索标题、描述或负责人').fill('浏览器验收表格父任务');
+    if (!(await tableSearchResponse).ok()) throw new Error('Table hierarchy search failed');
     const taskTable = page.getByRole('table', { name: '任务表格' });
-    await taskTable.getByRole('button', { name: '查看任务详情：浏览器验收五档优先级' }).waitFor();
     const hierarchyParentRow = taskTable.locator('tbody tr').filter({ hasText: '浏览器验收表格父任务' });
+    await hierarchyParentRow.waitFor({ timeout: 15000 });
     if (await taskTable.locator('tbody tr').filter({ hasText: '浏览器验收表格子任务' }).count() !== 0) {
       throw new Error('A child task was visible as a flat row while its parent was collapsed');
     }
