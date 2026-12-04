@@ -433,9 +433,13 @@ class TestWorkItem(_Base):
         post_comment.assert_not_called()
 
     def test_explicitly_cancelled_queued_run_is_not_started_after_reopen(self):
+        from models.declarative import ChangeLog
         item = self._task()
         run = cs.record_run(self.db, item, "cancel-before-start", status="queued", agent_id=1)
         cs.cancel_task_run(self.db, run)
+        self.assertEqual(self.db.query(ChangeLog).filter_by(
+            resource_type="run", resource_id=str(run.id), action="update",
+        ).count(), 1)
         cs.change_status(self.db, item, "alice", "cancelled")
         cs.change_status(self.db, item, "alice", "todo")
         with patch("database.SessionLocal", self.Session):

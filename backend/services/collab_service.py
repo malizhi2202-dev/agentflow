@@ -924,6 +924,7 @@ def cancel_task_run(db: Session, run: WorkItemRun) -> WorkItemRun:
         if current.status == "queued":
             current.status = "cancelled"
             current.finished_at = _now()
+        _publish_run_update(db, current, current.originator_id or "system")
         db.commit()
         db.refresh(current)
         return current
@@ -969,7 +970,15 @@ def _cancel_run_for_revoked_context(db: Session, run: WorkItemRun,
             "summary": run.summary[-4_000:],
         }, ensure_ascii=False),
     ))
+    _publish_run_update(db, run, run.originator_id or "system")
     db.commit()
+
+
+def _publish_run_update(db: Session, run: WorkItemRun, actor: str) -> None:
+    """Publish an ID-only hint in the same transaction as a run state change."""
+    from services import declarative
+    declarative.append_change(db, "run", str(run.id), actor, "update",
+                              payload={"id": run.id})
 
 
 def execute_queued_task_run(run_id: str, task_id: int, agent_id: int) -> None:
@@ -1011,6 +1020,7 @@ def execute_queued_task_run(run_id: str, task_id: int, agent_id: int) -> None:
                     run.status = "cancelled"
                     run.summary = "团队已暂停或归档，排队任务未执行"
                     run.finished_at = _now()
+                    _publish_run_update(db, run, run.originator_id or "system")
                     db.commit()
                     return
         # A concretely bound Agent is consumed only by its matching remote
@@ -1033,6 +1043,7 @@ def execute_queued_task_run(run_id: str, task_id: int, agent_id: int) -> None:
                 run.status = "failed"
                 run.summary = ("本机 runtime_exec 不允许执行任务 run；请为 Agent 绑定已注册的隔离执行器。")
                 run.finished_at = _now()
+                _publish_run_update(db, run, run.originator_id or "system")
                 db.commit()
                 return
         if agent is not None:
@@ -1109,11 +1120,13 @@ def execute_queued_task_run(run_id: str, task_id: int, agent_id: int) -> None:
                 run.status = "failed"
                 run.summary = "自动派发失败：任务或 Agent 已不存在"
                 run.finished_at = _now()
+                _publish_run_update(db, run, run.originator_id or "system")
                 db.commit()
             return
         if run.cancel_requested_at:
             run.status = "cancelled"
             run.finished_at = _now()
+            _publish_run_update(db, run, run.originator_id or "system")
             db.commit()
             return
         if agent.status in ("archived", "disabled"):
@@ -1274,6 +1287,7 @@ def execute_queued_task_run(run_id: str, task_id: int, agent_id: int) -> None:
                     run.cancel_requested_at = _now()
                 run.status = "cancelled"
                 run.finished_at = _now()
+                _publish_run_update(db, run, run.originator_id or "system")
                 db.commit()
                 return
             # 评估必须在输出评论前持久化，no_action 只写活动，不产生评论。
@@ -1336,6 +1350,7 @@ def execute_queued_task_run(run_id: str, task_id: int, agent_id: int) -> None:
                 failure = f"自动派发失败：{str(exc)[:1000]}"
                 run.summary = ((run.summary[:18000] + "\n\n") if run.summary else "") + failure
             run.finished_at = _now()
+            _publish_run_update(db, run, run.originator_id or "system")
             db.commit()
     finally:
         # Children can finish while the parent worker is still running.
@@ -1411,6 +1426,7 @@ def recover_expired_runs(db: Session, *, timeout_seconds: int = 60) -> int:
             if changed:
                 run.status, run.finished_at, run.summary = status, now, summary
                 append_terminal_event(run.run_id, status, summary, now)
+                _publish_run_update(db, run, run.originator_id or "system")
                 recovered += changed
         db.delete(lease)
     if expired_remote:
@@ -1436,6 +1452,7 @@ def recover_expired_runs(db: Session, *, timeout_seconds: int = 60) -> int:
         if changed:
             recovered_run_ids.append(row.run_id)
             append_terminal_event(row.run_id, status, summary, now)
+            _publish_run_update(db, row, row.originator_id or "system")
     if recovered_run_ids:
         db.query(WorkItemRunLease).filter(
             WorkItemRunLease.run_id.in_(recovered_run_ids),

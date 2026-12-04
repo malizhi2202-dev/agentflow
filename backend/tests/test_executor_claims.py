@@ -59,6 +59,7 @@ class ExecutorClaimTests(AuthHarness, unittest.TestCase):
                 "X-Executor-Token": result["token"]}
 
     def test_only_bound_executor_claims_and_receives_short_scoped_run_token(self):
+        from models.declarative import ChangeLog
         response = self.alice_client.post("/api/executor/claim",
                                           headers=self._auth(self.alice_executor))
         self.assertEqual(response.status_code, 200, response.text)
@@ -73,6 +74,9 @@ class ExecutorClaimTests(AuthHarness, unittest.TestCase):
         self.assertGreater(claim["fencing_token"], 0)
         self.db.refresh(self.run)
         self.assertEqual(self.run.status, "running")
+        self.assertEqual(self.db.query(ChangeLog).filter_by(
+            resource_type="run", resource_id=str(self.run.id), action="update",
+        ).count(), 1)
         self.assertEqual(self.run.runtime_registry_id, self.runtime.id)
         from models.collab import WorkItemRunLease
         lease = self.db.query(WorkItemRunLease).filter_by(run_id=self.run.run_id).one()

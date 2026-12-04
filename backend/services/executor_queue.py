@@ -80,6 +80,8 @@ def invalidate_project_resource_runs(db, project_id: int, reason: str) -> int:
             event_type=event_type, payload_json=json.dumps(payload, ensure_ascii=False),
             created_at=now,
         ))
+        from services.collab_service import _publish_run_update
+        _publish_run_update(db, run, run.originator_id or "system")
     db.flush()
     return len(runs)
 
@@ -133,6 +135,8 @@ def _expire_remote_lease(db, lease, now: datetime.datetime) -> bool:
                               payload_json=json.dumps({"status": run.status, "summary": run.summary[-4000:]},
                                                       ensure_ascii=False),
                               created_at=now))
+        from services.collab_service import _publish_run_update
+        _publish_run_update(db, run, run.originator_id or "system")
     db.delete(lease)
     db.flush()
     return True
@@ -591,6 +595,8 @@ def claim_next(db, executor) -> dict | None:
                 }, ensure_ascii=False),
                 created_at=now,
             ))
+            from services.collab_service import _publish_run_update
+            _publish_run_update(db, run, run.originator_id or "system")
             db.commit()
             continue
         project_resources = []
@@ -732,6 +738,8 @@ def claim_next(db, executor) -> dict | None:
         )
         db.add(lease)
         try:
+            from services.collab_service import _publish_run_update
+            _publish_run_update(db, run, run.originator_id or "system")
             db.commit()
         except IntegrityError:
             db.rollback()
@@ -949,6 +957,8 @@ def cancel_ack(db, executor, run_id: str, run_token: str, fencing_token: int) ->
                                                   ensure_ascii=False),
                           created_at=now))
     db.delete(lease)
+    from services.collab_service import _publish_run_update
+    _publish_run_update(db, run, run.originator_id or "system")
     db.commit()
     return {"ok": True, "status": "cancelled"}
 

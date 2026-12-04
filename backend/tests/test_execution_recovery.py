@@ -17,6 +17,7 @@ class ExecutionRecoveryTests(unittest.TestCase):
     setUp = identity.TaskExecutionIdentityTests.setUp
     tearDown = identity.TaskExecutionIdentityTests.tearDown
     def test_expired_running_run_is_preserved_as_retryable_failure(self):
+        from models.declarative import ChangeLog
         self.run.status = "running"
         self.run.heartbeat_at = utcnow() - datetime.timedelta(minutes=10)
         self.run.started_at = self.run.heartbeat_at
@@ -30,6 +31,9 @@ class ExecutionRecoveryTests(unittest.TestCase):
         self.assertIn("中断", self.run.summary)
         self.assertEqual(self.item.status, "todo")
         self.assertEqual(self.db.query(WorkItemRunLease).count(), 0)
+        self.assertEqual(self.db.query(ChangeLog).filter_by(
+            resource_type="run", resource_id=str(self.run.id), action="update",
+        ).count(), 1)
         self.assertEqual(cs.recover_expired_runs(self.db), 0)
 
     def test_live_worker_is_not_recovered(self):

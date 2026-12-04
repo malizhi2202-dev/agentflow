@@ -119,6 +119,8 @@ def revoke(db, executor_id: str, owner_id: str) -> RuntimeExecutor:
                 event_type=event_type,
                 payload_json=json.dumps(payload, ensure_ascii=False), created_at=now,
             ))
+            from services.collab_service import _publish_run_update
+            _publish_run_update(db, run, run.originator_id or "system")
         db.commit()
         db.refresh(row)
     return row
