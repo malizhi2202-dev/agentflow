@@ -2,6 +2,8 @@
 
 > 固定范围：冻结 v1.1 的六域、23 个一级页；本表从现有 `App.tsx` 页面分发、页面调用与后端路由开始盘点。状态为“待实操”时不代表功能已完成。每页的按钮、菜单、表单与错误分支需在实操时逐条补入证据记录，不能只凭本表主入口通过就宣称整页通过。
 
+**当前验收状态（2026-12-04）**：本机代理与 GitHub CLI 已恢复；项目/任务的首批真实浏览器操作、任务执行生命周期和运行时事件权限专项已通过。23 页尚无一页完成全部操作与异常分支验收；全量 MySQL CI 仍有失败。下方带日期或运行链接的旧环境记录只保留排障历史，不代表当前阻塞。
+
 | 域 | 页面 / 当前组件 | 首批真实操作 | API 主入口 | 状态 |
 |---|---|---|---|---|
 | 协同交付 | 工作台 / `Workbench` | 待办打开、需求解析创建、跳转任务 | `/api/changes`、`/api/projects/{id}/parse` | 待实操 |
@@ -77,6 +79,8 @@
 - 2026-12-04 代理恢复后完成 `gh` 设备授权并推送 `codex/web-v11-completion`。首次真实 [GitHub CI](https://github.com/malizhi2202-dev/agentflow/actions/runs/47335092024) 启动了 Linux/MySQL，但测试包装器将 SQLAlchemy URL 用 `str()` 序列化，密码变为 `***`，后端测试大量报 MySQL 1045。已改为 `render_as_string(hide_password=False)` 并通过包装器本地单测；第二次 [CI](https://github.com/malizhi2202-dev/agentflow/actions/runs/47335814864) 正在跑后端全量测试，结果未确认。首次日志还确认 CI 缺 `redis-server`，工作流已补安装步骤，待新运行验证。
 - 独立 [真实任务 CI](https://github.com/malizhi2202-dev/agentflow/actions/runs/47341594317) 已通过：在临时 MySQL schema 与真实 HTTP 服务中创建工作区、项目、GitHub 资源、执行器、Agent 和两个任务；执行器使用确定性的 Codex 协议测试程序做出实际工作区改动。日志确认第一轮取消，重试成功且保留差异，daemon 崩溃后租约过期恢复并再次成功，脚本 10 项断言全部通过。该流程证明任务生命周期与持久化，不等同于真实外部 AI 模型推理或 23 页逐项浏览器验收。
 - [运行时同步专项 CI](https://github.com/malizhi2202-dev/agentflow/actions/runs/47342841709) 同时通过真实任务流程与隔离 MySQL 的运行时/执行器可见事件权限测试。Web 收到事件后现刷新注册表、执行器、Agent 可选运行时和会话观测，并绕过 5 秒 GET 缓存；前端类型检查与 94 个文件的 776 个单测通过。执行器撤销后的 SSE 直接输出测试已补，待下一轮 CI 核实。
+- [Web 项目与任务浏览器验收 CI](https://github.com/malizhi2202-dev/agentflow/actions/runs/47354304765) 已在 Ubuntu 24.04、Chromium、真实 Vite/FastAPI 和隔离 MySQL 上通过。页面实操创建项目与任务、打开任务详情、刷新读取项目关系、检查七种状态选项，并核对人工指派后 `runCount=0`；浏览器错误列表为空。该证据覆盖本表项目/任务页的这些操作，其他按钮、异常分支和其余 21 页仍待逐项实操。
+- [最近一轮完整四分片 MySQL CI](https://github.com/malizhi2202-dev/agentflow/actions/runs/47352120472) 已结束，合计 40 失败、12 错误、2 跳过。失败集中在群聊运行时资格与接力、部分 CLI/项目契约、并发任务锁及运行时模型发现；此结果不满足全量 CI 结束条件。后续分支 CI 仍在运行。
 - 首次完整单体 Linux/MySQL CI 跑完 2808 项，用时约 62 分钟，结果为 41 失败、46 错误、2 跳过。后端测试现按 211 个模块无重复分为 4 个隔离 MySQL job，首次分片约 17 分钟结束，发现缺失的冻结 BoolQ 文件、Pillow、`ffmpeg`、Redis 等依赖。补齐后第二轮 [四分片 CI](https://github.com/malizhi2202-dev/agentflow/actions/runs/47347735409) 合计仍有 43 失败、15 错误、2 跳过；其中 3 个图像/PDF 专项因 `pypdfium2` 缺失，依赖已补，仍待复验。群聊运行资格、部分旧 CLI/项目断言和少量并发测试需继续按最新需求核对，不能算 CI 通过。
 - 最近的 Web 同步与审批改动后，重新运行 `npx vitest run --reporter=dot --silent`：94 个文件、774 项通过；`npx tsc --noEmit`、`npm run build` 通过，`npx eslint src` 为 0 错误、2 条既有警告。后端近期修改的 Python 模块用 `pyflakes` 扫描无未定义名，仍未经过 MySQL 单测。本机代理 10808 和 MySQL 3307 均未监听，`gh` 仍未登录。
 - 后端环境：本机可找到的嵌入式 Python 缺 `unittest` 与 `fastapi`；未发现监听中的 MySQL 3306/3307。真实项目、任务、审批、运行和双会话同步仍为待实操，不以模拟测试替代。
