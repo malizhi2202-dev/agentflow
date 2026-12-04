@@ -417,7 +417,10 @@ class ProjectCliTests(unittest.TestCase):
         class Handler(BaseHTTPRequestHandler):
             def do_GET(self):
                 seen.append((self.command, self.path))
-                payload = {"projects": [{"id": 7, "name": "编译器"}], "total": 1}
+                if urlsplit(self.path).path == "/api/tasks/groups":
+                    payload = {"groups": [], "group_total": 0, "limit": 500, "offset": 0}
+                else:
+                    payload = {"projects": [{"id": 7, "name": "编译器"}], "total": 1}
                 body = json.dumps(payload, ensure_ascii=False).encode()
                 self.send_response(200)
                 self.send_header("Content-Type", "application/json")
@@ -442,8 +445,13 @@ class ProjectCliTests(unittest.TestCase):
         result = self.run_cli(server, "project", "status", "编译器", "paused", "--output", "json")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(json.loads(result.stdout)["planning_status"], "paused")
-        self.assertEqual(seen, [("GET", "/api/projects"),
-                                ("PUT", "/api/projects/7", {"planning_status": "paused"}, "42")])
+        self.assertEqual(seen[0], ("GET", "/api/projects"))
+        self.assertEqual(urlsplit(seen[1][1]).path, "/api/tasks/groups")
+        self.assertEqual(parse_qs(urlsplit(seen[1][1]).query), {
+            "group_by": ["project_status"], "include_archived": ["true"],
+            "limit": ["500"], "offset": ["0"],
+        })
+        self.assertEqual(seen[2], ("PUT", "/api/projects/7", {"planning_status": "paused"}, "42"))
 
     def test_update_maps_title_and_status_and_preserves_explicit_date_clear(self):
         seen = []
