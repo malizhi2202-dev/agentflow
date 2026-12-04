@@ -29,3 +29,9 @@ jobs:
           AGENTFLOW_TEST_DATABASE_URL: mysql+pymysql://root:ci-test-password@127.0.0.1:3306/mysql
           PYTHONPATH: backend:scripts/e2e
         run: python scripts/e2e/run_project_executor_cancel_acceptance.py
+      - name: Show isolated server logs on failure
+        if: failure()
+        run: |
+          for file in /tmp/agentflow-project-cancel-*/server.log /tmp/agentflow-project-cancel-*/daemon.log; do
+            if [ -f "$file" ]; then echo "=== $file"; tail -n 120 "$file"; fi
+          done

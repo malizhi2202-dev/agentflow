@@ -41,7 +41,8 @@ def disposable_mysql_url() -> str:
         _admin_engine.dispose()
         _admin_engine = None
         raise RuntimeError("Could not create disposable MySQL acceptance schema") from exc
-    _test_url = str(base_url.set(database=schema))
+    # str(URL) masks the password as ***; child servers need the real credential.
+    _test_url = base_url.set(database=schema).render_as_string(hide_password=False)
     os.environ["DATABASE_URL"] = _test_url
     atexit.register(_drop_schema, schema)
     return _test_url

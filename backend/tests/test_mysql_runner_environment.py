@@ -67,7 +67,7 @@ class MySQLRunnerEnvironmentTests(unittest.TestCase):
         self.assertIn(":ci-password@", child_urls[0])
 
     def test_acceptance_admin_connection_has_no_selected_schema(self):
-        source = "mysql+pymysql://test@127.0.0.1/production_schema"
+        source = "mysql+pymysql://test:acceptance-password@127.0.0.1/production_schema"
         admin_urls = []
         previous_admin_engine = mysql_acceptance_db._admin_engine
         previous_test_url = mysql_acceptance_db._test_url
@@ -84,6 +84,7 @@ class MySQLRunnerEnvironmentTests(unittest.TestCase):
                     patch.object(mysql_acceptance_db.atexit, "register"):
                 test_url = mysql_acceptance_db.disposable_mysql_url()
             self.assertTrue(make_url(test_url).database.startswith("af_test_"))
+            self.assertIn(":acceptance-password@", test_url)
             self.assertEqual(len(admin_urls), 1)
             self.assertEqual(admin_urls[0].database, "")
         finally:
