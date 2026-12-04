@@ -92,8 +92,7 @@ export default function MarkDoneForm({
       ))}
 
       <p className="page-note">
-        复核人：后端未接入（work_item 无 reviewer 列）——本表单只提示「{EVIDENCE_ADVISORY}」，
-        不伪造复核人输入框。
+        如需同伴复核，请在任务讨论中指定复核人。{EVIDENCE_ADVISORY}
       </p>
 
       <div className="toolbar" style={{ marginTop: 6 }}>

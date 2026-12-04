@@ -1,3 +1,5 @@
+import { createSyncEventSource } from '../lib/apiClient';
+
 export type GroupConnection = 'connecting' | 'live' | 'reconnecting' | 'polling';
 export interface GroupEvent {
   type: string;
@@ -31,7 +33,7 @@ export function subscribeGroupEvents(options: {
   const connect = () => {
     if (disposed) return;
     options.onState('connecting');
-    const stream = new EventSource(`/api/chat/groups/${options.conversationId}/events?workspace_id=${options.workspaceId}&since_id=${cursor}`);
+    const stream = createSyncEventSource(`/api/chat/groups/${options.conversationId}/events?workspace_id=${options.workspaceId}&since_id=${cursor}`);
     source = stream;
     stream.onopen = () => { if (!disposed && source === stream) { delay = 1000; options.onState('live'); } };
     for (const type of ['message.created', 'read.updated', 'attachment.deleted']) stream.addEventListener(type, raw => {

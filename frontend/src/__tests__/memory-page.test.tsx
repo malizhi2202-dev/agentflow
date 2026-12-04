@@ -275,7 +275,7 @@ describe('遗留小项', () => {
     fireEvent.click(screen.getByRole('tab', { name: '提案' }));
     await waitFor(() => expect(screen.getByText('已有可改面')).toBeInTheDocument());
     fireEvent.click(screen.getByLabelText('编辑可改面 agent-config'));
-    fireEvent.change(screen.getByLabelText('白名单路径（编辑）'), { target: { value: 'prompts/, docs/' } });
+    fireEvent.change(screen.getByLabelText('允许修改的路径（编辑）'), { target: { value: 'prompts/, docs/' } });
     fireEvent.click(screen.getByText('保存'));
     await waitFor(() => {
       const put = calls.find((c) => c.method === 'PUT' && c.url === '/api/rsi/surfaces/3');
@@ -299,7 +299,7 @@ describe('遗留小项', () => {
     await waitFor(() => expect(screen.getByText('新建可改面')).toBeInTheDocument());
     fireEvent.click(screen.getByText('新建可改面'));
     fireEvent.change(screen.getByLabelText('surface 名称'), { target: { value: 'agent-config' } });
-    fireEvent.change(screen.getByLabelText('白名单路径'), { target: { value: 'prompts/, skills/' } });
+    fireEvent.change(screen.getByLabelText('允许修改的路径'), { target: { value: 'prompts/, skills/' } });
     fireEvent.click(screen.getByText('创建'));
     await waitFor(() => {
       const post = calls.find((c) => c.method === 'POST' && c.url === '/api/rsi/surfaces');

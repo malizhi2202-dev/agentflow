@@ -1,246 +1,176 @@
-/* ═══════════════════════════════════════════
-   AgentFlow console · 开发操作台风格
-   借鉴 Linear + GitHub + VSCode
-   ═══════════════════════════════════════════ */
+/* ═══════════════════════════════════════════════════════════════════
+   AgentFlow v1.1 · Warm Alabaster Notion × 飞书高对比协作主题
+   严格对齐 .specs/ui-redesign-tri-platform/DESIGN-SYSTEM.md §2
+   WCAG AA/AAA 高对比度 + 旧版 CSS 变量全量平滑映射
+   ═══════════════════════════════════════════════════════════════════ */
 
 :root {
-  /* 背景 */
-  --bg-app:         #edf2fb;
-  --bg-sidebar:     #f7f8ff;
-  --bg-main:        #f3f6fc;
-  --bg-card:        #ffffff;
-  --bg-card-hover:  #f0f4ff;
-  --bg-input:       #ffffff;
-  --bg-tooltip:     #ffffff;
-  --bg-selected:    #eceeff;
-  --bg-panel:       #ffffff;
-  --bg:             var(--bg-main);
-  --bg-elevated:    var(--bg-card);
-  --color-bg:       var(--bg-main);
-  --color-elevated: var(--bg-card);
-  --surface:        var(--bg-card);
+  /* ── v1.1 核心暖白背景层次 ── */
+  --bg-canvas:      #efeee9;
+  --bg-sidebar:     #f9f8f5;
+  --bg-surface:     #ffffff;
+  --bg-hover:       #e7e4dc;
+  --bg-selected:    #e5eeff;
+  --bg-subtle:      #f4f3ee;
 
-  /* 主色 */
-  --blue:           #4f46e5;
-  --blue-hover:     #4338ca;
-  --blue-bg:        rgba(79,70,229,0.11);
-  --blue-border:    rgba(79,70,229,0.34);
-  --color-primary:  #4f46e5;
-  --color-primary-hover: #4338ca;
-  --color-info:     var(--blue);
+  /* ── v1.1 高对比度文字层次 ── */
+  --text-primary:   #141311;
+  --text-secondary: #3a3833;
+  --text-muted:     #59564e;
+  --text-subtle:    #6e6a61;
 
-  /* 语义 */
-  --green:          #087f68;
-  --green-bg:       rgba(8,127,104,0.10);
-  --red:            #cf3f57;
-  --red-bg:         rgba(207,63,87,0.10);
-  --color-danger:   var(--red);
-  --orange:         #a65a00;
-  --orange-bg:      rgba(206,128,24,0.13);
-  --color-warning:  var(--orange);
-  --color-success:  var(--green);
-  --purple:         #7c3aed;
-  --purple-bg:      rgba(124,58,237,0.10);
-  --teal:           #078b9a;
-  --teal-bg:        rgba(7,139,154,0.10);
-  --coral:          #e45d78;
-  --coral-bg:       rgba(228,93,120,0.11);
+  /* ── v1.1 边框层次 ── */
+  --border-subtle:  #e4e1d8;
+  --border-default: #d2cec3;
+  --border-strong:  #b4aea0;
+  --border-input:   #c5c0b4;
 
-  /* 文字 */
-  --text:           #172334;
-  --text-secondary: #35465c;
-  --text-muted:     #53647a;
-  --text-dim:       #5b6b80;
-  --text-primary:   var(--text);
-  --text-color:     var(--text);
+  /* ── v1.1 品牌与语义色（WCAG AA ≥ 5.9:1） ── */
+  --accent:         #1d4ed8;
+  --accent-hover:   #1e40af;
+  --accent-soft:    #e5eeff;
+  --accent-border:  #a8c5ff;
+  --ai-accent:      #5b21b6;
+  --ai-soft:        #efeafe;
+  --ai-border:      #c7b5fc;
+
+  --success:        #0b6e47;
+  --success-bg:     #dff4ea;
+  --warning:        #9a4e04;
+  --warning-bg:     #fdecd0;
+  --danger:         #b91c2e;
+  --danger-bg:      #fde2e6;
+  --info:           #0b5e75;
+  --info-bg:        #def4fa;
+
+  /* ── 旧版变量兼容映射（保证存量 42 页与 93 套测试零破版） ── */
+  --bg-app:         var(--bg-canvas);
+  --bg-main:        var(--bg-canvas);
+  --bg-card:        var(--bg-surface);
+  --bg-card-hover:  var(--bg-subtle);
+  --bg-input:       var(--bg-surface);
+  --bg-tooltip:     var(--bg-surface);
+  --bg-panel:       var(--bg-surface);
+  --bg-secondary:   var(--bg-subtle);
+  --bg:             var(--bg-canvas);
+  --bg-elevated:    var(--bg-surface);
+  --color-bg:       var(--bg-canvas);
+  --color-elevated: var(--bg-surface);
+  --surface:        var(--bg-surface);
+
+  --blue:           var(--accent);
+  --blue-hover:     var(--accent-hover);
+  --blue-bg:        var(--accent-soft);
+  --blue-border:    var(--accent-border);
+  --color-primary:  var(--accent);
+  --color-primary-hover: var(--accent-hover);
+  --color-info:     var(--info);
+
+  --green:          var(--success);
+  --green-bg:       var(--success-bg);
+  --red:            var(--danger);
+  --red-bg:         var(--danger-bg);
+  --color-danger:   var(--danger);
+  --orange:         var(--warning);
+  --orange-bg:      var(--warning-bg);
+  --color-warning:  var(--warning);
+  --color-success:  var(--success);
+  --purple:         var(--ai-accent);
+  --purple-bg:      var(--ai-soft);
+  --teal:           var(--info);
+  --teal-bg:        var(--info-bg);
+  --coral:          var(--danger);
+  --coral-bg:       var(--danger-bg);
+
+  --text:           var(--text-primary);
+  --text-dim:       var(--text-muted);
+  --text-color:     var(--text-primary);
   --text-weak:      var(--text-secondary);
-  --color-text:     var(--text);
-
-  /* 边框 */
-  --border:         #dbe2ef;
-  --border-strong:  #bdc9dc;
-  --border-weak:    var(--border);
-  --color-grid:     var(--border);
-  --border-normal:  var(--border-strong);
-  --color-border:   var(--border);
-  --color-surface:  var(--bg-card);
+  --color-text:     var(--text-primary);
   --color-text-secondary: var(--text-secondary);
   --color-text-dim: var(--text-muted);
 
-  /* 字体 */
-  --font:           -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --border:         var(--border-default);
+  --border-weak:    var(--border-subtle);
+  --border-normal:  var(--border-default);
+  --color-grid:     var(--border-subtle);
+  --color-border:   var(--border-default);
+  --color-surface:  var(--bg-surface);
+
+  /* ── 字体与排版 ── */
+  --font:           'Inter', 'IBM Plex Sans', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', -apple-system, sans-serif;
   --font-body:      var(--font);
   --font-display:   var(--font);
-  --font-mono:      'JetBrains Mono', 'Fira Code', monospace;
+  --font-mono:      'JetBrains Mono', 'SFMono-Regular', ui-monospace, monospace;
 
-  /* 间距 */
+  /* ── 4px 间距网格 ── */
   --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 20px; --s6: 24px; --s8: 32px; --s10: 40px;
 
-  /* 圆角 */
-  --r-sm: 4px; --r-md: 8px; --r-lg: 12px;
+  /* ── 圆角 ── */
+  --r-sm: 8px; --r-md: 10px; --r-lg: 12px; --r-xl: 14px;
   --radius-sm: var(--r-sm);
   --radius-md: var(--r-md);
 
-  /* 阴影 */
-  --shadow-sm: 0 2px 8px rgba(35,48,86,0.055);
-  --shadow-md: 0 16px 40px rgba(35,48,86,0.14);
+  /* ── 极轻暖阴影（无彩色发光） ── */
+  --shadow-xs: 0 1px 2px rgba(25, 23, 17, 0.04);
+  --shadow-sm: 0 2px 6px rgba(25, 23, 17, 0.05);
+  --shadow-md: 0 8px 24px rgba(25, 23, 17, 0.08);
 
-  /* 动效 */
-  --ease: cubic-bezier(0.16, 0, 0.2, 1);
-  --fast: 100ms; --normal: 200ms;
+  /* ── 动效 ── */
+  --ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --fast: 120ms;
+  --normal: 200ms;
   --duration-micro: var(--fast);
 
-  /* 拓扑画布 */
-  --bg-canvas: #e8edfa;
-  --node-glow-healthy: 0 0 6px rgba(92,184,120,0.3);
-  --node-glow-failed: 0 0 8px rgba(224,85,85,0.4);
-  --grid-dot: rgba(79,70,229,0.11);
+  /* ── 拓扑画布（暖灰点阵） ── */
+  --node-glow-healthy: 0 0 0 2px rgba(11, 110, 71, 0.22);
+  --node-glow-failed: 0 0 0 2px rgba(185, 28, 46, 0.28);
+  --grid-dot: rgba(90, 84, 72, 0.16);
 
-  /* ── Agent 管控面 (Control Plane) ── */
-  /* 状态指示灯 */
-  --cp-status-idle:    oklch(0.65 0.19 155);   /* 空闲 */
-  --cp-status-running: oklch(0.72 0.16 85);    /* 运行中 */
-  --cp-status-blocked: oklch(0.58 0.22 25);    /* 阻塞 */
-  --cp-status-dead:    oklch(0.55 0.01 260);   /* 死亡/离线 */
-  --cp-status-failed:  oklch(0.55 0.22 20);    /* 失败 */
-
-  /* 探针时间线 */
-  --cp-probe-pass: oklch(0.65 0.19 155);       /* 探针通过 */
-  --cp-probe-fail: oklch(0.58 0.22 25);        /* 探针失败 */
-
-  /* 修复级别 */
-  --cp-repair-safe:     oklch(0.65 0.19 155);   /* safe */
-  --cp-repair-caution:  oklch(0.72 0.16 85);    /* caution */
-  --cp-repair-dangerous: oklch(0.55 0.22 20);   /* dangerous */
-
-  /* 调度器 */
-  --cp-queue-pending:  oklch(0.72 0.16 85);     /* 排队中 */
-  --cp-queue-assigned: oklch(0.62 0.18 255);    /* 已分配 */
-
-  /* 详情面板 */
-  --cp-detail-width: 420px;
-  --cp-detail-bg: #f7f8ff;
+  /* ── Agent 管控面状态灯 ── */
+  --cp-healthy: #0b6e47;
+  --cp-degraded: #9a4e04;
+  --cp-offline: #b91c2e;
+  --cp-standby: #6e6a61;
 }
 
-/* ── 全局 ── */
-*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-html { font-size: 14px; -webkit-font-smoothing: antialiased; }
-body {
+* { box-sizing: border-box; }
+
+html, body {
   margin: 0;
-  background: var(--bg-app);
-  color: var(--text);
+  padding: 0;
+  background: var(--bg-canvas);
+  color: var(--text-primary);
   font-family: var(--font);
-  line-height: 1.5;
-}
-#root { width: 100vw; height: 100vh; }
-::selection { background: var(--blue-bg); }
-
-/* ── 滚动条 ── */
-::-webkit-scrollbar { width: 6px; height: 6px; }
-::-webkit-scrollbar-track { background: transparent; }
-::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 3px; }
-::-webkit-scrollbar-thumb:hover { background: var(--text-muted); }
-
-/* ── 动画 ── */
-@keyframes pulse-red { 0%,100%{box-shadow:0 0 0 0 rgba(224,85,85,0.3)} 50%{box-shadow:0 0 0 6px rgba(224,85,85,0)} }
-@keyframes spin { to{transform:rotate(360deg)} }
-@keyframes slide-in { from{opacity:0;transform:translateY(-4px)} to{opacity:1;transform:translateY(0)} }
-@keyframes dash-flow { to{stroke-dashoffset:-24} }
-
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: 0ms !important; transition-duration: 0ms !important; }
+  font-size: 13.5px;
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
 }
 
-/* ── 输入框 ── */
-input, select, textarea {
-  background: var(--bg-input);
-  border: 1px solid var(--border);
-  border-radius: var(--r-sm);
-  color: var(--text);
-  font-family: var(--font);
-  font-size: 13px;
-  padding: 6px 10px;
-  outline: none;
-  transition: border-color var(--fast);
+/* ── §10 极简文案与防大段文字工具类 ── */
+.cell-clamp,
+.line-clamp-1 {
+  display: -webkit-box;
+  -webkit-line-clamp: 1;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  word-break: break-word;
 }
-input:focus, select:focus, textarea:focus { border-color: var(--blue); }
-input::placeholder { color: var(--text-muted); }
-select { cursor: pointer; }
 
-/* ── 按钮 ── */
-.btn {
-  display: inline-flex; align-items: center; gap: 5px;
-  padding: 5px 12px; border-radius: var(--r-sm);
-  font-size: 12px; font-weight: 500;
-  border: 1px solid var(--border-strong); cursor: pointer;
-  background: var(--bg-card); color: var(--text-secondary);
-  transition: all var(--fast); white-space: nowrap; line-height: 1.4;
+.card-clamp-2,
+.line-clamp-2 {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  word-break: break-word;
 }
-.btn:hover { background: var(--bg-card-hover); color: var(--text); }
-.btn-primary { background: var(--color-primary); color: #fff; border-color: var(--color-primary); }
-.btn-primary:hover { background: var(--color-primary-hover); border-color: var(--color-primary-hover); }
-.btn-ghost { background: transparent; border-color: transparent; }
-.btn-ghost:hover { background: var(--bg-card); }
-.btn-sm { padding: 3px 8px; font-size: 11px; }
-.btn-xs { padding: 2px 6px; font-size: 10px; border-radius: 3px; }
 
-/* ── 标签 ── */
-.badge {
-  display: inline-flex; align-items: center; gap: 3px;
-  padding: 1px 6px; border-radius: 3px;
-  font-size: 10px; font-weight: 500; letter-spacing: 0.01em;
-}
-.badge-blue { background: var(--blue-bg); color: var(--blue); }
-.badge-green { background: var(--green-bg); color: var(--green); }
-.badge-red { background: var(--red-bg); color: var(--red); }
-.badge-orange { background: var(--orange-bg); color: var(--orange); }
-.badge-purple { background: var(--purple-bg); color: var(--purple); }
-
-/* ── 状态点 ── */
-.dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; flex-shrink: 0; }
-.dot-green { background: var(--green); }
-.dot-red { background: var(--red); }
-.dot-orange { background: var(--orange); }
-.dot-blue { background: var(--blue); }
-.dot-gray { background: var(--text-muted); }
-
-/* ── 卡片 ── */
-.card {
-  background: var(--bg-card);
-  border: 1px solid var(--border);
+.spec-fold {
+  border: 1px solid var(--border-subtle);
   border-radius: var(--r-md);
-  padding: var(--s4);
-  transition: background var(--fast), border-color var(--fast);
+  background: var(--bg-subtle);
+  padding: 8px 12px;
 }
-.card:hover { border-color: var(--border-strong); }
-.card-clickable { cursor: pointer; }
-.card-clickable:hover { background: var(--bg-card-hover); }
-
-/* ── 进度条 ── */
-.progress { height: 4px; background: var(--bg-input); border-radius: 2px; overflow: hidden; }
-.progress-fill { height: 100%; border-radius: 2px; transition: width 0.4s var(--ease); }
-
-/* ── 统计卡 ── */
-.stat {
-  background: var(--bg-card);
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
-  padding: var(--s3) var(--s4);
-  display: flex; flex-direction: column; gap: 2px;
-}
-.stat-value { font-size: 24px; font-weight: 700; line-height: 1.1; font-family: var(--font-mono); }
-.stat-label { font-size: 11px; color: var(--text-muted); font-weight: 500; text-transform: uppercase; letter-spacing: 0.04em; }
-.stat-sub { font-size: 11px; color: var(--text-muted); font-family: var(--font-mono); }
-
-/* ── Tab ── */
-.tab-bar { display: flex; border-bottom: 1px solid var(--border); margin-bottom: var(--s4); }
-.tab {
-  padding: 8px 16px; background: none; border: none; border-bottom: 2px solid transparent;
-  color: var(--text-muted); cursor: pointer; font-size: 13px; transition: all var(--fast);
-  margin-bottom: -1px;
-}
-.tab:hover { color: var(--text-secondary); }
-.tab.active { color: var(--text); border-bottom-color: var(--blue); font-weight: 600; }
-/* 二级子栏（v26-agent-ui · 能力 5 栏 / 设置 7 栏）：比顶层栏紧凑一档，对齐原型 .tabs.sub 规格 */
-.tab-bar.sub { margin-bottom: var(--s3); }
-.tab-bar.sub .tab { padding: 5px 11px; font-size: 12px; }

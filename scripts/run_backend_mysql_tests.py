@@ -24,6 +24,7 @@ def _child_environment(test_url: str, source: dict[str, str] | None = None) -> d
            if source.get(key)}
     env["DATABASE_URL"] = test_url
     env["AGENTFLOW_TEST_DATABASE_URL"] = test_url
+    env["ENCRYPTION_KEY"] = "test-key-for-ci-32bytes!!"
     return env
 
 

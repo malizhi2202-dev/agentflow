@@ -345,7 +345,7 @@ footer.doc-foot{border-top:1px solid var(--border);margin-top:var(--s10);padding
 }
 </style>
 </head>
-<body>
+<body><div style="margin:12px 16px;padding:10px 14px;border:1px solid #d97706;border-radius:8px;background:#fffbeb;color:#78350f;font:13px/1.5 system-ui"><b>历史版本提示 · 2026-12-04：</b>本页为 v24（2026-10-25）产品设计/旧原型文档。当前三端需求以 <a href="../ui-redesign-tri-platform/REQUIREMENTS.md">REQUIREMENTS v1.0</a> 和冻结 v1.1 原型为准；旧内容保留作历史参考。</div>
 
 <!-- ============ 图标精灵（线性风格，与产品同一套） ============ -->
 <svg class="sprite" aria-hidden="true"><defs>
@@ -1138,7 +1138,7 @@ footer.doc-foot{border-top:1px solid var(--border);margin-top:var(--s10);padding
     </ul>
     <p class="small muted"><b>与其他概念：</b>权限决定 §5.0 的模块可见性，并直接映射到 §7 的角色权限矩阵。</p>
 
-    <h3 id="s2-10a">2.10a 侧栏信息架构（6 个父级分组）<span class="chip ok">现行 · 已实施</span></h3>
+    <p class="proto-note"><b>历史 UI 口径提示（2026-12-04）：</b>本节是旧版 Web 侧栏六组信息架构；当前三端入口按 <a href="../ui-redesign-tri-platform/REQUIREMENTS.md">REQUIREMENTS v1.0</a> 的六个业务域与冻结 v1.1 原型执行。</p><h3 id="s2-10a">2.10a 侧栏信息架构（旧版 6 组）<span class="chip warn">历史口径 · R10-1 已取代</span></h3>
     <p class="q">本节回答：功能这么多，用户从侧栏怎么找到东西。</p>
     <p><b>口径（RULINGS R9-1，2026-10-24 用户令）</b>：侧栏按业务链分 <b>6 个父级分组</b>，组内顺序即使用顺序——<b>造 → 跑 → 一起干 → 沉淀 → 看 → 管</b>；原型 <span class="mono">nav-grp</span> 原先的「工作区 / 管理」两组口径<b>被本节取代</b>。</p>
     <table class="tbl compact">
@@ -1154,7 +1154,7 @@ footer.doc-foot{border-top:1px solid var(--border);margin-top:var(--s10);padding
     </table>
     <p class="tiny dim"><b>两条附带纪律</b>：① 分组只改<b>呈现</b>，不改路由与权限语义——组内条目 <span class="mono">id</span> 与既有 <span class="mono">View</span> 一一对应；② 「文档资料 · 原型」入口<b>仅平台管理员渲染</b>（原型含未实现面与内部口径，对业务使用者是误导源）。</p>
 
-    <h3 id="s2-11">2.11 小队 Squad 与团队 Team <span class="chip warn">v14 新增 · 2026-10-23 裁定（multica 方案）</span></h3>
+    <p class="proto-note"><b>历史实体/UI 口径提示（2026-12-04）：</b>本节记录 Team 与 Squad 分立的 v14 裁定，已由 R10-1 取代为新版统一 Team 用户入口。正文保留作旧数据/API 兼容背景；现行需求见 <a href="../ui-redesign-tri-platform/REQUIREMENTS.md">REQUIREMENTS v1.0</a>。</p><h3 id="s2-11">2.11 小队 Squad 与团队 Team <span class="chip warn">v14 新增 · 2026-10-23 裁定（multica 方案）</span></h3>
     <p class="q">本节回答：多个 Agent 与人「一起干活」在平台里到底是什么对象、能被谁指派、权限怎么算。这是<b>两层两词</b>——先把两层分清，再谈细节。</p>
     <div class="callout">
       <p><b>〔2026-10-23 用户裁定〕</b>画布与 workflows <b>不新增动态模式</b>，固定编排维持原样；<b>自动化编排执行</b>采纳 multica 方案 = <b>协作小队 Squad 一等实体 + leader 协议委派 + autopilot 式触发</b>。两层一词一义：<b>组织层 Team</b>（资源容器，D-S16 裁定 R2/R3 原样不变）· <b>执行层 Squad</b>（可被指派的一级目标）。</p>
@@ -3454,7 +3454,7 @@ edges:
     </div>
     <p class="tiny dim"><b>演示数据说明：</b>机器名、CLI 版本与模型清单为演示值；模型目录真实来源为运行时 <span class="mono">--list-models</span> 广告解析（离线刷新得空列表）。旧文档中「Agent 配 Provider / Base URL / API Key（<span class="mono">sk-***</span>）」的配置面已整体废除，探活改为可选的平台侧服务健康检查；LangGraph / LangChain / AutoGen / CrewAI 不再作为运行时表述——运行时只有成员机器上探测到的 AI 编码 CLI（本页）。<br><span class="tiny dim"><b>〔v21 · 2026-10-25 回填 · 部分实施〕</b><b>表单侧已改</b>：创建 Agent 不再收 Provider / API Key（v22，provider 由运行时推导，<span class="mono">api_key_encrypted</span> 落空串）。<b>但两处旧宇宙仍留在代码里</b>：① <span class="mono">backend/models/agent.py</span> 的 <span class="mono">SUPPORTED_RUNTIMES</span> <b>仍列 <span class="mono">langchain / langgraph / autogen / crewai</span></b>，且 <span class="mono">POST /api/agents</span> 的 runtime <b>默认值仍是 <span class="mono">"langgraph"</span></b>（<span class="mono">backend/routes/agents_api.py</span>）——与本节「不再作为运行时表述」直接冲突；② <span class="mono">agents.to_dict()</span> 仍回吐掩码后的 <span class="mono">api_key</span> 字段。<b>〔v23 结案（D8）〕两处均已清</b>：<span class="mono">SUPPORTED_RUNTIMES</span> 移除 langchain/langgraph/autogen/crewai（剩 hermes/dsh/codex/custom）；<span class="mono">POST /api/agents</span> 的 <span class="mono">runtime</span> <b>必填</b>（缺 400，不再默认 langgraph）；snapshot 迁移产物不再写死旧宇宙；存量行读侧不校验、写侧必填；to_dict 的掩码 api_key 字段保留为历史兼容读（值恒空/掩码）。</span>会话续跑、托管 MCP、Skill 注入三项能力差异在 <span class="mono">agents__new.html</span> 表单中实时联动。</p>
 
-    <h3 id="p29">6.29 小队中心 <span class="chip ok">已实施</span> <span class="chip ok">三包原型已建 · 形态基线</span></h3>
+    <p class="proto-note"><b>历史原型口径提示（2026-12-04）：</b>此页属于旧版 v24 原型，不作为当前团队界面规格；新版以冻结三端原型及 <a href="../ui-redesign-tri-platform/REQUIREMENTS.md">REQUIREMENTS v1.0</a> 为准。</p><h3 id="p29">6.29 小队中心 <span class="chip warn">旧版快照：曾标已实施</span> <span class="chip warn">历史原型 · R10-1 已取代</span></h3>
     <p class="tiny dim"><b>〔v21 · 2026-10-25 回填〕</b>已实施（<span class="mono">/api/squads</span> 真端点：成员 / 加成员 / 指派）。<b>时间线区块仍显式标「未接入」</b>——如实标注的缺口，非假实现。</p>
     <p class="proto-note"><span class="chip ok">原型基线</span>本节是 <b>2026-10-23 裁定的落点</b>：自动化编排执行<b>采纳 multica 方案</b>——<b>协作小队 Squad 升为可指派的一等实体 + leader 协议委派 + autopilot 式触发</b>；<b>画布与 workflows 不新增动态模式，固定编排维持原样</b>（§6.5 / §6.6 本节零改动，实测两节与上一版逐字一致）。页面<b>定名「小队中心」，URL <span class="mono">/teams</span>，双 tab 并列且不共享筛选器</b>：<b>「组织层 · 团队 Team」</b>（<span class="mono">tv-org</span> · 按 Owner 过滤）与<b>「执行编队 · 协作小队 Squad」</b>（<span class="mono">tv-sqd</span> · 按 leader 过滤）。<b>两 tab 一词一义、互不嵌套</b>：Team 不可被指派，Squad 不可拥有资源；<b>Team 与 Squad 之间无外键关系</b>——同一批 Agent 既被某 Team 拥有，也可被任意多个 Squad 选为成员，「拥有」与「一起干活」是两件事。<b>已落地三包原型（形态基线）</b>：<span class="mono">teams.html</span>（双 tab 列表 + 建团 / 建队两套表单 + 指派语义注）· <span class="mono">teams__agentflow.html</span>（组织详情八分区：成员四档 / 拥有资源五组 / 配额双形态 / Team ⟂ Domain / 审计边界 / 权限矩阵 / 相邻概念分工 / 危险区）· <span class="mono">squads__code-review.html</span>（小队详情八分区：leader / 成员池 / 协作指令 / 协作协议 / 协作时间线 / 自动化 / 沉淀与导出 / 危险区）；挂载面在 <span class="mono">board.html · board__af-*.html</span>（负责人位三轨指派 + 受理门注记）、<span class="mono">chat.html</span>（mention 与兜底唤醒）、<span class="mono">replay</span> 家族（leader 任务与 evaluated 记账）、<span class="mono">agent-detail.html</span> 家族（归档前置检查列「被哪些小队选为 leader」）、<span class="mono">audit.html#team-agentflow</span>（按队过滤深链）。<b>原型是演示假数据，后端 <span class="mono">grep team|squad</span> 仍 0 命中</b>（裁定⑧ 开发冻结）。</p>
 

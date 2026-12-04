@@ -8,20 +8,21 @@
 核心能力：Agent 编排（YAML ↔ 画布）、K8s 式管控（隔离域 / 自动路由 / 渐进扩容 / Reconcile 自愈）、
 工作流知识产物监控、对话中心、工具库与模板市场、RBAC + 审计。
 
-## 文档地图（先看这里 · 2026-10-23 v20 归并）
+## 文档地图（2026-12-04）
 
-**本仓有两层，别混**：**设计档**（`.specs/`，持续更新到 **v20**）与**代码**（基线 `4ac819bf`·2026-10-12，**落后设计约 6 轮**）。**产品应该是什么样 → 看设计档；代码现在有什么 → 看 `STATE.md` 现状表。**
+**按问题找唯一来源**：产品概念、三端 UI 基线、平台裁定、代码现状和实施建议各有归属。三端原型已冻结为 v1.1；实现进度以当前源码核验为准。
 
 | 想知道什么 | 打开哪一份 |
 |---|---|
-| 产品应该是什么样（唯一权威设计文本） | `.specs/product-design/PRODUCT-DESIGN.html` **v20** |
-| 界面形态（**127** 页可点原型） | `.specs/product-design/prototype/index.html` |
+| 最新三端需求、界面目标与冻结原型 | `.specs/ui-redesign-tri-platform/REQUIREMENTS.md`、`README.md`、`DESIGN-SYSTEM.md`、`prototype/index.html` |
+| 更广范围产品概念与旧版页面参考 | `.specs/product-design/PRODUCT-DESIGN.html`、`prototype/index.html`（旧版 127 页） |
 | **这句话现在还作数吗** | `.specs/platform-evolution/RULINGS.md`（现行口径单一事实源） |
-| 文档索引 / 审核台账 | `.specs/product-design/INDEX.md` |
+| 产品文档索引 / 审核台账 | `.specs/product-design/INDEX.md` |
+| 三端实现差距与建议波次 | `docs/fullstack-development-blueprint.md` |
 | 过审结论 / 议题状态 | `.specs/platform-evolution/ROADMAP.md` / `TOPICS.md` |
 | 跨会话状态 / 代码基线 | `STATE.md` |
 
-**归并纪律**：① 一条口径只活在一个地方（现行→`RULINGS.md`；设计→`PRODUCT-DESIGN`；界面→`prototype/`）。② 推翻 = 加 `⛔` 标记 + 指针，**不删原文**。③ 改设计先改 RULINGS 一行 → 再改主档 → 同批同步原型与术语表。④ 文档写「未实现」就是未实现，**不据文档反推代码**。
+**归并纪律**：① 现行平台裁定→`RULINGS.md`；一般产品概念→`PRODUCT-DESIGN`；三端新版需求→`.specs/ui-redesign-tri-platform/REQUIREMENTS.md`，详细视觉与交互→冻结目录；代码状态→源码 + `STATE.md`；实施差距→全栈蓝图。② 推翻 = 加 `⛔` 标记 + 指针，**不删原文**。③ 修改一般产品设计时按裁定先改 `RULINGS.md`、再改主档并同步原型；三端冻结基线需先遵守其解冻纪律。④ 文档写「未实现」须以代码核实，**不据设计目标反推代码已具备**。
 
 ## 代码布局
 

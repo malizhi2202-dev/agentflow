@@ -1,9 +1,11 @@
 import unittest
+from unittest.mock import patch
 
 from fastapi import HTTPException
 from models.agent import Agent
 from models.collab import WorkItem, WorkItemRun
 from models.human_approval import HumanApproval
+from models.declarative import ChangeLog
 from routes.human_approval_api import _approval_task_id
 from tests._auth_harness import AuthHarness
 
@@ -70,6 +72,28 @@ class HumanApprovalApiTests(AuthHarness, unittest.TestCase):
 
         self.assertEqual(response.status_code, 200, response.text)
         self.assertEqual(response.json()["approval"]["owner_id"], "bob")
+
+    def test_approval_changes_reach_only_the_owner_watch_stream(self):
+        created = self.client("bob").post(
+            f"/api/agents/{self.public_agent.id}/approval-request",
+            json={"form_data": {"action": "review"}},
+        )
+        self.assertEqual(created.status_code, 200, created.text)
+        approval_id = created.json()["approval"]["id"]
+        first = self.db.query(ChangeLog).filter_by(resource_type="approval", resource_id=str(approval_id)).one()
+        with patch("routes.watch_api.SessionLocal", self.Session):
+            owner_stream = self.client("bob").get(f"/api/watch?since={first.id - 1}&max_polls=0")
+            other_stream = self.client("alice").get(f"/api/watch?since={first.id - 1}&max_polls=0")
+        self.assertIn("event: approval:updated", owner_stream.text)
+        self.assertNotIn("event: approval:updated", other_stream.text)
+
+        responded = self.client("bob").post(
+            f"/api/approvals/{approval_id}/respond", json={"status": "approved"},
+        )
+        self.assertEqual(responded.status_code, 200, responded.text)
+        with patch("routes.watch_api.SessionLocal", self.Session):
+            after_response = self.client("bob").get(f"/api/watch?since={first.id}&max_polls=0")
+        self.assertIn("event: approval:updated", after_response.text)
 
     def test_admin_can_create_approval_for_private_agent_without_becoming_agent_owner(self):
         response = self.client("root").post(

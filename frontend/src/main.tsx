@@ -6,6 +6,7 @@ import './styles/tokens.css';
 import './styles/ui.css';
 import './styles/prototype.css';
 import './styles/visual-refresh.css';
+import './styles/tri-platform-shell.css';
 import './styles/teams.css';
 import './styles/project-tasks.css';
 import './styles/workspace-member-dialog.css';

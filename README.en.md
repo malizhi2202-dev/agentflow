@@ -5,20 +5,21 @@
 
 ---
 
-## 📚 Documentation Map (where the latest lives)
+## 📚 Documentation Map (2026-12-04)
 
-> This repo has **two layers**: a **design track** (actively updated, currently **v20 / 2026-10-23**) and the **code** (baseline `4ac819bf` / 2026-10-12, which **lags the design by ~6 rounds**). For *what the product should be*, read the design track; for *what the code actually has*, read `STATE.md`.
+> Product concepts, the latest three-platform UI target, platform rulings, and implementation status have separate sources. The three-platform UI redesign is frozen at v1.1; current implementation status comes from the workspace source and `STATE.md`.
 
 | You want to know | Open |
 |---|---|
-| **The product as designed** (single source of truth) | `.specs/product-design/PRODUCT-DESIGN.html` — **v20** |
-| **The UI** (**127** clickable prototype pages) | `.specs/product-design/prototype/index.html` |
+| **Latest Web / Desktop / Mobile requirements and UI target** | [Unified requirements v1.0](.specs/ui-redesign-tri-platform/REQUIREMENTS.md) · [Redesign index](.specs/ui-redesign-tri-platform/README.md) · [Frozen interactive prototype](.specs/ui-redesign-tri-platform/prototype/index.html) |
+| **Broader product concepts and legacy UI reference** | `.specs/product-design/PRODUCT-DESIGN.html` · [Legacy 127-page prototype](.specs/product-design/prototype/index.html) |
 | **Is this statement still valid?** | `.specs/platform-evolution/RULINGS.md` |
-| **Doc index & review ledger** | `.specs/product-design/INDEX.md` |
+| **Product doc index & review ledger** | `.specs/product-design/INDEX.md` |
+| **Three-platform implementation gaps and plan** | [Full-stack development blueprint](docs/fullstack-development-blueprint.md) |
 | Approved conclusions / topic states | `.specs/platform-evolution/ROADMAP.md` · `TOPICS.md` |
-| Code reality / freeze status | `STATE.md` (ruling ⑧: development frozen — docs & prototypes only) |
+| Current code / cross-session status | `STATE.md` and the source code; design targets are not proof of implementation |
 
-> ⚠ The "Core Advantages" and feature sections below describe the **code as it is today** (older version), not the design target. The two have drifted: see `PRODUCT-DESIGN.html` §1.6.0 (upgrade waves) and §1.6.7.
+> Feature sections below are a project overview. Check current source and the full-stack blueprint for implementation status.
 
 ![demo](./docs/assets/demo.gif)
 

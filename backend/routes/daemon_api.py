@@ -19,6 +19,11 @@ router = APIRouter()
 @router.post("/api/daemon/report")
 def daemon_report(payload: dict, request: Request,
                   x_daemon_token: str | None = Header(default=None, alias="X-Daemon-Token")):
+    if (request.headers.get("x-client-platform") or "").strip().lower() == "mobile":
+        raise HTTPException(
+            status_code=403,
+            detail="手机端不支持连接本机 CLI，请直接使用远端服务端运行时或在线桌面节点",
+        )
     expected = config.AF_DAEMON_TOKEN
     if not expected:
         raise HTTPException(status_code=503, detail="daemon 上报未启用：AF_DAEMON_TOKEN 未配置")

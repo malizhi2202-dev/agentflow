@@ -344,10 +344,13 @@ def _host_cli_options():
         "capabilities": ["local_cli_provider"],
         "status": "online",
         "last_seen": "",
-        "visibility": "private",
+        "visibility": "public",
+        "host_kind": "server_shared",
+        "shared_scope": "public",
+        "accepting": True,
         "bound_agents": 0,
         "mine": True,
-        "display_name": name,
+        "display_name": f"服务端共享 · {name}",
     } for index, (cli, name) in enumerate(options, start=1)]
 
 
@@ -359,9 +362,10 @@ def list_agent_runtime_options(request: Request):
     try:
         registered = runtime_registry.list_runtimes(db, viewer["id"])
         for row in registered:
-            row["source"] = "daemon_registry"
+            row["source"] = "server_shared" if row.get("host_kind") == "server_shared" else "daemon_registry"
         bound = {row["cli"]: row["bound_agents"] for row in registered}
-        local = _host_cli_options()
+        existing_shared_clis = {row["cli"] for row in registered if row.get("host_kind") == "server_shared"}
+        local = [row for row in _host_cli_options() if row["cli"] not in existing_shared_clis]
         for row in local:
             row["bound_agents"] = bound.get(row["cli"], 0)
         return {"runtimes": registered + local}
@@ -403,8 +407,35 @@ def rename_runtime(runtime_id: int, payload: dict, request: Request):
         db.close()
 
 
+def _reject_mobile_cli(request: Request) -> None:
+    if (request.headers.get("x-client-platform") or "").strip().lower() == "mobile":
+        raise HTTPException(
+            status_code=403,
+            detail="手机端不支持连接本机 CLI，请直接使用远端服务端运行时或在线桌面节点",
+        )
+
+
+@router.post("/api/runtimes/{runtime_id}/accepting")
+def set_runtime_accepting(runtime_id: int, payload: dict, request: Request):
+    viewer = request.state.user
+    body = payload if isinstance(payload, dict) else {}
+    if "accepting" not in body or not isinstance(body["accepting"], bool):
+        raise HTTPException(status_code=400, detail="缺布尔字段 accepting")
+    db = SessionLocal()
+    try:
+        return runtime_registry.set_accepting(
+            db, runtime_id, viewer["id"], body["accepting"],
+            is_admin=viewer.get("role") == "admin",
+        )
+    except runtime_registry.NotFound as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    finally:
+        db.close()
+
+
 @router.post("/api/runtimes/executors", status_code=status.HTTP_201_CREATED)
 def create_executor(payload: dict, request: Request, response: Response):
+    _reject_mobile_cli(request)
     viewer = request.state.user
     db = SessionLocal()
     try:
@@ -461,6 +492,7 @@ def revoke_executor(executor_id: str, request: Request):
 def executor_report(payload: dict, request: Request,
                     x_executor_id: str | None = Header(default=None, alias="X-Executor-ID"),
                     x_executor_token: str | None = Header(default=None, alias="X-Executor-Token")):
+    _reject_mobile_cli(request)
     db = SessionLocal()
     try:
         executor = executor_service.authenticate(db, x_executor_id, x_executor_token)

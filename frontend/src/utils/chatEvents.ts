@@ -1,4 +1,5 @@
 import { getActiveWorkspaceId } from '../lib/workspaceContext';
+import { createSyncEventSource } from '../lib/apiClient';
 
 const CHAT_LIFECYCLE_EVENTS = [
   'chat:message', 'chat:queued', 'chat:running', 'chat:stopping',
@@ -20,7 +21,7 @@ export function subscribeToChatEvents(
   if (typeof EventSource === 'undefined') return () => {};
   const workspaceId = getActiveWorkspaceId();
   const workspaceQuery = workspaceId === null ? '' : `?workspace_id=${workspaceId}`;
-  const source = new EventSource(`/api/chat/conversations/${conversationId}/events${workspaceQuery}`);
+  const source = createSyncEventSource(`/api/chat/conversations/${conversationId}/events${workspaceQuery}`);
   for (const type of CHAT_LIFECYCLE_EVENTS) {
     source.addEventListener(type, (rawEvent) => {
       try {

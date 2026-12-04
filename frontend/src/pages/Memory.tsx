@@ -641,8 +641,8 @@ function ProposalTab() {
                      onChange={(e) => setSurfaceNameNew(e.target.value)} />
             </div>
             <div style={{ flex: 1, minWidth: 180 }}>
-              <label htmlFor="sf-paths" style={labelStyle}>白名单路径前缀（逗号分隔）</label>
-              <input id="sf-paths" aria-label="白名单路径" style={inputStyle} value={surfacePaths}
+              <label htmlFor="sf-paths" style={labelStyle}>允许修改的路径前缀（逗号分隔）</label>
+              <input id="sf-paths" aria-label="允许修改的路径" style={inputStyle} value={surfacePaths}
                      onChange={(e) => setSurfacePaths(e.target.value)} />
             </div>
             <button className="btn btn-ghost btn-sm" disabled={!surfaceNameNew.trim()}
@@ -668,7 +668,7 @@ function ProposalTab() {
                   <td style={{ padding: '4px 6px', fontFamily: 'var(--font-mono)', fontSize: 11 }}>{sf.name}</td>
                   <td style={{ padding: '4px 6px', color: 'var(--text-muted)' }}>
                     {editingSurface === sf.id ? (
-                      <input aria-label="白名单路径（编辑）" style={inputStyle} value={editSurfacePaths}
+                      <input aria-label="允许修改的路径（编辑）" style={inputStyle} value={editSurfacePaths}
                              onChange={(e) => setEditSurfacePaths(e.target.value)} />
                     ) : (
                       sf.allow_edit.join(', ') || '（空）'
@@ -724,7 +724,7 @@ function ProposalTab() {
               </select>
             </div>
             <div>
-              <label htmlFor="p-target" style={labelStyle}>目标路径（须在可改面白名单内）</label>
+              <label htmlFor="p-target" style={labelStyle}>目标路径（须在允许修改的范围内）</label>
               <input id="p-target" aria-label="目标路径" style={inputStyle} value={target} onChange={(e) => setTarget(e.target.value)} />
             </div>
             <div>

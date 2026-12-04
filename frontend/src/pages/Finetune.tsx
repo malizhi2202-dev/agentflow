@@ -418,7 +418,7 @@ export default function Finetune() {
           </div>
           {preflight.reasons.map((reason) => <div key={reason} style={{ color: 'var(--text-secondary)', fontSize: 11.5, marginTop: 4 }}>{reason}</div>)}
           {preflight.prerequisites_met && <div style={{ color: 'var(--text-muted)', fontSize: 11.5, marginTop: 4 }}>
-            环境前置项满足；任务将进入本机队列并登记训练产物。训练完成后需部署候选模型端点，再运行三指标评测。
+            运行条件已满足。训练完成后，部署候选模型并运行三项指标评测。
           </div>}
         </>}
       </section>
@@ -676,7 +676,7 @@ export default function Finetune() {
                         .map((model) => <option key={model.id} value={model.id}>{model.name}</option>)}
                     </select>
                     <input aria-label={`已部署模型名称 ${b.id}`} className="input"
-                      placeholder="端点中的模型名称" maxLength={128}
+                      placeholder="已部署的模型名称" maxLength={128}
                       value={versionNames[b.id] || ''}
                       onChange={(event) => setVersionNames((current) => ({
                         ...current, [b.id]: event.target.value,
@@ -703,13 +703,13 @@ export default function Finetune() {
             <div className="toolbar">
               <strong>{model.name}</strong>
               <span className={`chip ${model.health === 'healthy' ? 'ok' : 'bad'}`}>
-                {model.health === 'healthy' ? '端点可用' : '端点未就绪'}
+                {model.health === 'healthy' ? '模型可用' : '模型未就绪'}
               </span>
               <span className="grow" />
               <span className="chip">{versions.length} 版本</span>
             </div>
             {versions.length === 0 && <p className="page-note" style={{ margin: '8px 0 0' }}>
-              尚无版本记录。首次切换时会先保存当前端点作为可回滚基线。
+              尚无版本记录。首次切换时会保存当前模型，以便需要时恢复。
             </p>}
             <div style={{ display: 'grid', gap: 7, marginTop: 8 }}>
               {versions.map((version) => <div key={version.id} style={{
@@ -726,7 +726,7 @@ export default function Finetune() {
                     </span>
                   </div>
                   <div className="page-note" style={{ margin: '3px 0 0' }}>
-                    {version.source_batch_id ? `批次 #${version.source_batch_id} · 基座 ${version.base_model}` : '当前端点切换前快照'}
+                    {version.source_batch_id ? `批次 #${version.source_batch_id} · 基座 ${version.base_model}` : '切换前的模型'}
                     {version.fingerprint ? ` · 指纹 ${version.fingerprint.slice(0, 12)}` : ''}
                     {version.metrics?.accuracy != null ? ` · 准确率 ${version.metrics.accuracy}%` : ''}
                     {version.metrics?.ece != null ? ` · ECE ${version.metrics.ece}` : ''}

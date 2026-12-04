@@ -2,10 +2,10 @@
  * v22-nav-groups 回归：侧栏按业务大类分组（父级标题 + 组内条目）。
  *
  * 覆盖点：
- * ① 7 个 `role="group"` 按顺序出现，`aria-label` = 组名；
+ * ① 冻结 v1.1 的 6 个 `role="group"` 按顺序出现；
  * ② 当前业务入口齐全，已退场的工作流/回放/独立集成不再出现；
- * ③ 治理组按权限过滤：member 只剩「审批」，admin 有「用户管理 / 审计日志」；
- * ④ 告警中心在「观测」组内，且未确认角标显示数量；
+ * ③ 治理项按权限过滤，审批属于协同交付；
+ * ④ 告警中心在「观测与系统治理」组内，且未确认角标显示数量；
  * ⑤ 折叠态（48px）隐藏组标题但保留全部条目（`aria-label` 可查）。
  */
 import { describe, it, expect, vi, afterEach } from 'vitest';
@@ -62,7 +62,7 @@ async function renderApp(role: 'admin' | 'member', extraPermissions: string[] = 
   mockApi(role, extraPermissions, unreadSummary, workspaceCreationDisabled);
   invalidateCache();
   const utils = render(<App />);
-  await waitFor(() => expect(screen.getAllByRole('group').length).toBe(7));
+  await waitFor(() => expect(screen.getAllByRole('group').length).toBe(6));
   return utils;
 }
 
@@ -101,10 +101,10 @@ describe('侧栏分组', () => {
     expect(screen.queryByRole('button', { name: '创建工作区' })).toBeNull();
   });
 
-  it('7 个父级分组按业务链顺序出现', async () => {
+  it('6 个父级分组按冻结 v1.1 顺序出现', async () => {
     await renderApp('admin');
     const labels = screen.getAllByRole('group').map(g => g.getAttribute('aria-label'));
-    expect(labels).toEqual(['工作区', '构建', '运行', '观测', '知识', '平台配置', '治理']);
+    expect(labels).toEqual(['协同交付', '项目与任务', '智能体与能力', '编排与执行', '模型与微调', '观测与系统治理']);
   });
 
   it('每个组的条目集合正确（分组不丢条目）', async () => {
@@ -113,26 +113,26 @@ describe('侧栏分组', () => {
     const names = (name: string) =>
       group(name).getAllByRole('button').map(b => b.getAttribute('aria-label'));
 
-    expect(names('构建')).toEqual(['Agent', '工具库']);
+    expect(names('智能体与能力')).toEqual(['Agent', '工具库', '知识库', '记忆中心']);
     // v26：侧栏「Agent 详情」二级入口已移除（列表点卡片即进详情），这里锁死不再回来
-    expect(names('构建')).not.toContain('Agent 详情');
-    expect(names('运行')).toEqual(['场景', 'Agent 管控', '自动化', '运行时']);
-    expect(names('工作区')).toEqual(['工作台', '项目', '任务', '任务状态', '收件箱', '团队', '💬 对话中心']);
+    expect(names('智能体与能力')).not.toContain('Agent 详情');
+    expect(names('编排与执行')).toEqual(['场景', '自动化', 'Agent 管控', '运行时']);
+    expect(names('协同交付')).toEqual(['工作台', '对话中心', '收件箱', '审批', '团队']);
+    expect(names('项目与任务')).toEqual(['项目', '任务', '任务状态']);
     // v27-A：「小队中心」独立页与 Teams·squads tab 是同实体双入口，侧栏项已删（功能并入 团队与小队）
-    expect(names('工作区')).not.toContain('小队中心');
-    expect(names('平台配置')).toEqual(['决策模型目录', '微调工厂']);
+    expect(names('协同交付')).not.toContain('小队中心');
+    expect(names('模型与微调')).toEqual(['决策模型目录', '微调工厂']);
     for (const label of ['工作流', '回放', '对外集成', '小队中心', '角色', '执行隔离', '环境参谋']) {
       expect(screen.queryByRole('button', { name: label })).toBeNull();
     }
-    expect(names('知识')).toEqual(['知识库', '记忆中心']);
-    expect(names('观测')).toEqual(['监控', '告警中心']);
-    expect(names('治理')).toEqual(['审批', '用户管理', '审计日志', '安全策略']);
+    expect(names('观测与系统治理')).toEqual(['监控', '告警中心', '用户管理', '审计日志', '安全策略']);
   });
 
-  it('治理组按权限过滤：member 只剩审批', async () => {
+  it('系统治理项按权限过滤，member 仍能看到协同审批', async () => {
     await renderApp('member');
-    const govern = within(screen.getByRole('group', { name: '治理' }));
-    expect(govern.getAllByRole('button').map(b => b.getAttribute('aria-label'))).toEqual(['审批']);
+    const govern = within(screen.getByRole('group', { name: '观测与系统治理' }));
+    expect(govern.getAllByRole('button').map(b => b.getAttribute('aria-label'))).toEqual(['告警中心']);
+    expect(within(screen.getByRole('group', { name: '协同交付' })).getByRole('button', { name: '审批' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '用户管理' })).toBeNull();
     expect(screen.queryByRole('button', { name: '审计日志' })).toBeNull();
     expect(screen.queryByRole('button', { name: '安全策略' })).toBeNull();
@@ -161,22 +161,22 @@ describe('侧栏分组', () => {
 
   it('告警中心落在观测组，且显示未确认角标', async () => {
     await renderApp('admin');
-    const alertsBtn = within(screen.getByRole('group', { name: '观测' }))
+    const alertsBtn = within(screen.getByRole('group', { name: '观测与系统治理' }))
       .getByRole('button', { name: '告警中心' });
     expect(alertsBtn.textContent).toContain('3');
   });
 
   it('折叠态隐藏组标题，但条目仍可通过 aria-label 定位', async () => {
     await renderApp('admin');
-    expect(screen.queryByText('构建')).not.toBeNull();
+    expect(screen.queryByText('智能体与能力')).not.toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /收起/ }));
-    await waitFor(() => expect(screen.queryByText('构建')).toBeNull());
+    await waitFor(() => expect(screen.queryByText('智能体与能力')).toBeNull());
     // 条目仍在（图标按钮，aria-label 不变）
     expect(screen.getByRole('button', { name: '用户管理' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '团队' })).toBeInTheDocument();
   });
 
-  it.each(['/home', '/detail', '/specs', '/runtime', '/workflow', '/roles', '/docs', '/templates'])(
+  it.each(['/detail', '/specs', '/runtime', '/workflow', '/roles', '/docs', '/templates'])(
     '旧入口 %s 不再挂载遗留页面，回落到项目页', async (path) => {
       window.history.replaceState({}, '', path);
       await renderApp('admin');

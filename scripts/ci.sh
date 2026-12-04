@@ -3,6 +3,7 @@
 # 用法：bash scripts/ci.sh [--with-coverage] [--with-e2e]
 # 退出码非 0 即失败；每步都打印真实命令与输出。
 set -uo pipefail
+export PYTHONIOENCODING=utf-8
 cd "$(dirname "$0")/.."
 ROOT="$(pwd)"
 # 解释器解析（v24-doc-refresh E-1）：旧版硬编码 `/tmp/afvenv2/bin/python`——那是 /tmp 下的
@@ -30,18 +31,18 @@ step() { echo; echo "===== $* ====="; }
 run() { echo "\$ $*"; "$@"; local rc=$?; [ $rc -ne 0 ] && fail=1; return $rc; }
 
 step "后端：pyflakes（未定义名）"
-run bash -c "cd backend && $PY -m pyflakes \$(git ls-files '*.py' | grep -v node_modules) 2>&1 | grep -E 'undefined name' && exit 1 || exit 0"
+run bash -c "set -o pipefail; $PY -m pyflakes \$(git ls-files '*.py') 2>&1 | grep -E 'undefined name' && exit 1 || exit 0"
 
 step "后端：全量单测（目标 0 失败）"
 if [ "$WITH_COV" = "1" ] && $PY -c "import coverage" 2>/dev/null; then
-  ( cd backend && ENCRYPTION_KEY=test-key-for-ci-32bytes!! $PY -m coverage run --source=. -m unittest discover -s tests >/tmp/ci-backend.log 2>&1
-    rc=$?; tail -3 /tmp/ci-backend.log
+  ( $PY scripts/run_backend_mysql_tests.py -m coverage run --source=. -m unittest discover -s tests >/tmp/ci-backend.log 2>&1
+    rc=$?; tail -3 /tmp/ci-backend.log; cd backend
     # coverage 的 include 相对 cwd 匹配，不能写前导 *（否则 No data to report）
     $PY -m coverage report --skip-covered --include='services/*,routes/*' | tail -12
     exit $rc )
   [ $? -ne 0 ] && fail=1
 else
-  ( cd backend && ENCRYPTION_KEY=test-key-for-ci-32bytes!! $PY -m unittest discover -s tests > /tmp/ci-backend.log 2>&1
+  ( $PY scripts/run_backend_mysql_tests.py -m unittest discover -s tests > /tmp/ci-backend.log 2>&1
     rc=$?; tail -3 /tmp/ci-backend.log; exit $rc )
   [ $? -ne 0 ] && fail=1
 fi
@@ -65,7 +66,10 @@ else
 fi
 
 step "原型对齐：缺失/部分页族必须为 0"
-run bash -c "python3 scripts/proto_parity_check.py --strict >/tmp/ci-parity.log 2>&1 || (cat /tmp/ci-parity.log; exit 1)"
+run bash -c "$PY scripts/proto_parity_check.py --strict >/tmp/ci-parity.log 2>&1 || (cat /tmp/ci-parity.log; exit 1)"
+
+step "冻结 v1.1 Web 导航对齐：6 组 23 页"
+run node scripts/check-v11-web-nav.mjs
 
 step "前端：生产构建"
 run bash -c "set -o pipefail; cd frontend && npm run build 2>&1 | tail -3"

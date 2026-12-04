@@ -23,6 +23,7 @@ from routes.admin_api import router as admin_router
 from routes.runtime_api import router as runtime_router
 from routes.daemon_api import router as daemon_router
 from routes.runtimes_api import router as runtimes_router
+from routes.sync_api import router as sync_router
 from routes.auth_api import router as auth_router
 from routes.public_config_api import router as public_config_router
 from routes.audit_api import router as audit_router
@@ -557,6 +558,14 @@ async def lifespan(app: FastAPI):
             _db.add(Domain(name="默认域", owner_id="admin"))
             _db.commit()
             print("[monitor] 默认域 '默认域' 已创建")
+        try:
+            from services import runtime_registry as _runtime_registry
+            shared_count = _runtime_registry.sync_server_shared_runtimes(_db)
+            if shared_count:
+                print(f"[runtimes] 已同步 {shared_count} 个服务端共享运行时")
+        except Exception as exc:  # noqa: BLE001 — optional host CLI probe cannot block startup
+            _db.rollback()
+            print(f"[runtimes] 服务端共享运行时同步跳过: {exc}")
     finally:
         _db.close()
     # 启动 runtime.jsonl 文件监控器（每 30s 增量导入运行时数据）
@@ -896,6 +905,7 @@ app.include_router(auth_router)
 app.include_router(public_config_router)
 app.include_router(daemon_router)      # v22 §6.28：daemon 上报（token 鉴权）
 app.include_router(runtimes_router)    # v22 §6.28：运行时注册表（会话鉴权）
+app.include_router(sync_router)        # v1.1 §11：独立同步服务端状态与多端握手
 app.include_router(audit_router)
 app.include_router(tools_router)
 app.include_router(workflows_router)
@@ -942,9 +952,10 @@ app.include_router(decision_router)
 
 # CORS 必须**最后**加（Starlette 的 add_middleware 头插 → 最后注册 = 最外层）：
 # 这样来源闸门/认证返回的 403/401 与预检响应都带 CORS 头（P0-3 AC-3.3）。
+_cors_origins = list(dict.fromkeys([CORS_ORIGIN, *config.CORS_ORIGINS]))
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[CORS_ORIGIN],
+    allow_origins=_cors_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

@@ -12,7 +12,7 @@
 from time_utils import utcnow
 import datetime
 
-from sqlalchemy import DateTime, Integer, String, Text
+from sqlalchemy import Boolean, DateTime, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from models import Base
@@ -41,6 +41,9 @@ class RuntimeRegistry(Base):
     executor_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
     owner_id: Mapped[str] = mapped_column(String(64), index=True, default="")
     visibility: Mapped[str] = mapped_column(String(16), default="private")
+    host_kind: Mapped[str] = mapped_column(String(24), nullable=False, default="local_cli", server_default="local_cli")
+    shared_scope: Mapped[str] = mapped_column(String(24), nullable=False, default="private", server_default="private")
+    accepting: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default="1")
     last_seen: Mapped[datetime.datetime] = mapped_column(DateTime, index=True, default=utcnow)
     created_at: Mapped[datetime.datetime] = mapped_column(DateTime, default=utcnow)
     updated_at: Mapped[datetime.datetime] = mapped_column(DateTime, default=utcnow)

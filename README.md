@@ -4,21 +4,22 @@
 
 ---
 
-## 文档地图（最新版在哪）
+## 文档地图（2026-12-04）
 
-> **本仓现在有两层**：**设计档**（持续更新，最新到 2026-10-23 v20）与**代码**（基线 `4ac819bf`·2026-10-12，**落后设计 6 轮**）。**判断「产品应该是什么样」看设计档，判断「代码现在有什么」看 STATE.md。**
+> 产品概念、最新三端界面目标、现行裁定和代码状态分别由不同文档负责。三端重设计已冻结 v1.1；当前实现进度以工作区源码及 `STATE.md` 为准。
 
 | 想知道什么 | 打开哪一份 |
 |---|---|
-| **产品应该是什么样**（唯一权威设计文本） | `.specs/product-design/PRODUCT-DESIGN.html` · **v20** |
-| **界面长什么样**（**127** 页可点原型） | `.specs/product-design/prototype/index.html` |
+| **最新版三端需求、界面与交互目标** | [统一需求 v1.0](.specs/ui-redesign-tri-platform/REQUIREMENTS.md) · [三端重设计文档入口](.specs/ui-redesign-tri-platform/README.md) · [冻结可交互原型](.specs/ui-redesign-tri-platform/prototype/index.html) |
+| **更广范围的产品概念与历史界面参考** | `.specs/product-design/PRODUCT-DESIGN.html` · [旧版 127 页原型](.specs/product-design/prototype/index.html) |
 | **这句话现在还作数吗**（现行口径总表） | `.specs/platform-evolution/RULINGS.md` |
-| **文档总索引 / 审核台账** | `.specs/product-design/INDEX.md` |
+| **产品文档索引 / 审核台账** | `.specs/product-design/INDEX.md` |
+| **三端代码差距与实施建议** | [全栈开发蓝图](docs/fullstack-development-blueprint.md) |
 | 过审结论台账 / 议题状态 | `.specs/platform-evolution/ROADMAP.md` · `TOPICS.md` |
-| 代码现状 / 待办 / 实施进度 | `STATE.md`（开发冻结已解除：波 0–5 已收口，波 6 在途） |
+| 代码现状 / 跨会话进度 | [STATE.md](STATE.md) 与实际源码；蓝图中的目标项不代表已实现 |
 | 竞品证据 | `.specs/COMPETITIVE-RESEARCH-2026-09-agent-harness.md` · `.specs/product-design/RECON-MULTICA-DOCS.md` |
 
-> ⚠ 下文「功能模块」描述的是**代码现状**（老版本），不是设计目标；两者差异与升级波次见 `PRODUCT-DESIGN.html` §1.6.0。
+> 下文功能介绍用于项目概览；具体实现状态以当前代码为准，三端重设计差距见全栈开发蓝图。
 
 ---
 
@@ -75,7 +76,7 @@ CLI 与浏览器在不同机器时，追加 `--callback-host <CLI 机器的私�
 - 运行时 Session 监控（Runtime 页）
 - 健康检查报告（Health 页）
 
-> 〔波 4/5/7 已落地 + 界面已挂载（`v20-ui-teams`）〕团队与小队（Team ⟂ Squad）侧栏「团队与小队」可管理：建团/状态/成员四档/转让/五类资产挂载释放/配额；小队建队/混编成员/归档 · 执行隔离契约（未实现档位即拒绝）· A2A M0 静态卡。
+> 〔截至 2026-12-04 的三端产品目标见 `.specs/ui-redesign-tri-platform/REQUIREMENTS.md` v1.0〕旧版代码/产品快照曾将 Team 与 Squad 作为独立实体；当前冻结的三端目标已统一用户可见的 Team 体验。旧功能与 API 的兼容/迁移状态应以实际源码和全栈蓝图核对，不代表新版界面已经接入。
 
 ### 🤖 Agent 编排
 - **YAML ↔ 画布双向同步**：编辑 YAML → 画布自动更新，拖拽画布 → YAML 自动更新

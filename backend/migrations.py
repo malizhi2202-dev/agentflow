@@ -4764,6 +4764,29 @@ def _down_m209_task_group_bindings(conn, dialect):
     conn.cursor().execute('DROP TABLE IF EXISTS task_group_bindings')
 
 
+def m210_sync_server_and_shared_runtimes(conn, dialect):
+    _require_mysql(dialect)
+    add_column_if_missing(
+        conn, dialect, "runtime_registry", "host_kind",
+        "VARCHAR(24) NOT NULL DEFAULT 'local_cli'",
+    )
+    add_column_if_missing(
+        conn, dialect, "runtime_registry", "shared_scope",
+        "VARCHAR(24) NOT NULL DEFAULT 'private'",
+    )
+    add_column_if_missing(
+        conn, dialect, "runtime_registry", "accepting",
+        "TINYINT(1) NOT NULL DEFAULT 1",
+    )
+
+
+def _down_m210_sync_server_and_shared_runtimes(conn, dialect):
+    _require_mysql(dialect)
+    drop_column_if_exists(conn, dialect, "runtime_registry", "accepting")
+    drop_column_if_exists(conn, dialect, "runtime_registry", "shared_scope")
+    drop_column_if_exists(conn, dialect, "runtime_registry", "host_kind")
+
+
 MIGRATIONS: list[Migration] = [
     ("001_agent_memories_domain_id", "agent_memories 增加 domain_id（域归属）", m001_agent_memories_domain_id),
     ("002_knowledge_sources_status_file_path", "knowledge_sources 增加 status/file_path", m002_knowledge_sources_status_file_path),
@@ -4979,6 +5002,7 @@ MIGRATIONS: list[Migration] = [
     ("207_group_decisions", "显式群决定及来源失效边界", m207_group_decisions),
     ("208_group_run_handoffs", "Agent明确协作与真人回复持久交接", m208_group_run_handoffs),
     ("209_task_group_bindings", "任务级群共享与成员范围", m209_task_group_bindings),
+    ("210_sync_server_and_shared_runtimes", "独立同步服务端共享运行时与接单控制", m210_sync_server_and_shared_runtimes),
 ]
 
 
@@ -5337,6 +5361,7 @@ DOWN: dict[str, Callable[[object, str], None]] = {
     "201_group_execution_scope": _down_201_group_execution_scope,
     "200_group_request_nodes": _down_200_group_request_nodes,
     "199_group_message_mention_all": _down_199_group_message_mention_all,
+    "210_sync_server_and_shared_runtimes": _down_m210_sync_server_and_shared_runtimes,
     "198_group_access_grants": _down_198_group_access_grants,
     "197_group_message_identity": _down_197_group_message_identity,
     "196_plugin_installation_lifecycle": _down_m196_plugin_installation_lifecycle,

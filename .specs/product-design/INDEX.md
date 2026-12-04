@@ -1,13 +1,14 @@
 # INDEX — 产品档 · 原型 · 证据档 统一索引与审核台账
 
-> **这是什么**：`.specs/` 里所有「产品设计」相关文档与 127 页原型的**一张总表**，回答「要改设计，先看哪一份」「这句话现在归谁管」。
-> **最新版**：`PRODUCT-DESIGN.html` **v24**（2026-10-25 · 4,277 行；v21/v22 代码实态回填 → v23 挂账结案回写 → v24 R25 残项清账批）· 原型 **127 页**（形态基线；v20 删 8 张无入口旧页）· 现行口径唯一事实源：`.specs/platform-evolution/RULINGS.md`
-> **代码基线**：`4ac819bf`（2026-10-12）之上已有 **89 个提交**（32 触及 `backend/`、18 触及 `frontend/`）——**代码不再落后于设计**：裁定⑧（开发冻结）已于 2026-10-24 解除，主档 §1.6.0 **波 0–7 全部落地**。本目录既有设计态也有代码实态回填；判断「代码有没有」**要**看 `STATE.md` 与代码本身，不能再说本目录全部为设计态。
+> **索引更新时间：2026-12-04。** 本索引保留 v1–v24 产品主档的历史台账；三端新版 UI 的最新统一需求为 [REQUIREMENTS.md v1.0](../ui-redesign-tri-platform/REQUIREMENTS.md)，目标基线见 [三端重设计入口](../ui-redesign-tri-platform/README.md) 与冻结原型。
+> **产品概念主档**：[`PRODUCT-DESIGN.html`](./PRODUCT-DESIGN.html) v24（2026-10-25）。**旧版界面原型**：[`prototype/`](./prototype/index.html)，127 页，仍可作历史产品页面参考，不再代表三端重设计的最新视觉与交互。
+> **代码事实**：以当前源码和 [`STATE.md`](../../STATE.md) 为准；代码基线、页数、测试数量等旧快照只描述各自记录时点，不能代表当前状态。
+> **现行平台裁定**：[`RULINGS.md`](../platform-evolution/RULINGS.md)。**三端重设计代码差距**：[`docs/fullstack-development-blueprint.md`](../../docs/fullstack-development-blueprint.md)。
 > **纪律**：本目录文档只增不改历史（历史保留纪律见 RULINGS §五）。**改设计 → 先改 RULINGS 一行 → 再改 PRODUCT-DESIGN → 最后同步原型**。
 
 ---
 
-## 〇、版本谱系（主档 v1 → v24）
+## 〇、历史版本谱系（主档 v1 → v24；截至 2026-10-25）
 
 | 版本 | 日期 | 一句话 | 关键内容 |
 |---|---|---|---|
@@ -33,18 +34,20 @@
 | **v23** | 10-25 | **挂账结案回写** | D1–D11 代码批落地后：§3.3 逐行结案注 · 波 0 判据改写（rollback 逃生门 + fix-forward 主纪律）· §6.28/6.30/6.31 结案 · 端点名订正 3 处 · 残项 R25-1…11 挂 RULINGS §五点五·二 |
 | **v24** | 10-25 | **R25 残项清账批**（change `v25-r25-clearance` · 四条人工裁定） | 全做 A+B+C · HMAC+token 双通道 · 全局总闸落表 · exec_ledgers 表挂起。迁移 032–037（总闸行/squad 形态族 FK RESTRICT/队列七列/automations 三列+signing_secret/mention_targets/im_bindings）· 治理三件（structure_rules 进门禁+词表 RULINGS §五点五·三之一 / HMAC 双通道 / 总闸短路）· `run_from_assignment` 指派开跑 · 前端四件（记忆列/规则版本只读 diff/金标集卡/指派确认层）。R25 结案表=§五点五·三；§3.3 行注逐条翻 v24；**真 MySQL 重放 pending=[] + 形状 9 项验收**；门禁 774 OK · tsc 0 · vitest 259 · parity exit 0 |
 
-> **v10 之后是否还有「定版」**：没有。v11–v23 为**逐轮增量**，最新即 v24；历史版本不保留快照（仅 v10 有冻结件），差异以版本链（主档页脚）为准。**v21/v22 不是新裁定轮**——它们是**「代码实态回填」**：只把文档里对代码现状的描述按实测改对，**没有改设计语义**；设计口径的分歧一律「挂账待裁定」，见 `.specs/v24-doc-refresh/` 与 `RULINGS.md` §五点五。**v24 版是裁定轮**——R25-1…11 已由四条人工裁定清账（RULINGS §五点五·三），change `v25-r25-clearance`。**v26 不是主档定版轮**——形态批（RULINGS §五点六 R26-1…4：侧栏二级入口移除 · 详情六栏 · 升格页平铺改子栏承载 · 11 条 v1 差异登记），主档只落 §5.4/§6.4 两处〔v26 实现注〕，版本保持 v24。
+> **本段只描述截至 2026-10-25 的产品主档版本谱系。** v11–v23 为逐轮增量，v24 为当时最新版本；三端 UI 后续基线见本索引顶部入口，不并入这段历史版本号。
 
-## 一、当前有效（改设计只看这三类）
+## 一、现行文档按职责查阅
 
 | 文档 | 角色 | 状态 | 何时更新 |
 |---|---|---|---|
-| `PRODUCT-DESIGN.html` | **产品主档**（唯一权威设计文本 · v24 · 4,277 行） | **现行** | 每次裁定/收口 |
-| `prototype/`（127 页 + `assets/`） | **界面形态基线**（可点可交互，非实现） | **现行** | 与主档同批 |
+| `../ui-redesign-tri-platform/DESIGN-SYSTEM.md` + `prototype/` | **三端重设计目标基线**（Web / Desktop / Mobile · v1.1） | **冻结** | 先按冻结清单解冻 |
+| `PRODUCT-DESIGN.html` | **更广范围的产品概念主档**（v24 · 2026-10-25） | **产品概念仍有效；三端视觉/交互以新版为准** | 新裁定按归并纪律更新 |
+| `prototype/`（127 页 + `assets/`） | **旧版产品界面原型**（可点可交互，非实现） | **历史参考** | 不作为三端新版基线 |
 | `.specs/platform-evolution/RULINGS.md` | **现行口径总表**（裁定/术语/已推翻清单；2026-10-25 扩为 190 行，§五点五 挂账 + 结案表（·一 D 批 / ·二 R25 / ·三 结案 / ·三之一 structure_rules 词表唯一定义）） | **现行** | 每新增一条裁定 |
 | `.specs/platform-evolution/ROADMAP.md` | 过审结论台账（第 1 轮 + 第 3–8 轮节） | **现行** | 每轮 ⑤ 通过后 |
 | `.specs/platform-evolution/TOPICS.md` | 议题状态账本（谁在哪轮、什么状态） | **现行** | 开轮 / 晋级 |
 | `.specs/platform-evolution/DICT-agent-resource-model.md` | 资源关联规则源（四型 / 三裁定 / 五问） | **现行** | §3.3 施工前 |
+| `../../docs/fullstack-development-blueprint.md` | 三端重设计的**代码差距与实施建议** | 随代码核验更新；目标项不等于已实现 |
 | `README.md` / `README.en.md` | 仓门面（启动 + 文档地图） | **现行** | 定位/入口变更 |
 | `CLAUDE.md` / `STATE.md` | 会话指令 / 跨会话状态 | **现行** | 每次会话 |
 
@@ -80,7 +83,7 @@
 | 6.6 工作流 | `workflows.html` | 6.25 环境参谋 | `env-advisor.html` |
 | 6.7 工具市场 | `tools.html` | 6.26 执行隔离 | `isolation.html` |
 | 6.8 对话中心 | `chat.html` | 6.27 对外集成 | `integration.html` |
-| 6.9 知识库 | `knowledge.html` | 6.29 **小队中心**（Team⟂Squad） | `teams.html` |
+| 6.9 知识库 | `knowledge.html` | 6.29 **历史小队中心**（旧版 Team⟂Squad） | `teams.html` |
 | 6.10 运行时监控 | `runtime.html` | 6.30 记忆中心 | `memory.html` |
 | 6.11 告警中心 | `alerts.html` | 6.31 自动化中心 | `automations.html` |
 | 6.12 监控仪表盘 | `metrics.html` | 实体关系全景 | `relations.html` |

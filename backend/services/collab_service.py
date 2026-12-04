@@ -219,6 +219,10 @@ def create_item(db: Session, creator: str, title: str, description: str = "",
         position=_top_position_for_status(db, status),
     )
     db.add(item)
+    db.flush()
+    from services import declarative
+    declarative.append_change(db, "task", str(item.id), creator, "create",
+                              payload={"id": item.id})
     if commit:
         db.commit()
         db.refresh(item)
@@ -367,6 +371,9 @@ def _change_status_locked(db: Session, item: WorkItem, user: str, new_status: st
         item.evidence_json = json.dumps(evidence, ensure_ascii=False)
     db.add(WorkItemStatusEvent(work_item_id=item.id, actor_id=user,
                                from_status=current, to_status=new_status))
+    from services import declarative
+    declarative.append_change(db, "task", str(item.id), user, "update",
+                              payload={"id": item.id})
     db.commit()
 
     # 缺证据完成：给负责人 / 订阅人一条「请补证据 + 同伴复核」提醒。
@@ -409,6 +416,9 @@ def finalize_run_and_task_review(db: Session, run: WorkItemRun, item: WorkItem,
     its terminal event; other outcomes commit the terminal run directly.
     """
     db.flush()
+    from services import declarative
+    declarative.append_change(db, "run", str(run.id), f"agent:{agent_id}", "update",
+                              payload={"id": run.id})
     db.refresh(item)
     from services.task_status_catalog import terminal_status_keys
     terminal_keys = terminal_status_keys(db, item.workspace_id)
@@ -436,6 +446,9 @@ def assign(db: Session, item: WorkItem, actor: str, kind: str, assignee_id: str)
     item.assignee_kind = kind
     item.assignee_id = assignee_id
     item.updated_at = _now()
+    from services import declarative
+    declarative.append_change(db, "task", str(item.id), actor, "update",
+                              payload={"id": item.id})
     db.commit()
     if kind == "member":
         subscribe(db, item, assignee_id, source="assignee")
@@ -453,6 +466,9 @@ def unassign(db: Session, item: WorkItem, actor: str) -> WorkItem:
     item.assignee_kind = None
     item.assignee_id = None
     item.updated_at = _now()
+    from services import declarative
+    declarative.append_change(db, "task", str(item.id), actor, "update",
+                              payload={"id": item.id})
     db.commit()
     notify(db, item, "unassigned", actor=actor, action_required=False,
            body="任务已取消指派")
@@ -1054,6 +1070,9 @@ def execute_queued_task_run(run_id: str, task_id: int, agent_id: int) -> None:
                                 run_id=run_id, worker_id=worker_id, acquired_at=_now()))
         from sqlalchemy.exc import IntegrityError
         try:
+            from services import declarative
+            declarative.append_change(db, "run", str(run.id), f"agent:{agent_id}", "update",
+                                      payload={"id": run.id})
             db.commit()
             lease_owned = True
         except IntegrityError:
@@ -1765,6 +1784,10 @@ def record_run(db: Session, item: WorkItem, run_id: str, status: str = "queued",
         finished_at=now if status in ("succeeded", "failed") else None,
     )
     db.add(run)
+    db.flush()
+    from services import declarative
+    declarative.append_change(db, "run", str(run.id), run.originator_id, "create",
+                              payload={"id": run.id})
     db.commit()
     db.refresh(run)
     if status == "failed":

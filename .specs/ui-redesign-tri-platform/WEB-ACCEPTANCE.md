@@ -1,0 +1,68 @@
+# Web 版操作与接口验收清单
+
+> 固定范围：冻结 v1.1 的六域、23 个一级页；本表从现有 `App.tsx` 页面分发、页面调用与后端路由开始盘点。状态为“待实操”时不代表功能已完成。每页的按钮、菜单、表单与错误分支需在实操时逐条补入证据记录，不能只凭本表主入口通过就宣称整页通过。
+
+| 域 | 页面 / 当前组件 | 首批真实操作 | API 主入口 | 状态 |
+|---|---|---|---|---|
+| 协同交付 | 工作台 / `Workbench` | 待办打开、需求解析创建、跳转任务 | `/api/changes`、`/api/projects/{id}/parse` | 待实操 |
+| 协同交付 | 对话中心 / `ConversationCenter` | 建会话、发消息、关联任务 | `/api/chat/*` | 待实操 |
+| 协同交付 | 收件箱 / `Inbox` | 读取、归档、恢复 | `/api/inbox/*` | 待实操 |
+| 协同交付 | 审批 / `ApprovalPage` | 列表、批准、拒绝 | `/api/approvals/*` | 待实操 |
+| 协同交付 | 团队 / `Teams` | 创建、成员、任务与资产操作 | `/api/teams/*` | 待实操 |
+| 项目与任务 | 项目 / `ProjectManager` | 创建、打开、修改项目 | `/api/projects/*` | 待实操 |
+| 项目与任务 | 任务 / `Tasks` | 创建、改派、状态、入队与详情 | `/api/tasks/*` | 待实操 |
+| 项目与任务 | 任务状态 / `TaskStatuses` | 状态目录与排序 | `/api/task-statuses/*` | 待实操 |
+| 智能体与能力 | Agent / `AgentBuilder` | 创建、配置、运行 | `/api/agents/*` | 待实操 |
+| 智能体与能力 | 工具库 / `ToolMarket` | 注册、详情、演示调用 | `/api/tools/*` | 待实操 |
+| 智能体与能力 | 知识库 / `KnowledgeBase` | 添加、挂载、权限读取 | `/api/agents/knowledge-sources/*`、`/api/agents/*` | 待实操 |
+| 智能体与能力 | 记忆中心 / `Memory` | 列表、详情、晋升/撤回 | `/api/rsi/memories/*`、`/api/rsi/reviews/*` | 待实操 |
+| 编排与执行 | 场景 / `OrchestrationListPage` | 创建、编辑、执行 | `/api/orchestration/*` | 待实操 |
+| 编排与执行 | 自动化 / `Automations` | 创建、启停、触发记录 | `/api/automations/*` | 待实操 |
+| 编排与执行 | Agent 管控 / `AgentControlPlane` | 状态、探针、控制操作 | `/api/control-plane/*` | 待实操 |
+| 编排与执行 | 运行时 / `Runtimes` | 列表、选择、接单开关 | `/api/runtimes/*` | 待实操 |
+| 模型与微调 | 决策模型目录 / `DecisionModels` | 登记、绑定、演练 | `/api/decision-models/*` | 待实操 |
+| 模型与微调 | 微调工厂 / `Finetune` | 数据源、批次、训练/评估 | `/api/decision-models/finetune/*` | 待实操 |
+| 观测与系统治理 | 监控 / `MonitoringDashboard` | 指标、会话、时间筛选 | `/api/metrics/*` | 待实操 |
+| 观测与系统治理 | 告警中心 / `AlertsPage` | 列表、确认、批量确认 | `/api/alerts/*` | 待实操 |
+| 观测与系统治理 | 用户管理 / `UserManagement` | 邀请、角色、停用 | `/api/auth/users/*` | 待实操 |
+| 观测与系统治理 | 审计日志 / `AuditLog` | 检索、筛选、详情 | `/api/audit/*` | 待实操 |
+| 观测与系统治理 | 安全策略 / `SecurityPage` | 读取、修改、权限拒绝 | `/api/admin/security-config` | 待实操 |
+
+## 跨页闭环
+
+### 项目与任务主链逐项核对（静态，待真实服务复验）
+
+| 页面动作 | Web 请求 | 后端入口 | 当前证据与待验 |
+|---|---|---|---|
+| 创建项目（可选 Git 仓库或执行器本地目录） | `POST /api/projects` | `projects_api.api_create_project` | 前后端载荷字段对应；创建中禁重复提交、失败保留表单；待真实 MySQL 行和刷新核对 |
+| 删除项目 | `DELETE /api/projects/{id}` | `projects_api` 删除路由 | 失败会在项目页显示错误；待权限、执行中拒绝和持久化核对 |
+| 创建任务 | `POST /api/tasks` | `tasks_api.create_task` | 前后端有入口；待实际创建、刷新和工作区隔离核对 |
+| 任务分派并开始 | `POST /api/tasks/{id}/assign`（`start: true`） | `tasks_api` 分派路由 | 前后端有入口；待队列、运行时执行、失败及重试结果核对 |
+
+### 跨会话事件发布核对（静态，待真实双会话复验）
+
+- 项目变更已写入 `change_log`，`/api/watch` 发项目事件；Web 项目页重新读取。
+- 审批创建与响应现与审批行同事务写入 `change_log`；账本读取和发送前均校验当前拥有者、工作区成员资格及关联任务可见性，发送 `approval:updated`；Web 审批页重新读取。已补后端隔离测试，但本机缺少后端依赖，尚未实际运行该测试。
+- 任务创建、状态变化、负责人变化现与任务行同事务写入 `change_log`；账本先限制为工作区成员，发送前再按任务当前 ACL 过滤，发送 `task:updated`。已补后端隔离测试，尚未在 MySQL 运行；批量编辑、评论、删除及团队指派等其他任务变化仍需覆盖。
+- 运行记录创建入队、内建执行器领取开始、正常完成现写入 `change_log`，按关联任务 ACL 发送 `run:updated`；已补隔离测试，尚未在 MySQL 运行。取消、失败、远端执行器等分支仍需逐一补发布点。
+- `runtime:updated`、`inbox:updated` 虽有前端订阅和 SSE 名称映射，当前未查到对应业务写入账本；不得记为同步通过，后续必须补齐真实发布点并实操。
+
+
+1. **真实数据**：在隔离工作区通过 UI 创建项目、任务、对话与审批相关对象；核对 API 响应、MySQL 行及刷新后仍可读取。
+2. **真实运行**：用当前可用运行时执行一个任务，记录队列、运行、结果、失败分支和任务详情反馈。运行时不可用须附服务状态证据。
+3. **同步**：在两个 Web 会话操作同一数据源，核对 `/api/watch` 事件与另一个会话的页面更新；重连后补取。
+4. **CI**：实际运行仓库可用的构建、测试或 CI 工作流，保存命令与结果；失败须修复或列出阻塞证据。
+
+### 2026-12-04 本地验证记录
+
+- 前端全量单测：`npx vitest run --reporter=dot --silent`，92 个文件、768 项通过（远端事件流修复前）；远端事件流相关 5 个文件、33 项随后通过。类型检查和 ESLint 通过，ESLint 仅有 2 条已有警告。界面文案门禁降至 0 处并通过。
+- 旧版原型脚本：`scripts/proto_parity_check.py --strict` 在 UTF-8 输出下通过；脚本比对 `.specs/product-design/prototype`，不代表冻结 v1.1 的逐页操作已验收。
+- 新版导航门禁：`node scripts/check-v11-web-nav.mjs` 通过，直接比对冻结原型 `app.js` 与 Web 侧栏的 6 组 23 页，并要求每页有渲染分支和本清单条目；已接入 GitHub CI 与 `scripts/ci.sh`。它验证入口覆盖，不代替页面操作和后端真实验收。
+- 仓库 CI 入口：本机 Git Bash 启动退出 `-1073741502`，未执行脚本内容。可独立运行的前端步骤已单独执行；后端单测和真实服务尚未通过。
+- 后续在提升权限环境中已实际运行 `scripts/ci.sh`：前端类型检查、ESLint（2 条警告）、文案门禁、单测、生产构建和 v1.1 导航门禁均执行；整体失败。后端原入口直接跑 `unittest` 产生 865 项中 23 失败、579 错误，主要包括缺隔离 MySQL、Windows 缺 `fcntl`、其他平台专属测试；旧原型脚本还因 Windows GBK 输出报错。已把 CI 后端入口改为隔离 MySQL 包装脚本、GitHub CI 增加 MySQL 服务，本地脚本统一解释器和 UTF-8；这些 CI 修改尚待 Linux CI 实跑。
+- 已在工作区建立 `backend/.venv` 并安装仓库后端依赖；经包装脚本复跑目标测试时，`127.0.0.1:3307` MySQL 连接被拒绝。Windows 系统 Python 可在提升权限环境运行，但后端依赖 Linux `fcntl`，因此此机仍不能完成真实后端验收。
+- 后端环境：本机可找到的嵌入式 Python 缺 `unittest` 与 `fastapi`；未发现监听中的 MySQL 3306/3307。真实项目、任务、审批、运行和双会话同步仍为待实操，不以模拟测试替代。
+
+## 完成定义
+
+逐页操作清单和接口清单须补全；每项有操作输入、响应/错误、页面反馈与数据库或事件证据。不能执行的项列明环境依赖和复现条件，不标为通过。只验收 Web；桌面原生壳与手机端实现不计入本目标。

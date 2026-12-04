@@ -234,7 +234,7 @@ export default function DecisionModels() {
                     </span>
                   </div>
                   <div className="page-note" style={{ margin: '3px 0 0' }}>
-                    {version.source_batch_id ? `微调批次 #${version.source_batch_id} · 基座 ${version.base_model}` : '原生产端点快照'}
+                    {version.source_batch_id ? `微调批次 #${version.source_batch_id} · 基座 ${version.base_model}` : '切换前的生产模型'}
                     {version.fingerprint ? ` · 数据 ${version.fingerprint.slice(0, 12)}` : ''}
                     {version.metrics?.accuracy != null ? ` · 准确率 ${version.metrics.accuracy}%` : ''}
                     {version.metrics?.ece != null ? ` · ECE ${version.metrics.ece}` : ''}

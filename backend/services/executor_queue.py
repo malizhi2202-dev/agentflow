@@ -350,6 +350,7 @@ def _runtime_for_agent(db, executor, agent):
         row = db.get(RuntimeRegistry, agent.runtime_registry_id)
         if (row and row.executor_id == executor.id and row.owner_id == executor.owner_id
                 and row.cli == agent.runtime
+                and getattr(row, "accepting", True) is not False
                 and runtime_registry._runtime_status(db, row) == "online"):
             return row
     return None

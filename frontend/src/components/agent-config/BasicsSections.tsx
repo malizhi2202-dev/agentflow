@@ -31,7 +31,7 @@ export function IdentitySection({ data, patch, isNew }: SectProps) {
     <Section
       id="sec1" no={1} title="标识"
       note="名称和描述可编辑；ID、状态、归属人与时间由系统记录。"
-      extra={<span className="chip">{isNew ? '新建 · 未落库' : 'ID ' + showValue(data.id)}</span>}
+      extra={<span className="chip">{isNew ? '尚未保存' : 'ID ' + showValue(data.id)}</span>}
     >
       <div style={F.grid2}>
         <div>

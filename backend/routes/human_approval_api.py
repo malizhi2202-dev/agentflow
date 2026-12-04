@@ -8,6 +8,7 @@ from database import get_db
 from models.agent import Agent
 from models.collab import WorkItemRun
 from models.human_approval import HumanApproval
+from services import declarative
 
 def _workspace_context(request: Request, db: Session = Depends(get_db)) -> None:
     user = get_current_user(request)
@@ -84,6 +85,9 @@ def create_approval_request(agent_id: int, payload: dict, request: Request, db: 
         form_data=payload.get("form_data", {}),
     )
     db.add(approval)
+    db.flush()
+    declarative.append_change(db, "approval", str(approval.id), owner_id, "create",
+                              payload={"id": approval.id})
     db.commit()
     db.refresh(approval)
     return {"ok": True, "approval": approval.to_dict()}
@@ -173,6 +177,8 @@ def respond_approval(approval_id: int, payload: dict, request: Request, db: Sess
     approval.status = response_status
     approval.response_data = payload.get("response_data", {})
     approval.resolved_at = utcnow()
+    declarative.append_change(db, "approval", str(approval.id), owner_id, "update",
+                              payload={"id": approval.id})
     db.commit()
     db.refresh(approval)
 

@@ -16,9 +16,11 @@ import json
 
 from fastapi import HTTPException, Request
 from sqlalchemy import Integer, String, and_, cast, func, or_
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 
 from models.declarative import ChangeLog, ResourceCondition
+from models.human_approval import HumanApproval
+from models.collab import WorkItem, WorkItemRun
 from models.project import Project, ProjectMember
 from models.workflow import Workflow
 from models.workspace import WorkspaceMember
@@ -131,7 +133,7 @@ def list_changes(db: Session, since: int = 0, limit: int = 100) -> tuple[list[di
 
 def list_visible_changes(db: Session, user: dict, since: int = 0,
                          limit: int = 100) -> tuple[list[dict], bool]:
-    """Return only workflow/project events for resources the current user can read.
+    """Return only events for resources the current user can read.
 
     The change ledger is global, so visibility must be applied before serializing
     payloads. Unknown resource kinds fail closed until they have an explicit ACL.
@@ -147,7 +149,21 @@ def list_visible_changes(db: Session, user: dict, since: int = 0,
         cast(Project.id, String).collate("utf8mb4_unicode_ci")
         == ChangeLog.resource_id.collate("utf8mb4_unicode_ci")
     )
-    q = db.query(ChangeLog).outerjoin(Workflow, workflow_join).outerjoin(Project, project_join)
+    approval_join = (
+        cast(HumanApproval.id, String).collate("utf8mb4_unicode_ci")
+        == ChangeLog.resource_id.collate("utf8mb4_unicode_ci")
+    )
+    task_join = (
+        cast(WorkItem.id, String).collate("utf8mb4_unicode_ci")
+        == ChangeLog.resource_id.collate("utf8mb4_unicode_ci")
+    )
+    run_join = (
+        cast(WorkItemRun.id, String).collate("utf8mb4_unicode_ci")
+        == ChangeLog.resource_id.collate("utf8mb4_unicode_ci")
+    )
+    q = (db.query(ChangeLog).outerjoin(Workflow, workflow_join)
+         .outerjoin(Project, project_join).outerjoin(HumanApproval, approval_join)
+         .outerjoin(WorkItem, task_join).outerjoin(WorkItemRun, run_join))
     user_id = str(user.get("id") or "")
     workflow_readable = ChangeLog.resource_type == "workflow"
     if user.get("role") != "admin":
@@ -186,7 +202,23 @@ def list_visible_changes(db: Session, user: dict, since: int = 0,
         current_snapshot_workspace_member,
         or_(snapshot_reader, user.get("role") == "admin"),
     )
-    q = q.filter(or_(workflow_readable, project_readable, deleted_project_readable))
+    approval_readable = and_(
+        ChangeLog.resource_type == "approval",
+        HumanApproval.owner_id == user_id,
+        HumanApproval.workspace_id.in_(workspace_ids),
+    )
+    task_readable = and_(
+        ChangeLog.resource_type == "task",
+        WorkItem.workspace_id.in_(workspace_ids),
+    )
+    run_task = aliased(WorkItem)
+    run_task_ids = db.query(run_task.id).filter(
+        run_task.id == WorkItemRun.work_item_id,
+        run_task.workspace_id.in_(workspace_ids),
+    )
+    run_readable = and_(ChangeLog.resource_type == "run", WorkItemRun.work_item_id.in_(run_task_ids))
+    q = q.filter(or_(workflow_readable, project_readable, deleted_project_readable,
+                     approval_readable, task_readable, run_readable))
     if since:
         q = q.filter(ChangeLog.id > since)
     rows = q.order_by(ChangeLog.id.asc()).limit(limit).all()
@@ -234,6 +266,50 @@ def can_view_change(db: Session, event: dict, user: dict) -> bool:
         from services.project_access import can_read_project
         project_viewer = {**user, "workspace_id": project.workspace_id}
         return can_read_project(db, project, project_viewer)
+    if resource_type == "approval":
+        approval = db.query(HumanApproval).filter(HumanApproval.id == int(resource_id)).first()
+        if not approval or str(approval.id) != resource_id or approval.owner_id != user.get("id"):
+            return False
+        if not db.query(WorkspaceMember.id).filter_by(
+            workspace_id=approval.workspace_id, user_id=user.get("id"),
+        ).first():
+            return False
+        if approval.task_id:
+            from routes.tasks_api import _visible
+            try:
+                _visible(db, {**user, "workspace_id": approval.workspace_id}, int(approval.task_id))
+            except (HTTPException, TypeError, ValueError):
+                return False
+        return True
+    if resource_type == "task":
+        task = db.query(WorkItem).filter(WorkItem.id == int(resource_id)).first()
+        if not task or str(task.id) != resource_id:
+            return False
+        if not db.query(WorkspaceMember.id).filter_by(
+            workspace_id=task.workspace_id, user_id=user.get("id"),
+        ).first():
+            return False
+        from routes.tasks_api import _visible
+        try:
+            _visible(db, {**user, "workspace_id": task.workspace_id}, task.id)
+        except HTTPException:
+            return False
+        return True
+    if resource_type == "run":
+        run = db.query(WorkItemRun).filter(WorkItemRun.id == int(resource_id)).first()
+        if not run or str(run.id) != resource_id:
+            return False
+        task = db.query(WorkItem).filter(WorkItem.id == run.work_item_id).first()
+        if not task or not db.query(WorkspaceMember.id).filter_by(
+            workspace_id=task.workspace_id, user_id=user.get("id"),
+        ).first():
+            return False
+        from routes.tasks_api import _visible
+        try:
+            _visible(db, {**user, "workspace_id": task.workspace_id}, task.id)
+        except HTTPException:
+            return False
+        return True
     return False
 
 

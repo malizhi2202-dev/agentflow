@@ -1,0 +1,10 @@
+{
+  "name": "AgentFlow",
+  "short_name": "AgentFlow",
+  "description": "多智能体协同与分布式运行控制平台（Web · 桌面 · 手机）",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#efeee9",
+  "theme_color": "#1d4ed8",
+  "icons": []
+}

@@ -317,7 +317,7 @@ export default function OrchestrationPage() {
       }}>
         <a href="/orchestration" style={{ fontSize: 11, color: 'var(--text-secondary)', textDecoration: 'none' }}>← 场景列表</a>
         <span style={{ fontFamily: "'JetBrains Mono', monospace", fontWeight: 600, fontSize: 14 }}>场景画布</span>
-        <span title="将鼠标移到连线端点，出现圆形拖动手柄后拖到新目标节点" style={{ fontSize: 10, color: 'var(--text-muted)' }}>重连：悬停端点后拖动圆点</span>
+        <span title="将鼠标移到连线末端，出现圆形拖动手柄后拖到新目标节点" style={{ fontSize: 10, color: 'var(--text-muted)' }}>重连：悬停连线末端后拖动圆点</span>
         <input
           style={{ width: 180, padding: '4px 10px', background: 'var(--bg-input)', border: '1px solid var(--border)', borderRadius: 'var(--r-sm)', color: 'var(--text)', fontSize: 12 }}
           value={orchName}

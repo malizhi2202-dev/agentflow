@@ -33,6 +33,8 @@ export default function ProjectManager({ onSelect }: Props) {
   const searchRequest = useRef(0);
   const [form, setForm] = useState({ name: '', requirement_raw: '', lead_kind: '', lead_id: '' });
   const [error, setError] = useState('');
+  const [creating, setCreating] = useState(false);
+  const creatingRef = useRef(false);
 
   useEffect(() => {
     void fetchProjects(); void fetchAgents();
@@ -106,6 +108,9 @@ export default function ProjectManager({ onSelect }: Props) {
     || (project.lead_kind === 'member' && project.lead_id === project.owner_id ? '我' : '未设置');
 
   const handleCreate = async () => {
+    if (creatingRef.current) return;
+    creatingRef.current = true;
+    setCreating(true);
     setError('');
     const code_resource = resourceDraft.type === 'github_repo' ? {
       type: 'github_repo', url: resourceDraft.url.trim(), ref: resourceDraft.ref.trim(),
@@ -121,12 +126,16 @@ export default function ProjectManager({ onSelect }: Props) {
         ...(code_resource ? { code_resource } : {}) });
     } catch (error: unknown) {
       setError(error instanceof Error ? error.message : '项目创建失败，请检查负责人选择和权限后重试。');
+      creatingRef.current = false;
+      setCreating(false);
       return;
     }
-    if (!project) { setError('项目创建失败，请检查负责人选择和权限后重试。'); return; }
+    if (!project) { setError('项目创建失败，请检查负责人选择和权限后重试。'); creatingRef.current = false; setCreating(false); return; }
     setShowCreate(false);
     setForm({ name: '', requirement_raw: '', lead_kind: '', lead_id: '' });
     setResourceDraft({ type: 'none', url: '', ref: '', default_branch_hint: '', executor_id: '', local_path: '', execution_mode: 'in_place' });
+    creatingRef.current = false;
+    setCreating(false);
   };
 
   const pagination = useClientPagination(projects, 20, searchTerm);
@@ -142,6 +151,7 @@ export default function ProjectManager({ onSelect }: Props) {
       <button type="button" className="btn btn-primary" onClick={() => setShowCreate(true)}><Plus size={15} /> 创建项目</button>
     </div>
     {searchError && <p className="form-error" role="alert">{searchError}</p>}
+    {!showCreate && error && <p className="form-error" role="alert">{error}</p>}
     {loading && projects.length === 0 && !searchTerm ? <p className="page-note" role="status">正在读取项目…</p> : searchLoading && serverSearchResults.length === 0 ? <p className="page-note" role="status">正在搜索项目…</p> : displayedProjects.length === 0 ? (
       <div className="list-empty" role="status">{searchTerm ? <>没有匹配的项目。<button type="button" className="btn btn-ghost btn-sm" onClick={() => { setSearch(''); setSearchPage(1); }}>清除搜索</button></> : <>还没有项目。<button type="button" className="btn btn-sm btn-primary" onClick={() => setShowCreate(true)}>创建第一个项目</button></>}</div>
     ) : <>
@@ -217,11 +227,19 @@ export default function ProjectManager({ onSelect }: Props) {
           </section>
         </div>
         {error && <p role="alert" className="form-error">{error}</p>}
-        <footer style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 20 }}><button type="button" className="btn btn-ghost" onClick={() => setShowCreate(false)}>取消</button><button type="button" className="btn btn-primary" disabled={!form.name.trim() || (form.lead_kind !== '' && !selectedLead)
+        <footer style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 20 }}><button type="button" className="btn btn-ghost" disabled={creating} onClick={() => setShowCreate(false)}>取消</button><button type="button" className="btn btn-primary" disabled={creating || !form.name.trim() || (form.lead_kind !== '' && !selectedLead)
           || (resourceDraft.type === 'github_repo' && !resourceDraft.url.trim())
-          || (resourceDraft.type === 'local_directory' && (!resourceDraft.executor_id || !resourceDraft.local_path.trim() || (resourceDraft.execution_mode === 'worktree' && !selectedExecutorSupportsWorktree)))} onClick={() => void handleCreate()}>创建项目</button></footer>
+          || (resourceDraft.type === 'local_directory' && (!resourceDraft.executor_id || !resourceDraft.local_path.trim() || (resourceDraft.execution_mode === 'worktree' && !selectedExecutorSupportsWorktree)))} onClick={() => void handleCreate()}>{creating ? '创建中…' : '创建项目'}</button></footer>
       </section>
     </div>}
-    {deleteId && <ConfirmDialog open title="确认删除" message="确定删除此项目？执行中的项目不可删除。" onConfirm={async () => { await deleteProject(deleteId); setDeleteId(null); }} onCancel={() => setDeleteId(null)} />}
+    {deleteId && <ConfirmDialog open title="确认删除" message="确定删除此项目？执行中的项目不可删除。" onConfirm={async () => {
+      try {
+        const deleted = await deleteProject(deleteId);
+        if (!deleted) setError('删除项目失败。请检查权限和项目状态后重试。');
+      } catch (cause) {
+        setError(cause instanceof Error ? cause.message : '删除项目失败，请重试。');
+      }
+      setDeleteId(null);
+    }} onCancel={() => setDeleteId(null)} />}
   </div>;
 }

@@ -1,5 +1,7 @@
 # DESIGN：AgentFlow 全站界面与原型重做
 
+> **版本状态（2026-12-04）**：本文件是 2026-10-28 的历史设计方向记录。当前三端界面需求以 [三端需求 v1.0](../ui-redesign-tri-platform/REQUIREMENTS.md) 和冻结 v1.1 原型为准；本文视觉方向、导航和 Team/Squad 描述不再作为现行 UI 依据。历史内容保留，不删除。
+
 - 日期：2026-10-28
 - 状态：用户已批准（2026-10-28）；进入设计基础批计划
 - 依据：本轮用户确认“全站所有页面”“原型也重画”“先定顶层规则，再决定分批”“专业冷静、更有未来感”；现行口径以 `../platform-evolution/RULINGS.md`、产品语义以 `../product-design/PRODUCT-DESIGN.html`、当前代码以 `../../STATE.md` 与源码为准。

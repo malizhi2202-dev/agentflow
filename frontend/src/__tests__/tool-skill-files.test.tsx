@@ -132,6 +132,15 @@ describe('技能文件包', () => {
     render(<ToolDetail tool={SKILL() as any} onBack={() => {}} onSave={() => {}} />);
     await waitFor(() => expect(screen.getByRole('alert').textContent).toMatch(/技能文件加载失败/));
   });
+
+  it('保存请求失败时保留编辑内容并显示错误，不误报已保存', async () => {
+    const onSave = vi.fn().mockRejectedValue(new Error('没有修改工具的权限'));
+    render(<ToolDetail tool={{ ...SKILL(), type: 'plugin', id: 9 } as any} onBack={() => {}} onSave={onSave} />);
+    fireEvent.click(screen.getByRole('button', { name: '保存' }));
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('没有修改工具的权限'));
+    expect(screen.queryByText('已保存')).toBeNull();
+    expect(screen.getByDisplayValue('bmad-prd')).toBeInTheDocument();
+  });
 });
 
 describe('工具库卡片', () => {

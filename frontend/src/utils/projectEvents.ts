@@ -1,3 +1,5 @@
+import { createSyncEventSource } from '../lib/apiClient';
+
 type ProjectUpdateListener = (projectId: number | null) => void;
 
 const WATCH_CURSOR_URL = '/api/watch/cursor';
@@ -52,7 +54,7 @@ export function subscribeToProjectUpdates(listener: ProjectUpdateListener): () =
 
     let current: EventSource;
     try {
-      current = new EventSource(`/api/watch?since=${cursor}&max_polls=600`);
+      current = createSyncEventSource(`/api/watch?since=${cursor}&max_polls=600`);
     } catch {
       scheduleRetry(false);
       return;

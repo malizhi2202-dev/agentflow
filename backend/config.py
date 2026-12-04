@@ -29,6 +29,9 @@ GROUP_ATTACHMENT_UPLOAD_ROOT: str = os.path.realpath(os.environ.get(
 GROUP_ATTACHMENT_MAX_BYTES: int = 100 * 1024 * 1024
 GROUP_ATTACHMENT_QUOTA_BYTES: int = int(os.environ.get("GROUP_ATTACHMENT_QUOTA_BYTES", str(1024 * 1024 * 1024)))
 CORS_ORIGIN: str = os.environ.get("CORS_ORIGIN", "http://localhost:5173")
+CORS_ORIGINS: list[str] = _env_list("CORS_ORIGINS")
+# 远端同步服务端托管共享运行时开关（默认开启：服务端已安装的 CLI 暴露为三端共享运行时）
+SERVER_SHARED_RUNTIMES_ENABLED: bool = _env_bool("SERVER_SHARED_RUNTIMES_ENABLED", default=True)
 PROJECT_ROOT: str = os.environ.get("PROJECT_ROOT", os.path.dirname(os.path.dirname(__file__)))
 MEMORY_UPLOAD_ROOT: str = os.path.realpath(os.environ.get(
     "MEMORY_UPLOAD_ROOT", os.path.join(os.path.dirname(__file__), "uploads", "project-memory")

@@ -30,6 +30,7 @@ lcov.info
 .specs/web-delivery-acceptance/evidence/T01/raw/
 .specs/web-delivery-acceptance/evidence/T01/local-runtime/
 .specs/web-delivery-acceptance/.venv-t01/
+backend/.venv/
 .specs/web-delivery-acceptance/evidence/T02-1/raw/
 .specs/web-delivery-acceptance/evidence/T02/raw/
 .specs/web-delivery-acceptance/evidence/T0[3-9]/raw/

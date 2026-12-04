@@ -1,7 +1,9 @@
 # STATE — 跨会话状态
 
 > 本文件记录当前进行中的工作与上次断点。**每次会话结束前更新**。
-> 最近更新：2026-11-30。当前批次、时间盒、冻结证据和下一步唯一见 `.specs/DELIVERY-STATUS.md`；完整目标见 `.specs/AGENTFLOW-DELIVERY-GOAL.md`，T09 单项状态见逐叶台账。
+> 最近更新：2026-12-04。当前批次、时间盒、冻结证据和下一步唯一见 `.specs/DELIVERY-STATUS.md`；完整目标见 `.specs/AGENTFLOW-DELIVERY-GOAL.md`，T09 单项状态见逐叶台账。
+
+- **2026-12-04 三端需求整合 v1.0**：以 12-03 冻结 v1.1 清单/原型为目标，新增 `.specs/ui-redesign-tri-platform/REQUIREMENTS.md`；RULINGS 增补现行三端口径并标记旧 Team/Squad 与导航规则已被取代。旧产品主档、127 页原型和 v28 UI 设计/计划均保留并加版本指针；冻结设计、原型四文件未改。当前未提交代码状态见全栈蓝图；**本轮只整理文档，未运行测试或浏览器验收**。
 
 - **2026-11-30 讨论每轮确认**：只读相关成员推荐、确认/拒绝继续、成员不跨轮沿用、简明汇总已实现并部署；隔离MySQL2/2、前端28/28及build通过。证据 `.specs/chat-discussion-consent/SUMMARY.md`；真实在线多Agent回答质量仍待验收。
 

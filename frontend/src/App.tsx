@@ -1,7 +1,13 @@
 import { lazy, Suspense, useState, useEffect } from 'react';
 import LoginPage from './pages/LoginPage';
 import CliAuthorization from './components/CliAuthorization';
-import { Users, Settings2, ChevronLeft, PanelLeft, Shield, FileSearch, AlertCircle, Wrench, Bot, Network, FolderKanban, BarChart3, MessageSquare, Radio, Bell, BookOpen, ListTodo, Inbox as InboxIcon, Brain, Timer, Boxes, LayoutDashboard, Plus, Tags, Mail, MessageSquareText } from 'lucide-react';
+import { Users, Settings2, ChevronLeft, PanelLeft, Shield, FileSearch, AlertCircle, Wrench, Bot, Network, FolderKanban, BarChart3, MessageSquare, Radio, Bell, BookOpen, ListTodo, Inbox as InboxIcon, Brain, Timer, Boxes, LayoutDashboard, Plus, Tags, Mail, MessageSquareText, Search, Cloud } from 'lucide-react';
+import CommandPalette from './components/shell/CommandPalette';
+import SyncServerModal from './components/shell/SyncServerModal';
+import { useSyncStore } from './stores/syncStore';
+import { subscribeToWebSync } from './utils/webSyncEvents';
+import { useCollab } from './stores/collab';
+import { useRuntimes } from './stores/runtimes';
 const UserManagement = lazy(() => import('./pages/UserManagement'));
 const Workbench = lazy(() => import('./pages/Workbench'));
 const AuditLog = lazy(() => import('./pages/AuditLog'));
@@ -75,59 +81,50 @@ function EmptyPerm() {
 type NavItem = { id: string; label: string; icon: React.ReactNode; perm?: string; adminOnly?: boolean; badge?: 'alerts' };
 type NavGroup = { key: string; title: string; items: NavItem[] };
 
-/**
- * 侧栏信息架构（v22-nav-groups）：父级标题 = 业务链的一段，组内顺序即使用顺序。
- * 阅读顺序：造（构建）→ 跑（运行）→ 一起干（协作）→ 沉淀（知识）→ 看（观测）→ 管（治理）。
- * `id` 与下方视图分发分支对应：分组只改变呈现，不改权限语义
- * （治理组两项仍由 `user:manage` / `audit:view` 过滤，`perm` 不填 = 登录即可见）。
- */
+/** 冻结 v1.1 Web IA：六个业务域、23 个一级页。权限仍由各页面和后端校验。 */
 const NAV_GROUPS: NavGroup[] = [
   {
-    key: 'workspace', title: '工作区', items: [
+    key: 'collaboration', title: '协同交付', items: [
       { id: 'home', label: '工作台', icon: <LayoutDashboard size={16} /> },
+      { id: 'chat', label: '对话中心', icon: <MessageSquare size={16} /> },
+      { id: 'inbox', label: '收件箱', icon: <InboxIcon size={16} /> },
+      { id: 'approvals', label: '审批', icon: <Shield size={16} /> },
+      { id: 'teams', label: '团队', icon: <Users size={16} /> },
+    ],
+  },
+  {
+    key: 'projects', title: '项目与任务', items: [
       { id: 'projects', label: '项目', icon: <FolderKanban size={16} /> },
       { id: 'tasks', label: '任务', icon: <ListTodo size={16} /> },
       { id: 'task-statuses', label: '任务状态', icon: <Tags size={16} /> },
-      { id: 'inbox', label: '收件箱', icon: <InboxIcon size={16} /> },
-      { id: 'teams', label: '团队', icon: <Users size={16} /> },
-      { id: 'chat', label: '💬 对话中心', icon: <MessageSquare size={16} /> },
     ],
   },
   {
-    key: 'build', title: '构建', items: [
+    key: 'capabilities', title: '智能体与能力', items: [
       { id: 'agents', label: 'Agent', icon: <Bot size={16} /> },
       { id: 'tools', label: '工具库', icon: <Wrench size={16} /> },
-    ],
-  },
-  {
-    key: 'run', title: '运行', items: [
-      { id: 'orchestration', label: '场景', icon: <Network size={16} /> },
-      { id: 'control-plane', label: 'Agent 管控', icon: <Radio size={16} /> },
-      { id: 'automations', label: '自动化', icon: <Timer size={16} /> },
-      { id: 'runtimes', label: '运行时', icon: <Boxes size={16} /> },
-    ],
-  },
-  {
-    key: 'observe', title: '观测', items: [
-      { id: 'monitor', label: '监控', icon: <BarChart3 size={16} />, adminOnly: true },
-      { id: 'alerts', label: '告警中心', icon: <Bell size={16} />, badge: 'alerts' },
-    ],
-  },
-  {
-    key: 'knowledge', title: '知识', items: [
       { id: 'knowledge', label: '知识库', icon: <BookOpen size={16} /> },
       { id: 'memory', label: '记忆中心', icon: <Brain size={16} /> },
     ],
   },
   {
-    key: 'settings', title: '平台配置', items: [
+    key: 'execution', title: '编排与执行', items: [
+      { id: 'orchestration', label: '场景', icon: <Network size={16} /> },
+      { id: 'automations', label: '自动化', icon: <Timer size={16} /> },
+      { id: 'control-plane', label: 'Agent 管控', icon: <Radio size={16} /> },
+      { id: 'runtimes', label: '运行时', icon: <Boxes size={16} /> },
+    ],
+  },
+  {
+    key: 'models', title: '模型与微调', items: [
       { id: 'decision-models', label: '决策模型目录', icon: <Brain size={16} /> },
       { id: 'finetune', label: '微调工厂', icon: <Wrench size={16} /> },
     ],
   },
   {
-    key: 'govern', title: '治理', items: [
-      { id: 'approvals', label: '审批', icon: <Shield size={16} /> },
+    key: 'governance', title: '观测与系统治理', items: [
+      { id: 'monitor', label: '监控', icon: <BarChart3 size={16} />, adminOnly: true },
+      { id: 'alerts', label: '告警中心', icon: <Bell size={16} />, badge: 'alerts' },
       { id: 'users', label: '用户管理', icon: <Shield size={16} />, perm: 'user:manage' },
       { id: 'audit', label: '审计日志', icon: <FileSearch size={16} />, perm: 'audit:view' },
       { id: 'security', label: '安全策略', icon: <Shield size={16} />, adminOnly: true },
@@ -155,6 +152,24 @@ export default function App() {
     return 'projects';
   };
   const [nav, setNav] = useState(getInitialNav);
+  const [commandOpen, setCommandOpen] = useState(false);
+  const [syncOpen, setSyncOpen] = useState(false);
+  const syncConnection = useSyncStore((state) => state.connection);
+  const syncServerUrl = useSyncStore((state) => state.serverUrl);
+  const refreshSyncStatus = useSyncStore((state) => state.refreshStatus);
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        setCommandOpen(true);
+      } else if (event.key === 'Escape') {
+        setCommandOpen(false);
+        setSyncOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
   const [onboardingConversationId, setOnboardingConversationId] = useState<number | null>(null);
   const [automationFocusId, setAutomationFocusId] = useState<number | null>(null);
   const [projectDetailId, setProjectDetailId] = useState<number | null>(null);
@@ -211,6 +226,28 @@ export default function App() {
       name: currentUser.name,
     });
   }, [currentUser?.id, currentUser?.email, currentUser?.name]);
+
+  useEffect(() => {
+    if (!currentUser) return;
+    void refreshSyncStatus();
+  }, [currentUser?.id, syncServerUrl, refreshSyncStatus]);
+
+  useEffect(() => {
+    if (!currentUser || !workspaceReady || activeWorkspaceId === null) return;
+    return subscribeToWebSync((type) => {
+      if (type === 'task:updated' || type === 'run:updated' || type === 'resync') {
+        void useCollab.getState().fetchTasks();
+      }
+      if (type === 'inbox:updated' || type === 'resync') {
+        const inbox = useCollab.getState();
+        void inbox.fetchInbox({ includeArchived: inbox.inboxIncludeArchived, offset: inbox.inboxOffset });
+      }
+      if (type === 'runtime:updated' || type === 'resync') {
+        void useRuntimes.getState().fetchAll();
+      }
+      window.dispatchEvent(new CustomEvent('agentflow:web-sync', { detail: { type } }));
+    });
+  }, [currentUser?.id, workspaceReady, activeWorkspaceId, syncServerUrl]);
 
   // 身份真相源：服务端会话（cookie）。挂载时问一次 /api/auth/me
   useEffect(() => {
@@ -497,15 +534,24 @@ export default function App() {
       return <AgentDetail key={agentDetail?.id || 'new-agent'} agent={agentDetail} onBack={() => { setAgentDetail(null); setAgentSaveError(null); setAgentAttachment(null); }} onSave={handleSaveAgent} onDelete={agentDetail.id ? handleDeleteAgent : undefined} saveError={agentSaveError} onOpenBoard={() => { setAgentDetail(null); setAgentAttachment(null); navigate('tasks'); }} />;
     }
     if (toolDetail) {
-      var handleSaveTool = function(data: any) {
-        if (data.id) {
-          fetch('/api/tools/' + data.id, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) }).then(function() { setToolDetail(null); });
-        } else {
-          fetch('/api/tools', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) }).then(function() { setToolDetail(null); });
+      var handleSaveTool = async function(data: any) {
+        const response = await fetch(data.id ? '/api/tools/' + data.id : '/api/tools', {
+          method: data.id ? 'PUT' : 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data),
+        });
+        if (!response.ok) {
+          const body = await response.json().catch(() => ({}));
+          throw new Error(body.detail || `保存工具失败 (${response.status})`);
         }
+        setToolDetail(null);
       };
-      var handleDeleteTool = function() {
-        if (toolDetail.id) { fetch('/api/tools/' + toolDetail.id, { method: 'DELETE' }).then(function() { setToolDetail(null); }); }
+      var handleDeleteTool = async function() {
+        if (!toolDetail.id) throw new Error('工具编号无效');
+        const response = await fetch('/api/tools/' + toolDetail.id, { method: 'DELETE' });
+        if (!response.ok) {
+          const body = await response.json().catch(() => ({}));
+          throw new Error(body.detail || `删除工具失败 (${response.status})`);
+        }
+        setToolDetail(null);
       };
       return <ToolDetail tool={toolDetail} onBack={() => setToolDetail(null)} onSave={handleSaveTool} onDelete={toolDetail.id ? handleDeleteTool : undefined} />;
     }
@@ -567,7 +613,7 @@ export default function App() {
       <ClientUsageReporter userId={currentUser.id} />
       {/* ── 左侧边栏 ── */}
       <aside className="app-sidebar" style={{
-        width: collapsed ? 48 : 200,
+        width: collapsed ? 48 : 236,
         background: 'var(--bg-sidebar)',
         borderRight: '1px solid var(--border)',
         display: 'flex', flexDirection: 'column',
@@ -697,10 +743,19 @@ export default function App() {
           crumb={PAGE_LABELS[nav] || (NAV_GROUPS.flatMap(g => g.items).find(i => i.id === nav)?.label ?? nav)}
           context={projectDetailId || agentDetail || toolDetail
             ? '详情' : undefined}
-          actions={<button type="button" className="btn btn-ghost btn-sm"
-            onClick={() => setFeedbackOpen(true)} aria-label="提交产品反馈">
-            <MessageSquareText size={15} /> 反馈
-          </button>}
+          actions={<>
+            <button type="button" className="cmdk-trigger" onClick={() => setCommandOpen(true)} aria-label="打开全局命令面板">
+              <Search size={14} /><span className="cmdk-label">搜索页面</span><span className="cmdk-kbd">⌘ K</span>
+            </button>
+            <button type="button" className="sync-status-pill" onClick={() => setSyncOpen(true)} aria-label="同步服务端连接配置">
+              <span className={`sync-dot ${syncConnection}`} /><Cloud size={14} />
+              <span>{syncConnection === 'online' ? '已同步' : syncConnection === 'connecting' ? '连接中' : '未连接'}</span>
+            </button>
+            <button type="button" className="btn btn-ghost btn-sm"
+              onClick={() => setFeedbackOpen(true)} aria-label="提交产品反馈">
+              <MessageSquareText size={15} /> 反馈
+            </button>
+          </>}
         />
         <div style={{ flex: 1, minHeight: 0, overflow: nav === 'chat' ? 'hidden' : 'auto', display: 'flex', flexDirection: 'column' }}>
           <ErrorBoundary><Suspense fallback={<div role="status" style={{ margin: 24, color: 'var(--text-muted)' }}>正在加载页面…</div>}>{renderContent()}</Suspense></ErrorBoundary>
@@ -723,6 +778,12 @@ export default function App() {
       {workspaceInvitationsOpen && <WorkspaceInvitationsDialog
         onClose={() => setWorkspaceInvitationsOpen(false)} onAccepted={acceptWorkspaceInvitation} />}
       {feedbackOpen && <FeedbackDialog workspaceId={activeWorkspaceId} onClose={() => setFeedbackOpen(false)} />}
+      <CommandPalette open={commandOpen}
+        items={NAV_GROUPS.flatMap((group) => group.items
+          .filter((item) => item.adminOnly ? isAdmin : (!item.perm || perm(item.perm)))
+          .map((item) => ({ id: item.id, label: item.label, group: group.title })))}
+        onClose={() => setCommandOpen(false)} onSelect={navigate} />
+      <SyncServerModal open={syncOpen} onClose={() => setSyncOpen(false)} />
     </div>
   );
 }

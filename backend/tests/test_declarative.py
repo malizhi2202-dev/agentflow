@@ -14,6 +14,7 @@ from fastapi import FastAPI, Request
 from fastapi.testclient import TestClient
 
 from models.declarative import ChangeLog, ResourceCondition
+from models.collab import WorkItem, WorkItemRun
 from models.workflow import Workflow
 from services import declarative as d
 from tests._mysql_harness import reset_mysql_test_engine
@@ -248,6 +249,43 @@ class TestWatchOwnerIsolation(AuthHarness, unittest.TestCase):
         self.assertEqual(response.status_code, 200, response.text)
         self.assertIn("alice-private", response.text)
         self.assertNotIn("bob-added-after-revoke", response.text)
+
+
+class TestTaskWatchIsolation(AuthHarness, unittest.TestCase):
+    users = [("root", "admin"), ("alice", "member"), ("bob", "member")]
+
+    def test_task_hint_is_visible_only_to_current_task_readers(self):
+        from routes import watch_api
+        task = WorkItem(title="private sync task", creator_id="bob", workspace_id=1)
+        self.db.add(task)
+        self.db.flush()
+        event = d.append_change(self.db, "task", str(task.id), "bob", "create",
+                                payload={"id": task.id})
+        self.db.commit()
+
+        with patch.object(watch_api, "SessionLocal", self.Session):
+            owner = self.client("bob").get(f"/api/watch?since={event.id - 1}&max_polls=0")
+            other = self.client("alice").get(f"/api/watch?since={event.id - 1}&max_polls=0")
+        self.assertIn("event: task:updated", owner.text)
+        self.assertNotIn("event: task:updated", other.text)
+
+    def test_run_hint_uses_the_linked_task_acl(self):
+        from routes import watch_api
+        task = WorkItem(title="private run task", creator_id="bob", workspace_id=1)
+        self.db.add(task)
+        self.db.flush()
+        run = WorkItemRun(work_item_id=task.id, run_id="watch-private-run", status="queued")
+        self.db.add(run)
+        self.db.flush()
+        event = d.append_change(self.db, "run", str(run.id), "bob", "create",
+                                payload={"id": run.id})
+        self.db.commit()
+
+        with patch.object(watch_api, "SessionLocal", self.Session):
+            owner = self.client("bob").get(f"/api/watch?since={event.id - 1}&max_polls=0")
+            other = self.client("alice").get(f"/api/watch?since={event.id - 1}&max_polls=0")
+        self.assertIn("event: run:updated", owner.text)
+        self.assertNotIn("event: run:updated", other.text)
 
 
 class TestProjectWatchIsolation(AuthHarness, unittest.TestCase):

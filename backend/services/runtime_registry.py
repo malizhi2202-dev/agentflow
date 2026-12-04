@@ -166,11 +166,12 @@ def report(db, owner_id: str, payload: dict, *, executor_id: str | None = None) 
 
 
 def list_runtimes(db, viewer_id: str) -> list[dict]:
-    """本人全部 + 任何 public（AC-4）。online/offline 读侧现算（D5）。"""
+    """本人全部 + 任何 public + 服务端托管共享运行时（AC-4 / §11）。online/offline 读侧现算（D5）。"""
     rows = (db.query(RuntimeRegistry)
             .filter((RuntimeRegistry.owner_id == viewer_id)
-                    | (RuntimeRegistry.visibility == "public"))
-            .order_by(RuntimeRegistry.machine_id.asc(), RuntimeRegistry.cli.asc())
+                    | (RuntimeRegistry.visibility == "public")
+                    | (RuntimeRegistry.host_kind == "server_shared"))
+            .order_by(RuntimeRegistry.host_kind.desc(), RuntimeRegistry.machine_id.asc(), RuntimeRegistry.cli.asc())
             .all())
     runtime_ids = [row.id for row in rows]
     bound_counts = dict(db.query(Agent.runtime_registry_id, func.count(Agent.id))
@@ -179,6 +180,9 @@ def list_runtimes(db, viewer_id: str) -> list[dict]:
     out = []
     for r in rows:
         models = _loads(r.models_json)
+        host_kind = getattr(r, "host_kind", None) or "local_cli"
+        shared_scope = getattr(r, "shared_scope", None) or ("public" if r.visibility == "public" else "private")
+        accepting = bool(getattr(r, "accepting", True))
         out.append({
             "id": r.id,
             "machine_id": r.machine_id,
@@ -194,15 +198,18 @@ def list_runtimes(db, viewer_id: str) -> list[dict]:
             "models": models,
             "models_error": r.models_error or "",
             "capabilities": _loads(r.capabilities_json),
-            "status": _runtime_status(db, r),
+            "status": "online" if host_kind == "server_shared" else _runtime_status(db, r),
             "last_seen": (_utc(r.last_seen) or _now()).isoformat(timespec="seconds") + "Z",
             "visibility": r.visibility or "private",
+            "host_kind": host_kind,
+            "shared_scope": shared_scope,
+            "accepting": accepting,
             "bound_agents": bound_counts.get(r.id, 0),
             "mine": r.owner_id == viewer_id,
             "executor_id": r.executor_id,
-            "executor_active": _executor_active(db, r.executor_id),
-            "task_execution_ready": _task_execution_ready(db, r),
-            "chat_execution_ready": chat_execution_ready(db, r),
+            "executor_active": True if host_kind == "server_shared" else _executor_active(db, r.executor_id),
+            "task_execution_ready": (accepting and host_kind == "server_shared") or _task_execution_ready(db, r),
+            "chat_execution_ready": (accepting and host_kind == "server_shared") or chat_execution_ready(db, r),
         })
     return out
 
@@ -336,3 +343,80 @@ def rename_runtime(db, runtime_id: int, viewer_id: str, custom_name: str,
         target.updated_at = now
     db.commit()
     return {"ok": True, "custom_name": name, "updated": len(targets)}
+
+
+def set_accepting(db, runtime_id: int, viewer_id: str, accepting: bool, *, is_admin: bool = False) -> dict:
+    """切换运行时是否接收新任务（暂停接单不中止在途 run）。"""
+    row = db.query(RuntimeRegistry).filter(RuntimeRegistry.id == runtime_id).first()
+    if row is None or (row.owner_id != viewer_id and not is_admin):
+        raise NotFound("运行时不存在")
+    row.accepting = bool(accepting)
+    row.updated_at = _now()
+    db.commit()
+    return {"ok": True, "id": row.id, "accepting": bool(row.accepting)}
+
+
+def sync_server_shared_runtimes(db) -> int:
+    """将远端同步服务端本机可用 CLI 注册为三端共享运行时（host_kind=server_shared）。"""
+    import os
+    import shutil
+
+    if not getattr(config, "SERVER_SHARED_RUNTIMES_ENABLED", True):
+        return 0
+    detected: list[tuple[str, str]] = []
+    dsh_bin = config.RSI_CLI_DSH_BIN
+    if dsh_bin and os.path.isfile(dsh_bin) and shutil.which(config.RSI_CLI_NODE or "node"):
+        detected.append(("dsh", "DSh"))
+    for cli, binary, label in (
+        ("codex", config.RSI_CLI_CODEX_BIN, "Codex"),
+        ("claude_code", config.RSI_CLI_CLAUDE_BIN, "Claude Code"),
+        ("hermes", config.RSI_CLI_HERMES_BIN, "Hermes"),
+    ):
+        executable = shutil.which(binary) if binary else None
+        if not executable and binary and os.path.isabs(binary) and os.access(binary, os.X_OK):
+            executable = binary
+        if executable:
+            detected.append((cli, label))
+    now = _now()
+    synced = 0
+    for cli, label in detected:
+        row = (
+            db.query(RuntimeRegistry)
+            .filter(
+                RuntimeRegistry.machine_id == "agentflow-server",
+                RuntimeRegistry.cli == cli,
+                RuntimeRegistry.protocol_family == "exec",
+                RuntimeRegistry.profile_key == "",
+            )
+            .first()
+        )
+        if row is None:
+            row = RuntimeRegistry(
+                machine_id="agentflow-server",
+                machine_name="远端同步服务端",
+                custom_name=f"服务端共享 · {label}",
+                cli=cli,
+                protocol_family="exec",
+                profile_key="",
+                source_file="server_shared",
+                capabilities_json=json.dumps(["server_shared", "task_execute_v1", "chat_execute_v1"]),
+                owner_id=config.AF_DAEMON_OWNER,
+                visibility="public",
+                host_kind="server_shared",
+                shared_scope="public",
+                accepting=True,
+                last_seen=now,
+                created_at=now,
+                updated_at=now,
+            )
+            db.add(row)
+        else:
+            row.host_kind = "server_shared"
+            row.shared_scope = "public"
+            row.visibility = "public"
+            row.last_seen = now
+            row.updated_at = now
+        synced += 1
+    if synced:
+        db.commit()
+    return synced

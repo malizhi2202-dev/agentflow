@@ -249,7 +249,7 @@ function QueueTab({ queue }: { queue: QueueItem[] }) {
       <div style={{ textAlign: 'center', padding: 60, color: 'var(--text-muted)' }}>
         <Clock size={32} style={{ opacity: 0.3, marginBottom: 12 }} />
         <p style={{ fontSize: 13, margin: 0 }}>调度队列为空</p>
-        <p style={{ fontSize: 11, margin: '4px 0' }}>暂无待调度或执行中的任务（队列落库，重启不清零）</p>
+        <p style={{ fontSize: 11, margin: '4px 0' }}>暂无待调度或执行中的任务</p>
       </div>
     );
   }
@@ -1153,7 +1153,7 @@ function DetailPanel({
             <span style={{ color: 'var(--green)' }}>✓ 已连接</span>
           </div>
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11 }}>
-            <span style={{ color: 'var(--text-secondary)' }}>API 端点</span>
+            <span style={{ color: 'var(--text-secondary)' }}>服务连接</span>
             <span style={{ color: 'var(--green)' }}>✓ 可达</span>
           </div>
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11 }}>

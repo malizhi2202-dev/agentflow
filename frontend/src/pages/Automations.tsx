@@ -748,7 +748,7 @@ export default function Automations({ onOpenTask, focusId, onFocusHandled }: Aut
           {/* ④ webhook */}
           <section className="panel" aria-label="webhook 触发器（④）">
             <div className="toolbar">
-              <span className="section-title">④ webhook 触发器 —— 载荷上限 · 幂等 · 遮蔽与 Rotate · 事件过滤 · 六步推断 · 响应语义</span>
+              <span className="section-title">④ Webhook 触发器 —— 请求限制 · 重复请求 · 密钥轮换 · 事件过滤 · 响应说明</span>
               <span className="chip mono">{webhookTriggers.length} 条</span>
               <span className="grow" />
               <span style={MUTED}>载荷 JSON ≤ {payloadLimit} 字节（{Math.round(payloadLimit / 1024)} KiB），超限 413</span>
@@ -823,7 +823,7 @@ export default function Automations({ onOpenTask, focusId, onFocusHandled }: Aut
                   <li>兜底 <code>webhook.received</code>（什么都没认出来，仍收、仍记账）</li>
                 </ol>
                 <p className="page-note">
-                  幂等：<code>Idempotency-Key</code> 命中已见键 → 200 duplicate，只留投递记录、不新建运行；
+                  重复请求：<code>Idempotency-Key</code> 使用已处理的值时返回 200 duplicate，不会再次运行；
                   <code>X-GitHub-Delivery</code> 另记一个去重键。<b>签名不符属「门」</b>，与业务失败分开显示。
                 </p>
               </div>
@@ -837,7 +837,7 @@ export default function Automations({ onOpenTask, focusId, onFocusHandled }: Aut
                     <tr><td><code>202</code> accepted</td><td>收下了并派生成运行；运行结果另在运行史里</td></tr>
                     <tr><td><code>200</code> skipped</td><td>规则在但这次不跑：触发器停用 / 规则暂停 / 熔断 / 归档</td></tr>
                     <tr><td><code>200</code> ignored</td><td>事件过滤未命中，看完就放下</td></tr>
-                    <tr><td><code>200</code> duplicate</td><td>幂等键命中，已有那次在账上</td></tr>
+                    <tr><td><code>200</code> duplicate</td><td>请求已处理，不会重复运行</td></tr>
                     <tr><td><code>400 / 401 / 404 / 413</code></td><td>技术性拒绝：非法 JSON / 签名不符 / token 失效 / 载荷超限</td></tr>
                   </tbody>
                 </table>

@@ -765,6 +765,18 @@ export default function Tasks({ onOpenTask = () => {}, workspaceId = null }: {
     : view === 'swimlane' ? setSwimlaneRefreshKey((key) => key + 1)
       : setBoardRefreshKey((key) => key + 1);
 
+  useEffect(() => {
+    const onSync = (event: Event) => {
+      const type = (event as CustomEvent<{ type?: string }>).detail?.type;
+      if (type !== 'task:updated' && type !== 'run:updated' && type !== 'resync') return;
+      setListRefreshKey((key) => key + 1);
+      setSwimlaneRefreshKey((key) => key + 1);
+      setBoardRefreshKey((key) => key + 1);
+    };
+    window.addEventListener('agentflow:web-sync', onSync);
+    return () => window.removeEventListener('agentflow:web-sync', onSync);
+  }, []);
+
   const beginBoardDrag = (event: DragEvent<HTMLElement>, task: Task, group: BoardGroup) => {
     if (!listGroupMoveUpdates(group) || boardDragBusy ||
         (group.kind !== 'status' && typeof task.revision !== 'number') || isUnavailableParentLane(group)) {

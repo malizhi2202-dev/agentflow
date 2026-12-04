@@ -79,7 +79,7 @@ export default function NewTaskForm({
 
   return (
     <section className="panel" aria-label="新建任务">
-      <p className="section-title">新建任务 · POST /api/tasks</p>
+      <p className="section-title">新建任务</p>
       <p className="page-note" style={{ marginBottom: 8 }}>
         新任务默认为待开始；创建后可在任务详情里修改状态和负责人。
       </p>
@@ -111,7 +111,7 @@ export default function NewTaskForm({
       <p className="page-note">
         负责人可空（空 = 未指派）。创建后若负责人 = Agent / 团队，弹「即将开跑谁」确认层——
         本项停在停车闸内，「开始」灰置、只登记（深链复用 board.html#md-assign-confirm，不复制第二套弹层）。
-        复核人 / 证据要求（done 需证据 + 同伴复核）后端未接入字段，本页只作提示。
+        完成任务时请提供成果证据；如需同伴复核，请在任务讨论中指定复核人。
       </p>
 
       <div className="toolbar" style={{ marginTop: 8 }}>
@@ -129,7 +129,7 @@ export default function NewTaskForm({
         <AssignConfirm
           parked
           busy={busy}
-          note="（新建流：负责人已随创建落库，这里只回答「要不要现在起跑」。）"
+          note="负责人已设置。请选择是否立即开始执行。"
           onStart={() => {
             // 停车闸内「开始」恒灰置不可达；留接线防复用场景静默
             if (onAssign) void onAssign(confirmTaskId, kind, assigneeId.trim(), true);

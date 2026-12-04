@@ -1,5 +1,7 @@
 # AgentFlow 全站 UI 重做：设计基础批 Implementation Plan
 
+> **版本状态（2026-12-04）**：本计划对应 2026-10-28 的历史设计批次，不是当前三端实施计划。现行需求以 [三端需求 v1.0](../ui-redesign-tri-platform/REQUIREMENTS.md) 与 [全栈开发蓝图](../../docs/fullstack-development-blueprint.md) 为准；保留原计划作为历史记录。
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** 为全站原型与真实界面重做建立可验证的设计规则、品牌方向、页面族对照和批次顺序，并交付首批代表页的新版可点击原型。

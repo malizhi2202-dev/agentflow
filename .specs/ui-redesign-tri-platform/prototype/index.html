@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AgentFlow · 三端界面重设计交互原型（Web / 桌面 / 手机）</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <!-- Prototype Studio Top Bar -->
+  <header class="studio-bar">
+    <div class="studio-brand">
+      <span class="logo-mark">AF</span>
+      <span>AgentFlow 界面重设计原型</span>
+      <span class="studio-badge">明亮清爽协作风 · Notion × 飞书</span>
+    </div>
+
+    <div class="platform-switcher" role="tablist" aria-label="切换端态">
+      <button class="platform-btn active" data-platform="web" role="tab" aria-selected="true">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+        Web 浏览器版
+      </button>
+      <button class="platform-btn" data-platform="desktop" role="tab" aria-selected="false">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+        桌面客户端版
+      </button>
+      <button class="platform-btn" data-platform="mobile" role="tab" aria-selected="false">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
+        手机移动端
+      </button>
+    </div>
+
+    <div class="studio-actions">
+      <button class="btn btn-sm" id="openCmdBtn" title="打开全局命令面板">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        快速跳转 <span class="kbd">⌘K</span>
+      </button>
+      <span class="studio-hint">所有数据均为可交互演示态</span>
+    </div>
+  </header>
+
+  <!-- Main Stage (renders Web / Desktop / Mobile shell dynamically) -->
+  <main id="stage" class="stage mode-web"></main>
+
+  <!-- Slide-over Drawer / Bottom Sheet Root -->
+  <div id="drawerRoot"></div>
+
+  <!-- Centered Modal Dialog Root -->
+  <div id="modalRoot"></div>
+
+  <!-- Anchored Popover / Mobile Action Sheet Root -->
+  <div id="popoverRoot"></div>
+
+  <!-- Command Palette Root -->
+  <div id="cmdRoot"></div>
+
+  <!-- Floating Contextual AI Assistant Root -->
+  <div id="fabAiRoot"></div>
+
+  <!-- Toast Root -->
+  <div id="toastRoot" class="toast-container"></div>
+
+  <script src="./app.js"></script>
+</body>
+</html>

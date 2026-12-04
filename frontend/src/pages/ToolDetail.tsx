@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { ArrowLeft, Save, Trash2, Download, Eye, ShieldAlert, Plus, X } from 'lucide-react';
+import { resolveApiUrl } from '../lib/apiClient';
 
 interface SkillFile { path: string; content: string; }
 
@@ -18,10 +19,12 @@ var emptyTool = function(): ToolData {
 
 export default function ToolDetail({ tool, onBack, onSave, onDelete }: {
   tool: ToolData | null; onBack: () => void;
-  onSave: (data: ToolData) => void; onDelete?: () => void;
+  onSave: (data: ToolData) => void | Promise<void>; onDelete?: () => void | Promise<void>;
 }) {
   var [data, setData] = useState<ToolData>(tool || emptyTool());
   var [saved, setSaved] = useState(false);
+  var [saving, setSaving] = useState(false);
+  var [operationError, setOperationError] = useState<string | null>(null);
   var [newPerm, setNewPerm] = useState('');
   var [showPreview, setShowPreview] = useState(true);
   // 技能文件包：列表接口只给 files_count，详情要按 id 再拉一次
@@ -58,7 +61,8 @@ export default function ToolDetail({ tool, onBack, onSave, onDelete }: {
     setData(Object.assign({}, data, { files_json: next }));
   };
 
-  var handleSave = function() {
+  var handleSave = async function() {
+    if (saving) return;
     var files: SkillFile[] = Array.isArray(data.files_json) ? data.files_json : [];
     if (data.type === 'skill') {
       // 只做格式预校验（与服务端同一口径的**早失败**，不是授权判断）
@@ -71,11 +75,27 @@ export default function ToolDetail({ tool, onBack, onSave, onDelete }: {
       }
     }
     setFilesError(null);
-    onSave(Object.assign({}, data, {
-      files_json: files.map(function(f) { return { path: (f.path || '').trim(), content: f.content || '' }; }),
-    }));
-    setSaved(true);
-    setTimeout(function() { setSaved(false); }, 1500);
+    setSaving(true);
+    setOperationError(null);
+    try {
+      await onSave(Object.assign({}, data, {
+        files_json: files.map(function(f) { return { path: (f.path || '').trim(), content: f.content || '' }; }),
+      }));
+      setSaved(true);
+      setTimeout(function() { setSaved(false); }, 1500);
+    } catch (error) {
+      setOperationError(error instanceof Error ? error.message : '保存工具失败');
+    } finally {
+      setSaving(false);
+    }
+  };
+  var handleDelete = async function() {
+    if (!onDelete || saving) return;
+    setSaving(true);
+    setOperationError(null);
+    try { await onDelete(); }
+    catch (error) { setOperationError(error instanceof Error ? error.message : '删除工具失败'); }
+    finally { setSaving(false); }
   };
   var removeFile = function(idx: number) {
     var files: SkillFile[] = Array.isArray(data.files_json) ? data.files_json.slice() : [];
@@ -119,6 +139,7 @@ export default function ToolDetail({ tool, onBack, onSave, onDelete }: {
         <button onClick={onBack} style={{ padding: 6, background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-secondary)' }}><ArrowLeft size={18} /></button>
         <h1 style={{ fontFamily: 'var(--font-display)', fontSize: 22, fontWeight: 600, margin: 0, flex: 1 }}>{isNew ? '创建工具' : data.name}</h1>
         {saved && <span style={{ fontSize: 11, color: 'var(--green)', padding: '4px 10px', background: 'var(--green-bg)', borderRadius: 4 }}>已保存</span>}
+        {operationError && <span role="alert" style={{ fontSize: 11, color: 'var(--color-danger)' }}>{operationError}</span>}
         {!isNew && <span style={{ fontSize: 10, padding: '3px 8px', borderRadius: 3, background: data.type === 'plugin' ? 'var(--blue-bg)' : data.type === 'skill' ? 'var(--green-bg)' : 'var(--purple-bg)', color: data.type === 'plugin' ? 'var(--blue)' : data.type === 'skill' ? 'var(--green)' : 'var(--purple)' }}>{data.type === 'plugin' ? 'Plugin' : data.type === 'skill' ? 'Skill' : 'MCP'}</span>}
       </div>
 
@@ -251,9 +272,9 @@ export default function ToolDetail({ tool, onBack, onSave, onDelete }: {
 
           {/* 按钮 */}
           <div style={{ display: 'flex', gap: 8 }}>
-            <button onClick={handleSave} style={{ padding: '10px 24px', background: 'var(--color-primary)', color: '#fff', border: 'none', borderRadius: 4, cursor: 'pointer', fontSize: 13, display: 'flex', alignItems: 'center', gap: 6 }}><Save size={14} /> 保存</button>
-            {!isNew && <a href={'/api/tools/' + data.id + '/demo'} target="_blank" style={{ padding: '10px 16px', background: 'var(--bg-card)', color: 'var(--text-secondary)', border: '1px solid var(--border)', borderRadius: 4, cursor: 'pointer', fontSize: 12, textDecoration: 'none', display: 'flex', alignItems: 'center', gap: 6 }}><Download size={14} /> 下载 Demo</a>}
-            {onDelete && <button onClick={onDelete} style={{ padding: '10px 16px', background: 'none', color: 'var(--color-danger)', border: '1px solid var(--color-danger)', borderRadius: 4, cursor: 'pointer', fontSize: 12, display: 'flex', alignItems: 'center', gap: 6, marginLeft: 'auto' }}><Trash2 size={14} /> 删除</button>}
+            <button onClick={() => void handleSave()} disabled={saving} style={{ padding: '10px 24px', background: 'var(--color-primary)', color: '#fff', border: 'none', borderRadius: 4, cursor: 'pointer', fontSize: 13, display: 'flex', alignItems: 'center', gap: 6 }}><Save size={14} /> {saving ? '保存中…' : '保存'}</button>
+            {!isNew && <a href={resolveApiUrl('/api/tools/' + data.id + '/demo')} target="_blank" rel="noreferrer" style={{ padding: '10px 16px', background: 'var(--bg-card)', color: 'var(--text-secondary)', border: '1px solid var(--border)', borderRadius: 4, cursor: 'pointer', fontSize: 12, textDecoration: 'none', display: 'flex', alignItems: 'center', gap: 6 }}><Download size={14} /> 下载 Demo</a>}
+            {onDelete && <button onClick={() => void handleDelete()} disabled={saving} style={{ padding: '10px 16px', background: 'none', color: 'var(--color-danger)', border: '1px solid var(--color-danger)', borderRadius: 4, cursor: 'pointer', fontSize: 12, display: 'flex', alignItems: 'center', gap: 6, marginLeft: 'auto' }}><Trash2 size={14} /> 删除</button>}
           </div>
 
         </div>

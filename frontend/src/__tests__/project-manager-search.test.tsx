@@ -108,6 +108,21 @@ describe('ProjectManager server search', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('仓库地址只支持 https、ssh 或 git URL');
   });
 
+  it('提交中的连续点击只创建一个项目', async () => {
+    let finish!: (value: unknown) => void;
+    spies.createProject.mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ users: [], teams: [], runtimes: [], executors: [] }) })));
+    render(<ProjectManager />);
+    fireEvent.click(screen.getByRole('button', { name: '创建项目' }));
+    fireEvent.change(screen.getByLabelText('项目名称'), { target: { value: '只创建一次' } });
+    const submit = within(screen.getByRole('dialog')).getByRole('button', { name: /^创建项目$/ });
+    fireEvent.click(submit);
+    fireEvent.click(submit);
+    expect(spies.createProject).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('button', { name: '创建中…' })).toBeDisabled();
+    await act(async () => { finish({ id: 14, name: '只创建一次' }); });
+  });
+
   it('uses the project search API and displays its results instead of filtering only loaded rows', async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);

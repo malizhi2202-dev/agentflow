@@ -64,6 +64,15 @@ export default function ApprovalPage() {
     };
   }, [fetchApprovals]);
 
+  useEffect(() => {
+    const onSync = (event: Event) => {
+      const type = (event as CustomEvent<{ type?: string }>).detail?.type;
+      if (type === 'approval:updated' || type === 'resync') void fetchApprovals();
+    };
+    window.addEventListener('agentflow:web-sync', onSync);
+    return () => window.removeEventListener('agentflow:web-sync', onSync);
+  }, [fetchApprovals]);
+
   const handleRespond = async () => {
     if (!selectedApproval) return;
     setSubmitting(true);
