@@ -163,7 +163,7 @@ async function main() {
         await route.fulfill({ response, json: [...rows, compatibilityConversation] });
       });
 
-      await page.getByRole('button', { name: '💬 对话中心', exact: true }).click();
+      await page.getByRole('button', { name: '对话中心', exact: true }).click();
       const unassignedGroup = page.getByRole('group', { name: '会话分组：未分组' });
       await unassignedGroup.waitFor({ timeout: 15000 });
       const unassignedRow = unassignedGroup.getByRole('button', {
@@ -188,7 +188,7 @@ async function main() {
     }
     if (cfg.a1ChatIsolationOnly) {
       await page.getByRole('heading', { name: '工作台' }).last().waitFor({ timeout: 15000 });
-      const chatNavigation = page.getByRole('button', { name: '💬 对话中心', exact: true });
+      const chatNavigation = page.getByRole('button', { name: '对话中心', exact: true });
       await chatNavigation.waitFor({ timeout: 15000 });
       await chatNavigation.click();
       const listedConversations = await page.evaluate(async () => {
@@ -261,7 +261,7 @@ async function main() {
         await workspaceSwitcher.selectOption(String(workspaceCreated));
         await workspaceNavigation;
         await page.getByRole('heading', { name: '工作台' }).last().waitFor({ timeout: 15000 });
-        await page.getByRole('button', { name: '💬 对话中心', exact: true }).click();
+        await page.getByRole('button', { name: '对话中心', exact: true }).click();
         const privateConversationButton = page.getByRole('button', {
           name: `打开会话 ${fixture.title}`, exact: true,
         });
@@ -298,7 +298,7 @@ async function main() {
     }
     if (cfg.chatSuggestionsOnly) {
       await page.getByRole('heading', { name: '工作台' }).last().waitFor({ timeout: 15000 });
-      await page.getByRole('button', { name: '💬 对话中心', exact: true }).click();
+      await page.getByRole('button', { name: '对话中心', exact: true }).click();
       const conversationList = await page.evaluate(async () => {
         const response = await fetch('/api/chat/conversations');
         if (!response.ok) throw new Error(`Conversation list returned ${response.status}`);
@@ -324,7 +324,7 @@ async function main() {
       }
 
       await page.reload({ waitUntil: 'domcontentloaded' });
-      await page.getByRole('button', { name: '💬 对话中心', exact: true }).click();
+      await page.getByRole('button', { name: '对话中心', exact: true }).click();
       const historyResponsePromise = page.waitForResponse(response =>
         response.request().method() === 'GET'
         && new URL(response.url()).pathname === `/api/chat/${fixture.id}/messages`);
@@ -372,7 +372,7 @@ async function main() {
     }
     if (cfg.chatAgentHandoffUiOnly) {
       await page.getByRole('heading', { name: '工作台' }).last().waitFor({ timeout: 15000 });
-      await page.getByRole('button', { name: '💬 对话中心', exact: true }).click();
+      await page.getByRole('button', { name: '对话中心', exact: true }).click();
       const conversationList = await page.evaluate(async () => {
         const response = await fetch('/api/chat/conversations');
         if (!response.ok) throw new Error(`Conversation list returned ${response.status}`);
@@ -443,7 +443,7 @@ async function main() {
 
       await page.reload({ waitUntil: 'domcontentloaded' });
       await page.getByRole('heading', { name: '工作台' }).last().waitFor({ timeout: 15000 });
-      await page.getByRole('button', { name: '💬 对话中心', exact: true }).click();
+      await page.getByRole('button', { name: '对话中心', exact: true }).click();
       await page.getByRole('button', { name: `打开会话 ${fixture.title}`, exact: true }).click();
       await page.getByRole('combobox', { name: '选择本轮对话 Agent' }).waitFor();
       if (await page.getByRole('combobox', { name: '选择本轮对话 Agent' }).inputValue()
@@ -1509,7 +1509,7 @@ async function main() {
       return;
     }
     if (cfg.swarmOnly) {
-      await page.getByRole('button', { name: '💬 对话中心', exact: true }).click();
+      await page.getByRole('button', { name: '对话中心', exact: true }).click();
       await page.getByRole('button', { name: '新对话' }).first().click();
       const created = page.waitForResponse(response => response.request().method() === 'POST'
         && new URL(response.url()).pathname === '/api/chat/conversations');
@@ -1551,7 +1551,7 @@ async function main() {
       }
       await page.screenshot({ path: `/tmp/agentflow-swarm-${cfg.mode}.png`, fullPage: false });
       await page.reload({ waitUntil: 'domcontentloaded' });
-      await page.getByRole('button', { name: '💬 对话中心', exact: true }).click();
+      await page.getByRole('button', { name: '对话中心', exact: true }).click();
       await page.getByRole('button', { name: `打开会话 ${prompt}`, exact: true }).click();
       await page.getByRole('region', { name: '蜂群讨论进度' }).waitFor({ timeout: 15000 });
       const restoredRun = page.getByRole('region', { name: '蜂群讨论进度' }).locator('details').first();
@@ -2081,7 +2081,7 @@ async function main() {
     }
     if (cfg.queueOnly) {
       const agent = { id: cfg.agentId };
-      await page.getByRole('button', { name: '💬 对话中心', exact: true }).click();
+      await page.getByRole('button', { name: '对话中心', exact: true }).click();
       await page.getByRole('button', { name: '新对话' }).first().click();
       await page.getByRole('button', { name: '历史样例验收 Agent', exact: true }).click();
       if (cfg.mode === 'offline') {
@@ -2223,7 +2223,7 @@ async function main() {
         keepDraftResponsesBlocked = false;
         await page.reload({ waitUntil: 'domcontentloaded' });
         await page.getByRole('heading', { name: '工作台' }).last().waitFor({ timeout: 15000 });
-        await page.getByRole('button', { name: '💬 对话中心', exact: true }).click();
+        await page.getByRole('button', { name: '对话中心', exact: true }).click();
         await page.getByRole('button', { name: `打开会话 ${conversation.title}` }).click();
         await page.getByRole('textbox', { name: '消息输入' }).waitFor({ timeout: 15000 });
         await page.waitForFunction(expected => {
@@ -3368,7 +3368,7 @@ async function main() {
 
     // Decision-model slash commands must complete as platform runs even when
     // the selected CLI Agent has no online runtime, and must not invoke an LLM.
-    await page.getByRole('button', { name: '💬 对话中心', exact: true }).click();
+    await page.getByRole('button', { name: '对话中心', exact: true }).click();
     await page.getByRole('button', { name: '新对话' }).first().click();
     await page.getByRole('button', { name: '浏览器验收场景Agent', exact: true }).click();
     const agentGroupLabel = 'Agent 浏览器验收场景Agent';
@@ -3379,7 +3379,7 @@ async function main() {
       throw new Error('Agent conversation group did not collapse');
     }
     await page.reload({ waitUntil: 'domcontentloaded' });
-    await page.getByRole('button', { name: '💬 对话中心', exact: true }).click();
+    await page.getByRole('button', { name: '对话中心', exact: true }).click();
     const expandAgentGroup = page.getByRole('button', { name: `展开 ${agentGroupLabel}`, exact: true });
     await expandAgentGroup.waitFor({ timeout: 10000 });
     if (await expandAgentGroup.getAttribute('aria-expanded') !== 'false') {
@@ -3400,7 +3400,7 @@ async function main() {
       .getByRole('button', { name: '浏览器验收场景Agent', exact: true }).waitFor();
     await page.getByRole('button', { name: '取消固定 Agent 浏览器验收场景Agent' }).waitFor();
     await page.reload({ waitUntil: 'domcontentloaded' });
-    await page.getByRole('button', { name: '💬 对话中心', exact: true }).click();
+    await page.getByRole('button', { name: '对话中心', exact: true }).click();
     await page.getByRole('button', { name: '新对话' }).first().waitFor();
     await page.getByRole('button', { name: '新对话' }).first().click();
     await page.getByRole('group', { name: '固定 Agent' })
@@ -3459,7 +3459,7 @@ async function main() {
       .waitFor({ timeout: 10000 });
     // Reopen from the server-backed conversation list, then send a later turn.
     await page.getByRole('button', { name: '任务', exact: true }).click();
-    await page.getByRole('button', { name: '💬 对话中心', exact: true }).click();
+    await page.getByRole('button', { name: '对话中心', exact: true }).click();
     const renamedChat = page.getByRole('button', {
       name: '打开会话 浏览器手动会话标题', exact: true,
     });
@@ -3591,7 +3591,7 @@ async function main() {
     await page.route(`**/api/chat/${handoffConversationId}/messages*`, route =>
       route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(handoffHistory) }));
     await page.reload({ waitUntil: 'domcontentloaded' });
-    await page.getByRole('button', { name: '💬 对话中心', exact: true }).click();
+    await page.getByRole('button', { name: '对话中心', exact: true }).click();
     await page.getByRole('button', { name: '打开会话 浏览器 Agent 接力验收', exact: true }).click();
     await page.getByRole('combobox', { name: '选择本轮对话 Agent' }).waitFor();
     if (await page.getByRole('combobox', { name: '选择本轮对话 Agent' }).inputValue()
