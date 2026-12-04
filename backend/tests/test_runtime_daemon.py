@@ -272,12 +272,13 @@ class TestRuntimeProfiles(unittest.TestCase):
 
         def run(argv):
             seen.append(argv)
-            return "provider/model-a\nprovider/model-b", ""
+            return {"status": "completed", "supported": True, "fallback": False,
+                    "models": [{"id": "provider/model-a"}, {"id": "provider/model-b"}]}
 
         with patch.object(daemon, "_resolve_profile_command", return_value="/usr/bin/company-codex"), \
-             patch.object(daemon, "_run", side_effect=run):
+             patch.object(daemon, "_codex_app_server_models", side_effect=run):
             result = daemon.discover_models_for_runtime(runtime, [profile])
-        self.assertEqual(seen, [["/usr/bin/company-codex", "--profile", "team", "--list-models"]])
+        self.assertEqual(seen, [["/usr/bin/company-codex", "--profile", "team"]])
         self.assertEqual(result["status"], "completed")
         self.assertEqual([model["id"] for model in result["models"]],
                          ["provider/model-a", "provider/model-b"])
@@ -298,19 +299,22 @@ class TestRuntimeProfiles(unittest.TestCase):
             calls.append(argv)
             if argv[-1] == "--version":
                 return "company-codex 1.2", ""
-            if argv[-1] == "--list-models":
-                return "model-a\nmodel-b", ""
             return "", ""
+
+        def model_list(argv):
+            calls.append(["model/list", *argv])
+            return {"status": "completed", "models": [{"id": "model-a"}, {"id": "model-b"}]}
 
         with patch.object(daemon, "_resolve_profile_command", return_value="/usr/bin/company-codex"), \
              patch.object(daemon, "_run", side_effect=run), \
+             patch.object(daemon, "_codex_app_server_models", side_effect=model_list), \
              patch.object(daemon, "_save_state"):
             runtime = daemon.probe_profile(profile, {}, refresh_models=True)
         self.assertEqual(runtime["profile_id"], profile["id"])
         self.assertEqual(runtime["binary_path"], "/usr/bin/company-codex")
         self.assertEqual(calls, [
             ["/usr/bin/company-codex", "--profile", "team", "--version"],
-            ["/usr/bin/company-codex", "--profile", "team", "--list-models"],
+            ["model/list", "/usr/bin/company-codex", "--profile", "team"],
         ])
 
     def test_profile_pull_uses_executor_auth_and_validates_payload(self):
