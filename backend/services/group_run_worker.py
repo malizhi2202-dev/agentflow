@@ -15,7 +15,7 @@ from services.group_openai_responses import execute_group_response, validate_bef
 from services.workspaces import lock_workspace_for_admission
 from time_utils import utcnow
 
-GROUP_LEASE_SECONDS = 90  # above the bounded HTTP call; expired runs are never replayed
+GROUP_LEASE_SECONDS = 900  # covers the bounded 720-second CLI tool loop; no automatic replay
 _material_turn = False
 
 
@@ -138,6 +138,7 @@ def consume_one_queued_group(session_factory=None):
                 return _reject_unclaimable(db, conversation, run, 'run_interrupted_no_replay')
             if run.status != 'queued' or db.query(ChatRun.id).filter(
                     ChatRun.conversation_id == conversation.id, ChatRun.id != run.id,
+                    ChatRun.agent_id == run.agent_id,
                     ChatRun.status == 'running').first():
                 db.rollback(); continue
             request = db.query(GroupRequest).filter_by(id=run.group_request_id

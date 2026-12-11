@@ -1,6 +1,6 @@
 """监控 API 路由 — 实体级 + 全局汇总."""
 from time_utils import utcnow
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request, Query
 from sqlalchemy.orm import Session
 from sqlalchemy import func, or_
 from database import get_db
@@ -139,7 +139,7 @@ def _model_totals(sessions) -> dict:
     mt: dict[str, int] = {}
     for s in sessions:
         if s.model_name:
-            mt[s.model_name] = mt.get(s.model_name, 0) + s.total_tokens
+            mt[s.model_name] = mt.get(s.model_name, 0) + (s.total_tokens or 0)
     return dict(sorted(mt.items(), key=lambda x: -x[1]))
 
 
@@ -171,7 +171,7 @@ def api_agent_rate_limits(agent_id: int, request: Request = None, db: Session = 
     )
     recent = _scope_metric_query(recent_query, SessionMetric, user).all()
 
-    recent_tokens = sum(s.total_tokens or 0 for s in recent)
+    recent_tokens = sum((s.total_tokens or 0) or 0 for s in recent)
     recent_calls = len(recent)
 
     # 计算最近 1 小时的消耗
@@ -182,7 +182,7 @@ def api_agent_rate_limits(agent_id: int, request: Request = None, db: Session = 
         SessionMetric.timestamp >= hour_since,
     )
     hour_sessions = _scope_metric_query(hour_query, SessionMetric, user).all()
-    hour_tokens = sum(s.total_tokens or 0 for s in hour_sessions)
+    hour_tokens = sum((s.total_tokens or 0) or 0 for s in hour_sessions)
     hour_calls = len(hour_sessions)
 
     return {
@@ -224,7 +224,7 @@ def api_get_global_metrics(minutes: int = 60, request: Request = None, db: Sessi
 
 
 @router.get("/sessions")
-def api_get_sessions(entity_type: str | None = None, entity_id: int | None = None, limit: int = 50, minutes: int = 1440, status: str | None = None, request: Request = None, db: Session = Depends(get_db)):
+def api_get_sessions(entity_type: str | None = None, entity_id: int | None = None, limit: int = Query(50, ge=1, le=200), minutes: int = 1440, status: str | None = None, request: Request = None, db: Session = Depends(get_db), offset: int = Query(0, ge=0)):
     """获取会话级监控数据（已做 owner 隔离）."""
     from models.metrics import SessionMetric
     from datetime import datetime, timedelta
@@ -243,8 +243,9 @@ def api_get_sessions(entity_type: str | None = None, entity_id: int | None = Non
         _require_visible_metric_entity(db, entity_type, entity_id, user, request)
     q = _scope_metric_query(q, SessionMetric, user)
 
-    sessions = q.order_by(SessionMetric.timestamp.desc()).limit(limit).all()
-    return {"sessions": [s.to_dict() for s in sessions], "total": len(sessions)}
+    total = q.count()
+    sessions = q.order_by(SessionMetric.timestamp.desc(), SessionMetric.id.desc()).offset(offset).limit(limit).all()
+    return {"sessions": [s.to_dict() for s in sessions], "total": total, "offset": offset, "limit": limit}
 
 
 @router.get("/live")
@@ -259,15 +260,30 @@ def api_get_live(minutes: int = 10, request: Request = None, db: Session = Depen
     by_model = {}
     by_entity = {}
     by_tool = {}
+    models = {}
+    tools = {}
     total_tokens = 0
+    total_ms = 0
     for s in sessions:
-        total_tokens += s.total_tokens
-        by_model[s.model_name] = by_model.get(s.model_name, 0) + s.total_tokens
-        by_entity[s.entity_type] = by_entity.get(s.entity_type, 0) + s.total_tokens
+        total_tokens += (s.total_tokens or 0)
+        total_ms += s.duration_ms or 0
+        by_model[s.model_name] = by_model.get(s.model_name, 0) + (s.total_tokens or 0)
+        model = models.setdefault(s.model_name, {"name": s.model_name, "tokens": 0, "calls": 0, "total_ms": 0})
+        model["tokens"] += (s.total_tokens or 0) or 0
+        model["calls"] += 1
+        model["total_ms"] += s.duration_ms or 0
+        by_entity[s.entity_type] = by_entity.get(s.entity_type, 0) + (s.total_tokens or 0)
         if s.tool_name:
             by_tool[s.tool_name] = by_tool.get(s.tool_name, 0) + 1
+            tool = tools.setdefault(s.tool_name, {"name": s.tool_name, "tokens": 0, "calls": 0, "total_ms": 0})
+            tool["tokens"] += 1
+            tool["calls"] += int(s.status == "success")
+            tool["total_ms"] += s.duration_ms or 0
     return {
         "total_sessions": len(sessions), "total_tokens": total_tokens,
+        "total_ms": total_ms,
+        "models": sorted(models.values(), key=lambda row: (-row["tokens"], row["name"])),
+        "tool_results": sorted(tools.values(), key=lambda row: (-row["tokens"], row["name"])),
         "by_model": by_model, "by_entity": by_entity, "by_tool": dict(sorted(by_tool.items(), key=lambda x: -x[1])[:10]),
         "minutes": minutes
     }
@@ -283,14 +299,27 @@ def api_entity_breakdown(minutes: int = 1440, request: Request = None, db: Sessi
     since = utcnow() - timedelta(minutes=minutes)
 
     def _agg(entity_type: str) -> list[dict]:
-        q = db.query(SessionMetric.tool_name, func.sum(SessionMetric.total_tokens).label('tokens'), func.count(SessionMetric.id).label('calls'), func.sum(SessionMetric.duration_ms).label('ms')).filter(SessionMetric.entity_type == entity_type, SessionMetric.timestamp >= since, SessionMetric.tool_name != '')
+        key = SessionMetric.tool_name if entity_type == "tool" else SessionMetric.entity_id
+        q = db.query(key.label('key'), func.sum(SessionMetric.total_tokens).label('tokens'), func.count(SessionMetric.id).label('calls'), func.sum(SessionMetric.duration_ms).label('ms')).filter(SessionMetric.entity_type == entity_type, SessionMetric.timestamp >= since)
+        if entity_type == "tool":
+            q = q.filter(SessionMetric.tool_name != '')
         if entity_type == "project":
             project_user = _metrics_project_user(db, request, user)
             q = q.filter(SessionMetric.entity_id.in_(
                 _visible_project_metric_ids(db, project_user),
             ))
-        rows = _scope_metric_query(q, SessionMetric, user).group_by(SessionMetric.tool_name).order_by(func.sum(SessionMetric.total_tokens).desc()).limit(20).all()
-        return [{"name": r.tool_name, "tokens": int(r.tokens or 0), "calls": int(r.calls or 0), "total_ms": int(r.ms or 0)} for r in rows]
+        rows = _scope_metric_query(q, SessionMetric, user).group_by(key).order_by(func.sum(SessionMetric.total_tokens).desc(), key.asc()).all()
+        names = {}
+        if entity_type != "tool":
+            from models.agent import Agent
+            from models.project import Project
+            from models.workflow import Workflow
+            model = {"agent": Agent, "project": Project, "workflow": Workflow}[entity_type]
+            if rows:
+                names = dict(db.query(model.id, model.name).filter(model.id.in_([r.key for r in rows])).all())
+        return [{**({"id": r.key} if entity_type != "tool" else {}),
+                 "name": r.key if entity_type == "tool" else names.get(r.key, f"{entity_type}#{r.key}"),
+                 "tokens": int(r.tokens or 0), "calls": int(r.calls or 0), "total_ms": int(r.ms or 0)} for r in rows]
 
     return {
         "tools": _agg("tool"),
@@ -363,15 +392,15 @@ def api_entity_breakdown_detail(entity_type: str, entity_id: int, minutes: int =
 
     for s in sessions:
         ts_bucket = int(s.timestamp.timestamp()) // 60 * 60
-        buckets[ts_bucket] = buckets.get(ts_bucket, 0) + s.total_tokens
+        buckets[ts_bucket] = buckets.get(ts_bucket, 0) + (s.total_tokens or 0)
         total_calls += 1
         if s.tool_name:
             if s.tool_name not in tool_info:
                 tool_info[s.tool_name] = {"name": s.tool_name, "tokens": 0, "hits": 0}
-            tool_info[s.tool_name]["tokens"] += s.total_tokens
+            tool_info[s.tool_name]["tokens"] += (s.total_tokens or 0)
             tool_info[s.tool_name]["hits"] += 1
 
-    total_tokens = sum(s.total_tokens for s in sessions)
+    total_tokens = sum((s.total_tokens or 0) for s in sessions)
 
     result = {
         "entity_type": entity_type, "entity_id": entity_id, "minutes": minutes,
@@ -402,16 +431,16 @@ def api_entity_breakdown_detail(entity_type: str, entity_id: int, minutes: int =
             wf_sessions = db.query(SessionMetric).filter(*wf_filters).all()
             if wf_sessions:
                 wf = db.query(Workflow).filter(Workflow.id == wf_id).first()
-                wf_total = sum(s.total_tokens for s in wf_sessions)
+                wf_total = sum((s.total_tokens or 0) for s in wf_sessions)
                 wf_buckets: dict[int, int] = {}
                 wf_tools: dict[str, dict] = {}
                 for s in wf_sessions:
                     ts = int(s.timestamp.timestamp()) // 60 * 60
-                    wf_buckets[ts] = wf_buckets.get(ts, 0) + s.total_tokens
+                    wf_buckets[ts] = wf_buckets.get(ts, 0) + (s.total_tokens or 0)
                     if s.tool_name:
                         if s.tool_name not in wf_tools:
                             wf_tools[s.tool_name] = {"name": s.tool_name, "tokens": 0, "hits": 0}
-                        wf_tools[s.tool_name]["tokens"] += s.total_tokens
+                        wf_tools[s.tool_name]["tokens"] += (s.total_tokens or 0)
                         wf_tools[s.tool_name]["hits"] += 1
                 wf_list.append({
                     "entity_id": wf_id, "name": wf.name if wf else f"WF#{wf_id}",
@@ -436,11 +465,11 @@ def api_entity_breakdown_detail(entity_type: str, entity_id: int, minutes: int =
                 ).all()
                 if ag_sessions:
                     ag = db.query(Agent).filter(Agent.id == ag_id).first()
-                    ag_total = sum(s.total_tokens for s in ag_sessions)
+                    ag_total = sum((s.total_tokens or 0) for s in ag_sessions)
                     ag_buckets: dict[int, int] = {}
                     for s in ag_sessions:
                         ts = int(s.timestamp.timestamp()) // 60 * 60
-                        ag_buckets[ts] = ag_buckets.get(ts, 0) + s.total_tokens
+                        ag_buckets[ts] = ag_buckets.get(ts, 0) + (s.total_tokens or 0)
                     # Agent 的工作流 + 工具消耗
                     ag_wf_list = []
                     if ag:
@@ -456,16 +485,16 @@ def api_entity_breakdown_detail(entity_type: str, entity_id: int, minutes: int =
                             ).all()
                             if wf_s:
                                 wf = db.query(Workflow).filter(Workflow.id == wf_id).first()
-                                wf_total_s = sum(s2.total_tokens for s2 in wf_s)
+                                wf_total_s = sum((s2.total_tokens or 0) for s2 in wf_s)
                                 wf_b: dict[int, int] = {}
                                 wf_t: dict[str, dict] = {}
                                 for s2 in wf_s:
                                     ts2 = int(s2.timestamp.timestamp()) // 60 * 60
-                                    wf_b[ts2] = wf_b.get(ts2, 0) + s2.total_tokens
+                                    wf_b[ts2] = wf_b.get(ts2, 0) + (s2.total_tokens or 0)
                                     if s2.tool_name:
                                         if s2.tool_name not in wf_t:
                                             wf_t[s2.tool_name] = {"name": s2.tool_name, "tokens": 0, "hits": 0}
-                                        wf_t[s2.tool_name]["tokens"] += s2.total_tokens
+                                        wf_t[s2.tool_name]["tokens"] += (s2.total_tokens or 0)
                                         wf_t[s2.tool_name]["hits"] += 1
                                 ag_wf_list.append({
                                     "entity_id": wf_id, "name": wf.name if wf else f"WF#{wf_id}",
@@ -496,14 +525,14 @@ def api_entity_breakdown_detail(entity_type: str, entity_id: int, minutes: int =
             # 总体 buckets + 工具
             for s in pj_sessions:
                 ts_b = int(s.timestamp.timestamp()) // 60 * 60
-                buckets[ts_b] = buckets.get(ts_b, 0) + s.total_tokens
+                buckets[ts_b] = buckets.get(ts_b, 0) + (s.total_tokens or 0)
                 total_calls += 1
                 if s.tool_name:
                     if s.tool_name not in tool_info:
                         tool_info[s.tool_name] = {"name": s.tool_name, "tokens": 0, "hits": 0}
-                    tool_info[s.tool_name]["tokens"] += s.total_tokens
+                    tool_info[s.tool_name]["tokens"] += (s.total_tokens or 0)
                     tool_info[s.tool_name]["hits"] += 1
-            result["total_tokens"] = sum(s.total_tokens for s in pj_sessions)
+            result["total_tokens"] = sum((s.total_tokens or 0) for s in pj_sessions)
             result["total_calls"] = len(pj_sessions)
             result["avg_tokens_per_min"] = round(result["total_tokens"] / max(minutes, 1))
             result["buckets"] = [{"ts": ts, "tokens": v} for ts, v in sorted(buckets.items())]
@@ -517,18 +546,18 @@ def api_entity_breakdown_detail(entity_type: str, entity_id: int, minutes: int =
                     if eid not in ag_info:
                         ag = db.query(Agent).filter(Agent.id == s.entity_id).first()
                         ag_info[eid] = {"entity_id": s.entity_id, "name": ag.name if ag else f"Agent#{s.entity_id}", "total_tokens": 0, "calls": 0, "buckets_map": {}}
-                    ag_info[eid]["total_tokens"] += s.total_tokens
+                    ag_info[eid]["total_tokens"] += (s.total_tokens or 0)
                     ag_info[eid]["calls"] += 1
                     ts2 = int(s.timestamp.timestamp()) // 60 * 60
-                    ag_info[eid]["buckets_map"][ts2] = ag_info[eid]["buckets_map"].get(ts2, 0) + s.total_tokens
+                    ag_info[eid]["buckets_map"][ts2] = ag_info[eid]["buckets_map"].get(ts2, 0) + (s.total_tokens or 0)
                 elif s.entity_type == "workflow":
                     if eid not in wf_info:
                         wf = db.query(Workflow).filter(Workflow.id == s.entity_id).first()
                         wf_info[eid] = {"entity_id": s.entity_id, "name": wf.name if wf else f"WF#{s.entity_id}", "total_tokens": 0, "calls": 0, "buckets_map": {}}
-                    wf_info[eid]["total_tokens"] += s.total_tokens
+                    wf_info[eid]["total_tokens"] += (s.total_tokens or 0)
                     wf_info[eid]["calls"] += 1
                     ts2 = int(s.timestamp.timestamp()) // 60 * 60
-                    wf_info[eid]["buckets_map"][ts2] = wf_info[eid]["buckets_map"].get(ts2, 0) + s.total_tokens
+                    wf_info[eid]["buckets_map"][ts2] = wf_info[eid]["buckets_map"].get(ts2, 0) + (s.total_tokens or 0)
             for info in ag_info.values():
                 bm = info.pop("buckets_map", {})
                 info["buckets"] = [{"ts": ts, "tokens": v} for ts, v in sorted(bm.items())]
@@ -584,16 +613,16 @@ def api_project_breakdown(project_id: int, minutes: int = 60, request: Request =
                 agent_buckets[eid] = {}
                 ag = db.query(Agent).filter(Agent.id == s.entity_id).first()
                 agent_info[eid] = {"entity_id": s.entity_id, "name": ag.name if ag else f"Agent#{s.entity_id}", "model_name": ag.model_name if ag else "", "total_tokens": 0, "calls": 0}
-            agent_buckets[eid][ts_bucket] = agent_buckets[eid].get(ts_bucket, 0) + s.total_tokens
-            agent_info[eid]["total_tokens"] += s.total_tokens
+            agent_buckets[eid][ts_bucket] = agent_buckets[eid].get(ts_bucket, 0) + (s.total_tokens or 0)
+            agent_info[eid]["total_tokens"] += (s.total_tokens or 0)
             agent_info[eid]["calls"] += 1
         elif s.entity_type == "workflow":
             if eid not in wf_buckets:
                 wf_buckets[eid] = {}
                 wf = db.query(Workflow).filter(Workflow.id == s.entity_id).first()
                 wf_info[eid] = {"entity_id": s.entity_id, "name": wf.name if wf else f"Workflow#{s.entity_id}", "total_tokens": 0, "calls": 0}
-            wf_buckets[eid][ts_bucket] = wf_buckets[eid].get(ts_bucket, 0) + s.total_tokens
-            wf_info[eid]["total_tokens"] += s.total_tokens
+            wf_buckets[eid][ts_bucket] = wf_buckets[eid].get(ts_bucket, 0) + (s.total_tokens or 0)
+            wf_info[eid]["total_tokens"] += (s.total_tokens or 0)
             wf_info[eid]["calls"] += 1
 
     for eid, info in agent_info.items():

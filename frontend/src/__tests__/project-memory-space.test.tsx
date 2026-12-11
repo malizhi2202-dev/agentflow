@@ -4,6 +4,26 @@ import ProjectMemorySpace from '../components/project/ProjectMemorySpace';
 
 afterEach(() => vi.unstubAllGlobals());
 
+it('browses text and file materials together without separate type tabs', async () => {
+  const fetchMock = vi.fn(async () => ({ ok: true, json: async () => ({ documents: [
+    { id: -1, entry_id: 1, material_type: 'text', name: '项目规则', content: '真实文本内容', filename: '', status: 'available', category: 'summary', size_bytes: 12, chunk_count: 0 },
+    { id: 2, material_type: 'file', name: '接口.md', filename: 'api.md', status: 'indexed', category: 'code', size_bytes: 20, chunk_count: 1 },
+  ], total: 2 }) }));
+  vi.stubGlobal('fetch', fetchMock);
+  Object.defineProperty(HTMLDialogElement.prototype, 'showModal', { configurable: true, value: function(this: HTMLDialogElement) { this.setAttribute('open', ''); } });
+  render(<ProjectMemorySpace projectId={8} initialTab="documents" knowledgeView canManage={false} />);
+  expect(await screen.findByRole('button', { name: '项目规则' })).toBeVisible();
+  expect(screen.getByRole('button', { name: '接口.md' })).toBeVisible();
+  expect(screen.queryByRole('button', { name: '文本资料' })).toBeNull();
+  expect(screen.queryByRole('button', { name: '文件资料' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: '项目规则' }));
+  expect(await screen.findByText('真实文本内容')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: '关闭' }));
+  fireEvent.change(screen.getByRole('combobox', { name: '资料类型' }), { target: { value: 'text' } });
+  await waitFor(() => expect(fetchMock.mock.calls.length).toBeGreaterThan(1));
+  delete (HTMLDialogElement.prototype as any).showModal;
+});
+
 describe('ProjectMemorySpace', () => {
   it('loads entries, creates a reference, and uses server pagination', async () => {
     const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
@@ -82,7 +102,7 @@ describe('ProjectMemorySpace file documents', () => {
       : ({ ok: true, json: async () => ({ entries: [], total: 0 }) })));
     render(<ProjectMemorySpace projectId={8} canManage={false} visibility="public" />);
     fireEvent.click(await screen.findByRole('button', { name: '文件资料' }));
-    expect(await screen.findByText('还没有上传文件')).toBeInTheDocument();
+    expect(await screen.findByText('当前类别暂无资料')).toBeInTheDocument();
     expect(screen.queryByLabelText('上传文件')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /删除文件/ })).not.toBeInTheDocument();
   });
@@ -101,3 +121,16 @@ it('shows upload errors returned by the project memory API', async () => {
   fireEvent.change(screen.getByLabelText('上传文件'), { target: { files: [file] } });
   expect(await screen.findByRole('alert')).toHaveTextContent('PDF 解析失败');
 });
+
+
+it('keeps document search/source/status visible above the document table', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ documents: [{ id: 1, name: '真实文档', filename: 'real.md', status: 'indexed', chunk_count: 1, size_bytes: 10, extension: '.md' }], total: 1 }) })));
+  render(<ProjectMemorySpace projectId={8} initialTab="documents" knowledgeView canManage={false} />);
+  const search = screen.getByLabelText('搜索项目文件');
+  const source = screen.getByLabelText('项目文件来源');
+  const status = screen.getByLabelText('项目文件状态');
+  expect(search).toBeVisible(); expect(source).toBeVisible(); expect(status).toBeVisible();
+  const table = await screen.findByRole('table');
+  for (const control of [search, source, status]) expect(control.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+

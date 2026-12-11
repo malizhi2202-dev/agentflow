@@ -151,7 +151,8 @@ def propose_memory(db: Session, *, layer: str, cue: str, lesson: str,
                    confidence: float | None = None,
                    source_run_id: int | None = None,
                    source_conversation_id: int | None = None,
-                   quarantine_until: datetime.datetime | None = None) -> dict:
+                   quarantine_until: datetime.datetime | None = None,
+                   commit: bool = True, actor: dict | None = None) -> dict:
     """提一条记忆。三字段缺一 → `no_entry`（合法结论），不入正式层。
 
     R7-4 因果前缀：`cites_seq` 必须早于 `source_seq`（不许引用未来任务）。
@@ -159,6 +160,12 @@ def propose_memory(db: Session, *, layer: str, cue: str, lesson: str,
     v24-doc-refresh D1/D2：记忆表补**内容域**（与层级正交）、**生命周期**、正文/置信度、
     静置期与来源链真外键。
     """
+    from services.memory_source_access import source_is_readable
+    if not source_is_readable(db, owner_id, conversation_id=source_conversation_id,
+                              run_id=source_run_id, source_ref=source_ref, actor=actor):
+        raise RsiError("记忆来源不存在或当前调用者无权读取")
+    if actor is not None and str(actor.get("id")) != str(owner_id):
+        raise RsiError("记忆拥有者必须是当前调用者")
     if layer not in MEMORY_LAYERS:
         raise RsiError(f"layer 必须是 {sorted(MEMORY_LAYERS)} 之一")
     if kind not in MEMORY_KINDS:
@@ -216,7 +223,8 @@ def propose_memory(db: Session, *, layer: str, cue: str, lesson: str,
         _write_review(db, row, verdict="no_entry", fields_complete=False,
                       causal_ok=causal_ok, polluted=polluted, reviewer=reviewer,
                       note=f"缺字段: {', '.join(missing)}" if missing else "no_entry")
-        db.commit()
+        if commit:
+            db.commit()
         db.refresh(row)
         return {"stored": False, "status": "no_entry", "missing": missing,
                 "memory": row.to_dict()}
@@ -242,7 +250,8 @@ def propose_memory(db: Session, *, layer: str, cue: str, lesson: str,
     _write_review(db, row, verdict="confounded" if is_confounded else "helped",
                   fields_complete=True, causal_ok=causal_ok, polluted=polluted,
                   reviewer=reviewer, note="晋升前扫描命中金标/评测标记" if polluted else "")
-    db.commit()
+    if commit:
+        db.commit()
     db.refresh(row)
     return {"stored": True, "status": row.status, "missing": [],
             "memory": row.to_dict()}
@@ -274,10 +283,15 @@ def list_reviews(db: Session, memory_id: int | None = None,
 
 def list_memories(db: Session, layer: str | None = None, status: str | None = None,
                   domain: str | None = None, life_status: str | None = None,
-                  limit: int = 100, owner_id: str | None = None) -> list[dict]:
+                  limit: int | None = 100, owner_id: str | None = None,
+                  project_id: int | None = None, agent_id: int | None = None) -> list[dict]:
     q = db.query(Memory)
     if owner_id is not None:
         q = q.filter((Memory.owner_id == owner_id) | (Memory.visibility == "public"))
+    if project_id is not None:
+        q = q.filter(Memory.project_id == project_id)
+    if agent_id is not None:
+        q = q.filter(Memory.agent_id == agent_id)
     if layer:
         q = q.filter(Memory.layer == layer)
     if status:
@@ -287,12 +301,20 @@ def list_memories(db: Session, layer: str | None = None, status: str | None = No
     if life_status:
         q = q.filter(Memory.life_status == life_status)
     rows = q.order_by(Memory.id.desc()).limit(limit).all()
-    return [memory_dict_for_user(memory, owner_id) for memory in rows]
+    from services.memory_source_access import source_is_readable
+    return [memory_dict_for_user(memory, owner_id, db=db) for memory in rows
+            if owner_id is None or source_is_readable(db, owner_id,
+                conversation_id=memory.source_conversation_id, run_id=memory.source_run_id,
+                source_ref=memory.source_ref)]
 
 
 def memory_is_usable_by(memory: Memory, user_id: str, *,
-                        agent_owner_id: str | None = None) -> bool:
+                        agent_owner_id: str | None = None, db: Session | None = None) -> bool:
     """Authorize a live Memory use and preserve public-grant revocation on Agent mounts."""
+    from services.memory_source_access import source_is_readable
+    if not source_is_readable(db, user_id, conversation_id=memory.source_conversation_id,
+                              run_id=memory.source_run_id, source_ref=memory.source_ref):
+        return False
     if not user_id or memory.status != "promoted" or memory.life_status != "active":
         return False
     if memory.quarantine_until is not None and memory.quarantine_until > _now():
@@ -306,7 +328,7 @@ def memory_is_usable_by(memory: Memory, user_id: str, *,
     return memory.owner_id == user_id or memory.visibility == "public"
 
 
-def memory_dict_for_user(memory: Memory, user_id: str | None) -> dict:
+def memory_dict_for_user(memory: Memory, user_id: str | None, db: Session | None = None) -> dict:
     """Serialize a Memory without exposing another owner's provenance/governance."""
     data = memory.to_dict()
     if user_id is not None and memory.owner_id != user_id:
@@ -317,11 +339,12 @@ def memory_dict_for_user(memory: Memory, user_id: str | None) -> dict:
             "source_conversation_id", "status", "life_status", "quarantine_until",
             "confounded", "source_seq", "cites_seq", "pollution_flagged",
             "post_ingest_scan", "decay_score", "last_used_at",
+            "source_context", "project_id", "agent_id", "workspace_id",
         ):
             data.pop(key, None)
         # Safe capability hint: callers may choose only eligible public source
         # rows without learning the owner's private governance state.
-        data["mountable"] = memory_is_usable_by(memory, user_id)
+        data["mountable"] = memory_is_usable_by(memory, user_id, db=db)
     return data
 
 
@@ -805,3 +828,4 @@ def list_proposals(db: Session, status: str | None = None, limit: int = 100) -> 
     if status:
         q = q.filter(Proposal.status == status)
     return [p.to_dict() for p in q.order_by(Proposal.id.desc()).limit(limit).all()]
+

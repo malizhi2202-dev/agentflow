@@ -1,0 +1,19 @@
+[29952:31752:1210/152617.192:ERROR:chrome\installer\util\google_update_settings_win.cc:272] Failed opening key Software\Google\Update\ClientStateMedium\{8A69D345-D564-463c-AFF1-A69D9E530F96} to set usagestats; result: 5
+
+DevTools listening on ws://127.0.0.1:49219/devtools/browser/8ed51966-4004-45c3-9d3c-05dbfae74df8
+[29952:14136:1210/152617.317:ERROR:content\browser\gpu\gpu_process_host.cc:1042] GPU process exited unexpectedly: exit_code=-1073741790
+[29952:39292:1210/152617.319:ERROR:components\viz\host\persistent_cache_sandboxed_file_factory.cc:157] Failed to open persistent cache files in directory "D:\ai\agentflow\deliveries\autonomous\project-1386fa5b56ce447c\tests\.browser-profile-diagnostic\GPUPersistentCache\DawnGraphiteCache\IJJICRHIKXILGDQE2YZMDJ6ISY4OJJCG", error: 0: 另一个程序正在使用此文件，进程无法访问。 (0x20)
+[29952:14136:1210/152617.341:ERROR:content\browser\gpu\gpu_process_host.cc:1042] GPU process exited unexpectedly: exit_code=-1073741790
+[29952:14136:1210/152617.354:ERROR:content\browser\gpu\gpu_process_host.cc:1042] GPU process exited unexpectedly: exit_code=-1073741790
+[29952:31752:1210/152617.356:ERROR:components\viz\host\persistent_cache_sandboxed_file_factory.cc:157] Failed to open persistent cache files in directory "D:\ai\agentflow\deliveries\autonomous\project-1386fa5b56ce447c\tests\.browser-profile-diagnostic\GPUPersistentCache\DawnGraphiteCache\IJJICRHIKXILGDQE2YZMDJ6ISY4OJJCG", error: 0: 另一个程序正在使用此文件，进程无法访问。 (0x20)
+[29952:18824:1210/152617.362:ERROR:services\device\public\cpp\geolocation\system_geolocation_source_win.cc:124] Failed to create IAppCapability: 拒绝访问。 (0x80070005)
+[29952:14136:1210/152617.362:ERROR:content\browser\gpu\gpu_process_host.cc:1042] GPU process exited unexpectedly: exit_code=-1073741790
+[29952:14136:1210/152617.377:ERROR:content\browser\gpu\gpu_process_host.cc:1042] GPU process exited unexpectedly: exit_code=-1073741790
+[29952:31752:1210/152617.381:ERROR:components\viz\host\persistent_cache_sandboxed_file_factory.cc:157] Failed to open persistent cache files in directory "D:\ai\agentflow\deliveries\autonomous\project-1386fa5b56ce447c\tests\.browser-profile-diagnostic\GPUPersistentCache\DawnGraphiteCache\IJJICRHIKXILGDQE2YZMDJ6ISY4OJJCG", error: 0: 另一个程序正在使用此文件，进程无法访问。 (0x20)
+[29952:14136:1210/152617.389:ERROR:content\browser\gpu\gpu_process_host.cc:1042] GPU process exited unexpectedly: exit_code=-1073741790
+[29952:14136:1210/152617.404:ERROR:content\browser\gpu\gpu_process_host.cc:1042] GPU process exited unexpectedly: exit_code=-1073741790
+[29952:39292:1210/152617.404:ERROR:components\viz\host\persistent_cache_sandboxed_file_factory.cc:157] Failed to open persistent cache files in directory "D:\ai\agentflow\deliveries\autonomous\project-1386fa5b56ce447c\tests\.browser-profile-diagnostic\GPUPersistentCache\DawnGraphiteCache\IJJICRHIKXILGDQE2YZMDJ6ISY4OJJCG", error: 0: 另一个程序正在使用此文件，进程无法访问。 (0x20)
+[29952:14136:1210/152617.413:ERROR:content\browser\gpu\gpu_process_host.cc:1042] GPU process exited unexpectedly: exit_code=-1073741790
+[29952:14136:1210/152617.422:ERROR:content\browser\gpu\gpu_process_host.cc:1042] GPU process exited unexpectedly: exit_code=-1073741790
+[29952:14136:1210/152617.423:FATAL:content\browser\gpu\gpu_data_manager_impl_private.cc:385] GPU process isn't usable. Goodbye.
+[29952:39292:1210/152617.610:ERROR:components\viz\host\persistent_cache_sandboxed_file_factory.cc:157] Failed to open persistent cache files in directory "D:\ai\agentflow\deliveries\autonomous\project-1386fa5b56ce447c\tests\.browser-profile-diagnostic\GPUPersistentCache\DawnGraphiteCache\IJJICRHIKXILGDQE2YZMDJ6ISY4OJJCG", error: 0: 另一个程序正在使用此文件，进程无法访问。 (0x20)

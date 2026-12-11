@@ -129,7 +129,7 @@ RSI_CLI_HERMES_BIN: str = os.environ.get(
     "RSI_CLI_HERMES_BIN", "/home/malizhi/.hermes/hermes-agent/venv/bin/hermes"
 ).strip()
 _codex_user_bin = os.path.expanduser("~/.local/bin/codex")
-_codex_default = _codex_user_bin if os.path.isfile(_codex_user_bin) else "codex"
+_codex_default = _codex_user_bin if os.path.isfile(_codex_user_bin) else (shutil.which("codex") or "codex")
 if _codex_default == "codex":
     # Codex CLI may be installed by the user's VS Code extension and absent from
     # systemd's restricted PATH. Prefer the newest executable in that user-owned
@@ -154,10 +154,14 @@ RSI_CLI_CLAUDE_BIN: str = os.environ.get("RSI_CLI_CLAUDE_BIN", _claude_default).
 # L0 抽取器用的本地/远端模型（默认空 = 不抽取，只 dry-run 统计）
 RSI_EXTRACTOR_PROVIDER: str = os.environ.get("RSI_EXTRACTOR_PROVIDER", "").strip()
 RSI_EXTRACTOR_MODEL: str = os.environ.get("RSI_EXTRACTOR_MODEL", "").strip()
+RSI_EXTRACTOR_RUNTIME: str = os.environ.get("RSI_EXTRACTOR_RUNTIME", "").strip()
+RSI_EXTRACTOR_MAX_CALLS_PER_DAY: int = int(os.environ.get("RSI_EXTRACTOR_MAX_CALLS_PER_DAY", "200") or 0)
+RSI_EXTRACTOR_TIMEOUT_SECONDS: int = int(os.environ.get("RSI_EXTRACTOR_TIMEOUT_SECONDS", "90") or 90)
 RSI_EXTRACTOR_API_KEY: str = os.environ.get("RSI_EXTRACTOR_API_KEY", "").strip()
 # L0 → L1 定时抽取：0 = 关闭（默认）；>0 时单例循环按该间隔跑
-L0_EXTRACT_INTERVAL_SECONDS: int = int(os.environ.get("L0_EXTRACT_INTERVAL_SECONDS", "0") or 0)
+L0_EXTRACT_INTERVAL_SECONDS: int = int(os.environ.get("L0_EXTRACT_INTERVAL_SECONDS", "60") or 0)
 L0_EXTRACT_MAX_CONVERSATIONS: int = int(os.environ.get("L0_EXTRACT_MAX_CONVERSATIONS", "5") or 5)
+OBSERVABILITY_RETENTION_DAYS: int = int(os.environ.get('OBSERVABILITY_RETENTION_DAYS', '30'))
 
 # ── 副本与单例循环（P1-7）──────────────────────────────────
 # 每个副本一个稳定标识：显式 env 优先，否则 host:pid:随机后缀（进程重启即换）

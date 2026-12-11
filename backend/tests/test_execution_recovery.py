@@ -43,6 +43,24 @@ class ExecutionRecoveryTests(unittest.TestCase):
         self.assertEqual(cs.recover_expired_runs(self.db), 0)
         self.assertEqual(self.run.status, "running")
 
+    def test_remote_live_lease_survives_stale_display_heartbeat(self):
+        now = utcnow()
+        self.run.status = "running"
+        self.run.worker_id = "executor:executor-1"
+        self.run.executor_id = "executor-1"
+        self.run.heartbeat_at = now - datetime.timedelta(minutes=10)
+        self.run.started_at = self.run.heartbeat_at
+        self.db.add(WorkItemRunLease(
+            work_item_id=self.item.id, agent_id=self.run.agent_id,
+            run_id=self.run.run_id, worker_id=self.run.worker_id,
+            executor_id="executor-1", lease_expires_at=now + datetime.timedelta(minutes=3),
+        ))
+        self.db.commit()
+        self.assertEqual(cs.recover_expired_runs(self.db), 0)
+        self.db.refresh(self.run)
+        self.assertEqual(self.run.status, "running")
+        self.assertEqual(self.db.query(WorkItemRunLease).count(), 1)
+
     def test_terminal_run_orphan_lease_is_cleaned(self):
         self.run.status = "succeeded"
         self.db.add(WorkItemRunLease(work_item_id=self.item.id, agent_id=self.run.agent_id,
@@ -50,6 +68,75 @@ class ExecutionRecoveryTests(unittest.TestCase):
         self.db.commit()
         self.assertEqual(cs.recover_expired_runs(self.db), 0)
         self.assertEqual(self.db.query(WorkItemRunLease).count(), 0)
+
+    def test_terminal_native_run_releases_budget_slot_but_retains_unknown_funds(self):
+        from services.token_budgets import reserve
+        from services.observability import TraceContext
+        from models.token_budget import TokenBudgetReservation,TokenBudgetAccount
+        key='native:'+self.run.run_id
+        reserve(self.db,TraceContext(trace_id='b'*32,owner_id='alice',workspace_id=self.item.workspace_id),
+            key,kind='native',initial=100)
+        self.run.status='failed'
+        self.db.commit()
+        cs.recover_expired_runs(self.db)
+        self.db.expire_all()
+        self.assertEqual(self.db.get(TokenBudgetReservation,key).status,'unknown')
+        account=self.db.query(TokenBudgetAccount).filter_by(scope_type='workspace').one()
+        self.assertEqual((account.used_tokens,account.reserved_tokens),(0,100))
+
+    def test_stale_sweep_does_not_deadlock_remote_heartbeat(self):
+        from models.collab import WorkItemRun
+        import time
+        now = utcnow()
+        run_id = self.run.run_id
+        self.run.status = 'running'
+        self.run.executor_id = 'executor-1'
+        self.run.worker_id = 'executor:executor-1'
+        self.run.heartbeat_at = now - datetime.timedelta(minutes=10)
+        self.db.add(WorkItemRunLease(work_item_id=self.item.id, agent_id=self.run.agent_id,
+            run_id=run_id, worker_id=self.run.worker_id, executor_id='executor-1',
+            lease_expires_at=now + datetime.timedelta(minutes=3)))
+        self.db.commit()
+        lease_held, sweep_started = threading.Event(), threading.Event()
+        errors = []
+        def observe(conn,cursor,statement,parameters,context,many):
+            if threading.current_thread().name == 'stale-sweeper':
+                if 'FROM work_item_runs' in statement and 'FOR UPDATE' in statement:
+                    sweep_started.set()
+        def pulse():
+            db = self.sessions()
+            try:
+                db.query(WorkItemRunLease).filter_by(run_id=run_id).with_for_update().one()
+                lease_held.set()
+                if not sweep_started.wait(10):
+                    raise RuntimeError('sweep not started')
+                time.sleep(0.2)
+                db.query(WorkItemRun).filter_by(run_id=run_id).update({'heartbeat_at':utcnow()})
+                db.commit()
+            except Exception as exc:
+                errors.append(exc)
+            finally:
+                db.close()
+        def sweep():
+            db = self.sessions()
+            try:
+                self.assertTrue(lease_held.wait(10))
+                cs.recover_expired_runs(db)
+            except Exception as exc:
+                errors.append(exc)
+            finally:
+                db.close()
+        event.listen(self.engine,'before_cursor_execute',observe)
+        threads=[threading.Thread(target=pulse),threading.Thread(target=sweep,name='stale-sweeper')]
+        try:
+            for thread in threads: thread.start()
+            for thread in threads: thread.join(20)
+        finally:
+            event.remove(self.engine,'before_cursor_execute',observe)
+        self.assertFalse(any(thread.is_alive() for thread in threads))
+        self.assertEqual(errors, [])
+        self.db.refresh(self.run)
+        self.assertEqual(self.run.status,'running')
 
     def test_expired_cancelled_run_does_not_retry(self):
         self.run.status = "running"

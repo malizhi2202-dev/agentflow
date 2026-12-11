@@ -171,7 +171,8 @@ describe('语义 ③：运行时离线 → queued 等待上线', () => {
     // 列表按 Agent 分组；运行状态在该会话行与消息行明确显示。
     expect(screen.getByRole('group', { name: '会话分组：审查 Agent' })).toBeInTheDocument();
     expect(screen.getAllByText(/queued · 等待上线/).length).toBeGreaterThanOrEqual(1);
-    expect(screen.getAllByText(/等待上线/).length).toBeGreaterThanOrEqual(2);
+    expect(screen.getAllByText(/等待上线/).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText('等待执行').length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText(QUEUED_NOTE).length).toBeGreaterThanOrEqual(1);
     // 与小队 / 自动化侧同一口径（同一句话，不许两页各说一套）
     expect(screen.queryByText(/runtime_offline/)).toBeNull();
@@ -192,11 +193,11 @@ describe('语义 ③：运行时离线 → queued 等待上线', () => {
     expect(runtimeReachability('langgraph', [RUNTIME_OFFLINE as any]).state).toBe('unregistered');
   });
 
-  it('原 CLI 配置关闭后，旧排队消息仍显示等待原运行时恢复', () => {
+  it('没有离线证据时，排队消息只显示等待执行', () => {
     render(<RuntimeQueueNotice
       reachability={runtimeReachability('dsh', [RUNTIME_OFFLINE as any], 'provider')}
       queuedCount={1} />);
-    expect(screen.getByText('已有消息等待原运行时恢复。')).toBeInTheDocument();
+    expect(screen.getByText('消息已排队，等待执行。')).toBeInTheDocument();
     expect(screen.queryByText(QUEUED_NOTE)).not.toBeInTheDocument();
   });
 });

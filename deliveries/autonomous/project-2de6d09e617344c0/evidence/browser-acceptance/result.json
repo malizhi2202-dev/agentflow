@@ -1,0 +1,59 @@
+{
+  "command": "node browser-acceptance.mjs",
+  "target": "http://127.0.0.1:4206",
+  "checks": [
+    {
+      "name": "提交后显示处理中",
+      "passed": true,
+      "visibleText": "团队正在分析 / 正在思考"
+    },
+    {
+      "name": "角色1分析非空且页面可见",
+      "role": "分析师",
+      "analysisLength": 80,
+      "passed": true
+    },
+    {
+      "name": "角色2分析非空且页面可见",
+      "role": "批判性审阅者",
+      "analysisLength": 65,
+      "passed": true
+    },
+    {
+      "name": "最终汇总非空且页面可见",
+      "answerLength": 81,
+      "passed": true
+    },
+    {
+      "name": "空白输入被拦截且没有问答请求",
+      "buttonDisabled": true,
+      "noRequest": true,
+      "passed": true
+    },
+    {
+      "name": "浏览器请求被主动拦截后显示失败反馈",
+      "trigger": "Playwright page.route('/api/ask') -> route.abort('failed')",
+      "visibleText": "这次没有完成\n\nFailed to fetch\n\n重试",
+      "passed": true
+    }
+  ],
+  "requests": [
+    {
+      "method": "POST",
+      "url": "http://127.0.0.1:4206/api/ask",
+      "status": 200,
+      "ok": true
+    },
+    {
+      "method": "POST",
+      "url": "http://127.0.0.1:4206/api/ask"
+    }
+  ],
+  "screenshots": [
+    "evidence/browser-acceptance/success.png",
+    "evidence/browser-acceptance/blank-input.png",
+    "evidence/browser-acceptance/request-failure.png"
+  ],
+  "stage": "request-failure assertions complete",
+  "exitCode": 0
+}

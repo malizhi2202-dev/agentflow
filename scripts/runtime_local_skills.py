@@ -1,6 +1,7 @@
 """Safe discovery/import of user-level local skills on an AgentFlow runtime host."""
 from __future__ import annotations
 
+import json
 import os
 import re
 from pathlib import Path, PurePosixPath
@@ -34,10 +35,54 @@ def _metadata(path: Path) -> tuple[str, str]:
     match = _FRONTMATTER.match(text)
     values: dict[str, str] = {}
     if match:
-        for line in match.group(1).splitlines():
+        lines = match.group(1).splitlines()
+        index = 0
+        while index < len(lines):
+            line = lines[index]
+            index += 1
+            # Only top-level metadata; nested mappings must not overwrite it.
+            if line[:1].isspace():
+                continue
             key, sep, value = line.partition(":")
-            if sep and key.strip() in {"name", "description"}:
-                values[key.strip()] = value.strip().strip("\"'")
+            if not sep or key.strip() not in {"name", "description"}:
+                continue
+            value = value.strip()
+            marker = value.split("#", 1)[0].strip()
+            if marker in {">", ">-", "|", "|-"}:
+                block = []
+                while index < len(lines):
+                    candidate = lines[index]
+                    if candidate.strip() and not candidate[:1].isspace():
+                        break
+                    block.append(candidate)
+                    index += 1
+                indent = min((len(row) - len(row.lstrip(" "))
+                              for row in block if row.strip()), default=0)
+                block = [row[indent:] if row.strip() else "" for row in block]
+                if marker.startswith("|"):
+                    value = "\n".join(block)
+                else:
+                    pieces = []
+                    for offset, row in enumerate(block):
+                        if offset:
+                            previous = block[offset - 1]
+                            if not row or previous.startswith(" ") or row.startswith(" "):
+                                pieces.append("\n")
+                            elif previous:
+                                pieces.append(" ")
+                        pieces.append(row)
+                    value = "".join(pieces)
+                value = value.rstrip("\n")
+                if value and not marker.endswith("-"):
+                    value += "\n"
+            elif len(value) >= 2 and value[0] == value[-1] == "'":
+                value = value[1:-1].replace("''", "'")
+            elif len(value) >= 2 and value[0] == value[-1] == '"':
+                try:
+                    value = json.loads(value)
+                except (ValueError, TypeError):
+                    value = value[1:-1]
+            values[key.strip()] = value
     return values.get("name", path.parent.name)[:128], values.get("description", "")[:1000]
 
 

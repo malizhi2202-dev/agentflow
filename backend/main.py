@@ -1,4 +1,11 @@
 """AgentFlow FastAPI 入口."""
+import sys
+
+# Windows redirected logs may use GBK. A diagnostic symbol must never abort startup.
+for _log_stream in (sys.stdout, sys.stderr):
+    if hasattr(_log_stream, 'reconfigure'):
+        _log_stream.reconfigure(errors='backslashreplace')
+
 from time_utils import utcnow
 import asyncio
 import re
@@ -32,11 +39,13 @@ from routes.workflows_api import router as workflows_router
 from routes.agents_api import router as agents_router
 from routes.orchestration_api import router as orchestration_router
 from routes.metrics_api import router as metrics_router
+from routes.observability_api import router as observability_router
 from routes.projects_api import router as projects_router
 from routes.roles_custom_api import router as roles_custom_router
 from routes.assembly_api import router as assembly_router
 from routes.agent_knowledge_api import router as agent_knowledge_router
 from routes.knowledge_mounts_api import router as knowledge_mounts_router
+from routes.acl_api import router as acl_router
 from routes.chat_api import router as chat_router
 from routes.group_chat_api import router as group_chat_router
 from routes.group_decisions_api import router as group_decisions_router
@@ -49,6 +58,7 @@ from routes.alerts_api import router as alerts_router
 from routes.human_approval_api import router as human_approval_router
 from routes.tasks_api import router as tasks_router
 from routes.task_statuses_api import router as task_statuses_router
+from routes.requirement_specs_api import router as requirement_specs_router
 from routes.workspaces_api import (router as workspaces_router,
                                    invitation_router as invitations_router,
                                    share_link_router as share_links_router)
@@ -66,9 +76,114 @@ from routes.prom_metrics import router as prom_metrics_router
 from routes.watch_api import router as watch_router
 from routes.execution_api import router as execution_router
 from routes.rsi_api import router as rsi_router
+from routes.skill_drafts_api import router as skill_drafts_router
 from routes.a2a_api import router as a2a_router
 from routes.automations_api import router as automations_router
 from routes.decision_api import router as decision_router
+
+
+async def _observability_cleanup_loop():
+    from database import SessionLocal
+    from services import cluster_store
+    from services.observability import cleanup_traces, reconcile_terminal_run_spans
+    def sweep():
+        if not cluster_store.acquire_lease('observability-cleanup', config.CLUSTER_LEASE_TTL_SECONDS):
+            return
+        with SessionLocal() as db:
+            reconcile_terminal_run_spans(db)
+            cleanup_traces(db, days=config.OBSERVABILITY_RETENTION_DAYS, batch_size=100)
+    while True:
+        try:
+            await asyncio.sleep(60)
+            await asyncio.to_thread(sweep)
+        except asyncio.CancelledError:
+            break
+        except Exception as exc:
+            import logging
+            logging.getLogger(__name__).warning('Telemetry cleanup failed: %s', type(exc).__name__)
+
+
+async def _l0_extract_once():
+    # Both Session creation and use must stay in the worker, not the ASGI loop.
+    def work():
+        from database import SessionLocal
+        from services import l0_job
+        with SessionLocal() as db:
+            db.bind = db.get_bind().execution_options(isolation_level='READ COMMITTED')
+            return l0_job.tick(db)
+    return await asyncio.to_thread(work)
+
+
+async def _memory_materialize_once():
+    def work():
+        from database import SessionLocal
+        from services import memory_pipeline, memory_consolidation, public_skill_pipeline
+        from sqlalchemy import text
+        with SessionLocal() as db, db.get_bind().connect() as lock:
+            db.bind = db.get_bind().execution_options(isolation_level='READ COMMITTED')
+            key = "CONCAT('af:materialize:',LEFT(SHA2(DATABASE(),256),40))"
+            if lock.execute(text(f'SELECT GET_LOCK({key},0)')).scalar() != 1:
+                return None
+            try:
+                runs = memory_pipeline.extract_runs(db, max_sources=2)
+                try:
+                    consolidated = memory_consolidation.run_once(db)
+                    db.commit()
+                except Exception:
+                    db.rollback()
+                    consolidated = {'created':0, 'paused_or_failed':True}
+                skills = public_skill_pipeline.run_once(db, max_sources=2)
+                db.commit()
+                return {'runs':runs, 'consolidation':consolidated, 'skills':skills}
+            finally:
+                lock.execute(text(f'SELECT RELEASE_LOCK({key})'))
+    return await asyncio.to_thread(work)
+
+
+async def _project_knowledge_once():
+    def work():
+        from database import SessionLocal
+        from services import project_knowledge_pipeline, project_file_knowledge
+        from models.memory_pipeline import MaterializationCursor
+        from models.project import Project
+        from sqlalchemy import text
+        with SessionLocal() as db, db.get_bind().connect() as lock:
+            db.bind = db.get_bind().execution_options(isolation_level='READ COMMITTED')
+            key = "CONCAT('af:project-knowledge:',LEFT(SHA2(DATABASE(),256),40))"
+            if lock.execute(text(f'SELECT GET_LOCK({key},0)')).scalar() != 1:
+                return None
+            try:
+                cursor = db.get(MaterializationCursor, 'project-knowledge')
+                if cursor is None:
+                    cursor = MaterializationCursor(name='project-knowledge', position_json={})
+                    db.add(cursor)
+                    db.flush()
+                project = db.query(Project).filter(Project.id >= int((cursor.position_json or {}).get('project_id',0))).order_by(Project.id).first()
+                result = project_knowledge_pipeline.run_once(db, max_sources=5, cursor=cursor.position_json)
+                files = project_file_knowledge.run_once(db, project.id, max_files=2) if project else {'indexed':0}
+                result['file_indexed'] = files['indexed']
+                cursor.position_json = result['next_cursor']
+                db.commit()
+                return result
+            finally:
+                lock.execute(text(f'SELECT RELEASE_LOCK({key})'))
+    return await asyncio.to_thread(work)
+
+
+async def _project_knowledge_loop():
+    # Indexing metadata never waits behind slow model extraction requests.
+    while True:
+        try:
+            result = await _project_knowledge_once()
+            if result and (result['indexed'] or result.get('file_indexed')):
+                print(f"[knowledge] 自动索引项目资料 {result['indexed']} 份 · 文档与代码资料 {result.get('file_indexed',0)} 份")
+            await asyncio.sleep(15)
+        except asyncio.CancelledError:
+            break
+        except Exception as error:
+            code = getattr(getattr(error, 'orig', None), 'args', (None,))[0]
+            print(f"[knowledge] 索引失败: {type(error).__name__} code={code if isinstance(code,int) else 'unknown'}")
+            await asyncio.sleep(15)
 
 
 async def _l0_extract_loop():
@@ -80,16 +195,16 @@ async def _l0_extract_loop():
     from services import cluster_store, l0_job
 
     interval = int(config.L0_EXTRACT_INTERVAL_SECONDS or 0)
-    print(f"[l0] 抽取作业启动，每 {interval}s 一次（dry-run：无抽取器）")
+    print(f"[l0] 自动抽取作业启动，每 {interval}s 一次")
     standby_logged = False
     while True:
         try:
             await asyncio.sleep(interval)
         except asyncio.CancelledError:
             break
-        db = SessionLocal()
         try:
-            out = l0_job.tick(db)          # 租约 + 作业一体，便于单测
+            out = await _l0_extract_once()
+            materialized = await _memory_materialize_once()
             if out is None:
                 if not standby_logged:
                     print("[l0] 待命：租约由其他副本持有")
@@ -97,10 +212,10 @@ async def _l0_extract_loop():
             else:
                 standby_logged = False
                 print(f"[l0] 本轮：会话 {out['conversations']} · 候选 {out['candidates']} · 入库 {out['created']}")
+                if materialized:
+                    print(f"[memory] 任务记忆 {materialized['runs']['created']} · 场景候选 {materialized['consolidation']['created']} · 技能草稿 {materialized['skills']['generated']}")
         except Exception as e:  # noqa: BLE001 — 作业失败不拖垮进程
             print(f"[l0] 本轮失败: {e}")
-        finally:
-            db.close()
 
 
 async def _cron_scheduler_loop():
@@ -114,23 +229,19 @@ async def _cron_scheduler_loop():
     print("[cron] 定时任务调度器已启动，每 30s 检查一次")
     standby_logged = False
 
-    while True:
-        try:
-            await asyncio.sleep(30)
-        except asyncio.CancelledError:
-            break
-
+    def tick():
+        nonlocal standby_logged
         # P1-7：多副本下只有一个副本的 cron 生效，否则同一任务会被触发多次
         try:
             if not cluster_store.acquire_lease("cron-scheduler", config.CLUSTER_LEASE_TTL_SECONDS):
                 if not standby_logged:
                     print("[cron] 待命：租约由其他副本持有")
                     standby_logged = True
-                continue
+                return
             standby_logged = False
         except Exception as e:
             print(f"[cron] 租约失败，跳过本轮: {e}")
-            continue
+            return
 
         try:
             now = utcnow()
@@ -165,45 +276,66 @@ async def _cron_scheduler_loop():
                 db.close()
         except Exception as e:
             print(f"[cron] 调度器错误: {e}")
+    while True:
+        try:
+            await asyncio.sleep(30)
+        except asyncio.CancelledError:
+            break
+
+        await asyncio.to_thread(tick)
 
 
 def _task_dispatch_pending(db, capacity: int) -> list[tuple[str, int, int]]:
     """Recover dead runs on every dispatcher tick, independent of worker slots."""
     from models.agent import Agent
     from models.collab import WorkItemRun
-    from services.collab_service import recover_expired_runs
+    from services.collab_service import recover_expired_runs, reconcile_cancelled_queued_runs
 
     recover_expired_runs(db)
+    reconcile_cancelled_queued_runs(db)
     if capacity <= 0:
         return []
     queued = db.query(WorkItemRun).filter(
         WorkItemRun.status == "queued", WorkItemRun.agent_id.is_not(None),
     ).join(Agent, Agent.id == WorkItemRun.agent_id).filter(
         Agent.runtime_registry_id.is_(None),
-    ).order_by(WorkItemRun.created_at.asc()).limit(capacity).all()
-    return [(run.run_id, run.work_item_id, int(run.agent_id)) for run in queued]
+        Agent.runtime_profile_id.is_(None),
+    ).order_by(WorkItemRun.created_at.asc()).limit(1000).all()
+    from models.collab import WorkItem
+    from services.task_execution_policy import admission_reason
+    pending = []
+    for run in queued:
+        item = db.get(WorkItem, run.work_item_id)
+        if item is not None and admission_reason(db, item, run.run_id, current_read=False) is None:
+            pending.append((run.run_id, run.work_item_id, int(run.agent_id)))
+            if len(pending) >= capacity:
+                break
+    return pending
 
 
 async def _task_dispatch_loop():
     """恢复并消费持久化的任务运行队列；API 后台任务负责即时启动，此处负责重启恢复。"""
     from database import SessionLocal
     from services.collab_service import execute_queued_task_run
+    from services.dispatch_wakeup import signal
 
     inflight: set[asyncio.Task] = set()
+    def poll(capacity):
+        with SessionLocal() as db:
+            return _task_dispatch_pending(db, capacity)
     while True:
         try:
+            dispatch_version = signal.version()
+            from services.execution_progress_outbox import deliver_pending
+            await asyncio.to_thread(deliver_pending, SessionLocal)
             inflight = {task for task in inflight if not task.done()}
             capacity = max(0, 4 - len(inflight))
-            db = SessionLocal()
-            try:
-                pending = _task_dispatch_pending(db, capacity)
-            finally:
-                db.close()
+            pending = await asyncio.to_thread(poll, capacity)
             for run_id, work_item_id, agent_id in pending:
                 inflight.add(asyncio.create_task(asyncio.to_thread(
                     execute_queued_task_run, run_id, work_item_id, agent_id,
                 )))
-            await asyncio.sleep(2)
+            await asyncio.to_thread(signal.wait, dispatch_version, .5)
         except asyncio.CancelledError:
             for task in inflight:
                 task.cancel()
@@ -221,7 +353,7 @@ async def _human_wait_liveness_loop():
         sweep_environment_default_rulings, sweep_unanswered_human_requests,
     )
 
-    while True:
+    def sweep():
         db = SessionLocal()
         try:
             notified = sweep_unanswered_human_requests(db)
@@ -238,27 +370,31 @@ async def _human_wait_liveness_loop():
             print(f"[human-wait] liveness 扫描失败: {exc}")
         finally:
             db.close()
+    while True:
+        await asyncio.to_thread(sweep)
         await asyncio.sleep(60)
 
 
 async def _chat_dispatch_loop():
     """领取持久聊天运行；离线时留在库里，进程重启后继续扫描。"""
     from services.chat_queue import consume_one_queued_chat, consume_one_queued_group, consume_one_auto_route
+    from services.dispatch_wakeup import signal
     direct_inflight: set[asyncio.Task] = set()
     group_inflight: set[asyncio.Task] = set()
     route_inflight: set[asyncio.Task] = set()
     while True:
         try:
+            dispatch_version = signal.version()
             direct_inflight = {task for task in direct_inflight if not task.done()}
             group_inflight = {task for task in group_inflight if not task.done()}
             route_inflight = {task for task in route_inflight if not task.done()}
             for _ in range(max(0, 4 - len(direct_inflight))):
                 direct_inflight.add(asyncio.create_task(asyncio.to_thread(consume_one_queued_chat)))
-            for _ in range(max(0, 2 - len(group_inflight))):
+            for _ in range(max(0, 4 - len(group_inflight))):
                 group_inflight.add(asyncio.create_task(asyncio.to_thread(consume_one_queued_group)))
             for _ in range(max(0, 1 - len(route_inflight))):
                 route_inflight.add(asyncio.create_task(asyncio.to_thread(consume_one_auto_route)))
-            await asyncio.sleep(2)
+            await asyncio.to_thread(signal.wait, dispatch_version, .5)
         except asyncio.CancelledError:
             for task in direct_inflight | group_inflight | route_inflight:
                 task.cancel()
@@ -316,11 +452,7 @@ async def _source_context_cleanup_loop():
     from database import SessionLocal
     from services.source_context_cleanup import process_pending_cleanup
 
-    while True:
-        try:
-            await asyncio.sleep(60)
-        except asyncio.CancelledError:
-            break
+    def sweep():
         db = SessionLocal()
         try:
             completed = process_pending_cleanup(db)
@@ -331,6 +463,12 @@ async def _source_context_cleanup_loop():
             print(f"[tasks] 评论来源附件清理失败，将从持久意图重试: {exc}")
         finally:
             db.close()
+    while True:
+        try:
+            await asyncio.sleep(60)
+        except asyncio.CancelledError:
+            break
+        await asyncio.to_thread(sweep)
 
 
 async def _channel_outbound_dispatch_loop():
@@ -363,17 +501,16 @@ async def _automation_dispatch_loop():
     )
 
     inflight: set[asyncio.Task] = set()
+    def poll(capacity):
+        with SessionLocal() as db:
+            reconcile_linked_task_runs(db)
+            recover_stuck_runs(db)
+            return pending_run_ids(db, capacity)
     while True:
         try:
             inflight = {task for task in inflight if not task.done()}
             capacity = max(0, 4 - len(inflight))
-            db = SessionLocal()
-            try:
-                reconcile_linked_task_runs(db)
-                recover_stuck_runs(db)
-                pending = pending_run_ids(db, capacity)
-            finally:
-                db.close()
+            pending = await asyncio.to_thread(poll, capacity)
             for run_id in pending:
                 inflight.add(asyncio.create_task(asyncio.to_thread(execute_automation_run, run_id)))
             await asyncio.sleep(2)
@@ -393,15 +530,14 @@ async def _scene_dispatch_loop():
     from services.orchestration_executor import execute_queued_scene_run, pending_scene_run_ids
 
     inflight: set[asyncio.Task] = set()
+    def poll(capacity):
+        with SessionLocal() as db:
+            return pending_scene_run_ids(db, capacity) if capacity else []
     while True:
         try:
             inflight = {task for task in inflight if not task.done()}
             capacity = max(0, 4 - len(inflight))
-            db = SessionLocal()
-            try:
-                pending = pending_scene_run_ids(db, capacity) if capacity else []
-            finally:
-                db.close()
+            pending = await asyncio.to_thread(poll, capacity)
             for run_id in pending:
                 inflight.add(asyncio.create_task(asyncio.to_thread(execute_queued_scene_run, run_id)))
             await asyncio.sleep(2)
@@ -427,23 +563,27 @@ async def _finetune_dispatch_loop():
 
     inflight: set[asyncio.Task] = set()
     recovered = False
+    def poll(busy):
+        nonlocal recovered
+        db = SessionLocal()
+        try:
+            if not recovered:
+                count = recover_interrupted_training_jobs(db)
+                if count:
+                    print(f"[finetune] 已标记 {count} 个中断批次，可检查日志后重试")
+                eval_count = recover_interrupted_evaluations(db)
+                if eval_count:
+                    print(f"[finetune] 已标记 {eval_count} 个中断评测，可重新发起")
+                recovered = True
+            pending = pending_training_batch_ids(db, limit=1 if not busy else 0)
+            pending_evals = pending_evaluation_batch_ids(db, limit=1 if not busy and not pending else 0)
+        finally:
+            db.close()
+        return pending, pending_evals
     while True:
         try:
             inflight = {task for task in inflight if not task.done()}
-            db = SessionLocal()
-            try:
-                if not recovered:
-                    count = recover_interrupted_training_jobs(db)
-                    if count:
-                        print(f"[finetune] 已标记 {count} 个中断批次，可检查日志后重试")
-                    eval_count = recover_interrupted_evaluations(db)
-                    if eval_count:
-                        print(f"[finetune] 已标记 {eval_count} 个中断评测，可重新发起")
-                    recovered = True
-                pending = pending_training_batch_ids(db, limit=1 if not inflight else 0)
-                pending_evals = pending_evaluation_batch_ids(db, limit=1 if not inflight and not pending else 0)
-            finally:
-                db.close()
+            pending, pending_evals = await asyncio.to_thread(poll, bool(inflight))
             for batch_id in pending:
                 inflight.add(asyncio.create_task(
                     asyncio.to_thread(execute_training_batch, batch_id),
@@ -537,6 +677,8 @@ async def lifespan(app: FastAPI):
     if imported_users:
         print(f"[auth] 已将 {imported_users} 个旧账号导入 MySQL")
     print("[monitor] 数据库表已就绪")
+    from services.local_project_runtime import restore_hosts
+    await asyncio.to_thread(restore_hosts)
     try:
         from routes.agent_knowledge_api import recover_interrupted_document_indexes
         recovered_indexes = recover_interrupted_document_indexes()
@@ -602,7 +744,9 @@ async def lifespan(app: FastAPI):
     _finetune_task = asyncio.create_task(_finetune_dispatch_loop())
     _workspace_file_cleanup_task = asyncio.create_task(_workspace_file_cleanup_loop())
     _source_context_cleanup_task = asyncio.create_task(_source_context_cleanup_loop())
+    _observability_cleanup_task = asyncio.create_task(_observability_cleanup_loop())
     _l0_task = None
+    _project_knowledge_task = asyncio.create_task(_project_knowledge_loop())
     if int(config.L0_EXTRACT_INTERVAL_SECONDS or 0) > 0:
         _l0_task = asyncio.create_task(_l0_extract_loop())
     yield
@@ -668,6 +812,16 @@ async def lifespan(app: FastAPI):
             await _l0_task
         except asyncio.CancelledError:
             pass
+    _project_knowledge_task.cancel()
+    try:
+        await _project_knowledge_task
+    except asyncio.CancelledError:
+        pass
+    _observability_cleanup_task.cancel()
+    try:
+        await _observability_cleanup_task
+    except asyncio.CancelledError:
+        pass
     print("[monitor] 关闭.")
 
 
@@ -692,6 +846,7 @@ _PUBLIC_PATHS = frozenset({"/api/health", "/api/ping"})
 # daemon 上报自带机器级 token（routes/daemon_api）：跳过用户会话；
 # 来源闸门不跳过（deploy_guard.peer_allowed 在它之前执行）。
 _DAEMON_PATHS = frozenset({"/api/daemon/report", "/api/executor/report", "/api/executor/claim",
+                           "/api/executor/project-file-operations/claim",
                            "/api/executor/runtimes",
                            "/api/executor/runtime-profiles"})
 # 无需身份、但仍受来源闸门约束的入口（登录页要拿用户列表/权限表）
@@ -761,11 +916,16 @@ async def auth_middleware(request: Request, call_next):
         return JSONResponse({"detail": "metrics endpoint disabled"}, status_code=404)
 
     # 2.6) daemon 上报：机器级 token 在路由里校验；这里不解析用户会话
+    if re.fullmatch(r'/api/local-project-inference/[1-9][0-9]*', path):
+        request.state.user = None
+        return await call_next(request)  # Route validates the project-only inference capability.
     if path in _DAEMON_PATHS or (
         path.startswith("/api/executor/runtimes/") and
         (path.endswith("/models/claim") or ("/models/" in path and path.endswith("/result"))
          or path.endswith("/local-skills/claim")
          or ("/local-skills/" in path and path.endswith("/result")))
+    ) or (
+        re.fullmatch(r"/api/executor/project-file-operations/[^/]+/complete", path)
     ) or (
         path.startswith("/api/executor/runs/")
         and path.endswith(("/heartbeat", "/cancel-ack", "/events", "/tools", "/complete"))
@@ -795,7 +955,7 @@ async def auth_middleware(request: Request, call_next):
         if path == "/api/auth/list":
             # 登录页在 localhost 可匿名读取目录；已登录后的协作页也需要目录，
             # 非 localhost 下由 auth_api 根据 request.state.user 决定是否返回。
-            user, session_info, source = _resolve_identity(request)
+            user, session_info, source = await asyncio.to_thread(_resolve_identity, request)
             if user and not user.get("active", True):
                 return JSONResponse({"detail": "用户已被禁用"}, status_code=403)
             request.state.user = user
@@ -816,7 +976,9 @@ async def auth_middleware(request: Request, call_next):
         return await call_next(request)
 
     # 4) 凭证解析（cookie 会话 / Bearer PAT / debug 头）
-    user, session_info, source = _resolve_identity(request)
+    # A session touch may wait for a task response's authorization fence.
+    # Blocking this event loop would prevent that response/transaction cleanup.
+    user, session_info, source = await asyncio.to_thread(_resolve_identity, request)
     if not user:
         return JSONResponse({"detail": "未认证"}, status_code=401)
     if not user.get("active", True):
@@ -828,7 +990,7 @@ async def auth_middleware(request: Request, call_next):
 
     if source == "debug_header":
         # 开启=逐请求审计（设计口径：知道谁在用后门）
-        write_audit(user, "auth:debug_header", user["id"], "auth",
+        await asyncio.to_thread(write_audit, user, "auth:debug_header", user["id"], "auth",
                     f"X-User-Id 调试通道；path={path}", request=request)
 
     # 5) 首登强制改密：除 /api/auth/* 外一律 403（服务端才是门，前端弹窗只是体验）
@@ -858,33 +1020,11 @@ async def metrics_middleware(request: Request, call_next):
             user = getattr(request.state, "user", None)
             if not user:
                 return response  # 未认证请求已在 auth 中间件被 401，不记 trace
-            # 从路径推断 entity_type 和 entity_id
-            import re
-            entity_type = "agent"
-            entity_id = 0
-            if "/agents/" in path:
-                m = re.search(r'/agents/(\d+)', path)
-                entity_type = "agent"
-                entity_id = int(m.group(1)) if m else 0
-            elif "/projects/" in path:
-                m = re.search(r'/projects/(\d+)', path)
-                entity_type = "project"
-                entity_id = int(m.group(1)) if m else 0
-            elif "/orchestration/" in path:
-                entity_type = "orchestration"
-                m = re.search(r'/orchestration/(\d+)', path)
-                entity_id = int(m.group(1)) if m else 0
-
-            tracer.trace_model_call(
-                entity_type=entity_type, entity_id=entity_id,
-                owner_id=user.get("id", "admin"),
-                model_name="auto-traced",
-                prompt_tokens=0, completion_tokens=0,
-                duration_ms=duration_ms,
-                tool_name=path.split("/")[-1] if "/" in path else path,
-                tool_calls=1,
-                status="success" if response.status_code < 400 else "error",
-            )
+            route = request.scope.get("route")
+            route_name = getattr(route, "path", "/unmatched")
+            await asyncio.to_thread(tracer.trace_http_call, owner_id=str(user["id"]),
+                name=f"{method} {route_name}", duration_ms=duration_ms,
+                status="success" if response.status_code < 400 else "error")
         except Exception:
             pass  # 追踪失败不影响业务
 
@@ -912,10 +1052,12 @@ app.include_router(workflows_router)
 app.include_router(agents_router)
 app.include_router(orchestration_router)
 app.include_router(metrics_router)
+app.include_router(observability_router)
 app.include_router(projects_router)
 app.include_router(roles_custom_router)
 app.include_router(agent_knowledge_router)
 app.include_router(knowledge_mounts_router)
+app.include_router(acl_router)
 app.include_router(assembly_router)
 app.include_router(chat_router)
 app.include_router(group_chat_router)
@@ -929,6 +1071,7 @@ app.include_router(alerts_router)
 app.include_router(human_approval_router)
 app.include_router(tasks_router)
 app.include_router(task_statuses_router)
+app.include_router(requirement_specs_router)
 app.include_router(workspaces_router)
 app.include_router(workspace_mcp_router)
 app.include_router(agent_workspace_mcp_router)
@@ -946,9 +1089,12 @@ app.include_router(prom_metrics_router)
 app.include_router(watch_router)
 app.include_router(execution_router)
 app.include_router(rsi_router)
+app.include_router(skill_drafts_router)
 app.include_router(a2a_router)
 app.include_router(automations_router)
 app.include_router(decision_router)
+from routes.local_project_runtime_api import router as local_project_runtime_router
+app.include_router(local_project_runtime_router)
 
 # CORS 必须**最后**加（Starlette 的 add_middleware 头插 → 最后注册 = 最外层）：
 # 这样来源闸门/认证返回的 403/401 与预检响应都带 CORS 头（P0-3 AC-3.3）。

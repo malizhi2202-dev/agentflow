@@ -21,15 +21,15 @@
 .group-form-row select { width: 100%; max-width: 100%; }
 .group-footer { margin-top: var(--s4); }
 .group-list { padding: var(--s2); overflow-y: auto; flex: 0 1 auto; min-height: var(--s10); }
-nav.group-list { margin: 0 var(--s2); background: var(--text); border-radius: var(--r-md); }
+nav.group-list { margin: 4px var(--s2); background: transparent; border-radius: var(--r-md); display: flex; flex-direction: column; gap: 2px; }
 .group-list-heading { display: flex; justify-content: space-between; align-items: center; padding: var(--s2); }
-.group-list-item { display: flex; align-items: center; gap: var(--s2); width: 100%; text-align: left; border: 1px solid transparent; border-radius: var(--r-md); padding: var(--s3); background: transparent; color: var(--bg-card); cursor: pointer; }
+.group-list-item { display: flex; align-items: center; gap: 9px; width: 100%; text-align: left; border: 1px solid transparent; border-radius: 9px; padding: 8px 10px; background: transparent; color: var(--text-primary); font-size: 13px; font-weight: 500; cursor: pointer; transition: background var(--fast) var(--ease), border-color var(--fast) var(--ease), color var(--fast) var(--ease); }
 .group-list-item span { min-width: 0; overflow-wrap: anywhere; }
-.group-unread-badge { margin-left: auto; background: var(--bg-card); color: var(--color-primary); padding: 0 var(--s2); border-radius: var(--r-lg); }
-.group-list-item svg { flex: none; }
-.group-list-item:hover { background: var(--text-secondary); }
-.group-list-item[aria-current="true"] { background: var(--color-primary); border-color: var(--color-primary); }
-.group-list-item:focus-visible { outline: 2px solid var(--color-primary); outline-offset: -2px; }
+.group-unread-badge { margin-left: auto; background: var(--danger); color: #ffffff; padding: 0 6px; min-width: 18px; height: 18px; line-height: 18px; text-align: center; font-size: 11px; font-weight: 600; border-radius: 999px; }
+.group-list-item svg { flex: none; color: var(--accent); }
+.group-list-item:hover { background: var(--bg-hover); }
+.group-list-item[aria-current="true"] { background: var(--bg-selected); border-color: var(--accent-border); color: var(--accent); font-weight: 600; }
+.group-list-item:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .group-create { padding: var(--s3); border-bottom: 1px solid var(--border); }
 .group-create label { display: flex; flex-direction: column; gap: var(--s2); }
 .group-create .group-member-actions { margin-top: var(--s2); }

@@ -81,7 +81,7 @@ export default function TaskStatuses({ canManage }: { canManage: boolean }) {
     await mutate('/api/task-statuses/order', 'PATCH', { keys: next.map((row) => row.key) });
   };
 
-  return <main className="task-status-page">
+  return <section className="task-status-page" aria-label="任务状态管理">
     <header className="task-status-hero">
       <div className="task-status-hero-icon"><Tag size={20} /></div>
       <div>
@@ -140,5 +140,5 @@ export default function TaskStatuses({ canManage }: { canManage: boolean }) {
             </div>
           </article>)}</div>}
     </section>
-  </main>;
+  </section>;
 }

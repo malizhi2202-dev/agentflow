@@ -14,6 +14,16 @@ from typing import Any
 import httpx
 
 
+def _response_usage(data):
+    usage = dict(data.get('usage') or {})
+    if isinstance(data.get('model'), str) and data['model'].strip():
+        usage['model'] = data['model'].strip()[:128]
+    details = usage.get('prompt_tokens_details')
+    if isinstance(details, dict) and type(details.get('cached_tokens')) is int:
+        usage['cache_read_tokens'] = details['cached_tokens']
+    return usage
+
+
 class BaseProvider(ABC):
     """LLM 提供者抽象基类."""
 
@@ -89,7 +99,7 @@ class NativeToolProvider:
         content = message.get("content") or ""
         if not isinstance(content, str) or (not content.strip() and not normalized):
             raise ValueError("模型没有返回正文或工具请求")
-        usage = dict(data.get("usage") or {})
+        usage = _response_usage(data)
         usage.update({"_native_tools": True, "tool_calls": normalized})
         return content, usage
 
@@ -120,7 +130,7 @@ class OpenAIProvider(NativeToolProvider, BaseProvider):
             data = resp.json()
 
         reply = data["choices"][0]["message"]["content"]
-        usage = data.get("usage", {})
+        usage = _response_usage(data)
         return reply, usage
 
 
@@ -160,7 +170,7 @@ class OllamaProvider(NativeToolProvider, BaseProvider):
             data = resp.json()
 
         reply = data["choices"][0]["message"]["content"]
-        usage = data.get("usage", {})
+        usage = _response_usage(data)
         return reply, usage
 
 
@@ -257,7 +267,7 @@ class HermesProvider(BaseProvider):
             data = resp.json()
 
         reply = data["choices"][0]["message"]["content"]
-        usage = data.get("usage", {})
+        usage = _response_usage(data)
         return reply, usage
 
 
@@ -290,7 +300,7 @@ class DeepSeekProvider(NativeToolProvider, BaseProvider):
             data = resp.json()
 
         reply = data["choices"][0]["message"]["content"]
-        usage = data.get("usage", {})
+        usage = _response_usage(data)
         return reply, usage
 
 
@@ -387,7 +397,7 @@ class CodexProvider(BaseProvider):
             data = resp.json()
 
         reply = data["choices"][0]["message"]["content"]
-        usage = data.get("usage", {})
+        usage = _response_usage(data)
         return reply, usage
 
 

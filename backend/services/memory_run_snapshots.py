@@ -643,7 +643,7 @@ def _memory_source_change_reason(db: Session, *, agent_id: int, agent_owner_id: 
                             or int(source.get("project_id") or 0) != project.id
                             or not task_is_readable(task, project)):
                         return "引用的项目任务已撤权、归档或删除"
-                    rendered = {"task": task.title[:300], "status": task.status,
+                    rendered = {"task": task.title[:300], "status": source.get('observed_status', task.status),
                                 "description": (task.description or "")[:800]}
                 elif source_type == "project_task_comment":
                     task = tasks.get(int(source.get("task_id") or 0))
@@ -665,6 +665,11 @@ def _memory_source_change_reason(db: Session, *, agent_id: int, agent_owner_id: 
                             or pair[0].id != int(source.get("document_id") or 0)):
                         return "引用的项目记忆文档已撤权、重建或删除"
                     document, chunk = pair
+                    from services.project_knowledge_pipeline import PREFIX
+                    if document.file_path.startswith(PREFIX) and '/file/' in document.file_path:
+                        from services.project_file_knowledge import file_snapshot_readable
+                        if not file_snapshot_readable(db, document, project, caller_id):
+                            return "引用的项目源文件已删除、越界或撤权"
                     rendered = {"name": document.name[:160],
                                 "filename": document.filename[:255],
                                 "content": chunk.content[:2000]}
@@ -767,17 +772,29 @@ def assert_execution_memory_current(*, agent_id: int, agent_owner_id: str,
 
         if not reason and rsi_sources:
             from models.rsi import AgentRsiMemoryMount, Memory
+            from models.resource_acl import ResourceAclGrant
             from services.rsi_service import memory_is_usable_by
             for source in rsi_sources:
+                mem_id = int(source["memory_id"])
                 memory = db.query(Memory).join(
                     AgentRsiMemoryMount,
                     AgentRsiMemoryMount.memory_id == Memory.id,
                 ).filter(
                     AgentRsiMemoryMount.agent_id == agent_id,
-                    Memory.id == int(source["memory_id"]),
+                    Memory.id == mem_id,
                 ).first()
+                if memory is None:
+                    has_acl = db.query(ResourceAclGrant.id).filter(
+                        ResourceAclGrant.resource_type == "memory",
+                        ResourceAclGrant.resource_id == str(mem_id),
+                        ResourceAclGrant.subject_type == "agent",
+                        ResourceAclGrant.subject_id == str(agent_id),
+                        ResourceAclGrant.permission.in_(("mount", "read", "write")),
+                    ).first() is not None
+                    if has_acl:
+                        memory = db.query(Memory).filter(Memory.id == mem_id).first()
                 if memory is None or not memory_is_usable_by(
-                        memory, caller_id, agent_owner_id=agent_owner_id):
+                        memory, caller_id, agent_owner_id=agent_owner_id, db=db):
                     reason = "引用的治理记忆已撤权或不可用"
                     source_revoked = True
                     break

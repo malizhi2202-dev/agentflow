@@ -24,7 +24,8 @@ from auth import get_current_user, get_user as get_account, is_admin
 from database import get_db
 from models.collab import (ASSIGNEE_KINDS, TASK_STATUSES, TRIAGE_STATES,
                            InboxItem, MentionTarget, WorkItem, WorkItemActionReceipt,
-                           WorkItemComment, WorkItemCommentReaction, WorkItemReaction,
+                           WorkItemComment, WorkItemCommentReaction, WorkItemPin,
+                           WorkItemPullRequest, WorkItemReaction,
                            WorkItemRun, WorkItemRunLease,
                            WorkItemStatusEvent, WorkItemSubscription)
 from models.task_attachment import TaskAttachment
@@ -292,6 +293,11 @@ def _revalidate_task_query_scopes(
     """Fence scope-bound query inputs again just before their response is returned."""
     _revalidate_task_caller(db, user)
     workspace_id = user.get("workspace_id")
+    from services.workspaces import lock_workspace_for_admission
+    try:
+        lock_workspace_for_admission(db, workspace_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail='工作区不存在') from exc
     if workspace_id is None or db.query(WorkspaceMember).filter_by(
             workspace_id=workspace_id, user_id=user["id"]
     ).with_for_update().populate_existing().one_or_none() is None:
@@ -3211,6 +3217,7 @@ def create_task(payload: dict, request: Request, background_tasks: BackgroundTas
             stage=stage,
             priority_level=priority_level,
             workspace_id=user["workspace_id"],
+            execution_policy=payload.get('execution_policy'),
         )
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
@@ -3241,6 +3248,32 @@ def create_task(payload: dict, request: Request, background_tasks: BackgroundTas
     if run:
         background_tasks.add_task(collab_service.execute_queued_task_run, run.run_id, run.work_item_id, run.agent_id)
     return {"ok": True, "task": item.to_dict(), "run": run.to_dict() if run else None}
+
+
+@router.get('/{task_id}/execution-policy')
+def get_task_execution_policy(task_id: int, request: Request, db: Session = Depends(get_db)):
+    item = _visible(db, _user(request), task_id)
+    from models.task_execution_policy import TaskExecutionPolicy
+    policy = db.get(TaskExecutionPolicy, item.id)
+    return {'dependencies':policy.dependencies_json if policy else [],
+            'effects':policy.effects_json if policy else [],
+            'scope_enforcement':'unknown CLI effects retain the whole writable-directory fence'}
+
+
+@router.put('/{task_id}/execution-policy')
+def update_task_execution_policy(task_id: int, payload: dict, request: Request, db: Session = Depends(get_db)):
+    user = _user(request)
+    item = _visible(db, user, task_id)
+    _require_task_manager(db, user, item)
+    item = _finalize_task_mutation(db, user, task_id, request)
+    from services.task_execution_policy import save_policy
+    try:
+        result = save_policy(db, item, payload)
+        db.commit()
+    except ValueError as exc:
+        db.rollback()
+        raise HTTPException(409, str(exc)) from None
+    return result
 
 
 @router.post("/dispatch-preview")
@@ -3326,13 +3359,52 @@ def preview_task_dispatch(payload: dict, request: Request, db: Session = Depends
             "runtime_offline_policy": "queue"}
 
 
+@router.get("/pinned")
+def list_pinned_tasks(request: Request, db: Session = Depends(get_db)):
+    user = _user(request)
+    workspace_id = int(user.get("workspace_id") or 1)
+    pins = db.query(WorkItemPin).filter_by(
+        workspace_id=workspace_id, user_id=user["id"],
+    ).order_by(WorkItemPin.created_at.desc(), WorkItemPin.id.desc()).limit(50).all()
+    if not pins:
+        return {"tasks": []}
+    visible_items = []
+    for pin in pins:
+        try:
+            item = _visible(db, user, pin.work_item_id)
+        except HTTPException:
+            continue
+        visible_items.append({**item.to_dict(), "pinned": True, "pinned_at": pin.created_at.isoformat() if pin.created_at else None})
+    return {"tasks": visible_items}
+
+
 @router.get("/{task_id}")
 def get_task(task_id: int, request: Request, db: Session = Depends(get_db)):
     user = _user(request)
     item = _visible(db, user, task_id)
     source_context = _comment_source_context_detail(db, user, item, request)
+    workspace_id = int(user.get("workspace_id") or item.workspace_id or 1)
+    pinned = db.query(WorkItemPin.id).filter_by(
+        workspace_id=workspace_id, user_id=user["id"], work_item_id=task_id,
+    ).first() is not None
+    sub_rows = db.query(WorkItemSubscription).filter_by(work_item_id=task_id).order_by(WorkItemSubscription.id.asc()).all()
+    active_subs = [row for row in sub_rows if not row.unsubscribed]
+    subscribed = any(row.user_id == user["id"] for row in active_subs)
+    subscribers = [
+        {
+            "user_id": row.user_id,
+            "source": row.source,
+            "subscriber_type": getattr(row, "subscriber_type", "member") or "member",
+        }
+        for row in active_subs
+    ]
+    pr_count = db.query(WorkItemPullRequest.id).filter_by(work_item_id=task_id).count()
     result = {"task": {**item.to_dict(), **_task_metadata(db, user, item),
-                       "source_context": source_context}}
+                       "source_context": source_context,
+                       "pinned": pinned,
+                       "subscribed": subscribed,
+                       "subscribers": subscribers,
+                       "pull_requests_count": pr_count}}
     _finalize_task_read(db, user, task_id, request)
     return result
 
@@ -5621,3 +5693,197 @@ def unsubscribe_task(task_id: int, request: Request, db: Session = Depends(get_d
     _finalize_task_read(db, user, task_id, request)
     ok = collab_service.unsubscribe(db, item, user["id"])
     return {"ok": ok}
+
+
+@router.post("/{task_id}/pin")
+def pin_task(task_id: int, request: Request, db: Session = Depends(get_db)):
+    user = _user(request)
+    item = _visible(db, user, task_id)
+    workspace_id = int(user.get("workspace_id") or item.workspace_id or 1)
+    existing = db.query(WorkItemPin).filter_by(
+        workspace_id=workspace_id, user_id=user["id"], work_item_id=task_id,
+    ).first()
+    if existing is None:
+        existing = WorkItemPin(
+            workspace_id=workspace_id,
+            user_id=user["id"],
+            work_item_id=task_id,
+            created_at=utcnow(),
+        )
+        db.add(existing)
+        db.commit()
+        db.refresh(existing)
+    return {"ok": True, "pinned": True, "pin": existing.to_dict()}
+
+
+@router.delete("/{task_id}/pin")
+def unpin_task(task_id: int, request: Request, db: Session = Depends(get_db)):
+    user = _user(request)
+    item = _visible(db, user, task_id)
+    workspace_id = int(user.get("workspace_id") or item.workspace_id or 1)
+    db.query(WorkItemPin).filter_by(
+        workspace_id=workspace_id, user_id=user["id"], work_item_id=task_id,
+    ).delete(synchronize_session=False)
+    db.commit()
+    return {"ok": True, "pinned": False}
+
+
+@router.post("/{task_id}/comments/{comment_id}/resolve")
+def resolve_task_comment(task_id: int, comment_id: int, payload: dict | None = None,
+                         request: Request = None, db: Session = Depends(get_db)):
+    user = _user(request)
+    _visible(db, user, task_id)
+    comment = db.query(WorkItemComment).filter_by(id=comment_id, work_item_id=task_id).first()
+    if comment is None or comment.deleted_at is not None:
+        raise HTTPException(status_code=404, detail="评论不存在")
+    resolved = True if not isinstance(payload, dict) or "resolved" not in payload else bool(payload.get("resolved"))
+    if resolved:
+        comment.resolved_at = utcnow()
+        comment.resolved_by = user["id"]
+    else:
+        comment.resolved_at = None
+        comment.resolved_by = None
+    from services import declarative
+    declarative.append_change(db, "task", str(task_id), user["id"], "update", payload={"id": task_id})
+    db.commit()
+    db.refresh(comment)
+    return {"ok": True, "comment": comment.to_dict()}
+
+
+@router.get("/{task_id}/pull-requests")
+def list_task_pull_requests(task_id: int, request: Request, db: Session = Depends(get_db)):
+    user = _user(request)
+    _visible(db, user, task_id)
+    rows = db.query(WorkItemPullRequest).filter_by(work_item_id=task_id).order_by(
+        WorkItemPullRequest.id.desc(),
+    ).all()
+    _finalize_task_read(db, user, task_id, request)
+    return {"pull_requests": [row.to_dict() for row in rows]}
+
+
+@router.post("/{task_id}/pull-requests", status_code=201)
+def create_task_pull_request(task_id: int, payload: dict, request: Request, db: Session = Depends(get_db)):
+    user = _user(request)
+    item = _visible(db, user, task_id)
+    if not isinstance(payload, dict):
+        raise HTTPException(status_code=400, detail="请求体格式无效")
+    url = str(payload.get("url") or "").strip()
+    title = str(payload.get("title") or "").strip()
+    if not url or not re.match(r"^https?://", url, re.IGNORECASE):
+        raise HTTPException(status_code=400, detail="PR 链接必须是有效的 http(s) 地址")
+    if not title:
+        title = url.rstrip("/").split("/")[-1][:120] or "关联代码变更"
+    state = str(payload.get("state") or "open").strip().lower()
+    if state not in ("open", "merged", "closed", "draft"):
+        state = "open"
+    pr_number = payload.get("pr_number")
+    if pr_number is not None and pr_number != "":
+        try:
+            pr_number = int(pr_number)
+        except (TypeError, ValueError):
+            pr_number = None
+    else:
+        match = re.search(r"/(?:pull|merge_requests)/(\d+)", url)
+        pr_number = int(match.group(1)) if match else None
+    now = utcnow()
+    row = WorkItemPullRequest(
+        workspace_id=int(user.get("workspace_id") or item.workspace_id or 1),
+        work_item_id=task_id,
+        provider=str(payload.get("provider") or ("gitlab" if "merge_requests" in url else "github"))[:32],
+        repo=str(payload.get("repo") or "")[:160],
+        pr_number=pr_number,
+        title=title[:255],
+        url=url[:512],
+        branch=str(payload.get("branch") or "")[:160],
+        state=state,
+        author=str(payload.get("author") or user.get("name") or user["id"])[:80],
+        created_by=user["id"],
+        created_at=now,
+        updated_at=now,
+    )
+    db.add(row)
+    from services import declarative
+    declarative.append_change(db, "task", str(task_id), user["id"], "update", payload={"id": task_id})
+    db.commit()
+    db.refresh(row)
+    return {"ok": True, "pull_request": row.to_dict()}
+
+
+@router.delete("/{task_id}/pull-requests/{pr_id}", status_code=204)
+def delete_task_pull_request(task_id: int, pr_id: int, request: Request, db: Session = Depends(get_db)):
+    user = _user(request)
+    item = _visible(db, user, task_id)
+    row = db.query(WorkItemPullRequest).filter_by(id=pr_id, work_item_id=task_id).first()
+    if row is None:
+        raise HTTPException(status_code=404, detail="关联 PR 不存在")
+    if not is_admin(user) and row.created_by != user["id"] and item.creator_id != user["id"]:
+        raise HTTPException(status_code=403, detail="无权移除此关联 PR")
+    db.delete(row)
+    db.commit()
+    return Response(status_code=204)
+
+
+@router.get("/{task_id}/usage-summary")
+def get_task_usage_summary(task_id: int, request: Request, db: Session = Depends(get_db)):
+    user = _user(request)
+    _visible(db, user, task_id)
+    runs = db.query(WorkItemRun).filter_by(work_item_id=task_id).order_by(WorkItemRun.id.asc()).all()
+    total_input = 0
+    total_output = 0
+    total_cache_read = 0
+    total_cache_write = 0
+    total_cost_ticks = 0
+    reported_runs = 0
+    by_model: dict[str, dict] = {}
+    for run in runs:
+        has_usage = any(
+            getattr(run, col) is not None
+            for col in ("usage_input_tokens", "usage_output_tokens", "usage_cache_read_tokens", "usage_cache_write_tokens", "usage_cost_usd_ticks")
+        )
+        if not has_usage:
+            continue
+        reported_runs += 1
+        inp = int(run.usage_input_tokens or 0)
+        out = int(run.usage_output_tokens or 0)
+        cr = int(run.usage_cache_read_tokens or 0)
+        cw = int(run.usage_cache_write_tokens or 0)
+        ticks = int(run.usage_cost_usd_ticks or 0)
+        total_input += inp
+        total_output += out
+        total_cache_read += cr
+        total_cache_write += cw
+        total_cost_ticks += ticks
+        model_key = f"{run.usage_provider or 'unknown'}:{run.usage_model or 'default'}"
+        bucket = by_model.setdefault(model_key, {
+            "provider": run.usage_provider or "unknown",
+            "model": run.usage_model or "default",
+            "runs": 0,
+            "input_tokens": 0,
+            "output_tokens": 0,
+            "cache_read_tokens": 0,
+            "cache_write_tokens": 0,
+            "cost_usd_ticks": 0,
+        })
+        bucket["runs"] += 1
+        bucket["input_tokens"] += inp
+        bucket["output_tokens"] += out
+        bucket["cache_read_tokens"] += cr
+        bucket["cache_write_tokens"] += cw
+        bucket["cost_usd_ticks"] += ticks
+    denom = total_input + total_cache_read
+    cache_hit_ratio = round(total_cache_read / denom, 4) if denom > 0 else 0.0
+    _finalize_task_read(db, user, task_id, request)
+    return {
+        "task_id": task_id,
+        "total_runs": len(runs),
+        "reported_runs": reported_runs,
+        "input_tokens": total_input,
+        "output_tokens": total_output,
+        "cache_read_tokens": total_cache_read,
+        "cache_write_tokens": total_cache_write,
+        "total_tokens": total_input + total_output + total_cache_read + total_cache_write,
+        "cache_hit_ratio": cache_hit_ratio,
+        "cost_usd_ticks": total_cost_ticks,
+        "cost_usd": round(total_cost_ticks / 1_000_000, 6),
+        "by_model": list(by_model.values()),
+    }

@@ -155,20 +155,63 @@ export default function ProjectManager({ onSelect }: Props) {
     {loading && projects.length === 0 && !searchTerm ? <p className="page-note" role="status">正在读取项目…</p> : searchLoading && serverSearchResults.length === 0 ? <p className="page-note" role="status">正在搜索项目…</p> : displayedProjects.length === 0 ? (
       <div className="list-empty" role="status">{searchTerm ? <>没有匹配的项目。<button type="button" className="btn btn-ghost btn-sm" onClick={() => { setSearch(''); setSearchPage(1); }}>清除搜索</button></> : <>还没有项目。<button type="button" className="btn btn-sm btn-primary" onClick={() => setShowCreate(true)}>创建第一个项目</button></>}</div>
     ) : <>
-      <div className="resource-list project-resource-list">
+      <div className="project-card-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: 12 }}>
         {displayedProjects.map((project) => {
           const summary = (searchTerm && project.matched_snippet) || project.parsed_summary || project.requirement_raw || '添加需求说明，帮助团队了解项目目标';
           const LeadIcon = project.lead_kind === 'agent' ? Bot : project.lead_kind && ['squad', 'team'].includes(project.lead_kind) ? UsersRound : UserRound;
-          return <div className="resource-row project-resource-row" key={project.id}>
-            <div className="resource-row-main">
-              <button type="button" className="resource-row-title-button" onClick={() => onSelect?.(project.id)}><FolderKanban size={15} /> {project.name}</button>
-              {searchTerm && project.match_source && <span className="project-search-source">命中{({ title: '名称', description: '说明', summary: '摘要', requirement: '目标', multiple: '多个字段' } as Record<string, string>)[project.match_source] || '内容'}</span>}
-              <div className="resource-row-detail summary-clamp">{summary}</div>
-            </div>
-            <div className="project-resource-links"><span><LeadIcon size={13} /> 负责人 · {leadLabel(project)}</span></div>
-            <div className="project-resource-meta"><span>{project.updated_at?.slice(0, 10) || '—'}</span></div>
-            <div className="resource-row-actions"><button type="button" className="btn btn-ghost btn-sm danger-action" aria-label={`删除 ${project.name}`} title="删除" onClick={() => setDeleteId(project.id)}><Trash2 size={14} /></button></div>
-          </div>;
+          return (
+            <article className="card" key={project.id} style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: 16 }}>
+              <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+                  <span style={{ width: 32, height: 32, borderRadius: 8, background: 'var(--accent-soft)', color: 'var(--accent)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                    <FolderKanban size={16} />
+                  </span>
+                  <div style={{ minWidth: 0 }}>
+                    <button
+                      type="button"
+                      className="resource-row-title-button line-clamp-1"
+                      style={{ background: 'transparent', border: 'none', padding: 0, fontWeight: 600, fontSize: 14, color: 'var(--text-primary)', cursor: 'pointer', textAlign: 'left' }}
+                      onClick={() => onSelect?.(project.id)}
+                    >
+                      {project.name}
+                    </button>
+                    <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>更新于 {project.updated_at?.slice(0, 10) || '—'}</div>
+                  </div>
+                </div>
+                {searchTerm && project.match_source && (
+                  <span className="chip info">命中{({ title: '名称', description: '说明', summary: '摘要', requirement: '目标', multiple: '多个字段' } as Record<string, string>)[project.match_source] || '内容'}</span>
+                )}
+              </div>
+
+              <div className="line-clamp-2" style={{ fontSize: 12.5, color: 'var(--text-secondary)', lineHeight: 1.5, minHeight: 36 }}>
+                {summary}
+              </div>
+
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                <span className="chip"><LeadIcon size={12} /> 负责人 · {leadLabel(project)}</span>
+              </div>
+
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', paddingTop: 8, marginTop: 'auto', borderTop: '1px solid var(--border-subtle)' }}>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  style={{ color: 'var(--accent)', padding: '0 4px' }}
+                  onClick={() => onSelect?.(project.id)}
+                >
+                  打开项目详情 →
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm danger-action"
+                  aria-label={`删除 ${project.name}`}
+                  title="删除"
+                  onClick={() => setDeleteId(project.id)}
+                >
+                  <Trash2 size={14} />
+                </button>
+              </div>
+            </article>
+          );
         })}
       </div>
       {searchTerm ? <nav className="pagination" aria-label="搜索结果分页">

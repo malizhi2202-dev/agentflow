@@ -276,6 +276,99 @@ def cancel_request(conversation_id: int, request_id: int, payload: dict,
     return control_group_request(db, conversation_id, request_id, user, payload, action='cancel')
 
 
+@router.get('/{conversation_id}/my-actions')
+def list_my_group_actions(conversation_id: int, limit: int = Query(30, ge=1, le=100),
+                          user=Depends(actor), db: Session = Depends(get_db)):
+    """聚合当前群内与当前登录成员相关的 @提及、全员通知与待确认群请求（供「待我处理」Tab 展示）."""
+    from models.conversation_member import ConversationMember, ConversationMemberState
+    from models.group_request import GroupRequest
+    from models.message import Message
+    from models.message_mention import MessageMention
+
+    # 先通过既有 list_members 完成群存在性与当前用户成员权限校验
+    groups.list_members(db, conversation_id, user)
+
+    my_member = db.query(ConversationMember).filter(
+        ConversationMember.conversation_id == conversation_id,
+        ConversationMember.user_id == user['id'],
+        ConversationMember.left_at.is_(None),
+    ).first()
+    if my_member is None:
+        return {'items': [], 'counts': {'mentions': 0, 'requests': 0, 'total': 0}}
+
+    state = db.query(ConversationMemberState).filter_by(
+        conversation_id=conversation_id, user_id=user['id'],
+    ).first()
+    last_read_id = int(getattr(state, 'last_read_message_id', 0) or 0)
+
+    mention_msg_ids = [
+        row.message_id
+        for row in db.query(MessageMention.message_id).filter(
+            MessageMention.conversation_id == conversation_id,
+            MessageMention.target_member_id == my_member.id,
+        ).order_by(MessageMention.message_id.desc()).limit(limit).all()
+    ]
+    mention_all_ids = [
+        row.id
+        for row in db.query(Message.id).filter(
+            Message.conversation_id == conversation_id,
+            Message.mention_all == True,
+            Message.sender_user_id != user['id'],
+        ).order_by(Message.id.desc()).limit(limit).all()
+    ]
+    merged_msg_ids = sorted(set(mention_msg_ids) | set(mention_all_ids), reverse=True)[:limit]
+    mention_messages = (
+        db.query(Message).filter(Message.id.in_(merged_msg_ids)).order_by(Message.id.desc()).all()
+        if merged_msg_ids else []
+    )
+
+    pending_requests = db.query(GroupRequest).filter(
+        GroupRequest.conversation_id == conversation_id,
+        GroupRequest.status.in_(('pending', 'awaiting_confirmation', 'needs_human')),
+        (GroupRequest.assignee_member_id == my_member.id) | (GroupRequest.requester_user_id == user['id']),
+    ).order_by(GroupRequest.id.desc()).limit(limit).all()
+
+    items: list[dict] = []
+    for req in pending_requests:
+        items.append({
+            'id': f'request:{req.id}',
+            'kind': 'request',
+            'request_id': req.id,
+            'message_id': req.source_message_id,
+            'status': req.status,
+            'work_item_id': req.work_item_id,
+            'unread': True,
+            'title': f'待确认群协作请求 #{req.id}',
+            'excerpt': f'状态：{req.status} · 来源消息 #{req.source_message_id}',
+            'created_at': req.created_at.isoformat() if req.created_at else None,
+        })
+
+    for msg in mention_messages:
+        if msg.sender_user_id == user['id']:
+            continue
+        items.append({
+            'id': f'mention:{msg.id}',
+            'kind': 'mention_all' if msg.mention_all and msg.id not in mention_msg_ids else 'mention',
+            'message_id': msg.id,
+            'sender_user_id': msg.sender_user_id,
+            'agent_id': msg.agent_id,
+            'unread': msg.id > last_read_id,
+            'title': '@全员 通知' if (msg.mention_all and msg.id not in mention_msg_ids) else '@提及我的消息',
+            'excerpt': (msg.content or '')[:140],
+            'created_at': msg.created_at.isoformat() if msg.created_at else None,
+        })
+
+    return {
+        'items': items[:limit],
+        'counts': {
+            'mentions': sum(1 for item in items if item['kind'] in ('mention', 'mention_all')),
+            'requests': len(pending_requests),
+            'unread_mentions': sum(1 for item in items if item['kind'] in ('mention', 'mention_all') and item['unread']),
+            'total': len(items[:limit]),
+        },
+    }
+
+
 @router.post('/{conversation_id}/attachments',status_code=201)
 async def upload_attachment(conversation_id: int,request: Request):
     from starlette.formparsers import MultiPartParser,MultiPartException

@@ -86,7 +86,7 @@ export default function OrchDocPage() {
             onChange={(e) => setContent(e.target.value)}
             style={{
               width: '100%', height: '100%',
-              background: '#0b0c10',
+              background: 'var(--bg-subtle)',
               color: '#e1e2e5',
               border: '1px solid var(--border)',
               borderRadius: 'var(--r-md)',

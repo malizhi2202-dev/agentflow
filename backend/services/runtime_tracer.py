@@ -14,6 +14,15 @@ class RuntimeTracer:
     """全局单例，记录每次模型调用/工具执行/Agent 运行."""
 
     @staticmethod
+    def trace_http_call(owner_id: str, name: str, duration_ms: int, status: str):
+        from services.observability import TraceContext, current_context, record_call
+        context = current_context() or TraceContext(trace_id=uuid.uuid4().hex, owner_id=owner_id)
+        with SessionLocal() as db:
+            record_call(db, context=context, source_key='http:'+uuid.uuid4().hex,
+                        kind='http', name=name, duration_ms=duration_ms, status=status)
+            db.commit()
+
+    @staticmethod
     def trace_model_call(entity_type: str, entity_id: int, owner_id: str,
                          model_name: str, prompt_tokens: int, completion_tokens: int,
                          duration_ms: int, tool_name: str = "", tool_calls: int = 0,

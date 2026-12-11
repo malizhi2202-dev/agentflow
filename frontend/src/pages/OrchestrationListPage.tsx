@@ -78,93 +78,167 @@ export default function OrchestrationListPage() {
 
   const bg = 'var(--bg-card)';
   const bd = '1px solid var(--border)';
+  const activeRunOrch = openRunsFor != null ? orchestrations.find((o) => o.id === openRunsFor) : null;
 
   return (
-    <div style={{ padding: 24, height: '100%', overflow: 'auto' }}>
-      <div className="toolbar" style={{ justifyContent: 'flex-end', marginBottom: 20 }}>
-        <a href="/orchestration/new" style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '8px 16px', background: 'var(--color-primary)', color: '#fff', border: 'none', borderRadius: 'var(--r-md)', cursor: 'pointer', fontSize: 13, textDecoration: 'none', fontWeight: 500 }}>
+    <div className="page" style={{ gap: 12, height: '100%', overflow: 'auto' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+        <span className="muted" style={{ fontSize: 12.5 }}>
+          点击任意场景进入 YAML ↔ DAG 可视化编排画布与连线策略编辑器
+        </span>
+        <a
+          href="/orchestration/new"
+          className="btn btn-sm btn-primary"
+          style={{ textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 5 }}
+        >
           <Plus size={14} /> 添加场景
         </a>
       </div>
 
       {orchestrations.length === 0 && (
-        <div style={{ textAlign: 'center', padding: 60, color: 'var(--text-muted)' }}>
+        <div className="card card-pad" style={{ textAlign: 'center', padding: 48, color: 'var(--text-muted)' }}>
           <p style={{ fontSize: 15, marginBottom: 12 }}>还没有场景</p>
-          <a href="/orchestration/new" style={{ color: 'var(--blue)', fontSize: 13 }}>创建第一个场景 →</a>
+          <a href="/orchestration/new" className="btn btn-sm btn-primary" style={{ textDecoration: 'none' }}>创建第一个场景 →</a>
         </div>
       )}
 
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-        {pagination.items.map((orch) => (
-          <div key={orch.id}>
-            <div className="scene-list-item" role="link" tabIndex={0} onClick={() => { window.location.href = `/orchestration/${orch.id}/edit`; }} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') window.location.href = `/orchestration/${orch.id}/edit`; }} style={{ padding: '16px', background: bg, border: bd, borderRadius: openRunsFor === orch.id ? 'var(--r-md) var(--r-md) 0 0' : 'var(--r-md)', display: 'flex', alignItems: 'center', gap: 14, transition: 'background var(--fast)', color: 'inherit', cursor: 'pointer' }}>
-              <Network size={20} color="var(--blue)" />
-              <div style={{ width: 8, height: 8, borderRadius: '50%', backgroundColor: orch.status_color || '#5d6068', flexShrink: 0 }} title={orch.status} />
-              <div className="scene-list-main" style={{ flex: 1 }}>
-                <div style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 14, fontWeight: 600, marginBottom: 2 }}>{orch.name}</div>
-                <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
-                  {orch.agent_count} 个 Agent · 最近保存 {orch.updated_at ? new Date(orch.updated_at).toLocaleString() : '-'}
+      {orchestrations.length > 0 && (
+        <div className="grid-3">
+          {pagination.items.map((orch) => {
+            const isDeployed = orch.status === 'deployed' || orch.status === 'active' || orch.status === 'running';
+            return (
+              <div
+                key={orch.id}
+                className="card card-pad scene-list-item"
+                role="link"
+                tabIndex={0}
+                onClick={() => { window.location.href = `/orchestration/${orch.id}/edit`; }}
+                onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') window.location.href = `/orchestration/${orch.id}/edit`; }}
+                style={{ cursor: 'pointer', display: 'flex', flexDirection: 'column', gap: 9 }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 7, minWidth: 0 }}>
+                    <Network size={16} color="var(--accent, #1D4ED8)" style={{ flexShrink: 0 }} />
+                    <strong className="line-clamp-1" style={{ fontSize: 14 }}>{orch.name}</strong>
+                  </div>
+                  <span className={`pill ${isDeployed ? 'pill-success' : 'pill-neutral'}`}>
+                    {isDeployed ? '已部署' : '草稿'}
+                  </span>
+                </div>
+
+                <div className="secondary line-clamp-2" style={{ fontSize: 12.5 }}>
+                  {(orch as any).description || `可视化多 Agent 编排场景 · 支持 YAML ↔ DAG 双向同步与连线策略`}
+                </div>
+
+                <div className="muted" style={{ fontSize: 12, display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                  <span>{orch.agent_count} 节点</span>
+                  <span>·</span>
+                  <span>最近保存 {orch.updated_at ? new Date(orch.updated_at).toLocaleString() : '-'}</span>
+                </div>
+
+                {visibilityErrors[orch.id] && (
+                  <p role="alert" style={{ margin: 0, color: 'var(--danger)', fontSize: 11 }}>{visibilityErrors[orch.id]}</p>
+                )}
+
+                <div
+                  className="scene-list-actions"
+                  style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, marginTop: 'auto', paddingTop: 8, borderTop: '1px solid var(--border-subtle)', flexWrap: 'wrap' }}
+                  onClick={(event) => event.stopPropagation()}
+                  onKeyDown={(event) => event.stopPropagation()}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    {currentUser?.id === orch.owner_id ? (
+                      <select
+                        aria-label={`场景 ${orch.name} 公开范围`}
+                        className="input"
+                        style={{ height: 26, fontSize: 11.5, padding: '0 6px' }}
+                        value={orch.visibility || 'private'}
+                        disabled={visibilityBusyId === orch.id}
+                        onChange={(event) => void handleVisibilityChange(orch.id, event.target.value as 'private' | 'public')}
+                      >
+                        <option value="private">私有</option>
+                        <option value="public">公开</option>
+                      </select>
+                    ) : (
+                      <span className="pill pill-neutral" aria-label={`场景 ${orch.name} 当前公开范围`}>
+                        {orch.visibility === 'public' ? '公开' : '私有'}
+                      </span>
+                    )}
+                    <button type="button" onClick={(event) => toggleRunHistory(event, orch.id)} className="btn btn-sm">
+                      {openRunsFor === orch.id ? '收起记录' : `运行记录${runTotals[orch.id] ? ` · ${runTotals[orch.id]}` : ''}`}
+                    </button>
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-soft scene-list-open"
+                      onClick={() => { window.location.href = `/orchestration/${orch.id}/edit`; }}
+                    >
+                      <Pencil size={12} /> 打开画布
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-ghost"
+                      aria-label={`删除场景 ${orch.name}`}
+                      onClick={(event) => { event.preventDefault(); event.stopPropagation(); setDeleteId(orch.id); }}
+                      style={{ color: 'var(--text-muted)', padding: '4px 6px' }}
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  </div>
                 </div>
               </div>
-              <div className="scene-list-actions" style={{ display: 'flex', gap: 6 }}>
-                {currentUser?.id === orch.owner_id
-                  ? <select aria-label={`场景 ${orch.name} 公开范围`} className="input"
-                      value={orch.visibility || 'private'} disabled={visibilityBusyId === orch.id}
-                      onClick={(event) => event.stopPropagation()}
-                      onKeyDown={(event) => event.stopPropagation()}
-                      onChange={(event) => void handleVisibilityChange(orch.id, event.target.value as 'private' | 'public')}>
-                      <option value="private">私有</option><option value="public">公开</option>
-                    </select>
-                  : <span className="chip" aria-label={`场景 ${orch.name} 当前公开范围`}>
-                      {orch.visibility === 'public' ? '公开' : '私有'}
-                    </span>}
-                <button type="button" onClick={(event) => toggleRunHistory(event, orch.id)} className="btn btn-ghost btn-xs">
-                  {openRunsFor === orch.id ? '收起记录' : `运行记录${runTotals[orch.id] ? ` · ${runTotals[orch.id]}` : ''}`}
-                </button>
-                <span className="scene-list-open" style={{ padding: '4px 10px', background: 'none', border: '1px solid var(--blue)', borderRadius: 'var(--r-sm)', color: 'var(--blue)', fontSize: 11, display: 'flex', alignItems: 'center', gap: 3 }}><Pencil size={12} /> 打开画布</span>
-                <button onClick={(event) => { event.preventDefault(); event.stopPropagation(); setDeleteId(orch.id); }} style={{ padding: '4px 6px', background: 'none', border: '1px solid transparent', borderRadius: 'var(--r-sm)', color: 'var(--text-muted)', cursor: 'pointer', fontSize: 11 }}><Trash2 size={14} /></button>
-              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {activeRunOrch && (
+        <section aria-label={`${activeRunOrch.name}运行记录`} className="card card-pad" style={{ background: '#FCFCFA' }}>
+          <div className="section-header" style={{ marginBottom: 10 }}>
+            <span className="section-title">{activeRunOrch.name} · 运行记录</span>
+            <div style={{ display: 'flex', gap: 6 }}>
+              <button
+                type="button"
+                className="btn btn-sm"
+                disabled={runLoading === activeRunOrch.id}
+                onClick={() => void loadRunHistory(activeRunOrch.id, !runsByScene[activeRunOrch.id])}
+              >
+                刷新运行记录
+              </button>
+              <button type="button" className="btn btn-sm btn-ghost" onClick={() => setOpenRunsFor(null)}>收起</button>
             </div>
-            {visibilityErrors[orch.id] && <p role="alert" style={{ margin: '4px 0 0', color: 'var(--danger)', fontSize: 11 }}>{visibilityErrors[orch.id]}</p>}
-            {openRunsFor === orch.id && (
-              <section aria-label={`${orch.name}运行记录`} style={{ padding: 14, border: bd, borderTop: 0, borderRadius: '0 0 var(--r-md) var(--r-md)', background: 'var(--bg-subtle, var(--bg-card))' }}>
-                <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 8 }}>
-                  <button type="button" className="btn btn-ghost btn-xs" disabled={runLoading === orch.id}
-                    onClick={() => void loadRunHistory(orch.id, !runsByScene[orch.id])}>刷新运行记录</button>
-                </div>
-                {runLoading === orch.id ? <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: 12 }}>正在读取运行记录…</p>
-                  : runErrors[orch.id] ? <p role="alert" style={{ margin: 0, color: 'var(--danger)', fontSize: 12 }}>{runErrors[orch.id]}</p>
-                  : (runsByScene[orch.id] || []).length === 0 ? <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: 12 }}>该场景还没有运行记录。</p>
-                    : <div style={{ display: 'grid', gap: 10 }}>
-                      {(runsByScene[orch.id] || []).map((run) => (
-                        <article key={run.id} style={{ padding: 12, border: bd, borderRadius: 'var(--r-sm)', background: bg }}>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
-                            <strong style={{ fontSize: 12 }}>Run #{run.id}</strong>
-                            <span className={`chip ${run.status === 'succeeded' ? 'ok' : run.status === 'failed' ? 'bad' : 'warn'}`}>{({ queued: '等待运行时上线', running: '运行中', succeeded: '已完成', failed: '失败', cancelled: '已取消' } as Record<string, string>)[run.status] || run.status}</span>
-                            <span className="chip">{triggerLabel(run.trigger_source)}</span>
-                            <time style={{ marginLeft: 'auto', color: 'var(--text-muted)', fontSize: 11 }}>{run.started_at ? new Date(run.started_at).toLocaleString() : '—'}</time>
-                          </div>
-                          {run.status === 'queued' && <p style={{ color: 'var(--text-secondary)', fontSize: 11, margin: '0 0 8px' }}>
-                            等待本机运行时恢复；已完成节点会保留，恢复后自动继续{run.pending_node ? `「${run.pending_node}」` : ''}。
-                          </p>}
-                          {run.error && <p style={{ color: 'var(--danger)', fontSize: 12, margin: '0 0 8px', whiteSpace: 'pre-wrap' }}>{run.error}</p>}
-                          <details>
-                            <summary style={{ cursor: 'pointer', fontSize: 12, color: 'var(--text-secondary)' }}>输入、节点结果与最终输出</summary>
-                            <div style={{ display: 'grid', gap: 8, marginTop: 8 }}>
-                              <RunData label="输入" value={formatValue(run.input)} />
-                              {Object.entries(run.node_outputs || {}).map(([node, output]) => <RunData key={node} label={node} value={formatValue(output)} />)}
-                              {run.output != null && <RunData label="最终输出" value={formatValue(run.output)} />}
-                            </div>
-                          </details>
-                        </article>
-                      ))}
-                      {runTotals[orch.id] > (runsByScene[orch.id] || []).length && <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: 11 }}>仅显示最近 10 条，共 {runTotals[orch.id]} 条。</p>}
-                    </div>}
-              </section>
-            )}
           </div>
-        ))}
-      </div>
+          {runLoading === activeRunOrch.id ? <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: 12 }}>正在读取运行记录…</p>
+            : runErrors[activeRunOrch.id] ? <p role="alert" style={{ margin: 0, color: 'var(--danger)', fontSize: 12 }}>{runErrors[activeRunOrch.id]}</p>
+            : (runsByScene[activeRunOrch.id] || []).length === 0 ? <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: 12 }}>该场景还没有运行记录。</p>
+              : <div style={{ display: 'grid', gap: 10 }}>
+                {(runsByScene[activeRunOrch.id] || []).map((run) => (
+                  <article key={run.id} style={{ padding: 12, border: bd, borderRadius: 'var(--r-sm)', background: bg }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
+                      <strong style={{ fontSize: 12 }}>Run #{run.id}</strong>
+                      <span className={`pill ${run.status === 'succeeded' ? 'pill-success' : run.status === 'failed' ? 'pill-danger' : 'pill-warning'}`}>{({ queued: '等待运行时上线', running: '运行中', succeeded: '已完成', failed: '失败', cancelled: '已取消' } as Record<string, string>)[run.status] || run.status}</span>
+                      <span className="pill pill-neutral">{triggerLabel(run.trigger_source)}</span>
+                      <time style={{ marginLeft: 'auto', color: 'var(--text-muted)', fontSize: 11 }}>{run.started_at ? new Date(run.started_at).toLocaleString() : '—'}</time>
+                    </div>
+                    {run.status === 'queued' && <p style={{ color: 'var(--text-secondary)', fontSize: 11, margin: '0 0 8px' }}>
+                      等待本机运行时恢复；已完成节点会保留，恢复后自动继续{run.pending_node ? `「${run.pending_node}」` : ''}。
+                    </p>}
+                    {run.error && <p style={{ color: 'var(--danger)', fontSize: 12, margin: '0 0 8px', whiteSpace: 'pre-wrap' }}>{run.error}</p>}
+                    <details>
+                      <summary style={{ cursor: 'pointer', fontSize: 12, color: 'var(--text-secondary)' }}>输入、节点结果与最终输出</summary>
+                      <div style={{ display: 'grid', gap: 8, marginTop: 8 }}>
+                        <RunData label="输入" value={formatValue(run.input)} />
+                        {Object.entries(run.node_outputs || {}).map(([node, output]) => <RunData key={node} label={node} value={formatValue(output)} />)}
+                        {run.output != null && <RunData label="最终输出" value={formatValue(run.output)} />}
+                      </div>
+                    </details>
+                  </article>
+                ))}
+                {runTotals[activeRunOrch.id] > (runsByScene[activeRunOrch.id] || []).length && <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: 11 }}>仅显示最近 10 条，共 {runTotals[activeRunOrch.id]} 条。</p>}
+              </div>}
+        </section>
+      )}
       <Pagination {...pagination} pageSize={20} onPageChange={pagination.setPage} />
 
       {deleteId && <ConfirmDialog open={true} title="删除场景" message="删除后不可恢复，确定继续？" onConfirm={() => handleDelete(deleteId)} onCancel={() => setDeleteId(null)} />}

@@ -76,7 +76,7 @@ def log_audit(user_id: str, user_name: str, action: str, target: str, target_typ
     _write_db(entry)          # 表化后以表为查询权威（T-07）
     path = _audit_file()
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "a") as f:
+    with open(path, "a", encoding="utf-8") as f:
         f.write(json.dumps(entry, ensure_ascii=False) + "\n")
     # 通知探针系统
     try:

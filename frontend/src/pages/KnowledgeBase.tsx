@@ -13,20 +13,22 @@
  * 写操作失败一律把后端 `detail` 原样显示（stores/knowledge.ts 的 WriteResult 负责带回来）。
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Plus, Tag } from 'lucide-react';
+import { Plus, Shield, Tag } from 'lucide-react';
 import ConfirmDialog from '../components/ConfirmDialog';
 import PublicKnowledgeSection from '../components/knowledge/PublicKnowledgeSection';
 import KnowledgeSpacesSection from '../components/knowledge/KnowledgeSpacesSection';
 import ExternalSourcesSection from '../components/knowledge/ExternalSourcesSection';
+import ResourceAclDrawer from '../components/acl/ResourceAclDrawer';
+import AclPerspectiveBar, { type AclSubjectKind } from '../components/acl/AclPerspectiveBar';
 import { useKnowledge, type KnowledgeSource } from '../stores/knowledge';
 import { useAgents } from '../stores/agents';
 import { useProjects } from '../stores/projects';
 
-type Scope = 'public' | 'spaces' | 'external';
+type Scope = 'public' | 'spaces' | 'external' | 'workspace';
 
 const SUPPORTED_EXT = ['.pdf', '.docx', '.txt', '.md', '.py', '.js', '.json'];
 
-export default function KnowledgeBase() {
+export default function KnowledgeBase({ onOpenProject }: { onOpenProject?: (projectId: number) => void } = {}) {
   const { agents, fetchAgents } = useAgents();
   const { projects, loading: projectsLoading, fetchProjects } = useProjects();
   const {
@@ -35,9 +37,11 @@ export default function KnowledgeBase() {
   } = useKnowledge();
 
   const [selectedAgentId, setSelectedAgentId] = useState<number | null>(null);
-  const [scope, setScope] = useState<Scope>('external');
+  const [scope, setScope] = useState<Scope>(() => new URLSearchParams(window.location.search).get('scope') === 'spaces' ? 'spaces' : 'external');
   const [search, setSearch] = useState('');
   const [selectedTag, setSelectedTag] = useState<string | null>(null);
+  const [aclKind, setAclKind] = useState<AclSubjectKind>('user');
+  const [aclEntityId, setAclEntityId] = useState<string>('admin');
 
   // 外部源（§3）的临时态
   const [testingId, setTestingId] = useState<number | null>(null);
@@ -64,12 +68,82 @@ export default function KnowledgeBase() {
   const [newTagName, setNewTagName] = useState('');
   const [tagError, setTagError] = useState('');
 
+  // 工作区资料池 + 四主体权限抽屉
+  const [workspaceSources, setWorkspaceSources] = useState<KnowledgeSource[]>([]);
+  const [wsLoading, setWsLoading] = useState(false);
+  const [showWsCreate, setShowWsCreate] = useState(false);
+  const [wsName, setWsName] = useState('');
+  const [wsType, setWsType] = useState('http_api');
+  const [wsUrl, setWsUrl] = useState('');
+  const [wsVisibility, setWsVisibility] = useState<'private' | 'public'>('private');
+  const [wsError, setWsError] = useState('');
+  const [aclTarget, setAclTarget] = useState<{ id: number; name: string } | null>(null);
+
+  const loadWorkspaceSources = useCallback(async () => {
+    setWsLoading(true);
+    try {
+      const res = await fetch('/api/knowledge-sources', { cache: 'no-store' });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && Array.isArray(data.sources)) {
+        setWorkspaceSources(data.sources);
+      }
+    } catch {
+      /* ignore */
+    } finally {
+      setWsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (scope === 'workspace') {
+      void loadWorkspaceSources();
+    }
+  }, [scope, loadWorkspaceSources]);
+
+  const handleCreateWorkspaceSource = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setWsError('');
+    if (!wsName.trim() || !wsUrl.trim()) {
+      setWsError('请填写资料源名称与连接地址');
+      return;
+    }
+    try {
+      const res = await fetch('/api/knowledge-sources', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: wsName.trim(),
+          source_type: wsType,
+          url: wsUrl.trim(),
+          visibility: wsVisibility,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setWsError(data.detail || '登记共享资料源失败');
+        return;
+      }
+      setWsName('');
+      setWsUrl('');
+      setShowWsCreate(false);
+      await loadWorkspaceSources();
+    } catch (err: any) {
+      setWsError(err?.message || '登记共享资料源失败');
+    }
+  };
+
   useEffect(() => {
     fetchAgents();
     fetchProjects();
     fetchTags();
 
   }, []);
+
+  useEffect(() => {
+    if (selectedAgentId === null && agents.length > 0) {
+      setSelectedAgentId(agents[0].id);
+    }
+  }, [agents, selectedAgentId]);
 
   useEffect(() => {
     if (selectedAgentId) fetchKnowledgeSources(selectedAgentId, selectedTag || undefined);
@@ -215,53 +289,157 @@ export default function KnowledgeBase() {
   const showExternal = scope === 'external';
 
   return (
-    <div className="app-body">
-      {/* ── 页级工具栏（页名在壳层 .crumb） ── */}
-      <div className="panel">
-        <div className="toolbar">
-          <span className="section-title" style={{ margin: 0 }}>知识库</span>
-          <span className="chip mono">{scope === 'external' ? `${sources.length} 个外部源` : scope === 'spaces' ? `${projects.length} 个项目` : '公共知识分类'}</span>
-          <span className="grow" />
-          {showExternal && <>
-            <button className="btn btn-primary btn-sm" disabled={!selectedAgentId} onClick={() => { setShowModal(true); setFormError(''); }}><Plus size={13} /> 添加外部源</button>
-            <button className="btn btn-ghost btn-sm" onClick={() => { setShowTagModal(true); setTagError(''); }}><Tag size={13} /> 新建标签</button>
-          </>}
+    <div className="approved-knowledge-page" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+      <section className="approved-knowledge-permissions" aria-label="权限与访问设置"><AclPerspectiveBar
+        scopeTitle="知识库"
+        kind={aclKind}
+        entityId={aclEntityId}
+        onKindChange={setAclKind}
+        onEntityChange={setAclEntityId}
+      /></section>
+
+      {/* ── 页级工具栏（对齐原型 renderKnowledge） ── */}
+      <div className={`card card-pad approved-knowledge-toolbar ${showSpaces ? 'knowledge-project-mode' : ''}`} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <strong style={{ fontSize: 14.5 }}>知识库</strong>
+            <span className="pill pill-neutral mono">
+              {scope === 'external'
+                ? `${sources.length} 个外部源`
+                : scope === 'spaces'
+                  ? `${projects.length} 个项目空间（1:1 映射）`
+                  : '4 项公共知识分类'}
+            </span>
+          </div>
+          <div className="knowledge-scope-actions" style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            {showExternal && <>
+              <button className="btn btn-sm" onClick={() => { setShowTagModal(true); setTagError(''); }}><Tag size={13} /> 新建标签</button>
+              <button className="btn btn-sm btn-primary" disabled={!selectedAgentId} onClick={() => { setShowModal(true); setFormError(''); }}><Plus size={13} /> 添加外部源</button>
+            </>}
+          </div>
         </div>
 
-        <div className="toolbar" style={{ marginTop: 6 }}>
-          <div className="type-filter" role="tablist" aria-label="知识类别">
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+          <div className="tabs" role="tablist" aria-label="知识类别">
             {([
               ['external', '外部知识源'], ['spaces', '项目空间'], ['public', '公共分类'],
             ] as [Scope, string][]).map(([key, label]) => (
-              <button key={key} type="button" role="tab" aria-selected={scope === key} className={`btn btn-sm ${scope === key ? 'btn-primary' : 'btn-ghost'}`} onClick={() => { setScope(key); setSearch(''); }}>
+              <button key={key} type="button" role="tab" aria-selected={scope === key} className={`tab-btn ${scope === key ? 'active' : ''}`} onClick={() => { setScope(key); setSearch(''); }}>
                 {label}
               </button>
             ))}
           </div>
-          <label className="list-search"><input value={search} onChange={(e) => setSearch(e.target.value)} aria-label="搜索知识" placeholder={scope === 'spaces' ? '搜索项目' : '搜索名称'} /></label>
-          <span className="grow" />
-          {showExternal && <>
-            <label style={{ fontSize: 11.5, color: 'var(--text-muted)' }} htmlFor="kb-agent">Agent</label>
-            <select id="kb-agent" value={selectedAgentId ?? ''} onChange={(e) => {
-              const id = e.target.value ? Number(e.target.value) : null;
-              setSelectedAgentId(id); setTestResults({}); setActionError('');
-            }} style={{ padding: '5px 8px', background: 'var(--bg-input)', color: 'var(--text-color)', border: '1px solid var(--border)', borderRadius: 4, fontSize: 12, minWidth: 180 }}>
-              <option value="">选择 Agent</option>{agents.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-            </select>
-          </>}
+          <div className="knowledge-scope-filters" style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+            <input
+              className="input"
+              style={{ width: 180, height: 28, fontSize: 12 }}
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              aria-label="搜索知识"
+              placeholder={scope === 'spaces' ? '搜索项目空间…' : '搜索外部源名称…'}
+            />
+            {showExternal && (
+              <select
+                id="kb-agent"
+                aria-label="Agent"
+                className="input"
+                value={selectedAgentId ?? ''}
+                onChange={(e) => {
+                  const id = e.target.value ? Number(e.target.value) : null;
+                  setSelectedAgentId(id); setTestResults({}); setActionError('');
+                }}
+                style={{ height: 28, fontSize: 12, minWidth: 165 }}
+              >
+                <option value="">选择 Agent</option>
+                {agents.map((a) => <option key={a.id} value={a.id}>Agent：{a.name}</option>)}
+              </select>
+            )}
+          </div>
         </div>
-
       </div>
 
       {actionError && (
-        <div role="alert" className="panel" style={{ borderColor: 'var(--red)', color: 'var(--red)' }}>
+        <div role="alert" className="card card-pad" style={{ borderColor: 'var(--danger)', color: 'var(--danger)', fontSize: 12.5 }}>
           {actionError}
         </div>
       )}
 
       {showPublic && <PublicKnowledgeSection />}
       {showSpaces && (
-        <KnowledgeSpacesSection projects={projects} loading={projectsLoading} search={search} />
+        <KnowledgeSpacesSection projects={projects} loading={projectsLoading} search={search} onOpenProject={onOpenProject} />
+      )}
+      {scope === 'workspace' && (
+        <section className="card card-pad" aria-label="工作区资料池" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <div className="section-header" style={{ margin: 0 }}>
+            <span className="section-title">工作区共享资料池</span>
+            <span className="muted" style={{ fontSize: 12 }}>无需绑定单个 Agent，按四主体权限（用户/项目/团队/Agent）授权</span>
+          </div>
+          {showWsCreate && (
+            <form onSubmit={handleCreateWorkspaceSource} style={{ display: 'grid', gap: 8, padding: 12, border: '1px solid var(--border-default)', borderRadius: 8, background: 'var(--bg-subtle)' }}>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <input className="input" aria-label="共享资料源名称" value={wsName} onChange={(e) => setWsName(e.target.value)} placeholder="资料源名称" style={{ flex: '1 1 180px' }} />
+                <select className="input" aria-label="共享资料源类型" value={wsType} onChange={(e) => setWsType(e.target.value)}>
+                  <option value="http_api">HTTP API</option>
+                  <option value="rag_api">RAG API</option>
+                  <option value="url_crawl">URL 抓取</option>
+                  <option value="mysql">MySQL</option>
+                  <option value="postgres">PostgreSQL</option>
+                </select>
+                <select className="input" aria-label="共享资料源可见性" value={wsVisibility} onChange={(e) => setWsVisibility(e.target.value as 'private' | 'public')}>
+                  <option value="private">受限授权</option>
+                  <option value="public">公开可挂载</option>
+                </select>
+              </div>
+              <input className="input" aria-label="共享资料源地址" value={wsUrl} onChange={(e) => setWsUrl(e.target.value)} placeholder="https://..." />
+              {wsError && <div role="alert" style={{ color: 'var(--danger)', fontSize: 12 }}>{wsError}</div>}
+              <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
+                <button type="button" className="btn btn-sm" onClick={() => setShowWsCreate(false)}>取消</button>
+                <button type="submit" className="btn btn-primary btn-sm">保存共享资料源</button>
+              </div>
+            </form>
+          )}
+          {wsLoading ? (
+            <p className="muted" style={{ fontSize: 12 }}>正在读取工作区资料源…</p>
+          ) : workspaceSources.length === 0 ? (
+            <p className="muted" style={{ fontSize: 12 }}>当前工作区暂无独立登记的共享资料源。可无需绑定单个 Agent 直接登记，并通过四主体权限按用户、项目、团队或 Agent 授权。</p>
+          ) : (
+            <div className="table-wrap">
+              <table className="clean-table" aria-label="工作区资料源清单">
+                <thead>
+                  <tr>
+                    <th>名称</th>
+                    <th>类型</th>
+                    <th>可见性</th>
+                    <th>拥有者</th>
+                    <th style={{ textAlign: 'right' }}>四主体权限</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {workspaceSources
+                    .filter((s) => !search.trim() || s.name.toLowerCase().includes(search.trim().toLowerCase()))
+                    .map((src) => (
+                      <tr key={src.id}>
+                        <td style={{ fontWeight: 600 }}>{src.name}</td>
+                        <td><span className="pill pill-neutral">{src.source_type}</span></td>
+                        <td><span className={`pill ${src.visibility === 'public' ? 'pill-success' : 'pill-neutral'}`}>{src.visibility === 'public' ? '公开可挂载' : '受限授权'}</span></td>
+                        <td className="mono muted">{src.owner_id}</td>
+                        <td style={{ textAlign: 'right' }}>
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-soft"
+                            aria-label={`配置 ${src.name} 四主体权限`}
+                            onClick={() => setAclTarget({ id: src.id, name: src.name })}
+                          >
+                            <Shield size={12} /> 用户/项目/团队/Agent
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
       )}
       {showExternal && (
         <ExternalSourcesSection
@@ -290,9 +468,19 @@ export default function KnowledgeBase() {
           onAddSource={() => { setShowModal(true); setFormError(''); }}
           onRemoveTag={(sourceId, tagId) => { removeSourceTag(sourceId, tagId).then(() => { if (selectedAgentId) fetchKnowledgeSources(selectedAgentId, selectedTag || undefined); }); }}
           onAddTag={(sourceId, tagId) => { addSourceTag(sourceId, tagId).then(() => { if (selectedAgentId) fetchKnowledgeSources(selectedAgentId, selectedTag || undefined); }); }}
+          onOpenAcl={(src) => setAclTarget({ id: src.id, name: src.name })}
+          aclKind={aclKind}
+          aclEntityId={aclEntityId}
           uploadError={uploadError}
         />
       )}
+      <ResourceAclDrawer
+        open={aclTarget !== null}
+        resourceType="knowledge_source"
+        resourceId={aclTarget?.id ?? null}
+        resourceName={aclTarget?.name ?? ''}
+        onClose={() => setAclTarget(null)}
+      />
 
       <input
         ref={fileInputRef}
@@ -309,38 +497,41 @@ export default function KnowledgeBase() {
       {/* ── 添加外部源（真端点 POST /knowledge-sources） ── */}
       {showModal && (
         <div
-          style={{ position: 'fixed', inset: 0, zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(0,0,0,0.5)' }}
+          className="modal-mask open"
+          style={{ position: 'fixed', inset: 0, zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(15,23,42,0.42)' }}
           onClick={() => setShowModal(false)}
           role="dialog" aria-modal="true" aria-label="添加外部源"
         >
           <div
-            className="panel"
-            style={{ maxWidth: 520, width: '90%', padding: '20px 22px' }}
+            className="modal"
+            style={{ maxWidth: 520, width: '92%' }}
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="toolbar" style={{ marginBottom: 8 }}>
-              <span className="section-title" style={{ margin: 0 }}>添加外部源</span>
-              <span className="grow" />
-              <span className="chip">凭据只写不读</span>
+            <div className="modal-header">
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <span className="modal-title">添加外部源</span>
+                <span className="pill pill-neutral">凭据只写不读</span>
+              </div>
+              <button className="icon-btn" onClick={() => setShowModal(false)} aria-label="关闭">×</button>
             </div>
-            <div style={{ display: 'grid', gap: 10 }}>
-              <label style={{ fontSize: 12 }}>
-                名称 <span style={{ color: 'var(--red)' }}>*</span>
+            <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <div className="field">
+                <label className="field-label">名称 <span style={{ color: 'var(--danger)' }}>*</span></label>
                 <input
+                  className="input"
                   value={formName}
                   onChange={(e) => setFormName(e.target.value)}
                   placeholder="例如：Confluence · 架构决策记录"
                   aria-label="外部源名称"
-                  style={{ width: '100%', marginTop: 4, padding: '6px 10px', background: 'var(--bg-input)', border: '1px solid var(--border)', borderRadius: 4, color: 'var(--text-color)', fontSize: 12, boxSizing: 'border-box' }}
                 />
-              </label>
-              <label style={{ fontSize: 12 }}>
-                类型
+              </div>
+              <div className="field">
+                <label className="field-label">类型</label>
                 <select
+                  className="input"
                   value={formType}
                   onChange={(e) => setFormType(e.target.value)}
                   aria-label="外部源类型"
-                  style={{ width: '100%', marginTop: 4, padding: '6px 10px', background: 'var(--bg-input)', border: '1px solid var(--border)', borderRadius: 4, color: 'var(--text-color)', fontSize: 12 }}
                 >
                   <option value="http_api">HTTP API</option>
                   <option value="rag_api">RAG API</option>
@@ -350,33 +541,33 @@ export default function KnowledgeBase() {
                   <option value="url_crawl">URL 抓取</option>
                   <option value="local_file">本地文件</option>
                 </select>
-              </label>
-              <label style={{ fontSize: 12 }}>
-                URL <span style={{ color: 'var(--red)' }}>*</span>
+              </div>
+              <div className="field">
+                <label className="field-label">URL <span style={{ color: 'var(--danger)' }}>*</span></label>
                 <input
+                  className="input mono"
                   value={formUrl}
                   onChange={(e) => setFormUrl(e.target.value)}
                   placeholder="https://…"
                   aria-label="外部源 URL"
-                  style={{ width: '100%', marginTop: 4, padding: '6px 10px', background: 'var(--bg-input)', border: '1px solid var(--border)', borderRadius: 4, color: 'var(--text-color)', fontSize: 12, boxSizing: 'border-box' }}
                 />
-              </label>
-              <label style={{ fontSize: 12 }}>
-                config_json（选填 · 凭据只写不读，页面不回显）
+              </div>
+              <div className="field">
+                <label className="field-label">config_json（选填 · 凭据只写不读，页面不回显）</label>
                 <textarea
+                  className="textarea mono"
                   value={formConfigJson}
                   onChange={(e) => setFormConfigJson(e.target.value)}
                   placeholder='{"api_key": "…"}'
                   rows={3}
                   aria-label="外部源连接配置"
-                  style={{ width: '100%', marginTop: 4, padding: '6px 10px', background: 'var(--bg-input)', border: '1px solid var(--border)', borderRadius: 4, color: 'var(--text-color)', fontSize: 12, fontFamily: 'var(--font-mono)', boxSizing: 'border-box' }}
                 />
-              </label>
-              {formError && <div role="alert" style={{ color: 'var(--red)', fontSize: 12 }}>{formError}</div>}
+              </div>
+              {formError && <div role="alert" style={{ color: 'var(--danger)', fontSize: 12 }}>{formError}</div>}
             </div>
-            <div className="toolbar" style={{ marginTop: 12, justifyContent: 'flex-end' }}>
-              <button className="btn" onClick={() => setShowModal(false)}>取消</button>
-              <button className="btn btn-primary" onClick={handleAddSource} disabled={submitting}>
+            <div className="modal-footer">
+              <button className="btn btn-sm" onClick={() => setShowModal(false)}>取消</button>
+              <button className="btn btn-sm btn-primary" onClick={handleAddSource} disabled={submitting}>
                 {submitting ? '提交中…' : '确认添加'}
               </button>
             </div>
@@ -387,25 +578,32 @@ export default function KnowledgeBase() {
       {/* ── 新建标签（真端点 POST /knowledge/tags） ── */}
       {showTagModal && (
         <div
-          style={{ position: 'fixed', inset: 0, zIndex: 1100, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(0,0,0,0.5)' }}
+          className="modal-mask open"
+          style={{ position: 'fixed', inset: 0, zIndex: 1100, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(15,23,42,0.42)' }}
           onClick={() => setShowTagModal(false)}
           role="dialog" aria-modal="true" aria-label="新建标签"
         >
-          <div className="panel" style={{ maxWidth: 380, width: '90%' }} onClick={(e) => e.stopPropagation()}>
-            <div className="toolbar" style={{ marginBottom: 8 }}>
-              <span className="section-title" style={{ margin: 0 }}>新建标签</span>
+          <div className="modal" style={{ maxWidth: 380, width: '92%' }} onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <span className="modal-title">新建标签</span>
+              <button className="icon-btn" onClick={() => setShowTagModal(false)} aria-label="关闭">×</button>
             </div>
-            <input
-              value={newTagName}
-              onChange={(e) => setNewTagName(e.target.value)}
-              placeholder="例如：规范、接口、安全"
-              aria-label="标签名称"
-              style={{ width: '100%', padding: '6px 10px', background: 'var(--bg-input)', border: '1px solid var(--border)', borderRadius: 4, color: 'var(--text-color)', fontSize: 12, boxSizing: 'border-box' }}
-            />
-            {tagError && <div role="alert" style={{ color: 'var(--red)', fontSize: 12, marginTop: 6 }}>{tagError}</div>}
-            <div className="toolbar" style={{ marginTop: 12, justifyContent: 'flex-end' }}>
-              <button className="btn" onClick={() => setShowTagModal(false)}>取消</button>
-              <button className="btn btn-primary" onClick={handleCreateTag}>创建标签</button>
+            <div className="modal-body">
+              <div className="field">
+                <label className="field-label">标签名称</label>
+                <input
+                  className="input"
+                  value={newTagName}
+                  onChange={(e) => setNewTagName(e.target.value)}
+                  placeholder="例如：规范、接口、安全"
+                  aria-label="标签名称"
+                />
+              </div>
+              {tagError && <div role="alert" style={{ color: 'var(--danger)', fontSize: 12, marginTop: 6 }}>{tagError}</div>}
+            </div>
+            <div className="modal-footer">
+              <button className="btn btn-sm" onClick={() => setShowTagModal(false)}>取消</button>
+              <button className="btn btn-sm btn-primary" onClick={handleCreateTag}>创建标签</button>
             </div>
           </div>
         </div>
@@ -422,3 +620,4 @@ export default function KnowledgeBase() {
     </div>
   );
 }
+

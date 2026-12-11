@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
 import {
-  Activity, RefreshCw, Clock, XCircle,
+  Activity, RefreshCw, Clock,
   Pause, RotateCcw, X, Server, Cpu, BarChart3, Link2,
   Layers, Plus, Trash2, ChevronRight,
   GitBranch, CopyPlus, AlertTriangle,
@@ -27,6 +27,7 @@ const STATUS_PRIORITY: Record<string, number> = {
 };
 
 const STATUS_CONFIG: Record<string, { color: string; bg: string; label: string }> = {
+  standby:   { color: 'var(--text-muted)', bg: 'var(--bg-input)', label: '待命' },
   running:   { color: 'var(--green)',  bg: 'var(--green-bg)',  label: '运行中' },
   idle:      { color: 'var(--green)',  bg: 'var(--green-bg)',  label: '空闲' },
   blocked:   { color: 'var(--orange)', bg: 'var(--orange-bg)', label: '阻塞' },
@@ -37,28 +38,22 @@ function getStatusConfig(status: string) {
   return STATUS_CONFIG[status] || { color: 'var(--text-muted)', bg: 'var(--bg-input)', label: status || '未知' };
 }
 
-function getHealthLabel(status: string) {
+export function getHealthLabel(status: string) {
   if (status === 'healthy' || status === 'pass') return '健康';
   if (status === 'degraded' || status === 'fail') return '降级';
   if (status === 'unhealthy') return '异常';
   if (status === 'error') return '错误';
-  if (status === 'skipped') return '未探测';
-  return status || '未知';
+  if (status === 'skipped') return '未配置探针';
+  return status === 'unknown' || !status ? '未知' : status;
+}
+
+export function getHealthColor(status: string) {
+  if (status === 'healthy' || status === 'pass') return 'var(--green)';
+  if (['unhealthy', 'error', 'fail', 'degraded'].includes(status)) return 'var(--red)';
+  return 'var(--text-muted)';
 }
 
 // ── 样式片段 ──
-const cardValue: React.CSSProperties = {
-  fontFamily: 'var(--font-mono)', fontSize: 28, fontWeight: 700,
-};
-
-const cardLabel: React.CSSProperties = {
-  fontSize: 11, color: 'var(--text-muted)', marginBottom: 4,
-};
-
-const cardSub: React.CSSProperties = {
-  fontSize: 10, color: 'var(--text-muted)', marginTop: 4,
-};
-
 const th: React.CSSProperties = {
   padding: '6px 8px', textAlign: 'left', color: 'var(--text-muted)',
   fontWeight: 500, fontSize: 10, whiteSpace: 'nowrap',
@@ -77,24 +72,21 @@ function OverviewCards({ probes, queue }: { probes: AgentStatus[]; queue: QueueI
   const deadCount = probes.filter(function(a) { return a.status === 'dead' || a.health === 'unhealthy'; }).length;
   const queueCount = queue.length;
 
-  var cards: { label: string; value: number; color: string; icon: React.ReactNode; sub: string }[] = [
-    { label: 'Agent 总数', value: totalAgents, color: 'var(--blue)', icon: <Server size={16} />, sub: '全部注册 Agent' },
-    { label: '健康', value: healthyCount, color: 'var(--green)', icon: <Activity size={16} />, sub: 'healthy 状态' },
-    { label: '异常', value: deadCount, color: deadCount > 0 ? 'var(--red)' : 'var(--text-muted)', icon: <XCircle size={16} />, sub: 'dead / unhealthy' },
-    { label: '队列任务', value: queueCount, color: 'var(--orange)', icon: <Clock size={16} />, sub: '待调度 / 执行中' },
+  const cards: { label: string; value: number; color?: string; sub: string }[] = [
+    { label: 'Agent 总数', value: totalAgents, sub: '全部注册 Agent' },
+    { label: '健康', value: healthyCount, color: 'var(--success, #0B6E47)', sub: 'healthy 状态' },
+    { label: '异常', value: deadCount, color: deadCount > 0 ? 'var(--danger, #B91C2E)' : undefined, sub: 'dead / unhealthy' },
+    { label: '队列任务', value: queueCount, color: 'var(--warning, #9A4E04)', sub: '待调度 / 执行中' },
   ];
 
   return (
-    <div className="control-overview-cards" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12, marginBottom: 20 }}>
+    <div className="control-overview-cards grid-4" style={{ marginBottom: 12 }}>
       {cards.map(function(c) {
         return (
-          <div key={`card-${c.label}`} className="control-metric-card">
-            <div className="control-metric-label" style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 6, marginBottom: 8, color: c.color }}>
-              {c.icon}
-              <div style={cardLabel}>{c.label}</div>
-            </div>
-            <div className="control-metric-value" style={{ ...cardValue, color: c.color }}>{c.value}</div>
-            <div style={cardSub}>{c.sub}</div>
+          <div key={`card-${c.label}`} className="kpi-card control-metric-card">
+            <div className="kpi-label control-metric-label">{c.label}</div>
+            <div className="kpi-value control-metric-value" style={c.color ? { color: c.color } : undefined}>{c.value}</div>
+            <div className="kpi-sub">{c.sub}</div>
           </div>
         );
       })}
@@ -155,11 +147,11 @@ function AgentRow({
         <span style={{
           display: 'inline-flex', alignItems: 'center', gap: 4,
           padding: '2px 8px', borderRadius: 3, fontSize: 10,
-          background: agent.status === 'healthy' ? 'var(--green-bg)' : 'var(--red-bg)',
-          color: agent.status === 'healthy' ? 'var(--green)' : 'var(--red)',
+          background: 'var(--bg-input)',
+          color: getHealthColor(agent.health),
           fontWeight: 500,
         }}>
-          {getHealthLabel(agent.status)}
+          {getHealthLabel(agent.health)}
         </span>
       </td>
       <td style={td}>
@@ -213,16 +205,16 @@ function AgentListTab({
   }
 
   return (
-    <div style={{ overflowX: 'auto' }}>
-      <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
+    <div className="table-wrap">
+      <table className="clean-table">
         <thead>
-          <tr style={{ borderBottom: '1px solid var(--border-strong)', background: 'var(--bg-input)' }}>
-            <th style={th}>Agent 名称</th>
-            <th style={th}>运行状态</th>
-            <th style={th}>健康检查</th>
-            <th style={th}>模型</th>
-            <th style={th}>Token 用量</th>
-            <th style={th}>最后心跳</th>
+          <tr>
+            <th>Agent 名称</th>
+            <th>运行状态</th>
+            <th>健康检查</th>
+            <th>模型</th>
+            <th>Token 用量</th>
+            <th>最近探测</th>
           </tr>
         </thead>
         <tbody>
@@ -1042,22 +1034,6 @@ function DetailPanel({
     ? Math.min(100, Math.round(agent.tokens_used / agent.token_soft_limit * 100))
     : 0;
 
-  // Heartbeat timeline: simulate recent beats
-  const heartbeatHistory = (function() {
-    const now = Date.now();
-    const points: { time: string; alive: boolean; ts: number }[] = [];
-    for (var i = 9; i >= 0; i--) {
-      // Simulate — real would come from backend
-      const t = now - i * 15000; // every 15s
-      const time = new Date(t).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-      // If agent last heartbeat is recent, show green; otherwise show gaps
-      const lastHb = agent.last_heartbeat ? new Date(agent.last_heartbeat).getTime() : 0;
-      const alive = agent.status !== 'dead' && Math.abs(t - lastHb) < 60000;
-      points.push({ time, alive, ts: t });
-    }
-    return points;
-  })();
-
   return (
     <div style={{
       position: 'absolute', top: 0, right: 0, bottom: 0, width: 420,
@@ -1084,33 +1060,11 @@ function DetailPanel({
 
       <div style={{ height: 1, background: 'var(--border)' }} />
 
-      {/* 探针区 1: 心跳时间线 */}
       <div className="card" style={{ padding: 12 }}>
-        <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 8, display: 'flex', alignItems: 'center', gap: 6 }}>
-          <Activity size={14} color="var(--green)" />
-          心跳时间线
-          <span style={{ fontSize: 10, color: 'var(--text-muted)', marginLeft: 'auto' }}>
-            {agent.last_heartbeat ? new Date(agent.last_heartbeat).toLocaleTimeString('zh-CN') : '无记录'}
-          </span>
-        </div>
-        <div style={{ display: 'flex', alignItems: 'flex-end', height: 40, gap: 3 }}>
-          {heartbeatHistory.map(function(hb, i) {
-            return (
-              <div key={i} title={hb.time} style={{
-                flex: 1, height: hb.alive ? 32 : 8,
-                background: hb.alive ? 'var(--green)' : 'var(--bg-input)',
-                borderRadius: '2px 2px 0 0',
-                opacity: hb.alive ? 1 : 0.4,
-                transition: 'height 0.3s',
-                minWidth: 4,
-              }} />
-            );
-          })}
-        </div>
-        <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 4, fontSize: 8, fontFamily: 'var(--font-mono)', color: 'var(--text-muted)' }}>
-          <span>{heartbeatHistory[0]?.time}</span>
-          <span>{heartbeatHistory[heartbeatHistory.length - 1]?.time}</span>
-        </div>
+        <div style={{ fontSize: 12, fontWeight: 600 }}>最近探测</div>
+        <div style={{ color: getHealthColor(agent.health) }}>{getHealthLabel(agent.health)}</div>
+        <div>{agent.last_heartbeat ? new Date(agent.last_heartbeat).toLocaleString('zh-CN') : '无记录'}</div>
+        <div className="muted">探针结果独立于执行状态；未配置探针不能判断存活。</div>
       </div>
 
       {/* 探针区 2: 能力检查 */}
@@ -1134,8 +1088,8 @@ function DetailPanel({
           </div>
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11 }}>
             <span style={{ color: 'var(--text-secondary)' }}>健康状态</span>
-            <span style={{ color: agent.status === 'healthy' ? 'var(--green)' : 'var(--red)' }}>
-              {getHealthLabel(agent.status)}
+            <span style={{ color: getHealthColor(agent.health) }}>
+              {getHealthLabel(agent.health)}
             </span>
           </div>
         </div>
@@ -1218,8 +1172,8 @@ function DetailPanel({
         </div>
 
         <button
-          onClick={function() { onAction('reschedule'); }}
-          disabled={actionLoading !== null}
+          title="尚未接入执行适配器"
+          disabled
           style={{
             display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6,
             padding: '10px 14px', background: 'var(--blue)', color: '#fff',
@@ -1231,13 +1185,13 @@ function DetailPanel({
           {actionLoading === 'reschedule' ? (
             <><RefreshCw size={14} style={{ animation: 'spin 1s linear infinite' }} /> 重新调度中...</>
           ) : (
-            <><RotateCcw size={14} /> 重新调度</>
+            <><RotateCcw size={14} /> 重新调度未接入</>
           )}
         </button>
 
         <button
-          onClick={function() { onAction('restart'); }}
-          disabled={actionLoading !== null}
+          title="尚未接入执行适配器"
+          disabled
           style={{
             display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6,
             padding: '10px 14px', background: 'var(--bg-card)',
@@ -1250,7 +1204,7 @@ function DetailPanel({
           {actionLoading === 'restart' ? (
             <><RefreshCw size={14} style={{ animation: 'spin 1s linear infinite' }} /> 强制重启中...</>
           ) : (
-            <><RefreshCw size={14} /> 强制重启</>
+            <><RefreshCw size={14} /> 重启未接入</>
           )}
         </button>
 
@@ -1293,18 +1247,18 @@ function ClusterStrip({ cluster }: { cluster: ClusterStatus | null }) {
       <summary style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8, cursor: 'pointer', color: 'var(--text-secondary)', fontSize: 12 }}>
         <Server size={14} />
         <strong style={{ color: 'var(--text)' }}>实例与调度信息</strong>
-        <span className="chip mono">{cluster.instance_id}</span>
-        <span className="chip">{cluster.deploy_mode}</span>
-        <span className="chip">队列 {cluster.queue.total} · 执行中 {cluster.queue.leased}</span>
+        <span className="chip mono">{cluster.instance_id || '—'}</span>
+        <span className="chip">{cluster.deploy_mode || 'standalone'}</span>
+        <span className="chip">队列 {cluster.queue?.total ?? 0} · 执行中 {cluster.queue?.leased ?? 0}</span>
         <span className="chip">活动循环 {active.length}</span>
       </summary>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 8, marginTop: 12, fontSize: 11.5 }}>
         <div className="panel" style={{ padding: 10 }}><strong>活动循环</strong>
-          {active.length === 0 ? <p className="page-note">当前没有活动循环。</p> : active.map((key) => <div key={key} style={{ marginTop: 6 }}>{leaseNames[key] || key} <span className="chip mono">{(cluster.leases[key].owner || '').split(':')[0] || '—'}</span></div>)}
+          {active.length === 0 ? <p className="page-note">当前没有活动循环。</p> : active.map((key) => <div key={key} style={{ marginTop: 6 }}>{leaseNames[key] || key} <span className="chip mono">{(cluster.leases?.[key]?.owner || '').split(':')[0] || '—'}</span></div>)}
         </div>
         <div className="panel" style={{ padding: 10 }}><strong>运行配置</strong>
-          <div style={{ marginTop: 6 }}>选主租约 · {cluster.lease_ttl_seconds} 秒</div>
-          <div style={{ marginTop: 6, color: 'var(--text-muted)' }}>进程内任务 · {cluster.process_local.length ? cluster.process_local.join('、') : '无'}</div>
+          <div style={{ marginTop: 6 }}>选主租约 · {cluster.lease_ttl_seconds ?? 30} 秒</div>
+          <div style={{ marginTop: 6, color: 'var(--text-muted)' }}>进程内任务 · {(cluster.process_local || []).length ? cluster.process_local.join('、') : '无'}</div>
         </div>
       </div>
     </details>
@@ -1392,14 +1346,15 @@ export default function AgentControlPlane() {
   const tabs = isAdmin ? allTabs : allTabs.filter((tab) => tab.key === 'agents');
 
   return (
-    <div className="agent-control-page" style={{ padding: 24, height: '100%', overflow: 'auto', position: 'relative' }}>
-      {/* 页级工具栏：页名由壳层 `.app-top h1.crumb` 承担，页面内不写 h1/h2 */}
-      <div className="toolbar" style={{ marginBottom: 16 }}>
-        <span className="chip">自动刷新 · 3 秒</span>
-        {isAdmin && activeTab === 'agents' && <span className="chip mono">副本 {cluster ? cluster.instance_id : '未接入'}</span>}
-        <span className="grow" />
+    <div className="agent-control-page page" style={{ gap: 12, height: '100%', overflow: 'auto', position: 'relative' }}>
+      {/* 原型顶部 4 列 KPI 卡（全局常驻） + 工具条 */}
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+          <span className="pill pill-neutral">自动刷新 · 3 秒</span>
+          {isAdmin && <span className="pill pill-neutral mono">副本 {cluster ? cluster.instance_id : '未接入'}</span>}
+        </div>
         <button
-          className="btn btn-ghost btn-sm"
+          className="btn btn-sm"
           onClick={refreshAll}
           title={isAdmin ? '刷新控制面数据' : '刷新你拥有的 Agent 状态'}
         >
@@ -1408,7 +1363,9 @@ export default function AgentControlPlane() {
         </button>
       </div>
 
-      <div className="tab-bar control-view-tabs" role="tablist" aria-label="Agent 管控页面" style={{ flexWrap: 'wrap', gap: 6, marginBottom: 14 }}>
+      <OverviewCards probes={probes} queue={isAdmin ? queue : []} />
+
+      <div className="underline-tabs control-view-tabs" role="tablist" aria-label="Agent 管控页面" style={{ overflowX: 'auto', whiteSpace: 'nowrap', marginBottom: 0 }}>
         {tabs.map(function(t) {
           return (
             <button
@@ -1433,19 +1390,13 @@ export default function AgentControlPlane() {
                 tabButtons.current[key]?.focus();
               }}
               onClick={function() { setActiveTab(t.key); if (t.key !== 'agents') setSelectedAgent(null); }}
-              className={'tab' + (activeTab === t.key ? ' active' : '')}
-              style={{ display: 'flex', alignItems: 'center', gap: 7, minHeight: 40, padding: '8px 12px' }}
+              className={'utab' + (activeTab === t.key ? ' active' : '')}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
             >
               {t.icon}
               <span>{t.label}</span>
               {t.count > 0 && (
-                <span style={{
-                  marginLeft: 2, padding: '0 5px', borderRadius: 8,
-                  fontSize: 10, fontWeight: 600,
-                  background: activeTab === t.key ? 'var(--blue-bg)' : 'var(--bg-input)',
-                  color: activeTab === t.key ? 'var(--blue)' : 'var(--text-muted)',
-                  lineHeight: '18px', minWidth: 18, textAlign: 'center',
-                }}>
+                <span className={`pill ${activeTab === t.key ? 'pill-accent' : 'pill-neutral'}`} style={{ fontSize: 10.5, padding: '0 6px' }}>
                   {t.count}
                 </span>
               )}
@@ -1454,26 +1405,61 @@ export default function AgentControlPlane() {
         })}
       </div>
 
-      <section role="tabpanel" id="control-panel-agents" aria-labelledby="control-tab-agents" hidden={activeTab !== 'agents'}>
-        <OverviewCards probes={probes} queue={isAdmin ? queue : []} />
-        {isAdmin && <ClusterStrip cluster={cluster} />}
-        <div style={{ display: 'flex', position: 'relative' }}>
-          <div style={{ flex: 1, minWidth: 0, transition: 'margin-right 0.25s var(--ease)', marginRight: selectedAgentData ? 436 : 0 }}>
-            <AgentListTab
-              probes={probes}
-              selectedAgent={selectedAgent}
-              onSelectAgent={function(id) { setSelectedAgent(id); }}
-            />
-          </div>
-          {selectedAgentData && <DetailPanel agent={selectedAgentData} onClose={function() { setSelectedAgent(null); }} onAction={handleAction} actionLoading={actionLoading} />}
+      <div className={isAdmin && activeTab !== 'improvement' ? 'grid-main-side' : undefined} style={{ alignItems: 'start' }}>
+        <div className="card card-pad" style={{ minWidth: 0 }}>
+          <section role="tabpanel" id="control-panel-agents" aria-labelledby="control-tab-agents" hidden={activeTab !== 'agents'}>
+            {isAdmin && <ClusterStrip cluster={cluster} />}
+            <div style={{ display: 'flex', position: 'relative' }}>
+              <div style={{ flex: 1, minWidth: 0, transition: 'margin-right 0.25s var(--ease)', marginRight: selectedAgentData ? 436 : 0 }}>
+                <AgentListTab
+                  probes={probes}
+                  selectedAgent={selectedAgent}
+                  onSelectAgent={function(id) { setSelectedAgent(id); }}
+                />
+              </div>
+              {selectedAgentData && <DetailPanel agent={selectedAgentData} onClose={function() { setSelectedAgent(null); }} onAction={handleAction} actionLoading={actionLoading} />}
+            </div>
+          </section>
+          {isAdmin && <section role="tabpanel" id="control-panel-queue" aria-labelledby="control-tab-queue" hidden={activeTab !== 'queue'}><QueueTab queue={queue} /></section>}
+          {isAdmin && <section role="tabpanel" id="control-panel-domains" aria-labelledby="control-tab-domains" hidden={activeTab !== 'domains'}><DomainTreeTab /></section>}
+          {isAdmin && <section role="tabpanel" id="control-panel-reconcile" aria-labelledby="control-tab-reconcile" hidden={activeTab !== 'reconcile'}><ReconcileTab entries={reconcile} /></section>}
+          {isAdmin && <section role="tabpanel" id="control-panel-scheduler" aria-labelledby="control-tab-scheduler" hidden={activeTab !== 'scheduler'}><SchedulerBaseCard /></section>}
+          {isAdmin && <section role="tabpanel" id="control-panel-improvement" aria-labelledby="control-tab-improvement" hidden={activeTab !== 'improvement'}><RsiSwitchesCard /></section>}
+          {isAdmin && <section role="tabpanel" id="control-panel-golden-sets" aria-labelledby="control-tab-golden-sets" hidden={activeTab !== 'golden-sets'}><GoldenSetsCard /></section>}
         </div>
-      </section>
-      {isAdmin && <section role="tabpanel" id="control-panel-queue" aria-labelledby="control-tab-queue" hidden={activeTab !== 'queue'}><QueueTab queue={queue} /></section>}
-      {isAdmin && <section role="tabpanel" id="control-panel-domains" aria-labelledby="control-tab-domains" hidden={activeTab !== 'domains'}><DomainTreeTab /></section>}
-      {isAdmin && <section role="tabpanel" id="control-panel-reconcile" aria-labelledby="control-tab-reconcile" hidden={activeTab !== 'reconcile'}><ReconcileTab entries={reconcile} /></section>}
-      {isAdmin && <section role="tabpanel" id="control-panel-scheduler" aria-labelledby="control-tab-scheduler" hidden={activeTab !== 'scheduler'}><SchedulerBaseCard /></section>}
-      {isAdmin && <section role="tabpanel" id="control-panel-improvement" aria-labelledby="control-tab-improvement" hidden={activeTab !== 'improvement'}><RsiSwitchesCard /></section>}
-      {isAdmin && <section role="tabpanel" id="control-panel-golden-sets" aria-labelledby="control-tab-golden-sets" hidden={activeTab !== 'golden-sets'}><GoldenSetsCard /></section>}
+
+        {isAdmin && activeTab !== 'improvement' && (
+          <aside className="card card-pad" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div className="section-header" style={{ marginBottom: 4 }}>
+              <span className="section-title">RSI 自动体总闸与开关</span>
+              <button type="button" className="btn btn-sm btn-soft" onClick={() => setActiveTab('improvement')}>
+                管理开关 →
+              </button>
+            </div>
+            <div className="action-row" style={{ paddingInline: 0 }}>
+              <div>
+                <strong style={{ fontSize: 12.5 }}>探针与健康守护</strong>
+                <div className="muted" style={{ fontSize: 11 }}>仅检查已配置的健康检查地址；暂不支持自动重启</div>
+              </div>
+              <span className="pill">按配置探测</span>
+            </div>
+            <div className="action-row" style={{ paddingInline: 0 }}>
+              <div>
+                <strong style={{ fontSize: 12.5 }}>域隔离与归因护栏</strong>
+                <div className="muted" style={{ fontSize: 11 }}>originator ⟂ accountable 双列归因约束</div>
+              </div>
+              <span className="pill pill-accent">生效中</span>
+            </div>
+            <div className="action-row" style={{ paddingInline: 0 }}>
+              <div>
+                <strong style={{ fontSize: 12.5 }}>RSI 改进提案与金标门禁</strong>
+                <div className="muted" style={{ fontSize: 11 }}>两拍评估 + 冻结金标集影子重放校验</div>
+              </div>
+              <button type="button" className="btn btn-sm" onClick={() => setActiveTab('golden-sets')}>查看金标集</button>
+            </div>
+          </aside>
+        )}
+      </div>
 
     </div>
   );

@@ -1,4 +1,11 @@
 import unittest
+
+
+class GroupContinuationIntentTests(unittest.TestCase):
+    def test_continuing_delivery_is_an_action_but_questions_are_not(self):
+        from services.group_action_tools import action_requested
+        self.assertTrue(action_requested('请总控继续项目5原目标，自主复核并收尾遗留任务。'))
+        self.assertFalse(action_requested('只是询问项目5如何验收，不要执行。'))
 from unittest.mock import patch
 from models.agent import Agent
 from models.chat_run import ChatRun
@@ -44,6 +51,22 @@ class GroupActionTests(AuthHarness, unittest.TestCase):
         scope = validate_group_execution_scope(self.db,self.db.get(ChatRun,run_id))
         self.assertIn(self.task['identifier'],scope['resources']['task_context'])
 
+    def test_bound_project_prevents_cross_project_task_creation(self):
+        from models.project import Project
+        from models.conversation import Conversation
+        projects=[Project(owner_id='alice',workspace_id=1,name=name) for name in ['current','old']]
+        self.db.add_all(projects);self.db.flush()
+        self.db.get(Conversation,self.cid).project_id=projects[0].id
+        self.db.commit()
+        run_id=self.send('继续当前项目，创建新的验收任务')
+        wrong=execute_for_run(self.Session,run_id,'create_task',{'title':'wrong','project_id':projects[1].id})
+        self.assertIn('error',wrong)
+        result=execute_for_run(self.Session,run_id,'create_task',{'title':'correct'})
+        self.assertNotIn('error',result,result)
+        self.db.expire_all()
+        task=self.db.query(WorkItem).filter_by(title='correct').one()
+        self.assertEqual(task.project_id,projects[0].id)
+
     def test_inquiry_and_config_deny_write_and_member_cannot_borrow_owner(self):
         run_id=self.send('查询 '+self.task['identifier']+' 目标如何')
         result=execute_for_run(self.Session,run_id,'assign_task',{'task_id':self.task['id'],
@@ -81,6 +104,45 @@ class GroupActionTests(AuthHarness, unittest.TestCase):
         self.assertEqual(response.status_code,201,response.text)
         with self.Session() as db:
             self.assertEqual(catalog_for_run(db,response.json()['request']['nodes'][0]['id']),[])
+
+    def test_project_creation_is_available_only_for_explicit_owner_action(self):
+        run_id = self.send('创建项目：独立问答系统')
+        with self.Session() as db:
+            self.assertIn('create_project', {row['name'] for row in catalog_for_run(db, run_id)})
+        result = execute_for_run(self.Session, run_id, 'create_project', {'name': '独立问答系统'})
+        self.assertNotIn('error', result, result)
+        self.assertTrue(result['project']['id'])
+        self.alice.post(self.base+'/members', json={'member_kind':'user','user_id':'bob'})
+        shared_run = self.send('创建项目：群共享问答系统')
+        with self.Session() as db:
+            self.assertNotIn('create_project', {row['name'] for row in catalog_for_run(db, shared_run)})
+
+    def test_owner_group_can_discover_tasks_but_shared_group_cannot_list_private_tasks(self):
+        run_id = self.send('继续项目验收任务')
+        with self.Session() as db:
+            names = {row['name'] for row in catalog_for_run(db, run_id)}
+            self.assertIn('list_tasks', names)
+            self.assertIn('inspect_project_evidence', names)
+        result = execute_for_run(self.Session, run_id, 'list_tasks', {})
+        self.assertTrue(any(row['id'] == self.task['id'] for row in result['tasks']))
+        self.alice.post(self.base+'/members', json={'member_kind':'user','user_id':'bob'})
+        shared_run = self.send('请继续项目验收任务并核对状态')
+        with self.Session() as db:
+            names = {row['name'] for row in catalog_for_run(db, shared_run)}
+            self.assertNotIn('list_tasks', names)
+            self.assertNotIn('inspect_project_evidence', names)
+
+    def test_task_lookup_includes_bounded_actual_execution_receipt(self):
+        from services.collab_service import record_run
+        run = record_run(self.db, self.db.get(WorkItem, self.task['id']), 'verified-receipt', agent_id=15)
+        run.status = 'succeeded'
+        run.summary = '真实接口验收 200，两个角色与最终回答通过。' + 'x' * 5000
+        self.db.commit()
+        group_run = self.send('查询任务执行验收结果')
+        result = execute_for_run(self.Session, group_run, 'get_task', {'task_id':self.task['id']})
+        self.assertEqual(result['latest_run']['status'], 'succeeded')
+        self.assertIn('真实接口验收 200', result['latest_run']['summary'])
+        self.assertLessEqual(len(result['latest_run']['summary']), 3000)
 
     def test_worker_publishes_successful_start_and_a_real_run_receipt(self):
         from services.group_run_worker import consume_one_queued_group

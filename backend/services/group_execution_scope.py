@@ -22,10 +22,15 @@ def scope_hash(scope):
 
 def group_runtime_available(runtime, model=None):
     # Hermes uses its isolated CLI for authorized task actions. Other Agent
-    # runtimes use only the frozen, tool-free group model connection.
+    # runtimes use the frozen, tool-free group model connection, or the local
+    # shared Codex CLI when server-shared runtimes are enabled.
     if runtime == 'hermes':
         from services.runtime_exec import enabled
         return enabled(runtime)
+    if runtime == 'codex' and model is None:
+        import config
+        import shutil
+        return bool(config.SERVER_SHARED_RUNTIMES_ENABLED and shutil.which(config.RSI_CLI_CODEX_BIN or 'codex'))
     return runtime in SUPPORTED_RUNTIMES and isinstance(model, dict)
 
 
@@ -130,7 +135,8 @@ def freeze_group_execution_scope(db, run, *, expires_at=None):
             model={'grant_id':model_grant.id,'grant_version':model_grant.version,
                 'connection_id':connection.id,'connection_version':connection.version,
                 'model_slug':model_grant.model_slug,'budget_tokens':model_grant.budget_tokens}
-    resources={'message_ids':[source.id],'tool_ids':[],'project_ids':[],'paths':[]}
+    resources={'message_ids':[source.id],'tool_ids':[],
+        'project_ids':[conversation.project_id] if conversation.project_id is not None else [],'paths':[]}
     from services.group_task_context import task_context
     context = task_context(db, conversation, source.content)
     if context:

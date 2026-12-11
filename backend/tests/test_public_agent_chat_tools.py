@@ -24,6 +24,48 @@ from tests._auth_harness import AuthHarness
 class PublicAgentChatToolsTests(AuthHarness, unittest.TestCase):
     users = [("root", "admin"), ("alice", "member"), ("bob", "member")]
 
+    def test_catalog_explains_existing_read_only_review_dispatch(self):
+        from auth import get_user
+        catalog={row['name']:row for row in capabilities(get_user('root'))}
+        self.assertIn('只读评审',catalog['create_task']['description'])
+        self.assertIn('场景',catalog['create_task']['description'])
+
+    def test_task_skill_catalog_loads_bodies_on_demand_and_fingerprints_changes(self):
+        from models.tool import Tool
+        from models.agent_tool import AgentTool
+        from services.agent_execution_context import skill_context
+        from auth import get_user
+        agent=self._agent()
+        skill=Tool(owner_id='root',type='skill',name='Architecture',visibility='private',
+            content_md='EXCLUSIVE_ARCHITECT_INSTRUCTIONS',files_json=[{'path':'reference.md','content':'PRIVATE_ATTACHMENT_BODY'}])
+        self.db.add(skill);self.db.flush()
+        self.db.add(AgentTool(agent_id=agent.id,tool_id=skill.id));self.db.commit()
+        catalog=skill_context(self.db,agent.id,'root',catalog_only=True)
+        self.assertIn('Architecture',catalog)
+        self.assertNotIn('EXCLUSIVE_ARCHITECT_INSTRUCTIONS',catalog)
+        self.assertNotIn('PRIVATE_ATTACHMENT_BODY',catalog)
+        self.assertIn('read_skill_file',catalog)
+        skill.content_md='CHANGED_ARCHITECT_INSTRUCTIONS';self.db.commit()
+        self.assertNotEqual(skill_context(self.db,agent.id,'root',catalog_only=True),catalog)
+        result=execute('read_skill_file',{'skill_id':skill.id,'path':'SKILL.md'},
+            user={**get_user('root'),'workspace_id':1},agent=agent,db=self.db)
+        self.assertEqual(result['content'],'CHANGED_ARCHITECT_INSTRUCTIONS')
+
+    def test_direct_chat_has_agent_parent_and_one_real_model_usage_record(self):
+        from models.orchestration import TraceSpan
+        from models.metrics import SessionMetric
+        agent=self._agent()
+        with patch('services.chat_service._generate',return_value=('done',{
+                'prompt_tokens':2,'completion_tokens':1,'model':'actual-model'})):
+            response=chat_service.send_message(agent.id,'hello','bob',self.db,actor=self._bob_actor(),_execution_mode='provider')
+        self.assertEqual(response['agent_message']['status'],'done')
+        metric=self.db.query(SessionMetric).filter_by(event_kind='model').one()
+        model=self.db.get(TraceSpan,metric.span_id)
+        parent=self.db.get(TraceSpan,model.parent_span_id) if model.parent_span_id else None
+        self.assertIsNotNone(parent)
+        self.assertEqual(parent.span_type,'agent_call')
+        self.assertEqual(parent.owner_id,'bob')
+
     def _permissions(self, uid, permissions):
         import json
         from pathlib import Path
@@ -709,6 +751,64 @@ spec:
         self.assertIsNotNone(project)
         self.assertEqual(project.owner_id, "bob")
 
+    def test_codex_chat_explains_server_tools_do_not_need_local_write_access(self):
+        agent = self._agent()
+        agent.runtime, agent.model_provider = 'codex', 'cli'
+        self.db.commit()
+        self._permissions('bob', ['project:read', 'project:write'])
+        actor = self._bob_actor()
+        replies = iter([
+            ('{"tool_call":{"name":"create_project","arguments":{"name":"CLI platform action"}}}', {}),
+            ('已创建项目。', {}),
+        ])
+        def generate(_agent, messages, *_args, **_kwargs):
+            self.assertIn('本机终端', messages[0]['content'])
+            self.assertIn('只读', messages[0]['content'])
+            self.assertIn('create_project', messages[0]['content'])
+            return next(replies)
+        with patch('services.chat_service._generate', side_effect=generate), \
+                patch('services.execution_contract.assert_can_execute'), \
+                patch('services.chat_service.tracer.trace_model_call'):
+            result = chat_service.send_message(agent.id, '创建一个全新项目', 'bob', self.db, actor=actor)
+        self.assertEqual(result['agent_message']['tool_calls'][0]['status'], 'succeeded')
+
+    def test_single_chat_can_plan_and_create_without_a_manual_continue(self):
+        import json
+        agent = self._agent()
+        self._permissions('bob', ['project:read', 'project:write'])
+        replies = iter([
+            *[(json.dumps({'tool_call': {'name': 'create_project', 'arguments': {'name': f'auto-{i}'}}}), {})
+              for i in range(4)],
+            ('四步已完成。', {}),
+        ])
+        with patch('services.chat_service._generate', side_effect=lambda *_a, **_k: next(replies)), \
+                patch('services.chat_service.tracer.trace_model_call'):
+            result = chat_service.send_message(agent.id, '执行四步项目操作', 'bob', self.db, actor=self._bob_actor())
+        self.assertEqual(result['agent_message']['content'], '四步已完成。')
+        self.assertEqual(len(result['agent_message']['tool_calls']), 4)
+
+    def test_single_chat_can_refresh_async_task_state_in_the_same_message(self):
+        from services.collab_service import create_item
+        import json
+        agent = self._agent()
+        self._permissions('bob', ['task:read'])
+        item = create_item(self.db, creator='bob', title='async result', workspace_id=1, status='todo')
+        self.db.commit()
+        calls = 0
+        def generate(*_args, **_kwargs):
+            nonlocal calls
+            calls += 1
+            if calls == 2:
+                item.status = 'done'; self.db.commit()
+            return ((json.dumps({'tool_call':{'name':'get_task','arguments':{'task_id':item.id}}}), {})
+                    if calls <= 2 else ('已确认完成。', {}))
+        with patch('services.chat_service._generate', side_effect=generate), \
+                patch('services.chat_service.tracer.trace_model_call'):
+            result = chat_service.send_message(agent.id, '跟进异步任务', 'bob', self.db, actor=self._bob_actor())
+        rows = result['agent_message']['tool_calls']
+        self.assertEqual([row['status'] for row in rows], ['succeeded','succeeded'])
+        self.assertEqual([row['result']['task']['status'] for row in rows], ['todo','done'])
+
     def test_permissions_revoked_during_generation_block_tool_write(self):
         agent = self._agent()
         actor = {"id": "bob", "role": "member", "active": True, "workspace_id": 1,
@@ -918,6 +1018,31 @@ spec:
         self.assertEqual(run.agent_id, agent.id)
         self.assertEqual(run.originator_id, "bob")
         self.assertEqual(result["task"]["status"], "todo")
+
+    def test_agent_can_stop_queued_run_then_correct_existing_task_policy(self):
+        agent=self._agent()
+        actor={'id':'bob','role':'member','active':True,'workspace_id':1,
+            'custom_permissions':['project:read','project:write']}
+        result=execute('create_task',{'title':'Read-only review','assignee_kind':'agent',
+            'assignee_id':str(agent.id),'execute':True},user=actor,agent=agent,db=self.db)
+        task_id=result['task']['id']
+        from models.collab import WorkItemRun
+        run=self.db.query(WorkItemRun).filter_by(work_item_id=task_id).one()
+        other={**actor,'id':'alice'}
+        for name,args in [('stop_task_run',{'task_id':task_id,'run_pk':run.id}),
+                ('update_task_execution_policy',{'task_id':task_id,'execution_policy':{'dependencies':[],'effects':[]}})]:
+            with self.assertRaises(ToolDenied):
+                execute(name,args,user=other,agent=agent,db=self.db)
+        with self.assertRaises(ToolDenied):
+            execute('update_task_execution_policy',{'task_id':task_id,'execution_policy':{'dependencies':[],'effects':[]}},
+                user=actor,agent=agent,db=self.db)
+        execute('stop_task_run',{'task_id':task_id,'run_pk':run.id},user=actor,agent=agent,db=self.db)
+        policy=execute('update_task_execution_policy',{'task_id':task_id,'execution_policy':{'dependencies':[],'effects':[]}},
+            user=actor,agent=agent,db=self.db)
+        self.assertEqual(policy['dependencies'],[])
+        self.db.expire_all()
+        self.assertEqual(self.db.get(WorkItemRun,run.id).status,'cancelled')
+        self.assertEqual(self.db.get(WorkItem,task_id).status,'todo')
 
     def test_chat_agent_can_read_comment_source_and_create_idempotent_frozen_subtask(self):
         import json
@@ -1261,22 +1386,22 @@ spec:
         self._permissions('bob', ['project:read', 'project:write'])
         actor = {'id': 'bob', 'role': 'member', 'active': True, 'workspace_id': 1,
                  'custom_permissions': ['project:read', 'project:write']}
-        names = ['batch-one', 'batch-one', 'batch-two', 'batch-over-budget']
+        names = ['batch-one', 'batch-one', *[f'batch-{i}' for i in range(10)], 'batch-over-budget']
         calls = [{'id': f'call-{i}', 'type': 'function', 'function': {
             'name': 'create_project', 'arguments': json.dumps({'name': name})}}
                  for i, name in enumerate(names)]
         with patch('services.chat_service._generate', side_effect=[
             ('', {'_native_tools': True, 'tool_calls': calls}),
-            ('完成两项。', {'_native_tools': True, 'tool_calls': []}),
+            ('完成十一项。', {'_native_tools': True, 'tool_calls': []}),
         ]) as generate, patch('services.execution_contract.assert_can_execute'), \
              patch('services.chat_service.tracer.trace_model_call'):
             result = chat_service.send_message(agent.id, '创建项目', 'bob', self.db, actor=actor)
         self.assertEqual(result['agent_message']['status'], 'done')
-        self.assertEqual(self.db.query(Project).filter(Project.name.like('batch-%')).count(), 2)
+        self.assertEqual(self.db.query(Project).filter(Project.name.like('batch-%')).count(), 11)
         tools = [m for m in generate.call_args.args[1] if m['role'] == 'tool']
-        self.assertEqual(len(tools), 4)
+        self.assertEqual(len(tools), 13)
         self.assertIn('error', json.loads(tools[1]['content']))
-        self.assertIn('error', json.loads(tools[3]['content']))
+        self.assertIn('error', json.loads(tools[12]['content']))
         self.assertEqual(generate.call_args.args[3], [])
 
 

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import Runtimes from '../pages/Runtimes';
+import RuntimeLocalSkillsPanel from '../components/runtime/RuntimeLocalSkillsPanel';
 import { useAuth } from '../stores/auth';
 import { invalidateCache } from '../utils/requestDedup';
 
@@ -91,5 +92,22 @@ describe('运行时本地 Skill 导入', () => {
     expect(await screen.findByText(/已更新「Review」，技能库 ID 72/)).toBeInTheDocument();
     expect(importBodies[1]).toEqual({ skill_key: 'codex:provider:review', name: 'Review',
       action: 'overwrite', target_tool_id: 72 });
+  });
+});
+
+describe('自动技能目录快照', () => {
+  it.each([
+    ['never_scanned', undefined, [], '尚未扫描，等待本机执行器上报或手动扫描。'],
+    ['failed', true, [], 'fixture scan failed'],
+    ['completed', true, [], '此运行时没有发现可导入的技能。'],
+    ['completed', false, [], '此运行时暂不支持本机技能扫描。'],
+    ['completed', true, [{ key:'codex:k',name:'Snapshot skill',provider:'codex',source_path:'~/.codex/skills/k',file_count:1 }], 'Snapshot skill'],
+  ])('%s supported=%s 展示真实快照且不触发导入', async (status, supported, skills, expected) => {
+    const fetchMock=vi.fn(async () => ({ok:true,json:async()=>({status,supported,skills,error:'fixture scan failed'})}) as Response);
+    vi.stubGlobal('fetch',fetchMock);
+    render(<RuntimeLocalSkillsPanel runtime={{id:1,cli:'codex',machine_id:'host'} as any} onClose={()=>{}} />);
+    expect(await screen.findByText(String(expected))).toBeTruthy();
+    expect(fetchMock).toHaveBeenCalledWith('/api/runtimes/1/local-skills');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });

@@ -1,5 +1,6 @@
 """Remote run events and completion share the caller-scoped task ledger."""
 import unittest
+import json
 from unittest.mock import patch
 import importlib.util
 from pathlib import Path
@@ -18,6 +19,152 @@ def load_runtime_executor():
 
 class ExecutorEventTests(AuthHarness, unittest.TestCase):
     users = [("root", "admin"), ("alice", "member"), ("bob", "member")]
+
+    def _complete_seventh_checkpoint(self,productive):
+        from models.collab import WorkItemRun
+        for index in range(6):
+            self.db.add(WorkItemRun(work_item_id=self.item.id,agent_id=self.agent.id,
+                run_id=f'previous-checkpoint-{index}',status='cancelled',cancel_reason='budget_checkpoint'))
+        self.db.commit()
+        if productive:
+            from services.token_budgets import progress
+            progress(self.db,'native:'+self.run.run_id,1000,useful_progress=True,fingerprint='a'*64)
+            self.db.commit()
+        response=self.alice.post('/api/executor/runs/'+self.run.run_id+'/complete',
+            headers=self.run_headers(),json={'status':'failed','budget_checkpoint':True,
+                'summary':'Checkpoint with remaining verification',
+                'usage':{'input_tokens':1000,'output_tokens':1,'aggregation':'thread_total_delta'}})
+        self.assertEqual(response.status_code,200,response.text)
+        return response.json()
+
+    def test_productive_checkpoint_continues_within_cumulative_task_allocation(self):
+        self.assertTrue(self._complete_seventh_checkpoint(True)['continuation_run_id'])
+
+    def test_budget_checkpoint_does_not_reopen_completed_task(self):
+        from models.collab import WorkItem
+        self.item.status='done'
+        self.db.commit()
+        response=self.alice.post('/api/executor/runs/'+self.run.run_id+'/complete',
+            headers=self.run_headers(),json={'status':'failed','budget_checkpoint':True,
+                'summary':'Review checkpoint', 'usage':{'input_tokens':1000,'output_tokens':1}})
+        self.assertEqual(response.status_code,200,response.text)
+        self.db.expire_all()
+        self.assertEqual(self.db.get(WorkItem,self.item.id).status,'done')
+
+    def test_budget_continuation_preserves_explicit_leader_review_role(self):
+        from models.teams import Team,TeamMember,TeamAgentMember
+        from models.collab import WorkItemRun
+        team=Team(slug='checkpoint-review',name='Review',owner_user_id='alice',leader_agent_id=self.agent.id)
+        self.db.add(team);self.db.flush()
+        self.db.add_all([TeamMember(team_id=team.id,user_id='alice',role='owner'),
+            TeamAgentMember(team_id=team.id,agent_id=self.agent.id,role='leader')])
+        self.item.team_id=str(team.id)
+        self.item.is_leader_task=0
+        self.run.is_leader_run=1
+        self.run.leader_team_id=team.id
+        self.db.commit()
+        with patch('services.executor_queue._remote_prompt_sources_current',return_value=True):
+            response=self.alice.post('/api/executor/runs/'+self.run.run_id+'/complete',
+                headers=self.run_headers(),json={'status':'failed','budget_checkpoint':True,
+                    'summary':'Review remains unfinished','usage':{'input_tokens':1000,'output_tokens':1}})
+        self.assertEqual(response.status_code,200,response.text)
+        continuation=self.db.query(WorkItemRun).filter_by(run_id=response.json()['continuation_run_id']).one()
+        self.assertEqual((continuation.is_leader_run,continuation.leader_team_id),(1,team.id))
+
+    def test_unproductive_repeated_checkpoints_do_not_loop(self):
+        self.assertIsNone(self._complete_seventh_checkpoint(False)['continuation_run_id'])
+
+    def test_remote_task_automatically_has_source_transcript(self):
+        from models.collab import WorkItemRun
+        from models.conversation import Conversation
+        from models.message import Message
+        self.db.expire_all()
+        run=self.db.get(WorkItemRun,self.run.id)
+        self.assertIsNotNone(run.conversation_id)
+        conversation=self.db.get(Conversation,run.conversation_id)
+        self.assertEqual(conversation.channel_type,'task')
+        self.assertEqual(conversation.owner_id,'alice')
+        self.assertEqual(conversation.workspace_id,self.item.workspace_id)
+        self.assertTrue(self.db.query(Message).filter_by(conversation_id=conversation.id,role='user').one().content)
+        response=self.alice.post('/api/executor/runs/'+run.run_id+'/complete',
+            headers=self.run_headers(),json={'status':'succeeded','summary':'Actual native task result'})
+        self.assertEqual(response.status_code,200,response.text)
+        self.db.expire_all()
+        messages=self.db.query(Message).filter_by(conversation_id=conversation.id,role='agent').all()
+        self.assertEqual([m.content for m in messages],['Actual native task result'])
+        self.assertEqual(self.bob.get('/api/chat/conversations/'+str(conversation.id)+'/messages').status_code,404)
+
+    def test_budget_checkpoint_keeps_task_and_queues_one_continuation(self):
+        from models.collab import WorkItemRun,WorkItem
+        result={'status':'failed','summary':'代码已保存，测试待续。','budget_checkpoint':True,
+            'usage':{'input_tokens':350000,'output_tokens':1000,'aggregation':'thread_total_delta'}}
+        response=self.alice.post('/api/executor/runs/'+self.run.run_id+'/complete',json=result,headers=self.run_headers())
+        self.assertEqual(response.status_code,200,response.text)
+        self.assertTrue(response.json()['budget_paused'])
+        self.assertTrue(response.json()['continuation_run_id'])
+        again=self.alice.post('/api/executor/runs/'+self.run.run_id+'/complete',json=result,headers=self.run_headers())
+        self.assertEqual(again.status_code,200,again.text)
+        self.db.expire_all()
+        self.assertEqual(self.db.query(WorkItemRun).filter_by(work_item_id=self.item.id,status='queued').count(),1)
+        self.assertEqual(self.db.get(WorkItem,self.item.id).status,'blocked')
+        next_claim=self.alice.post('/api/executor/claim',headers=self.executor_headers())
+        self.assertEqual(next_claim.status_code,200,next_claim.text)
+        self.assertIn('代码已保存',next_claim.json()['claim']['prompt'])
+
+    def test_tool_budget_exhaustion_automatically_checkpoints_without_cli_specific_flag(self):
+        source_guard=patch('services.executor_queue._remote_prompt_sources_current',return_value=True)
+        source_guard.start();self.addCleanup(source_guard.stop)
+        from models.execution_event import ExecutionEvent
+        from models.collab import WorkItemRun,WorkItem
+        latest=self.db.query(ExecutionEvent.sequence).filter_by(run_id=self.run.run_id).order_by(ExecutionEvent.sequence.desc()).first()
+        sequence=latest[0] if latest else 0
+        for index in range(3):
+            self.db.add(ExecutionEvent(run_id=self.run.run_id,sequence=sequence+index+1,event_type='tool_call',
+                payload_json=json.dumps({'name':'list_projects'})))
+        self.db.commit()
+        for _ in range(2):
+            with patch('services.agent_chat_tools.capabilities',return_value=[{'name':'list_projects'}]):
+                response=self.alice.post(f'/api/executor/runs/{self.run.run_id}/tools',headers=self.run_headers(),
+                    json={'name':'list_projects','arguments':{}})
+            self.assertEqual(response.status_code,200,response.text)
+            self.assertEqual(response.json()['result']['code'],'tool_budget_exhausted')
+        result={'status':'succeeded','summary':'Work remains; tool limit reached',
+            'usage':{'input_tokens':1000,'output_tokens':10,'aggregation':'thread_total_delta'}}
+        response=self.alice.post(f'/api/executor/runs/{self.run.run_id}/complete',headers=self.run_headers(),json=result)
+        self.assertEqual(response.status_code,200,response.text)
+        self.assertTrue(response.json()['budget_paused'])
+        self.assertTrue(response.json()['continuation_run_id'])
+        self.db.expire_all()
+        self.assertEqual(self.db.get(WorkItem,self.item.id).status,'blocked')
+        self.assertEqual(self.db.query(WorkItemRun).filter_by(work_item_id=self.item.id,status='queued').count(),1)
+        again=self.alice.post(f'/api/executor/runs/{self.run.run_id}/complete',headers=self.run_headers(),json=result)
+        self.assertEqual(again.status_code,200,again.text)
+
+    def test_last_allowed_tool_marks_checkpoint_without_requiring_rejected_call(self):
+        with patch('services.executor_queue._remote_prompt_sources_current',return_value=True), \
+                patch('services.agent_chat_tools.capabilities',return_value=[{'name':'list_projects'}]), \
+                patch('services.agent_chat_tools.execute',return_value={'projects':[]}):
+            for _ in range(3):
+                response=self.alice.post(f'/api/executor/runs/{self.run.run_id}/tools',
+                    headers=self.run_headers(),json={'name':'list_projects','arguments':{}})
+                self.assertEqual(response.status_code,200,response.text)
+                self.assertNotIn('error',response.json()['result'])
+            response=self.alice.post(f'/api/executor/runs/{self.run.run_id}/complete',
+                headers=self.run_headers(),json={'status':'succeeded','summary':'Remaining review after last allowed tool',
+                    'usage':{'input_tokens':1000,'output_tokens':10,'aggregation':'thread_total_delta'}})
+        self.assertEqual(response.status_code,200,response.text)
+        self.assertTrue(response.json()['budget_paused'])
+        self.assertTrue(response.json()['continuation_run_id'])
+
+    def test_budget_api_is_scoped_and_exposes_reservation_not_fake_zero_usage(self):
+        root=self.client('root')
+        response=root.get('/api/observability/budgets')
+        self.assertEqual(response.status_code,200,response.text)
+        self.assertTrue(any(row['reserved_tokens']==400000 for row in response.json()['items']))
+        with patch('routes.observability_api.has_permission',return_value=True):
+            other=self.bob.get('/api/observability/budgets')
+        self.assertEqual(other.status_code,200,other.text)
+        self.assertEqual(other.json()['total'],0)
 
     def setUp(self):  # noqa: N802
         super().setUp()
@@ -179,6 +326,229 @@ class ExecutorEventTests(AuthHarness, unittest.TestCase):
         hidden_diff = self.bob.get(f"/api/tasks/{self.item.id}/runs/{self.run.id}/diff.patch")
         self.assertEqual(hidden_diff.status_code, 404, hidden_diff.text)
 
+    def test_queued_dependency_reports_current_executor_without_mutating_runs(self):
+        from services.agent_chat_tools import _queue_feedback
+        from models.collab import WorkItemRun
+        queued = WorkItemRun(work_item_id=self.item.id, run_id='queue-feedback-test',
+                             agent_id=self.agent.id, status='queued')
+        self.db.add(queued)
+        self.db.flush()
+        with patch('services.execution_control.current_task_run', return_value=self.run.run_id):
+            feedback = _queue_feedback(self.db, queued)
+        self.assertEqual(feedback['state'], 'waiting_for_current_executor')
+        self.assertEqual(feedback['current_task_id'], self.item.id)
+        self.assertEqual(queued.status, 'queued')
+        with patch('services.execution_control.current_task_run', return_value=None):
+            self.assertIsNone(_queue_feedback(self.db, queued))
+
+    def test_real_task_reply_returns_to_original_group_once(self):
+        import json
+        from services.task_group_progress import publish
+        from models.message import Message
+        group = self.alice.post('/api/chat/groups', json={'title': 'Task progress'}).json()
+        response = self.alice.post(f"/api/chat/groups/{group['id']}/members", json={
+            'member_kind': 'agent', 'agent_id': self.agent.id})
+        self.assertEqual(response.status_code, 201, response.text)
+        self.alice.put(f"/api/chat/groups/{group['id']}/agent-grants/{self.agent.id}", json={})
+        self.run.status = 'running'
+        self.run.trace_context_json = json.dumps({'group_id': group['id']})
+        self.db.commit()
+        started_id = publish(self.db, self.run.run_id, progress=True)
+        self.assertIsNotNone(started_id)
+        self.assertEqual(publish(self.db, self.run.run_id, progress=True), started_id)
+        started = self.db.get(Message, started_id)
+        self.assertIn('平台执行状态', started.content)
+        self.assertEqual(started.decision_json['platform_execution_state'], 'running')
+        self.run.status = 'succeeded'
+        self.run.summary = 'Preparation finished; deployment still unverified.'
+        self.run.trace_context_json = json.dumps({'group_id': group['id']})
+        self.db.commit()
+        message_id = publish(self.db, self.run.run_id)
+        self.assertIsNotNone(message_id)
+        self.assertEqual(publish(self.db, self.run.run_id), message_id)
+        message = self.db.get(Message, message_id)
+        self.assertEqual(message.agent_id, self.agent.id)
+        self.assertIn('deployment still unverified', message.content)
+        self.assertEqual(message.decision_json['source_task_id'], self.item.id)
+        self.db.rollback()
+        self.alice.delete(f"/api/chat/groups/{group['id']}/agent-grants/{self.agent.id}")
+        self.assertIsNone(publish(self.db, self.run.run_id))
+
+    def test_failed_terminal_outbox_publishes_real_group_result_when_immediately_due(self):
+        import json
+        from models.message import Message
+        from services import execution_progress_outbox as outbox
+        from time_utils import utcnow
+        group=self.alice.post('/api/chat/groups',json={'title':'Failure receipt'}).json()
+        self.alice.post(f"/api/chat/groups/{group['id']}/members",json={'member_kind':'agent','agent_id':self.agent.id})
+        self.alice.put(f"/api/chat/groups/{group['id']}/agent-grants/{self.agent.id}",json={})
+        self.run.status='failed';self.run.summary='Actual worker failure requires verification'
+        self.run.trace_context_json=json.dumps({'group_id':group['id']})
+        with patch.object(outbox,'utcnow',return_value=utcnow().replace(microsecond=900000)):
+            outbox.enqueue(self.db,self.run);self.db.commit()
+            outbox.try_deliver(self.db,self.run.run_id)
+        self.db.expire_all()
+        messages=self.db.query(Message).filter_by(conversation_id=group['id'],role='agent').all()
+        self.assertEqual(len(messages),1)
+        self.assertIn('Actual worker failure requires verification',messages[0].content)
+
+    def test_parallel_group_progress_uses_current_receipt_read(self):
+        import json,threading
+        from concurrent.futures import ThreadPoolExecutor
+        from sqlalchemy.orm import sessionmaker
+        from services.task_group_progress import publish
+        group=self.alice.post('/api/chat/groups',json={'title':'Concurrent progress'}).json()
+        self.alice.post(f"/api/chat/groups/{group['id']}/members",json={'member_kind':'agent','agent_id':self.agent.id})
+        self.alice.put(f"/api/chat/groups/{group['id']}/agent-grants/{self.agent.id}",json={})
+        self.run.trace_context_json=json.dumps({'group_id':group['id']})
+        self.db.commit()
+        run_id=self.run.run_id
+        barrier=threading.Barrier(2)
+        factory=sessionmaker(bind=self.engine.execution_options(isolation_level='REPEATABLE READ'))
+        def synchronize(*args):
+            barrier.wait(10)
+            return False
+        def deliver():
+            with factory() as db:
+                return publish(db,run_id,progress=True)
+        with patch('services.team_activity.has_no_action_evaluation',side_effect=synchronize):
+            with ThreadPoolExecutor(2) as pool:
+                ids=list(pool.map(lambda _:deliver(),range(2)))
+        self.assertIsNotNone(ids[0])
+        self.assertEqual(ids[0],ids[1])
+
+    def test_project_collaboration_requires_existing_rights_and_idle_tasks(self):
+        from models.project import Project
+        from models.teams import Team, TeamAgentMember
+        from models.conversation import Conversation
+        from services.project_collaboration import configure
+        group = self.alice.post('/api/chat/groups', json={'title': 'Project collaboration'}).json()
+        self.alice.post(f"/api/chat/groups/{group['id']}/members", json={'member_kind': 'agent', 'agent_id': self.agent.id})
+        self.alice.put(f"/api/chat/groups/{group['id']}/agent-grants/{self.agent.id}", json={})
+        project = Project(owner_id='alice', workspace_id=1, name='Owned')
+        team = Team(slug='collaboration-team', name='Team', owner_user_id='alice', leader_agent_id=self.agent.id)
+        self.db.add_all([project, team]); self.db.flush()
+        self.db.add(TeamAgentMember(team_id=team.id, agent_id=self.agent.id, role='member'))
+        self.item.project_id = project.id
+        self.db.commit()
+        actor = dict(id='alice', workspace_id=1)
+        with self.assertRaisesRegex(ValueError, '活动运行'):
+            configure(self.db, actor, project_id=project.id, team_id=team.id, group_id=group['id'], task_ids=[self.item.id])
+        self.db.rollback()
+        self.run.status = 'succeeded'; self.db.commit()
+        previous_status = self.item.status
+        result = configure(self.db, actor, project_id=project.id, team_id=team.id, group_id=group['id'], task_ids=[self.item.id])
+        self.assertEqual(result['task_ids'], [self.item.id])
+        self.assertEqual((project.lead_kind, project.lead_id), ('team', str(team.id)))
+        self.assertEqual(self.item.team_id, str(team.id))
+        self.assertEqual(self.item.status, previous_status)
+        self.assertEqual(self.db.get(Conversation, group['id']).project_id, project.id)
+        self.db.rollback()
+        self.alice.post(f"/api/chat/groups/{group['id']}/members", json={'member_kind': 'user', 'user_id': 'bob'})
+        with self.assertRaisesRegex(ValueError, '读取权限'):
+            configure(self.db, actor, project_id=project.id, team_id=team.id, group_id=group['id'])
+
+    def test_project_completion_requires_accepted_tasks_and_no_active_runs(self):
+        from models.project import Project
+        from services.project_collaboration import set_status
+        project = Project(owner_id='alice', workspace_id=1, name='Lifecycle')
+        self.db.add(project); self.db.flush()
+        self.item.project_id = project.id
+        self.db.commit()
+        actor = dict(id='alice', workspace_id=1)
+        with self.assertRaises(ValueError):
+            set_status(self.db, dict(id='bob', workspace_id=1), project.id, 'running')
+        self.assertEqual(set_status(self.db, actor, project.id, 'running')['status'], 'running')
+        with self.assertRaisesRegex(ValueError, '验收完成'):
+            set_status(self.db, actor, project.id, 'completed')
+        self.item.status = 'done'; self.db.commit()
+        with self.assertRaisesRegex(ValueError, '活动运行'):
+            set_status(self.db, actor, project.id, 'completed')
+        self.run.status = 'succeeded'; self.db.commit()
+        from models.collab import WorkItem
+        self.db.add(WorkItem(title='Superseded',creator_id='alice',workspace_id=1,
+            project_id=project.id,status='cancelled'))
+        self.db.commit()
+        self.assertEqual(set_status(self.db, actor, project.id, 'completed')['status'], 'completed')
+        self.item.status='cancelled';self.db.commit()
+        with self.assertRaisesRegex(ValueError,'已验收完成任务'):
+            set_status(self.db,actor,project.id,'completed')
+        project.workflow_id = 999
+        with self.db.no_autoflush, self.assertRaisesRegex(ValueError, '流程'):
+            set_status(self.db, actor, project.id, 'running')
+
+    def test_cancelled_task_retracts_only_unstarted_queued_runs(self):
+        from models.collab import WorkItemRun
+        from services import collab_service
+        self.item.status='cancelled'
+        queued=WorkItemRun(work_item_id=self.item.id,agent_id=self.agent.id,
+            run_id='cancelled-unstarted-queue',status='queued')
+        self.db.add(queued);self.db.commit()
+        collab_service.reconcile_cancelled_queued_runs(self.db)
+        self.db.expire_all()
+        self.assertEqual(self.db.get(WorkItemRun,queued.id).status,'cancelled')
+        self.assertEqual(self.db.get(WorkItemRun,self.run.id).status,'running')
+        self.assertEqual(collab_service.reconcile_cancelled_queued_runs(self.db),0)
+
+    def test_cancel_queue_cleanup_skips_lease_when_candidate_was_concurrently_claimed(self):
+        from models.collab import WorkItem,WorkItemRun,WorkItemRunLease
+        from services.collab_service import reconcile_cancelled_queued_runs
+        from services.workspaces import lock_workspace_for_admission
+        from time_utils import utcnow
+        task=WorkItem(title='Cancellation race',creator_id='alice',workspace_id=1,status='cancelled')
+        self.db.add(task);self.db.flush()
+        queued=WorkItemRun(work_item_id=task.id,agent_id=self.agent.id,run_id='claim-during-cleanup',status='queued')
+        self.db.add(queued);self.db.commit()
+        identity=queued.id
+        original_query=self.db.query
+        def claim_before_workspace_lock(db,workspace_id):
+            with self.Session() as concurrent:
+                row=concurrent.get(WorkItemRun,identity)
+                row.status='running';row.started_at=utcnow()
+                row.executor_id=self.executor_data['executor']['id']
+                concurrent.commit()
+            return lock_workspace_for_admission(db,workspace_id)
+        def reject_running_lease_lock(*entities,**kwargs):
+            if any(entity is WorkItemRunLease.id for entity in entities):
+                raise AssertionError('Cleanup must not acquire a lease lock after the candidate became running')
+            return original_query(*entities,**kwargs)
+        with patch('services.workspaces.lock_workspace_for_admission',side_effect=claim_before_workspace_lock), patch.object(
+                self.db,'query',side_effect=reject_running_lease_lock):
+            self.assertEqual(reconcile_cancelled_queued_runs(self.db),0)
+        self.db.expire_all()
+        self.assertEqual(self.db.get(WorkItemRun,identity).status,'running')
+
+    def test_terminal_span_reconciliation_preserves_active_runs_and_usage(self):
+        from services.observability import reconcile_terminal_run_spans
+        from models.orchestration import TraceSpan
+        from models.metrics import SessionMetric
+        from time_utils import utcnow
+        root = self.db.query(TraceSpan).filter_by(source_key='execution:'+self.run.run_id).one()
+        metrics_before = self.db.query(SessionMetric).count()
+        self.assertEqual(reconcile_terminal_run_spans(self.db), 0)
+        self.run.status = 'cancelled'; self.run.finished_at = utcnow(); self.db.commit()
+        self.assertEqual(reconcile_terminal_run_spans(self.db), 1)
+        self.assertEqual(root.status, 'cancelled')
+        self.assertEqual(root.finished_at, self.run.finished_at)
+        self.assertEqual(self.db.query(SessionMetric).count(), metrics_before)
+        self.assertEqual(reconcile_terminal_run_spans(self.db), 0)
+
+    def test_oversize_tool_response_is_an_observed_error(self):
+        from models.orchestration import TraceSpan
+        self._claim_mcp_run()
+        capability = {'name':'call_mcp_tool','description':'MCP tool','mode':'write',
+            'parameters':{'type':'object','properties':{'server':{'type':'string'},
+                'name':{'type':'string'},'arguments':{'type':'object'}},
+                'required':['server','name','arguments']}}
+        with patch('services.agent_chat_tools.capabilities', return_value=[capability]), patch(
+                'services.agent_chat_tools.execute', return_value={'data':'资料'*20000}):
+            response = self.alice.post(f'/api/executor/runs/{self.run.run_id}/tools',
+                headers=self.run_headers(), json={'name':'call_mcp_tool','arguments':{}})
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertIn('20 KB', str(response.json()))
+        span = self.db.query(TraceSpan).filter_by(run_id=self.run.run_id, name='call_mcp_tool').one()
+        self.assertEqual(span.status, 'error')
+
     def test_cancellation_flush_accepts_buffered_text_and_workspace_events_until_ack(self):
         stopped = self.alice.post(
             f"/api/tasks/{self.item.id}/runs/{self.run.id}/stop",
@@ -208,6 +578,15 @@ class ExecutorEventTests(AuthHarness, unittest.TestCase):
         )
         self.assertEqual(ack.status_code, 200, ack.text)
         self.assertEqual(ack.json()["status"], "cancelled")
+        from models.orchestration import TraceSpan
+        self.db.expire_all()
+        span = self.db.query(TraceSpan).filter_by(source_key='execution:' + self.run.run_id).one()
+        self.assertEqual(span.status, 'cancelled')
+        self.assertIsNotNone(span.finished_at)
+        from models.metrics import SessionMetric
+        metric = self.db.query(SessionMetric).filter_by(source_key='executor-run:' + self.run.run_id).one()
+        self.assertEqual(metric.status, 'cancelled')
+        self.assertIsNone(metric.total_tokens)
         terminal = self.alice.post(endpoint, headers=self.run_headers(), json={
             "sequence": 5, "type": "text", "data": {"text": "late"},
         })
@@ -250,6 +629,54 @@ class ExecutorEventTests(AuthHarness, unittest.TestCase):
         self.assertEqual(len(report.json()), 1)
         self.assertEqual(report.json()[0]["input_tokens"], 12)
         self.assertEqual(report.json()[0]["uncosted_input_tokens"], 12)
+        from models.metrics import SessionMetric
+        metrics = self.db.query(SessionMetric).filter_by(source_key=f'executor-run:{self.run.run_id}').all()
+        self.assertEqual(len(metrics), 1)
+        metric = metrics[0]
+        self.assertEqual((metric.prompt_tokens, metric.completion_tokens, metric.cache_read_tokens), (12, 4, 3))
+        self.assertEqual((metric.agent_id, metric.task_id, metric.runtime_registry_id),
+                         (self.agent.id, self.item.id, self.runtime.id))
+        self.assertEqual(metric.usage_source, 'executor_run')
+
+    def test_child_run_keeps_durable_dispatch_link_to_triggering_tool(self):
+        import json
+        from services.observability import TraceContext, bind_context, record_call
+        from services.collab_service import record_run
+        from models.orchestration import TraceSpan
+        context=TraceContext(trace_id='f'*32,owner_id='alice',workspace_id=1,agent_id=self.agent.id)
+        parent=record_call(self.db,context=context,source_key='test:parent-tool',kind='tool',
+            name='create_task',status='success',duration_ms=1)
+        self.db.commit()
+        with bind_context(context.child(parent['span_id'])):
+            child=record_run(self.db,self.item,'trace-child-run',agent_id=self.agent.id)
+        saved=json.loads(child.trace_context_json)
+        dispatch=self.db.get(TraceSpan,saved['parent_span_id'])
+        self.assertEqual(saved['trace_id'],context.trace_id)
+        self.assertEqual(dispatch.span_type,'dispatch')
+        self.assertEqual(dispatch.parent_span_id,parent['span_id'])
+
+    def test_claim_records_queue_wait_before_agent_execution(self):
+        from models.orchestration import TraceSpan
+        queue=self.db.query(TraceSpan).filter_by(source_key='queue:'+self.run.run_id).one_or_none()
+        self.assertIsNotNone(queue)
+        self.assertEqual(queue.span_type,'queue_wait')
+        self.assertGreaterEqual(queue.duration_ms,0)
+        agent=self.db.query(TraceSpan).filter_by(source_key='execution:'+self.run.run_id).one()
+        self.assertEqual(agent.parent_span_id,queue.id)
+
+    def test_explicit_retry_preserves_trace_with_new_attempt_identity(self):
+        import json
+        from services.collab_service import retry_task_run
+        endpoint=f'/api/executor/runs/{self.run.run_id}/complete'
+        completed=self.alice.post(endpoint,headers=self.run_headers(),json={'status':'failed','summary':'fixture failed'})
+        self.assertEqual(completed.status_code,200,completed.text)
+        self.db.refresh(self.run);self.db.refresh(self.item)
+        previous=json.loads(self.run.trace_context_json)
+        retry=retry_task_run(self.db,self.item,self.run,'alice')
+        current=json.loads(retry.trace_context_json)
+        self.assertEqual(current['trace_id'],previous['trace_id'])
+        self.assertNotEqual(current['run_id'],previous['run_id'])
+        self.assertEqual(current['attempt'],previous['attempt']+1)
 
     def test_remote_run_success_and_review_handoff_are_one_visible_commit(self):
         from services import collab_service
@@ -281,6 +708,66 @@ class ExecutorEventTests(AuthHarness, unittest.TestCase):
             run_id=self.run.run_id).scalar(), "succeeded")
         self.assertEqual(self.db.query(type(self.item).status).filter_by(
             id=self.item.id).scalar(), "in_review")
+
+    def test_new_project_material_and_task_progress_do_not_revoke_claimed_context(self):
+        from models.project import Project
+        from models.memory_space import MemorySpace, MemorySpaceEntry, AgentMemorySpaceMount
+        from services.collab_service import create_item, record_run
+        from services.executor_queue import _remote_prompt_sources_current
+        self.alice.post(f'/api/executor/runs/{self.run.run_id}/complete', headers=self.run_headers(), json={'status':'succeeded','summary':'initial'})
+        project = Project(name='Snapshot project', owner_id='alice', workspace_id=1)
+        self.db.add(project); self.db.flush()
+        space = MemorySpace(project_id=project.id, owner_id='alice', name='Snapshot space')
+        self.db.add(space); self.db.flush()
+        self.db.add(AgentMemorySpaceMount(agent_id=self.agent.id, memory_space_id=space.id, mounted_by='alice'))
+        sibling = create_item(self.db, creator='alice', title='Snapshot sibling', description='Snapshot project material', project_id=project.id)
+        item = create_item(self.db, creator='alice', title='Snapshot task', description='Snapshot project material', project_id=project.id, assignee_kind='agent', assignee_id=str(self.agent.id), status='todo', triage_state='triaged')
+        run = record_run(self.db, item, 'snapshot-growth-run', agent_id=self.agent.id)
+        run.originator_id='alice'; self.db.commit()
+        claimed = self.alice.post('/api/executor/claim', headers=self.executor_headers())
+        self.assertEqual(claimed.status_code,200,claimed.text)
+        self.assertEqual(claimed.json()['claim']['run_id'],run.run_id)
+        sibling.status='in_review'
+        self.db.add(MemorySpaceEntry(memory_space_id=space.id, owner_id='alice', title='Snapshot new material', content='Newly indexed project context'))
+        self.db.commit()
+        self.assertTrue(_remote_prompt_sources_current(self.db,run.run_id,self.executor_data['executor']['id']))
+        sibling.description='Changed original instruction'
+        self.db.commit()
+        self.assertFalse(_remote_prompt_sources_current(self.db,run.run_id,self.executor_data['executor']['id']))
+
+    def test_editing_consumed_project_file_defers_reindex_without_revoking_run(self):
+        from models.project import Project
+        from models.memory_space import MemorySpace, AgentMemorySpaceMount
+        from services.collab_service import create_item, record_run
+        from services.project_file_knowledge import run_once
+        from services.executor_queue import _remote_prompt_sources_current
+        self.alice.post(f'/api/executor/runs/{self.run.run_id}/complete', headers=self.run_headers(), json={'status':'succeeded','summary':'initial'})
+        project = Project(name='File snapshot', owner_id='alice', workspace_id=1)
+        self.db.add(project); self.db.flush()
+        space = MemorySpace(project_id=project.id, owner_id='alice', name='File snapshot')
+        self.db.add(space); self.db.flush()
+        self.db.add(AgentMemorySpaceMount(agent_id=self.agent.id, memory_space_id=space.id, mounted_by='alice'))
+        item = create_item(self.db, creator='alice', title='File snapshot task', description='File snapshot task',
+            project_id=project.id, assignee_kind='agent', assignee_id=str(self.agent.id), status='todo', triage_state='triaged')
+        run = record_run(self.db, item, 'file-snapshot-run', agent_id=self.agent.id)
+        run.originator_id = 'alice'; self.db.commit()
+        with tempfile.TemporaryDirectory() as directory, patch('services.project_file_knowledge.workspace_info', return_value={'directory':directory}):
+            file = Path(directory) / 'README.md'
+            file.write_text('File snapshot initial handoff', encoding='utf-8')
+            self.assertEqual(run_once(self.db, project.id)['indexed'], 1)
+            self.db.commit()
+            claimed = self.alice.post('/api/executor/claim', headers=self.executor_headers())
+            self.assertEqual(claimed.status_code, 200, claimed.text)
+            self.assertEqual(claimed.json()['claim']['run_id'], run.run_id)
+            self.db.rollback()
+            file.write_text('File snapshot updated verification result', encoding='utf-8')
+            counts = run_once(self.db, project.id)
+            self.assertEqual(counts['indexed'], 0)
+            self.assertEqual(counts['deferred'], 1)
+            self.db.commit()
+            self.assertTrue(_remote_prompt_sources_current(self.db, run.run_id, self.executor_data['executor']['id']))
+            file.unlink()
+            self.assertFalse(_remote_prompt_sources_current(self.db, run.run_id, self.executor_data['executor']['id']))
 
     def test_claim_persists_private_prompt_and_fingerprints_without_exposing_them(self):
         import hashlib
@@ -515,6 +1002,8 @@ class ExecutorEventTests(AuthHarness, unittest.TestCase):
         self.assertEqual(claim["run_id"], run.run_id)
         self.db.refresh(run)
         sources = json.loads(run.prompt_sources_json)
+        self.assertIn('remote skill',claim['prompt'])
+        self.assertNotIn('Use this skill.',claim['prompt'])
         self.assertTrue(any(row["source_type"] == "mounted_skills"
                             and skill.id in row["source_ids"] for row in sources))
 
@@ -1122,6 +1611,29 @@ class ExecutorEventTests(AuthHarness, unittest.TestCase):
         self.assertEqual(self.db.query(WorkItemRun).filter_by(
             run_id=self.run.run_id).one().cancel_reason, "context_revoked")
 
+    def test_leader_evaluation_preserves_accepted_executor_summary(self):
+        import auth
+        from models.teams import Team, TeamAgentMember, TeamMember
+        from services import user_store
+        caller = auth.get_user('alice')
+        caller['custom_permissions'] = ['project:read', 'project:write']
+        user_store.upsert(caller, self.db)
+        team = Team(slug='remote-summary', name='Summary', owner_user_id='alice', leader_agent_id=self.agent.id)
+        self.db.add(team); self.db.flush()
+        self.db.add_all([TeamMember(team_id=team.id,user_id='alice',role='owner'),
+            TeamAgentMember(team_id=team.id,agent_id=self.agent.id,role='leader')])
+        self.item.team_id = str(team.id); self.item.is_leader_task = 1
+        self.run.is_leader_run = 1; self.run.leader_team_id = team.id
+        self.run.summary = 'queued placeholder'; self.db.commit()
+        summary = 'Actual verified result<team_actions>{"actions":[{"type":"evaluate","outcome":"action","reason":"Reviewed results"}]}</team_actions>'
+        with patch('services.executor_queue._remote_prompt_sources_current', return_value=True):
+            response = self.alice.post(f'/api/executor/runs/{self.run.run_id}/complete',
+                headers=self.run_headers(), json={'status':'succeeded','summary':summary})
+        self.assertEqual(response.status_code, 200, response.text)
+        self.db.refresh(self.run)
+        self.assertEqual(self.run.status, 'succeeded')
+        self.assertEqual(self.run.summary, summary)
+
     def test_workspace_diff_then_no_action_finishes_run_as_failed(self):
         import auth
         from models.collab import WorkItemActionReceipt, WorkItemComment, WorkItemRunLease
@@ -1326,6 +1838,13 @@ class ExecutorEventTests(AuthHarness, unittest.TestCase):
         self.assertEqual(response.status_code, 409, response.text)
 
     def test_local_cli_client_claims_runs_and_completes_through_http_routes(self):
+        # This fixture deliberately rewinds an unexecuted claim. Remove its
+        # zero-usage reservation too; production never replays settled run IDs.
+        from services.token_budgets import settle
+        from models.token_budget import TokenBudgetReservation
+        settle(self.db,'native:'+self.run.run_id,0)
+        self.db.query(TokenBudgetReservation).filter_by(key='native:'+self.run.run_id).delete()
+        self.db.commit()
         from models.collab import WorkItemRunLease
 
         self.db.query(WorkItemRunLease).filter_by(run_id=self.run.run_id).delete()
@@ -1346,6 +1865,7 @@ class ExecutorEventTests(AuthHarness, unittest.TestCase):
             fake_codex = Path(temp) / "codex"
             fake_codex.write_text(
                 "#!/usr/bin/env python3\n"
+                "import sys; sys.stdout.reconfigure(encoding='utf-8')\n"
                 "print('{\\\"type\\\":\\\"item.completed\\\",\\\"item\\\":{\\\"type\\\":\\\"agent_message\\\",\\\"text\\\":\\\"由本地 CLI 完成\\\"}}')\n",
                 encoding="utf-8",
             )
@@ -1362,18 +1882,27 @@ class ExecutorEventTests(AuthHarness, unittest.TestCase):
                     claimed_context.update(body["claim"])
                 return body
 
-            claimed = executor.execute_one_claim(
-                "http://testserver", self.executor_data["executor"]["id"],
-                self.executor_data["token"], protocol=protocol,
-                environ={"AF_RUNTIME_CODEX_EXECUTION_MODE": "exec",
-                         "AF_RUNTIME_CLI_CODEX_BIN": str(fake_codex)},
-            )
+            # Windows cannot execute a Unix shebang file directly. Keep the
+            # real argument construction and subprocess/event protocol path.
+            import os
+            import sys
+            build_argv = executor.build_cli_argv
+            def portable_argv(*args, **kwargs):
+                argv = build_argv(*args, **kwargs)
+                return [sys.executable, *argv] if os.name == 'nt' else argv
+            with patch.object(executor, 'build_cli_argv', side_effect=portable_argv):
+                claimed = executor.execute_one_claim(
+                    "http://testserver", self.executor_data["executor"]["id"],
+                    self.executor_data["token"], protocol=protocol,
+                    environ={"AF_RUNTIME_CODEX_EXECUTION_MODE": "exec",
+                             "AF_RUNTIME_CLI_CODEX_BIN": str(fake_codex)},
+                )
         self.assertTrue(claimed)
         self.assertIn("始终先解释关键风险", claimed_context["prompt"])
         self.assertIn("代码审查者", claimed_context["prompt"])
         self.assertIn("先检查，再给结论", claimed_context["prompt"])
         self.db.refresh(self.run)
-        self.assertEqual(self.run.status, "succeeded")
+        self.assertEqual(self.run.status, "succeeded", self.run.summary)
         self.assertEqual(self.run.summary, "由本地 CLI 完成")
         from models.execution_event import ExecutionEvent
         events = self.db.query(ExecutionEvent).filter_by(run_id=self.run.run_id).order_by(

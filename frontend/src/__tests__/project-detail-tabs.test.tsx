@@ -88,8 +88,8 @@ describe('ProjectDetail tabs', () => {
     expect(screen.getByRole('tab', { name: '成员' })).toHaveAttribute('aria-selected', 'true');
     await flushImmediateEffects(fetchMock);
     fireEvent.keyDown(screen.getByRole('tab', { name: '成员' }), { key: 'ArrowRight' });
-    expect(screen.getByRole('tab', { name: '记忆空间' })).toHaveAttribute('aria-selected', 'true');
-    fireEvent.keyDown(screen.getByRole('tab', { name: '记忆空间' }), { key: 'ArrowRight' });
+    expect(screen.getByRole('tab', { name: '知识空间' })).toHaveAttribute('aria-selected', 'true');
+    fireEvent.keyDown(screen.getByRole('tab', { name: '知识空间' }), { key: 'ArrowRight' });
     expect(screen.getByRole('tab', { name: '对话' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByTestId('project-chat-window')).toBeInTheDocument();
 

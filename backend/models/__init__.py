@@ -98,6 +98,8 @@ from models.collab import (  # noqa: E402, F401
     InboxItem,
     MentionTarget,
     WorkItem,
+    WorkItemPin,
+    WorkItemPullRequest,
     WorkItemReaction,
     WorkItemComment,
     WorkItemCommentReaction,
@@ -107,6 +109,9 @@ from models.collab import (  # noqa: E402, F401
     WorkItemStatusEvent,
     WorkItemSubscription,
 )
+from models.requirement_spec import RequirementSpec  # noqa: E402, F401
+from models.resource_acl import ResourceAclGrant  # noqa: E402, F401
+from models.decision import DecisionAuditLog, DecisionModel, DecisionModelVersion, FinetuneBatch  # noqa: E402, F401
 from models.task_attachment import TaskAttachment, TaskAttachmentCleanup  # noqa: E402, F401
 from models.source_context_object_intent import SourceContextObjectIntent  # noqa: E402, F401
 from models.task_saved_view import TaskSavedView  # noqa: E402, F401
@@ -153,3 +158,12 @@ from models.group_route_job import GroupRouteJob  # noqa: E402, F401
 from models.group_decision import GroupDecision  # noqa: E402, F401
 from models.group_run_handoff import GroupRunHandoff  # noqa: E402, F401
 from models.task_group_binding import TaskGroupBinding  # noqa: E402, F401
+
+from models.l0_checkpoint import L0Checkpoint  # noqa: E402, F401
+from models.memory_pipeline import MemoryRunCheckpoint, MaterializationCursor, MemoryLineage  # noqa: E402, F401
+from models.skill_draft import SkillDraft  # noqa: E402, F401
+from models.token_budget import TokenBudgetAccount, TokenBudgetReservation, TokenBudgetCharge, TokenBudgetMutex, TokenContextCheckpoint, TokenSkillInvocation  # noqa: E402, F401
+from models.task_execution_policy import TaskExecutionPolicy  # noqa: E402, F401
+from models.execution_progress_outbox import ExecutionProgressOutbox  # noqa: E402, F401
+from models.run_write_scope import RunWriteScope  # noqa: E402, F401
+from models.decision_runtime import DecisionInvocation, GroupDecisionBinding, DecisionPair  # noqa: E402, F401

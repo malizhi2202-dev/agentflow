@@ -1,20 +1,12 @@
 /**
- * §3 外部源：可发布为公开引用，并挂载到项目或 Agent；凭据只写不读。
- *
- * 这一节使用真实资料源端点，并提供 owner-only 可见性管理。
- *
- * 凭据纪律：页面**任何地方都不渲染 config_json**。后端 `to_dict(mask_secrets=True)` 只打码
- * password / api_key 两键，其他自定义键仍会原样返回 —— 这个缺口写在 CREDENTIAL_GAP_NOTE 里。
+ * 外部知识源（对齐原型 renderKnowledge · 外部知识源区）
+ * 凭据纪律：页面任何地方都不渲染 config_json 的值。
  */
-import { Loader2, RefreshCw, Trash2, Upload } from 'lucide-react';
+import { Loader2, RefreshCw, Shield, Trash2, Upload } from 'lucide-react';
 import type { KnowledgeSource, KnowledgeTag } from '../../stores/knowledge';
-import { Section } from '../agent-config/Section';
+import { evalKnowledgeSourceAcl, type AclSubjectKind } from '../acl/AclPerspectiveBar';
 import Pagination from '../ui/Pagination';
 import { useClientPagination } from '../ui/useClientPagination';
-import {
-  CREDENTIAL_WRITE_ONLY_NOTE,
-  EXTERNAL_READONLY_NOTE,
-} from './policy';
 
 const SOURCE_TYPE_LABEL: Record<string, string> = {
   rag_api: 'RAG API',
@@ -26,24 +18,24 @@ const SOURCE_TYPE_LABEL: Record<string, string> = {
   local_file: '本地文件',
 };
 
-const STATUS_LABEL: Record<string, string> = {
-  uploading: '上传中',
-  processing: '解析中',
-  indexing: '索引中',
-  indexed: '已索引',
-  stale: '索引已过期',
-  failed: '处理失败',
+const STATUS_LABEL: Record<string, [string, string]> = {
+  uploading: ['上传中', 'pill-accent'],
+  processing: ['解析中', 'pill-accent'],
+  indexing: ['索引中', 'pill-accent'],
+  indexed: ['已索引', 'pill-success'],
+  stale: ['索引已过期', 'pill-warning'],
+  failed: ['处理失败', 'pill-danger'],
 };
 
-function statusChip(src: KnowledgeSource) {
+function statusPill(src: KnowledgeSource) {
   if (src.status && STATUS_LABEL[src.status]) {
-    const tone = src.status === 'failed' ? 'bad' : src.status === 'stale' ? 'warn' : 'info';
-    return <span className={`chip ${tone}`}>{STATUS_LABEL[src.status]}</span>;
+    const [label, cls] = STATUS_LABEL[src.status];
+    return <span className={`pill ${cls}`}>{label}</span>;
   }
-  if (!src.enabled) return <span className="chip warn">已禁用</span>;
-  if (src.last_test_ok === true) return <span className="chip ok">测试通过</span>;
-  if (src.last_test_ok === false) return <span className="chip bad">测试失败</span>;
-  return <span className="chip ok">已启用</span>;
+  if (!src.enabled) return <span className="pill pill-warning">已禁用</span>;
+  if (src.last_test_ok === true) return <span className="pill pill-success">测试通过</span>;
+  if (src.last_test_ok === false) return <span className="pill pill-danger">测试失败</span>;
+  return <span className="pill pill-success">已启用</span>;
 }
 
 export interface ExternalSourcesSectionProps {
@@ -63,7 +55,6 @@ export interface ExternalSourcesSectionProps {
   refreshingId: number | null;
   onDelete: (sourceId: number) => void;
   onVisibilityChange: (sourceId: number, visibility: 'private' | 'public') => void;
-  /** 上传（真实 POST multipart）：由页面提供，Section 只负责入口与文案 */
   uploading: boolean;
   dragOver: boolean;
   onDragOver: (e: React.DragEvent) => void;
@@ -73,6 +64,9 @@ export interface ExternalSourcesSectionProps {
   onAddSource: () => void;
   onRemoveTag: (sourceId: number, tagId: number) => void;
   onAddTag: (sourceId: number, tagId: number) => void;
+  onOpenAcl?: (source: KnowledgeSource) => void;
+  aclKind?: AclSubjectKind;
+  aclEntityId?: string;
   uploadError: string;
 }
 
@@ -80,7 +74,8 @@ export default function ExternalSourcesSection(props: ExternalSourcesSectionProp
   const {
     agentId, agentName, sources, loading, search, tags, selectedTag, onSelectTag,
     testingId, testResults, onTest, onRefresh, onReplace, refreshingId, onDelete, onVisibilityChange, uploading, dragOver,
-    onDragOver, onDragLeave, onDrop, onPickFile, onAddSource, onRemoveTag, onAddTag, uploadError,
+    onDragOver, onDragLeave, onDrop, onPickFile, onRemoveTag, onAddTag, onOpenAcl,
+    aclKind = 'user', aclEntityId = 'admin', uploadError,
   } = props;
 
   const q = search.trim().toLowerCase();
@@ -88,131 +83,146 @@ export default function ExternalSourcesSection(props: ExternalSourcesSectionProp
   const pagination = useClientPagination(rows, 20, search);
 
   return (
-    <Section
-      id="sec3"
-      no={3}
-      title="外部知识源"
-      extra={<span className="chip">{agentName ? `当前 Agent：${agentName}` : '未选 Agent'}</span>}
-      note={EXTERNAL_READONLY_NOTE}
-    >
-      <div className="toolbar" style={{ marginBottom: 6 }}>
-          <span className="page-note" style={{ margin: 0 }}>{CREDENTIAL_WRITE_ONLY_NOTE}</span>
-        <span className="grow" />
-        <button className="btn btn-ghost btn-sm" onClick={onPickFile} disabled={!agentId || uploading}>
-          {uploading ? <Loader2 size={13} style={{ animation: 'spin 1s linear infinite' }} /> : <Upload size={13} />} 上传文件
-        </button>
-        <button className="btn btn-primary btn-sm" onClick={onAddSource} disabled={!agentId}>
-          添加外部源
+    <div className="card card-pad" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          <span className="section-title">外部知识源</span>
+          <span className="pill pill-ai">Agent：{agentName || '未选'}</span>
+          <span className="pill pill-neutral">凭据只写不读</span>
+        </div>
+        <button className="btn btn-sm btn-soft" onClick={onPickFile} disabled={!agentId || uploading}>
+          {uploading ? <Loader2 size={13} style={{ animation: 'spin 1s linear infinite' }} /> : <Upload size={13} />} 上传本地文件
         </button>
       </div>
 
-      {tags.length > 0 && (
-        <div className="toolbar" style={{ marginBottom: 6 }}>
-          <span className="section-title" style={{ margin: 0 }}>标签</span>
-          <button className="btn btn-ghost btn-sm" aria-pressed={selectedTag === null} onClick={() => onSelectTag(null)}>
-            全部
+      {/* 标签筛选 Chips */}
+      <div style={{ display: 'flex', gap: 5, alignItems: 'center', flexWrap: 'wrap' }}>
+        <span className="muted" style={{ fontSize: 11.5 }}>标签筛选：</span>
+        <button
+          className={`btn btn-sm ${selectedTag === null ? 'btn-soft' : ''}`}
+          style={{ height: 23, fontSize: 11.5 }}
+          aria-pressed={selectedTag === null}
+          onClick={() => onSelectTag(null)}
+        >
+          全部
+        </button>
+        {tags.map((t) => (
+          <button
+            key={t.id}
+            className={`btn btn-sm ${selectedTag === t.name ? 'btn-soft' : ''}`}
+            style={{ height: 23, fontSize: 11.5 }}
+            aria-pressed={selectedTag === t.name}
+            onClick={() => onSelectTag(selectedTag === t.name ? null : t.name)}
+          >
+            {t.name}
           </button>
-          {tags.map((t) => (
-            <button
-              key={t.id}
-              className="btn btn-ghost btn-sm"
-              aria-pressed={selectedTag === t.name}
-              onClick={() => onSelectTag(selectedTag === t.name ? null : t.name)}
-            >
-              {t.name}
-            </button>
-          ))}
-        </div>
-      )}
+        ))}
+      </div>
 
-      {/* 拖拽上传（真端点：POST /knowledge-sources/upload） */}
+      {/* 拖拽上传区 */}
       <div
         onDragOver={onDragOver}
         onDragLeave={onDragLeave}
         onDrop={onDrop}
         onClick={onPickFile}
         style={{
-          border: `2px dashed ${dragOver ? 'var(--color-primary)' : 'var(--border)'}`,
-          borderRadius: 8, padding: '14px 12px', textAlign: 'center', marginBottom: 8,
-          background: dragOver ? 'var(--blue-bg)' : 'transparent', cursor: 'pointer',
+          border: `1.5px dashed ${dragOver ? 'var(--accent)' : 'var(--border-strong)'}`,
+          borderRadius: 8,
+          padding: 12,
+          textAlign: 'center',
+          background: dragOver ? 'var(--accent-soft)' : 'var(--bg-subtle)',
+          cursor: 'pointer',
+          fontSize: 12,
+          color: 'var(--text-secondary)',
         }}
       >
-        <p className="page-note" style={{ margin: 0 }}>
-          拖拽文件到此处上传 · 支持 PDF、DOCX、TXT、MD、PY、JS、JSON · 单文件不超过 10 MB
-        </p>
+        拖拽或点击上传文件 · 支持 PDF、DOCX、TXT、MD、PY、JS、JSON · 单文件不超过 10 MB
       </div>
 
       {uploadError && (
-        <div role="alert" className="panel" style={{ borderColor: 'var(--red)', color: 'var(--red)', padding: '6px 10px', marginBottom: 8 }}>
+        <div role="alert" style={{ border: '1px solid var(--danger)', color: 'var(--danger)', borderRadius: 8, padding: '6px 10px', fontSize: 12 }}>
           {uploadError}
         </div>
       )}
 
-      <div style={{ overflowX: 'auto' }}>
-        <table className="tbl compact" aria-label="外部源清单">
+      {/* 8 列外部知识源表 */}
+      <div className="table-wrap">
+        <table className="clean-table" aria-label="外部源清单">
           <thead>
             <tr>
               <th scope="col">源名称</th>
               <th scope="col">来源类型</th>
               <th scope="col">状态</th>
-              <th scope="col">可见范围</th>
+              <th scope="col">可见范围（可挂载）</th>
               <th scope="col">凭据</th>
               <th scope="col">标签</th>
               <th scope="col">最近测试</th>
-              <th scope="col" style={{ textAlign: 'right' }}>操作</th>
+              <th scope="col">操作</th>
             </tr>
           </thead>
           <tbody>
             {!agentId && (
-              <tr><td colSpan={8} style={{ color: 'var(--text-muted)' }}>先选择 Agent 查看它的知识源。</td></tr>
+              <tr><td colSpan={8} className="muted" style={{ textAlign: 'center', padding: 18 }}>先选择 Agent 查看它的知识源。</td></tr>
             )}
             {agentId && loading && (
-              <tr><td colSpan={8} style={{ color: 'var(--text-muted)' }}>正在读取知识源…</td></tr>
+              <tr><td colSpan={8} className="muted" style={{ textAlign: 'center', padding: 18 }}>正在读取知识源…</td></tr>
             )}
             {agentId && !loading && rows.length === 0 && (
               <tr>
-                <td colSpan={8} style={{ color: 'var(--text-muted)' }}>
-                  {sources.length === 0 ? '该 Agent 还没有知识源。' : '没有匹配的知识源。'}
+                <td colSpan={8} className="muted" style={{ textAlign: 'center', padding: 18 }}>
+                  {sources.length === 0 ? '该 Agent 当前筛选下暂无外部知识源。' : '没有匹配的知识源。'}
                 </td>
               </tr>
             )}
             {agentId && !loading && pagination.items.map((src) => {
               const tr = testResults[src.id];
+              const acl = evalKnowledgeSourceAcl(aclKind, aclEntityId, src);
+              const addableTags = tags.filter((t) => !(src.tags || []).find((st) => st.id === t.id));
               return (
-                <tr key={src.id}>
+                <tr key={src.id} style={acl.allow ? undefined : { opacity: 0.62 }}>
                   <td>
-                    <div style={{ fontWeight: 600 }}>{src.name}</div>
-                    {src.status === 'stale' && (
-                      <div className="page-note" style={{ margin: '3px 0 0', color: 'var(--orange)' }}>
-                        旧索引已停用 · {src.refreshable ? '可从保留文件刷新索引' : '请上传替换文件'}
-                      </div>
-                    )}
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                      <span style={{ fontWeight: 600 }}>{src.name}</span>
+                      <span className={`pill ${acl.cls}`} style={{ fontSize: 10.5 }}>{acl.text}</span>
+                    </div>
                     {src.url && (
-                      <div style={{ fontSize: 10.5, color: 'var(--text-muted)', maxWidth: 260, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      <div className="mono muted" style={{ fontSize: 11, maxWidth: 260, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                         {src.url}
                       </div>
                     )}
+                    {src.status === 'stale' && (
+                      <div style={{ fontSize: 11, color: 'var(--warning)' }}>
+                        旧索引已停用 · {src.refreshable ? '可刷新索引' : '请上传替换文件'}
+                      </div>
+                    )}
                   </td>
-                  <td>{SOURCE_TYPE_LABEL[src.source_type] || src.source_type}</td>
-                  <td>{statusChip(src)}</td>
+                  <td><span className="pill pill-neutral">{SOURCE_TYPE_LABEL[src.source_type] || src.source_type}</span></td>
+                  <td>{statusPill(src)}</td>
                   <td>
-                    <select aria-label={`${src.name}可见范围`} className="input" value={src.visibility || 'private'}
+                    <select
+                      aria-label={`${src.name}可见范围`}
+                      className="input"
+                      style={{ height: 25, fontSize: 11.5 }}
+                      value={src.visibility || 'private'}
                       disabled={src.status !== 'indexed' || !src.enabled}
-                      onChange={(event) => onVisibilityChange(src.id, event.target.value as 'private' | 'public')}>
-                      <option value="private">仅自己</option><option value="public">公开可挂载</option>
+                      onChange={(event) => onVisibilityChange(src.id, event.target.value as 'private' | 'public')}
+                    >
+                      <option value="private">仅自己</option>
+                      <option value="public">公开可挂载</option>
                     </select>
                   </td>
                   <td>
-                    <span className="chip mono">{src.config_json && Object.keys(src.config_json).length > 0 ? '已配置（只写不读）' : '未配置'}</span>
+                    <span className="pill pill-neutral mono" style={{ fontSize: 11 }}>
+                      {src.config_json && Object.keys(src.config_json).length > 0 ? '已配置（只写不读）' : '未配置'}
+                    </span>
                   </td>
                   <td>
-                    <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+                    <div style={{ display: 'flex', gap: 3, flexWrap: 'wrap', alignItems: 'center' }}>
                       {(src.tags || []).map((t) => (
-                        <span key={t.id} className="chip">
+                        <span key={t.id} className="pill pill-neutral" style={{ fontSize: 10.5 }}>
                           {t.name}
                           <button
-                            className="btn btn-ghost btn-sm"
-                            style={{ padding: 0, height: 14, fontSize: 10 }}
+                            style={{ border: 'none', background: 'none', cursor: 'pointer', color: 'var(--text-muted)', padding: '0 2px' }}
                             aria-label={`移除标签 ${t.name}`}
                             onClick={() => onRemoveTag(src.id, t.id)}
                           >
@@ -220,78 +230,88 @@ export default function ExternalSourcesSection(props: ExternalSourcesSectionProp
                           </button>
                         </span>
                       ))}
-                      {tags.length > 0 && (
+                      {addableTags.length > 0 && (
                         <select
                           aria-label={`给 ${src.name} 添加标签`}
+                          className="input"
                           value=""
                           onChange={(e) => {
                             const tagId = parseInt(e.target.value, 10);
                             if (tagId) onAddTag(src.id, tagId);
                           }}
-                          style={{
-                            padding: '1px 4px', fontSize: 10.5, borderRadius: 4,
-                            border: '1px solid var(--border)', background: 'var(--bg-input)', color: 'var(--text-secondary)',
-                          }}
+                          style={{ height: 22, fontSize: 10.5, padding: '0 4px', width: 66 }}
                         >
                           <option value="">+ 标签</option>
-                          {tags.filter((t) => !(src.tags || []).find((st) => st.id === t.id)).map((t) => (
+                          {addableTags.map((t) => (
                             <option key={t.id} value={t.id}>{t.name}</option>
                           ))}
                         </select>
                       )}
                     </div>
                   </td>
-                  <td>
+                  <td className="mono muted" style={{ fontSize: 11 }}>
                     {tr ? (
-                      <span className={tr.ok ? 'chip ok' : 'chip bad'}>{tr.detail}</span>
+                      <span className={`pill ${tr.ok ? 'pill-success' : 'pill-danger'}`}>{tr.detail}</span>
                     ) : src.last_test_at ? (
-                      <span style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>{src.last_test_at.slice(0, 16).replace('T', ' ')}</span>
+                      src.last_test_at.slice(0, 16).replace('T', ' ')
                     ) : (
-                      <span style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>未测试</span>
+                      '未测试'
                     )}
                   </td>
-                  <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
-                    {src.status === 'stale' && src.refreshable && (
+                  <td>
+                    <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+                      {src.status === 'stale' && src.refreshable && (
+                        <button
+                          className="btn btn-sm btn-soft"
+                          onClick={() => onRefresh(src.id)}
+                          disabled={refreshingId === src.id}
+                          aria-label={`刷新索引 ${src.name}`}
+                        >
+                          {refreshingId === src.id
+                            ? <Loader2 size={12} style={{ animation: 'spin 1s linear infinite' }} />
+                            : <RefreshCw size={12} />} 刷新索引
+                        </button>
+                      )}
+                      {src.status === 'stale' && !src.refreshable && (
+                        <label className="btn btn-sm btn-soft" style={{ cursor: uploading ? 'wait' : 'pointer' }}>
+                          <Upload size={12} /> 替换文件
+                          <input
+                            type="file"
+                            accept=".pdf,.docx,.txt,.md,.py,.js,.json"
+                            aria-label={`上传替换文件 ${src.name}`}
+                            disabled={uploading}
+                            onChange={(event) => {
+                              const file = event.target.files?.[0];
+                              if (file) onReplace(src.id, file);
+                              event.currentTarget.value = '';
+                            }}
+                            style={{ display: 'none' }}
+                          />
+                        </label>
+                      )}
+                      {onOpenAcl && (
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          onClick={() => onOpenAcl(src)}
+                          aria-label={`四主体权限 ${src.name}`}
+                        >
+                          <Shield size={12} /> 权限
+                        </button>
+                      )}
                       <button
-                        className="btn btn-ghost btn-sm"
-                        onClick={() => onRefresh(src.id)}
-                        disabled={refreshingId === src.id}
-                        aria-label={`刷新索引 ${src.name}`}
+                        className="btn btn-sm"
+                        onClick={() => onTest(src.id)}
+                        disabled={testingId === src.id}
                       >
-                        {refreshingId === src.id
+                        {testingId === src.id
                           ? <Loader2 size={12} style={{ animation: 'spin 1s linear infinite' }} />
-                          : <RefreshCw size={12} />} 刷新索引
+                          : null} 测试连接
                       </button>
-                    )}
-                    {src.status === 'stale' && !src.refreshable && (
-                      <label className="btn btn-ghost btn-sm" style={{ cursor: uploading ? 'wait' : 'pointer' }}>
-                        <Upload size={12} /> 上传替换文件
-                        <input
-                          type="file"
-                          accept=".pdf,.docx,.txt,.md,.py,.js,.json"
-                          aria-label={`上传替换文件 ${src.name}`}
-                          disabled={uploading}
-                          onChange={(event) => {
-                            const file = event.target.files?.[0];
-                            if (file) onReplace(src.id, file);
-                            event.currentTarget.value = '';
-                          }}
-                          style={{ display: 'none' }}
-                        />
-                      </label>
-                    )}
-                    <button
-                      className="btn btn-ghost btn-sm"
-                      onClick={() => onTest(src.id)}
-                      disabled={testingId === src.id}
-                    >
-                      {testingId === src.id
-                        ? <Loader2 size={12} style={{ animation: 'spin 1s linear infinite' }} />
-                        : <RefreshCw size={12} />} 测试连接
-                    </button>
-                    <button className="btn btn-ghost btn-sm" onClick={() => onDelete(src.id)} aria-label={`删除外部源 ${src.name}`}>
-                      <Trash2 size={12} /> 删除
-                    </button>
+                      <button className="btn btn-sm btn-danger-soft" onClick={() => onDelete(src.id)} aria-label={`删除外部源 ${src.name}`}>
+                        <Trash2 size={12} /> 删除
+                      </button>
+                    </div>
                   </td>
                 </tr>
               );
@@ -300,6 +320,6 @@ export default function ExternalSourcesSection(props: ExternalSourcesSectionProp
         </table>
       </div>
       {agentId && !loading && <Pagination {...pagination} pageSize={20} onPageChange={pagination.setPage} />}
-    </Section>
+    </div>
   );
 }

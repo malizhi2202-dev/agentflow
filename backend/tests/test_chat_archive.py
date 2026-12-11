@@ -304,6 +304,7 @@ class ChatArchiveTests(AuthHarness, unittest.TestCase):
                             agent_message_id=agent_message.id, runtime_name='hermes',
                             status='queued'))
         memory = Memory(owner_id='alice', scope='user', content='保留已提炼记忆',
+                        status='promoted', life_status='active', visibility='public',
                         source_conversation_id=31)
         self.db.add(memory)
         self.db.commit()
@@ -318,6 +319,10 @@ class ChatArchiveTests(AuthHarness, unittest.TestCase):
         saved_memory = self.db.query(Memory).filter_by(id=memory.id).one()
         self.assertIsNone(saved_memory.source_conversation_id)
         self.assertEqual(saved_memory.content, '保留已提炼记忆')
+        self.assertEqual(saved_memory.source_ref, 'deleted:conversation:31')
+        from services.rsi_service import memory_is_usable_by
+        self.assertFalse(memory_is_usable_by(saved_memory, 'alice', db=self.db))
+        self.assertFalse(memory_is_usable_by(saved_memory, 'bob', db=self.db))
 
     def test_delete_is_owner_only_and_hides_conversation_existence(self):
         for uid in ('bob', 'admin'):

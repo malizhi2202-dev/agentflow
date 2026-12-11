@@ -36,7 +36,7 @@ export default function YamlEditor({ value, onChange, readOnly, minHeight = '400
         EditorView.theme({
           '&': { height: '100%', fontSize: '12px', fontFamily: "'JetBrains Mono', 'Fira Code', monospace" },
           '.cm-scroller': { overflow: 'auto', minHeight },
-          '.cm-gutters': { backgroundColor: '#0b0c10', color: '#5d6068', borderRight: '1px solid rgba(255,255,255,0.06)' },
+          '.cm-gutters': { backgroundColor: '#f3f1eb', color: '#6e6a61', borderRight: '1px solid #e4e1d8' },
           '.cm-activeLineGutter': { backgroundColor: 'rgba(84,140,240,0.08)' },
         }),
       ],
@@ -72,7 +72,7 @@ export default function YamlEditor({ value, onChange, readOnly, minHeight = '400
         border: '1px solid var(--border)',
         borderRadius: 'var(--r-md)',
         overflow: 'hidden',
-        background: '#0b0c10',
+        background: 'var(--bg-subtle)',
       }}
     />
   );

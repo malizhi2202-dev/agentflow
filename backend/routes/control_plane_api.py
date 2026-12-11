@@ -96,7 +96,9 @@ def list_probes(request: Request, db: Session = Depends(get_db)):
             agents_map[p.agent_id] = {
                 "agent_id": p.agent_id,
                 "agent_name": agent.name if agent else f"Agent#{p.agent_id}",
-                "status": "",
+                "status": agent.status if agent else "unknown",
+                "health": "unknown",
+                "runtime": agent.runtime if agent else "",
                 "probes": [],
                 "model_name": agent.model_name if agent else "",
                 "tokens_used": 0,
@@ -113,7 +115,7 @@ def list_probes(request: Request, db: Session = Depends(get_db)):
             "created_at": p.created_at.isoformat() if p.created_at else None,
         })
         if p.probe_type == "health":
-            entry["status"] = p.status
+            entry["health"] = p.status
         if p.created_at:
             entry["last_heartbeat"] = p.created_at.isoformat()
 
@@ -175,67 +177,18 @@ def list_reconcile_events(request: Request):
 
 @router.post("/agent/{agent_id}/restart")
 def restart_agent(agent_id: int, request: Request, db: Session = Depends(get_db)):
-    """触发 Agent 重启 — 调用探针服务重新探测"""
-    agent = _manageable_agent(request, db, agent_id)
-    _enforce_rate_limit(request)
-
-    # 记录审计日志
-    user = _user(request)
-    ip = request.client.host if request.client else "127.0.0.1"
-    log_audit(
-        str(user.get("id", "admin")),
-        str(user.get("name", "admin")),
-        "agent_restart",
-        str(agent_id),
-        "agent",
-        f"agent={agent.name}",
-        ip,
-    )
-
-    # 解析 Agent 的健康端点 URL
-    cfg = agent.model_config_json or {}
-    health_url = None
-    base_url = cfg.get("base_url")
-    if base_url:
-        health_url = f"{base_url.rstrip('/')}/health"
-    else:
-        health_url = cfg.get("health_url")
-
-    return {
-        "ok": True,
-        "agent_id": agent_id,
-        "agent_name": agent.name,
-        "message": f"Agent {agent.name} 重启指令已发出",
-        "health_url": health_url,
-    }
+    """No process-control adapter is connected yet."""
+    _manageable_agent(request, db, agent_id)
+    raise HTTPException(status_code=501, detail="Agent 重启尚未接入执行适配器")
 
 
 # ── POST /agent/{agent_id}/reschedule ────────────────────
 
 @router.post("/agent/{agent_id}/reschedule")
 def reschedule_agent(agent_id: int, request: Request, db: Session = Depends(get_db)):
-    """重新调度 Agent 上的等待任务到其他空闲 Agent"""
-    agent = _manageable_agent(request, db, agent_id)
-    _enforce_rate_limit(request)
-
-    user = _user(request)
-    ip = request.client.host if request.client else "127.0.0.1"
-    log_audit(
-        str(user.get("id", "admin")),
-        str(user.get("name", "admin")),
-        "agent_reschedule",
-        str(agent_id),
-        "agent",
-        f"agent={agent.name}",
-        ip,
-    )
-
-    return {
-        "ok": True,
-        "agent_id": agent_id,
-        "agent_name": agent.name,
-        "message": f"Agent {agent.name} 任务已重新调度",
-    }
+    """No task redistribution adapter is connected yet."""
+    _manageable_agent(request, db, agent_id)
+    raise HTTPException(status_code=501, detail="Agent 重新调度尚未接入执行适配器")
 
 
 # ── POST /agent/{agent_id}/pause ─────────────────────────

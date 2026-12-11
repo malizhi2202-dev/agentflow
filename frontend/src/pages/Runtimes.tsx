@@ -1,15 +1,17 @@
+import RuntimeExplorer from '../components/RuntimeExplorer';
 /**
  * 运行时（v21 T-05 观测 + v22 §6.28 发现）
  *
  * 两块口径不混（DESIGN §6.10 ⟂ §6.28）：
- * - 「执行环境 · 自动发现」= daemon 上报的注册表（机器 × CLI × 协议族），本页新增；
+ * - 「执行环境 · 自动发现」= daemon 上报的注册表（机器 × CLI × 协议族 × profile），本页新增；
  * - 「概览 / 会话」= 机器与会话的**观测**（summary / stats / sessions）。
  * 运行时注册信息可由 owner 重命名；凭据始终留成员本机。
  */
 import { useEffect, useState } from 'react';
-import { AlertCircle, Copy, RefreshCw, RotateCcw, ShieldCheck } from 'lucide-react';
+import { AlertCircle, Cloud, Copy, PauseCircle, PlayCircle, RefreshCw, RotateCcw, ShieldCheck, Smartphone } from 'lucide-react';
 import { useRuntimes, type RuntimeRegistryRow } from '../stores/runtimes';
 import { useAuth } from '../stores/auth';
+import { detectClientPlatform, effectiveDaemonApiOrigin } from '../lib/apiClient';
 import Pagination from '../components/ui/Pagination';
 import { useClientPagination } from '../components/ui/useClientPagination';
 import RuntimeUsagePanel from '../components/runtime/RuntimeUsagePanel';
@@ -53,20 +55,26 @@ function modelCell(row: RuntimeRegistryRow) {
 
 function statusCell(row: RuntimeRegistryRow) {
   const online = row.status === 'online';
-  return <span style={{ color: online ? 'var(--green)' : 'var(--red)', fontSize: 12 }}>
-    {online ? '● 在线' : '○ 离线'}
+  return <span title="接入状态不代表正在执行" style={{ color: online ? 'var(--green)' : row.status === 'offline' ? 'var(--red)' : 'var(--text-muted)', fontSize: 12 }}>
+    {online ? '● 在线' : row.status === 'offline' ? '○ 离线' : '状态未知'}
     <span style={{ color: 'var(--text-muted)', marginLeft: 4 }}>{ago(row.last_seen)}</span>
   </span>;
 }
 
-export default function Runtimes() {
+export default function Runtimes({ runtimeId }: { runtimeId?: number } = {}) {
   const isAdmin = useAuth((state) => state.isAdmin);
   const {
-    summary, stats, sessions, error, loading, fetchAll, retry,
-    registry, registryError, registryLoading, fetchRegistry, setVisibility,
+    summary, sessions, error, loading, fetchAll, retry,
+    registry, registryError, registryLoading, fetchRegistry, setVisibility, setAccepting,
     renameRuntime,
     executors, executorsError, fetchExecutors, createExecutor, rotateExecutor, revokeExecutor,
   } = useRuntimes();
+  const [isMobileClient, setIsMobileClient] = useState(() => detectClientPlatform() === 'mobile');
+  useEffect(() => {
+    const syncPlatform = () => setIsMobileClient(detectClientPlatform() === 'mobile');
+    window.addEventListener('resize', syncPlatform);
+    return () => window.removeEventListener('resize', syncPlatform);
+  }, []);
   const [actionError, setActionError] = useState<string | null>(null);
   const [executorName, setExecutorName] = useState('');
   const [executorSecret, setExecutorSecret] = useState<{ id: string; token: string } | null>(null);
@@ -131,29 +139,34 @@ export default function Runtimes() {
   }
 
   const executorCommand = executorSecret
-    ? `AF_DAEMON_API='${window.location.origin}' AF_EXECUTOR_ID='${executorSecret.id}' AF_EXECUTOR_TOKEN='${executorSecret.token}' python scripts/runtime-daemon.py`
+    ? `AF_DAEMON_API='${effectiveDaemonApiOrigin()}' AF_EXECUTOR_ID='${executorSecret.id}' AF_EXECUTOR_TOKEN='${executorSecret.token}' python scripts/runtime-daemon.py`
     : '';
 
-  const failed = sessions.filter((s) => s.status === 'failed' || s.error);
-  const summaryRows = Object.entries(summary || {}).filter(([, v]) => typeof v !== 'object');
-  const filteredRegistry = registry.filter((row) =>
+  const safeSessions = Array.isArray(sessions) ? sessions : [];
+  const safeRegistry = Array.isArray(registry) ? registry : [];
+  const failed = safeSessions.filter((s) => s.status === 'failed' || s.error);
+  const onlineEnvironmentCount = safeRegistry.filter(row => row.status === 'online').length;
+  const runtimeTypeCount = new Set(safeRegistry.map(row => row.cli === 'claude_code' ? 'claude' : row.cli).filter(Boolean)).size;
+  const reportedNumber = (value: unknown) => typeof value === 'number' && Number.isFinite(value) ? String(value) : '未知';
+  const reportedSource = (value: unknown) => value === true ? '已发现' : value === false ? '未发现' : '未知';
+  const filteredRegistry = safeRegistry.filter((row) =>
     [row.display_name, row.custom_name, row.machine_name, row.machine_id,
       row.cli, row.protocol_family, row.status]
       .some((value) => String(value || '').toLowerCase().includes(registrySearch.trim().toLowerCase())),
   );
-  const filteredSessions = sessions.filter((session) =>
+  const filteredSessions = safeSessions.filter((session) =>
     [session.session_id, session.runtime, session.status, session.error]
       .some((value) => String(value || '').toLowerCase().includes(sessionSearch.trim().toLowerCase())),
   );
   const registryPagination = useClientPagination(filteredRegistry, 20, registrySearch);
-  const usageRuntime = registry.find((row) => row.id === usageRuntimeId);
-  const localSkillsRuntime = registry.find((row) => row.id === localSkillsRuntimeId);
+  const usageRuntime = safeRegistry.find((row) => row.id === usageRuntimeId);
+  const localSkillsRuntime = safeRegistry.find((row) => row.id === localSkillsRuntimeId);
   const sessionPagination = useClientPagination(filteredSessions, 20, sessionSearch);
 
   return (
     <div style={{ padding: 16 }}>
       <header className="toolbar" style={{ marginBottom: 12 }}>
-        {isAdmin && <span className="chip mono">会话 {sessions.length} 条 · 失败 {failed.length}</span>}
+
         <div style={{ flex: 1 }} />
         <button className="btn btn-ghost btn-sm" onClick={() => isAdmin ? fetchAll() : fetchRegistry()} title="刷新">
           <RefreshCw size={13} /> 刷新
@@ -166,20 +179,9 @@ export default function Runtimes() {
         </div>
       )}
 
-      {isAdmin && <section aria-label="运行时概览" style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 12 }}>
-          {summaryRows.length === 0 && (
-            <p style={{ color: 'var(--text-muted)', fontSize: 12.5 }}>
-              还没有运行时数据（未触发过执行时 summary 为空）。
-            </p>
-          )}
-          {summaryRows.map(([k, v]) => <Stat key={k} label={k} value={String(v)} />)}
-          {stats && Object.entries(stats).filter(([, v]) => typeof v !== 'object').slice(0, 4).map(([k, v]) => (
-            <Stat key={`stats-${k}`} label={k} value={String(v)} />
-          ))}
-        </section>}
-
+      <RuntimeExplorer key={runtimeId} rows={safeRegistry} runtimeId={runtimeId} onSkills={setLocalSkillsRuntimeId} onUsage={setUsageRuntimeId} />
       {/* v22 §6.28：执行环境 · 自动发现（daemon 注册表）——与上面的会话观测不是同一件事 */}
-      <section aria-label="执行环境 · 自动发现" style={{ ...panel, marginBottom: 12 }}>
+      <details><summary>高级管理 · 注册、凭据与实例操作</summary><section aria-label="执行环境 · 自动发现" style={{ ...panel, marginBottom: 12 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
           <h3 style={{ fontSize: 12.5, margin: 0, color: 'var(--text-secondary)' }}>执行环境 · 自动发现</h3>
           <span style={{ color: 'var(--text-muted)', fontSize: 11 }}>daemon 心跳 15s</span>
@@ -189,10 +191,30 @@ export default function Runtimes() {
           </button>
         </div>
 
+        <p style={{ color: 'var(--text-muted)', fontSize: 12 }}>
+          每条环境按机器 × CLI × 协议 × profile 注册；在线表示接入可用，不代表正在执行。
+        </p>
+        <p style={{ fontSize: 12 }}>已注册环境 {safeRegistry.length} 个 · 在线 {onlineEnvironmentCount} 个 · CLI 类型 {runtimeTypeCount} 种</p>
+
         {registryError && (
           <div role="alert" style={{ color: 'var(--red)', fontSize: 12, marginBottom: 6 }}>{registryError}</div>
         )}
 
+        {isMobileClient ? (
+          <section aria-label="移动端运行时说明" style={{ border: '1px solid var(--border)', borderRadius: 8, padding: 12, margin: '10px 0', background: 'var(--bg-muted, var(--bg))' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <Smartphone size={15} color="var(--accent, var(--blue))" />
+              <strong style={{ fontSize: 12.5 }}>手机端远程控制模式</strong>
+              <span style={{ flex: 1 }} />
+              <span style={{ color: taskExecutionReady ? 'var(--green)' : 'var(--orange, #c80)', fontSize: 11 }}>
+                {taskExecutionReady ? '远程任务执行已就绪' : '远程任务执行尚未就绪'}
+              </span>
+            </div>
+            <p style={{ color: 'var(--text-secondary)', fontSize: 11.5, margin: '6px 0 0' }}>
+              手机端不连接本机 CLI · 可直接使用远端服务端共享运行时，或远程控制已上线桌面节点的暂停/恢复接单与会话状态。
+            </p>
+          </section>
+        ) : (
         <section aria-label="本机执行器凭据" style={{ border: '1px solid var(--border)', borderRadius: 8, padding: 12, margin: '10px 0', background: 'var(--bg)' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
             <ShieldCheck size={15} color="var(--green)" />
@@ -239,6 +261,7 @@ export default function Runtimes() {
             </div>)}
           </div>}
         </section>
+        )}
 
         <div className="list-toolbar" role="search" aria-label="筛选运行环境">
           <label className="list-search"><input aria-label="搜索机器或运行时" value={registrySearch} onChange={(event) => setRegistrySearch(event.target.value)} placeholder="搜索机器、CLI 或状态" /></label>
@@ -282,9 +305,19 @@ export default function Runtimes() {
                         <button type="button" className="btn btn-ghost btn-sm" disabled={renameBusy}
                           onClick={() => setEditingRuntimeId(null)}>取消</button>
                       </div>
-                    </form> : <div style={{ fontFamily: 'var(--font-mono)', fontSize: 11.5 }}>
-                      {row.custom_name ? <><span>{row.custom_name}</span><span style={{ color: 'var(--text-muted)' }}> · {row.cli}</span></>
-                        : row.display_name || `${row.machine_name || row.machine_id} · ${row.cli}`}
+                    </form> : <div style={{ fontFamily: 'var(--font-mono)', fontSize: 11.5, display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                      <span>{row.custom_name ? <><span>{row.custom_name}</span><span style={{ color: 'var(--text-muted)' }}> · {row.cli}</span></>
+                        : row.display_name || `${row.machine_name || row.machine_id} · ${row.cli}`}</span>
+                      {row.host_kind === 'server_shared' && (
+                        <span className="chip" style={{ fontSize: 10, padding: '1px 6px', color: 'var(--accent, var(--blue))', borderColor: 'var(--accent-soft-border, var(--border))', background: 'var(--accent-soft, transparent)', display: 'inline-flex', alignItems: 'center', gap: 3 }}>
+                          <Cloud size={10} /> 远端共享运行时 · 三端共享可用
+                        </span>
+                      )}
+                      {row.accepting === false && (
+                        <span className="chip" style={{ fontSize: 10, padding: '1px 6px', color: 'var(--orange, #c80)' }}>
+                          已暂停接单
+                        </span>
+                      )}
                     </div>}
                     <div style={{ color: 'var(--text-muted)', fontSize: 10.5 }}>
                       {row.version || '版本未知'} · {row.source_file || '—'}
@@ -302,6 +335,21 @@ export default function Runtimes() {
                   <td style={{ padding: '6px', textAlign: 'right' }}>
                     <button type="button" className="btn btn-ghost btn-sm" aria-label={`查看${row.machine_name || row.machine_id} ${row.cli}用量`}
                       onClick={() => setUsageRuntimeId(row.id)}>查看用量</button>
+                    {(row.mine || (isAdmin && row.host_kind === 'server_shared')) && (
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
+                        aria-label={`${row.accepting === false ? '恢复' : '暂停'}${row.machine_name || row.machine_id} ${row.cli}接单`}
+                        onClick={async () => {
+                          setActionError(null);
+                          const nextAccepting = row.accepting === false;
+                          const out = await setAccepting(row.id, nextAccepting);
+                          if (!out.ok) setActionError(out.error || '接单状态更新失败');
+                        }}
+                      >
+                        {row.accepting === false ? <><PlayCircle size={12} /> 恢复接单</> : <><PauseCircle size={12} /> 暂停接单</>}
+                      </button>
+                    )}
                     {row.mine && <button type="button" className="btn btn-ghost btn-sm"
                       aria-label={`扫描${row.machine_name || row.machine_id} ${row.cli}本机技能`}
                       disabled={row.status !== 'online'}
@@ -336,19 +384,28 @@ export default function Runtimes() {
         <Pagination {...registryPagination} pageSize={20} onPageChange={registryPagination.setPage} />
       </section>
 
+      </details>
       {usageRuntime && <RuntimeUsagePanel key={usageRuntime.id} runtime={usageRuntime}
         onClose={() => setUsageRuntimeId(null)} />}
       {localSkillsRuntime && <RuntimeLocalSkillsPanel key={localSkillsRuntime.id} runtime={localSkillsRuntime}
         onClose={() => setLocalSkillsRuntimeId(null)} />}
 
-      {isAdmin && <section aria-label="运行时会话">
+      {isAdmin && <details><summary>历史导入执行记录 · {safeSessions.length} 条</summary>      <section aria-label="运行时概览" style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 12 }}>
+          <Stat label="导入日志分组" value={reportedNumber(summary?.sessions)} />
+          <Stat label="导入日志 Token 合计" value={reportedNumber(summary?.total_output_tokens)} />
+          <Stat label="埋点日志来源" value={reportedSource(summary?.has_instrumented)} />
+          <Stat label="CLI 日志来源" value={reportedSource(summary?.has_adapter)} />
+        </section>
+
+<section aria-label="运行时会话">
+        <p style={{ color: 'var(--text-muted)', fontSize: 12 }}>以下记录由历史埋点与 CLI 日志导入并分组，状态可能由日志阶段推断，不能用于判断实时进程存活。</p>
         <div className="list-toolbar" role="search" aria-label="筛选运行时会话">
-          <h3 style={{ fontSize: 12.5, margin: 0, color: 'var(--text-secondary)' }}>会话</h3>
+          <h3 style={{ fontSize: 12.5, margin: 0, color: 'var(--text-secondary)' }}>导入日志记录</h3>
           <label className="list-search"><input aria-label="搜索会话" value={sessionSearch} onChange={(event) => setSessionSearch(event.target.value)} placeholder="搜索会话、运行时或状态" /></label>
-          <span className="list-result-count">{filteredSessions.length} 条会话</span>
+          <span className="list-result-count">{filteredSessions.length} 条日志分组</span>
         </div>
         {!loading && filteredSessions.length === 0 && (
-          <p style={{ color: 'var(--text-muted)', fontSize: 12.5 }}>{sessionSearch ? '没有匹配的会话。' : '暂无运行时会话。'}</p>
+          <p style={{ color: 'var(--text-muted)', fontSize: 12.5 }}>{sessionSearch ? '没有匹配的会话。' : '暂无导入日志记录。'}</p>
         )}
         <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
           {filteredSessions.length > 0 && (
@@ -356,7 +413,7 @@ export default function Runtimes() {
               <tr style={{ color: 'var(--text-muted)', fontSize: 11, textAlign: 'left' }}>
                 <th style={{ padding: '4px 6px' }}>会话</th>
                 <th style={{ padding: '4px 6px' }}>运行时</th>
-                <th style={{ padding: '4px 6px' }}>状态</th>
+                <th style={{ padding: '4px 6px' }}>日志标记</th>
                 <th style={{ padding: '4px 6px' }}>错误</th>
                 <th style={{ padding: '4px 6px', textAlign: 'right' }}>操作</th>
               </tr>
@@ -366,8 +423,8 @@ export default function Runtimes() {
             {sessionPagination.items.map((s) => (
               <tr key={s.session_id} style={{ borderTop: '1px solid var(--border)' }}>
                 <td style={{ padding: '6px', fontFamily: 'var(--font-mono)', fontSize: 11 }}>{s.session_id}</td>
-                <td style={{ padding: '6px' }}>{s.runtime || '—'}</td>
-                <td style={{ padding: '6px', color: s.status === 'failed' ? 'var(--red)' : 'var(--text)' }}>{s.status || '—'}</td>
+                <td style={{ padding: '6px' }}>{s.runtime && s.runtime !== 'unknown' ? s.runtime : '未知（日志未上报）'}</td>
+                <td style={{ padding: '6px', color: s.status === 'failed' ? 'var(--red)' : 'var(--text)' }}>{s.status === 'running' ? '日志标记：进行中（实时状态未知）' : s.status === 'success' ? '日志标记：成功' : ['error', 'failed'].includes(s.status || '') ? '日志标记：失败' : '日志状态未知'}</td>
                 <td style={{ padding: '6px', color: 'var(--text-muted)', fontSize: 11 }}>{s.error || '—'}</td>
                 <td style={{ padding: '6px', textAlign: 'right' }}>
                   <button className="btn btn-ghost btn-sm" title="重试该会话"
@@ -384,7 +441,10 @@ export default function Runtimes() {
           </tbody>
         </table>
         <Pagination {...sessionPagination} pageSize={20} onPageChange={sessionPagination.setPage} />
-      </section>}
+      </section></details>}
     </div>
   );
 }
+
+
+

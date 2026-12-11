@@ -43,6 +43,96 @@ def list_models(request: Request, db: Session = Depends(get_db)):
     return {"models": dm.list_models(db, user["id"], _admin(user))}
 
 
+@router.get('/groups/{conversation_id}/route-binding')
+def get_group_route_binding(conversation_id:int,request:Request,db:Session=Depends(get_db)):
+    from services.group_decision_binding import get_binding
+    from services.workspaces import user_in_workspace
+    actor=user_in_workspace(db,_user(request),request.headers.get('X-Workspace-ID',request.query_params.get('workspace_id')))
+    return get_binding(db,conversation_id,actor)
+
+
+@router.put('/groups/{conversation_id}/route-binding')
+def set_group_route_binding(conversation_id:int,payload:dict,request:Request,db:Session=Depends(get_db)):
+    from services.group_decision_binding import set_binding
+    from services.workspaces import user_in_workspace
+    user=user_in_workspace(db,_user(request),request.headers.get('X-Workspace-ID',request.query_params.get('workspace_id')))
+    result=set_binding(db,conversation_id,user,payload)
+    _audit(user,request,'decision_model.group_binding',str(conversation_id),str(result['model_id']))
+    return result
+
+
+@router.get("/orchestrator")
+def get_decision_orchestrator(request: Request, db: Session = Depends(get_db)):
+    from services import decision_orchestrator as orch
+    user = _user(request)
+    ws_id = request.headers.get("X-Workspace-ID") or request.query_params.get("workspace_id") or 1
+    return {"orchestrator": orch.get_or_init_orchestrator_state(db, int(ws_id), user["id"])}
+
+
+@router.put("/orchestrator")
+def update_decision_orchestrator(payload: dict, request: Request, db: Session = Depends(get_db)):
+    from services import decision_orchestrator as orch
+    user = _user(request)
+    ws_id = request.headers.get("X-Workspace-ID") or request.query_params.get("workspace_id") or 1
+    state = orch.save_orchestrator_state(db, int(ws_id), user["id"], payload or {})
+    _audit(user, request, "decision_orchestrator.update", "decision_orchestrator",
+           "on" if state.get("enabled") else "off")
+    return {"ok": True, "orchestrator": state}
+
+
+@router.post("/orchestrator/preview")
+def preview_decision_orchestrator(payload: dict, request: Request, db: Session = Depends(get_db)):
+    from services import decision_orchestrator as orch
+    user = _user(request)
+    ws_id = request.headers.get("X-Workspace-ID") or request.query_params.get("workspace_id") or 1
+    return orch.preview_model_selection(db, int(ws_id), user["id"], payload or {}, is_admin=_admin(user))
+
+
+@router.get("/audit-logs")
+def get_decision_audit_logs(
+    binding: str | None = Query(default=None),
+    limit: int = Query(default=30, ge=1, le=100),
+    request: Request = None,
+    db: Session = Depends(get_db),
+):
+    from services import decision_orchestrator as orch
+    user = _user(request)
+    return {"logs": orch.list_audit_logs(db, user["id"], is_admin=_admin(user), binding=binding, limit=limit)}
+
+
+@router.get("/finetune/base-models")
+def list_finetune_base_models(request: Request, db: Session = Depends(get_db)):
+    from models.knowledge_source import KnowledgeSource
+    from models.tool import Tool
+    from services import decision_orchestrator as orch
+    user = _user(request)
+    tools = db.query(Tool).order_by(Tool.id.asc()).limit(30).all()
+    kb_q = db.query(KnowledgeSource)
+    if not _admin(user):
+        kb_q = kb_q.filter(or_(KnowledgeSource.owner_id == user["id"], KnowledgeSource.visibility == "public"))
+    kbs = kb_q.order_by(KnowledgeSource.id.desc()).limit(30).all()
+    return {
+        "base_models": orch.BASE_MODEL_CATALOG,
+        "train_methods": orch.TRAIN_METHODS,
+        "capabilities": [{"id": t.id, "name": t.name, "category": getattr(t, "category", "")} for t in tools],
+        "knowledge_sources": [{"id": k.id, "name": k.name, "source_type": k.source_type} for k in kbs],
+    }
+
+
+@router.patch("/{model_id}")
+def patch_decision_model(model_id: int, payload: dict, request: Request, db: Session = Depends(get_db)):
+    user = _user(request)
+    try:
+        row = dm.get_visible(db, model_id, user["id"], _admin(user))
+        row = dm.update_metadata(db, row, payload or {})
+    except dm.NotFound as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except dm.DecisionError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    _audit(user, request, "decision_model.metadata", row.name)
+    return {"ok": True, "model": row.to_dict()}
+
+
 @router.post("")
 def register_model(payload: dict, request: Request, db: Session = Depends(get_db)):
     user = _user(request)

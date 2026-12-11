@@ -1,22 +1,22 @@
 .teams-page {
-  --teams-indigo: #5146d6;
-  --teams-teal: #087f78;
-  --teams-border: #dce3f1;
+  --teams-indigo: var(--accent, #1d4ed8);
+  --teams-teal: var(--accent, #1d4ed8);
+  --teams-border: var(--border-default, #d2cec3);
   display: flex;
   min-height: 100%;
   flex-direction: column;
-  gap: 20px;
-  padding: 24px clamp(16px, 3vw, 34px) 34px;
-  color: var(--text);
+  gap: 16px;
+  padding: 20px 24px 32px;
+  color: var(--text-primary);
 }
 
 .teams-page-header {
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
-  gap: 18px;
-  padding: 2px 2px 16px;
-  border-bottom: 1px solid rgba(189, 201, 220, .72);
+  gap: 16px;
+  padding: 2px 2px 14px;
+  border-bottom: 1px solid var(--border-subtle);
 }
 .teams-heading-copy { min-width: 190px; }
 .teams-eyebrow {

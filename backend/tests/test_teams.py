@@ -182,6 +182,26 @@ class TestTeamDiscussion(_Base):
 
         self.assertNotIn("PRIVATE_REMOTE_ALICE_CONTEXT_8394", prompt)
 
+    def test_frozen_leader_review_does_not_repeat_worker_assignment(self):
+        from unittest.mock import patch
+        from services.executor_queue import _run_prompt
+        team=self._team(); agent=self._agent(name='Reviewer')
+        team.leader_agent_id=agent.id
+        self.db.add(TeamAgentMember(team_id=team.id,agent_id=agent.id,role='leader'))
+        task=cs.create_item(self.db,creator='alice',title='Worker deliverable',team_id=str(team.id))
+        task.description='Only revise the report and submit for review.'
+        self.db.commit()
+        run=cs.record_run(self.db,task,'leader-comment-fixture',agent_id=agent.id,
+            originator_id='alice',leader_team_id_override=team.id)
+        with patch('services.agent_execution_context.skill_context',return_value=''), patch(
+                'services.agent_execution_context.memory_knowledge_context',return_value=''):
+            prompt=_run_prompt(self.db,task,run,'',agent,ALICE,tool_catalog=[])
+            self.assertIn('本轮身份：小队负责人复核',prompt)
+            self.assertIn(task.description,prompt)
+            run.is_leader_run=0
+            ordinary=_run_prompt(self.db,task,run,'',agent,ALICE,tool_catalog=[])
+            self.assertNotIn('本轮身份：小队负责人复核',ordinary)
+
     def test_team_context_excludes_stale_knowledge_index(self):
         from services.team_agent_actions import visible_context
 

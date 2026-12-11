@@ -67,10 +67,11 @@ export function RuntimeSection({ data, patch, isNew }: { data: any; patch: (p: a
   }, [workspaceId]);
 
   const discoveredRuntimes = registry.agentOptions.length ? registry.agentOptions : registry.registry;
-  // Agent 常规运行时限定 DSh / Hermes；但已注册任务执行器的 CLI（如 Codex）同样要能选中，
-  // 否则「把任务派给该机器执行」在界面上无路可走（见「任务执行器」下拉的说明文案）。
+  // Agent 运行时支持 DSh / Hermes / Codex / Claude Code（含服务端共享运行时与已注册任务执行器）。
   const availableRuntimes = discoveredRuntimes.filter(function (runtime) {
     return runtime.cli === 'hermes' || runtime.cli === 'dsh'
+      || runtime.cli === 'codex' || runtime.cli === 'claude_code'
+      || runtime.host_kind === 'server_shared'
       || (runtime.task_execution_ready && !!runtime.executor_id);
   });
   const options = uniqueRuntimesByCli(availableRuntimes);
@@ -105,11 +106,20 @@ export function RuntimeSection({ data, patch, isNew }: { data: any; patch: (p: a
     && !serviceOptions.includes('standard') ? ['standard', ...serviceOptions] : serviceOptions;
   const current = options.find(function (rt) { return rt.cli === data.runtime; });
   // 任务执行器候选取自全量发现结果：codex 等 CLI 也能注册 daemon 承接任务，
-  // 不能沿用上方只允许 hermes/dsh 作为「Agent 运行时」的收窄口径。
+  // 同时允许绑定远端服务端共享运行时（host_kind === 'server_shared'，三端可用）。
   const taskTargets = (discoveredRuntimes || []).filter(function (rt) {
     return rt.cli === data.runtime && rt.status === 'online' && rt.task_execution_ready &&
-      rt.source !== 'local_provider' && rt.mine && !!rt.executor_id;
+      rt.source !== 'local_provider' && (rt.mine || rt.host_kind === 'server_shared') && !!rt.executor_id;
   });
+  const sharedTaskTargets = taskTargets.filter(function (rt) { return rt.host_kind === 'server_shared'; });
+  const localTaskTargets = taskTargets.filter(function (rt) { return rt.host_kind !== 'server_shared'; });
+  const hasSharedCli = function (cli: string) {
+    return availableRuntimes.some(function (rt) {
+      return rt.cli === cli && rt.host_kind === 'server_shared' && rt.status === 'online';
+    });
+  };
+  const sharedCliOptions = options.filter(function (rt) { return hasSharedCli(rt.cli); });
+  const localCliOptions = options.filter(function (rt) { return !hasSharedCli(rt.cli); });
 
   const loadModels = useCallback(async function (force: boolean) {
     if (modelSourceId === null) return;
@@ -177,7 +187,7 @@ export function RuntimeSection({ data, patch, isNew }: { data: any; patch: (p: a
     .map(function (rt) { return rt.cli; });
   useEffect(function () {
     if (!isNew || options.length === 0) return;
-    const allowed = ['hermes', 'dsh'].concat(taskExecutorClis);
+    const allowed = ['hermes', 'dsh', 'codex', 'claude_code'].concat(taskExecutorClis);
     if (data.runtime && allowed.indexOf(data.runtime) < 0) {
       patch({ runtime: '', runtime_registry_id: null, runtime_profile_id: null,
         model_name: '', thinking_level: '', service_tier: '' });
@@ -185,11 +195,11 @@ export function RuntimeSection({ data, patch, isNew }: { data: any; patch: (p: a
     }
     if (data.runtime) return;
     const online = options.filter(function (r) { return r.status === 'online'; });
-    const localCliPriority = ['dsh', 'hermes'];
+    const localCliPriority = ['dsh', 'hermes', 'codex', 'claude_code'];
     const preferredCli = localCliPriority.find(function (cli) {
       return online.some(function (r) { return r.cli === cli; });
     });
-    if (preferredCli) patch({ runtime: preferredCli, ...(preferredCli === 'codex' ? { model_name: 'gpt-6-luna' } : {}) });
+    if (preferredCli) patch({ runtime: preferredCli });
     else if (online.length > 0) patch({ runtime: online[0].cli });
   }, [availableRuntimes, isNew, data.runtime]);
 
@@ -207,7 +217,34 @@ export function RuntimeSection({ data, patch, isNew }: { data: any; patch: (p: a
               onChange={function (e) { chooseRuntime(e.target.value); }} style={F.full}>
               {!data.runtime && <option value="">（未选择 · 先到「运行时」页确认在线）</option>}
               {data.runtime && !known && <option value={data.runtime} disabled>{data.runtime + '（已停用 · 请改用 DSh 或 Hermes）'}</option>}
-              {options.map(function (rt) {
+              {sharedCliOptions.length > 0 ? (
+                <>
+                  <optgroup label="远端服务端共享运行时（三端可用）">
+                    {sharedCliOptions.map(function (rt) {
+                      const offline = rt.status !== 'online';
+                      return (
+                        <option key={rt.cli} value={rt.cli} disabled={offline} title="远端服务端共享运行时 · 三端可用">
+                          {(rt.display_name || (rt.cli === 'claude_code' ? 'Claude Code' : rt.cli)) + ' · 远端共享' + (rt.version ? ' · ' + rt.version : '') + (offline ? ' · 离线 · 不可选' : ' · ✓在线')}
+                        </option>
+                      );
+                    })}
+                  </optgroup>
+                  {localCliOptions.length > 0 && (
+                    <optgroup label="本机 / 桌面桥接运行时">
+                      {localCliOptions.map(function (rt) {
+                        const offline = rt.status !== 'online';
+                        const local = rt.source === 'local_provider';
+                        return (
+                          <option key={rt.cli} value={rt.cli} disabled={offline}
+                            title={offline ? '离线运行时不可选：先确认 daemon 在线与已登录' : local ? '仅探测到平台主机已安装 CLI；使用服务账号登录态，未执行登录探测' : '在线'}>
+                            {(rt.display_name || (rt.cli === 'claude_code' ? 'Claude Code' : rt.cli)) + (local ? ' · 本机 CLI' : '') + (rt.version ? ' · ' + rt.version : '') + (offline ? ' · 离线 · 不可选' : local ? ' · 登录态未检测' : ' · ✓在线')}
+                          </option>
+                        );
+                      })}
+                    </optgroup>
+                  )}
+                </>
+              ) : options.map(function (rt) {
                 const offline = rt.status !== 'online';
                 const local = rt.source === 'local_provider';
                 return (
@@ -334,11 +371,30 @@ export function RuntimeSection({ data, patch, isNew }: { data: any; patch: (p: a
             onChange={function (e) { patch({ runtime_registry_id: e.target.value ? Number(e.target.value) : null }); }}
             style={F.full} disabled={!!data.runtime_profile_id}>
             <option value="">平台本机运行时（默认）</option>
-            {taskTargets.map(function (target) { return (
-              <option key={target.id} value={String(target.id)}>
-                {(target.machine_name || target.display_name || target.cli) + ' · ' + target.cli + (target.version ? ' · ' + target.version : '')}
-              </option>
-            ); })}
+            {sharedTaskTargets.length > 0 && (
+              <optgroup label="远端服务端共享运行时（三端可用）">
+                {sharedTaskTargets.map(function (target) {
+                  const paused = target.accepting === false;
+                  return (
+                    <option key={target.id} value={String(target.id)} disabled={paused}>
+                      {(target.machine_name || target.display_name || target.cli) + ' · 远端共享 · ' + target.cli + (target.version ? ' · ' + target.version : '') + (paused ? ' · 暂停接单' : '')}
+                    </option>
+                  );
+                })}
+              </optgroup>
+            )}
+            {localTaskTargets.length > 0 && (
+              <optgroup label="本机 / 桌面桥接运行时">
+                {localTaskTargets.map(function (target) {
+                  const paused = target.accepting === false;
+                  return (
+                    <option key={target.id} value={String(target.id)} disabled={paused}>
+                      {(target.machine_name || target.display_name || target.cli) + ' · ' + target.cli + (target.version ? ' · ' + target.version : '') + (paused ? ' · 暂停接单' : '')}
+                    </option>
+                  );
+                })}
+              </optgroup>
+            )}
             {data.runtime_registry_id != null && !taskTargets.some(function (target) { return target.id === Number(data.runtime_registry_id); }) &&
               <option value={String(data.runtime_registry_id)} disabled>当前执行器离线或未就绪</option>}
           </select>

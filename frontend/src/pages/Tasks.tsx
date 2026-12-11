@@ -16,7 +16,7 @@
  * 列头保留 h3（既有用例按 heading 断言列名）。
  */
 import { useEffect, useMemo, useRef, useState, type DragEvent, type PointerEvent as ReactPointerEvent } from 'react';
-import { AlertCircle, CheckCircle2, ChevronRight, Circle, Clock, GripVertical, Plus, RefreshCw } from 'lucide-react';
+import { AlertCircle, ChevronRight, GripVertical, Plus, RefreshCw } from 'lucide-react';
 
 import { useAuth } from '../stores/auth';
 import { TASK_STATUSES, taskIdentifier, useCollab, type Task, type TaskListQuery } from '../stores/collab';
@@ -1466,34 +1466,35 @@ export default function Tasks({ onOpenTask = () => {}, workspaceId = null }: {
     </div>
   );
   return (
-    <div style={{ padding: 16 }}>
-      <header className="toolbar" style={{ marginBottom: 8 }}>
-        <span className="section-title">任务看板</span>
-        <div className="grow" />
-        <button
-          className="btn btn-ghost btn-sm"
-          onClick={refreshCurrentView}
-          disabled={listLikeView ? listLoading : view === 'swimlane' ? swimlaneLoading : boardLoading}
-        >
-          <RefreshCw size={13} style={{ marginRight: 4 }} />刷新
-        </button>
-        <div role="group" aria-label="任务视图" className="toolbar" style={{ gap: 4 }}>
-          <button type="button" className={`btn btn-sm ${view === 'list' ? 'btn-primary' : 'btn-ghost'}`}
-            aria-pressed={view === 'list'} onClick={() => setView('list')}>列表</button>
-          <button type="button" className={`btn btn-sm ${view === 'table' ? 'btn-primary' : 'btn-ghost'}`}
-            aria-pressed={view === 'table'} onClick={() => setView('table')}>表格</button>
-          <button type="button" className={`btn btn-sm ${view === 'board' ? 'btn-primary' : 'btn-ghost'}`}
+    <div className="page" style={{ gap: 12 }}>
+      <header className="toolbar" style={{ marginBottom: 4, justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+        <div role="group" aria-label="任务视图" className="tabs">
+          <button type="button" className={`tab-btn${view === 'board' ? ' active' : ''}`}
             aria-pressed={view === 'board'} onClick={() => setView('board')}>看板</button>
-          <button type="button" className={`btn btn-sm ${view === 'swimlane' ? 'btn-primary' : 'btn-ghost'}`}
+          <button type="button" className={`tab-btn${view === 'list' ? ' active' : ''}`}
+            aria-pressed={view === 'list'} onClick={() => setView('list')}>列表</button>
+          <button type="button" className={`tab-btn${view === 'table' ? ' active' : ''}`}
+            aria-pressed={view === 'table'} onClick={() => setView('table')}>表格</button>
+          <button type="button" className={`tab-btn${view === 'swimlane' ? ' active' : ''}`}
             aria-pressed={view === 'swimlane'} onClick={() => setView('swimlane')}>泳道</button>
         </div>
-        <button
-          className="btn btn-primary btn-sm"
-          onClick={() => setShowCreate((v) => !v)}
-          aria-expanded={showCreate}
-        >
-          <Plus size={13} style={{ marginRight: 4 }} />新建任务
-        </button>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+          <button
+            className="btn btn-sm"
+            onClick={refreshCurrentView}
+            disabled={listLikeView ? listLoading : view === 'swimlane' ? swimlaneLoading : boardLoading}
+          >
+            <RefreshCw size={13} style={{ marginRight: 4 }} />刷新
+          </button>
+          <a href="/task-statuses" className="btn btn-sm" style={{ textDecoration: 'none' }}>任务状态</a>
+          <button
+            className="btn btn-primary btn-sm"
+            onClick={() => setShowCreate((v) => !v)}
+            aria-expanded={showCreate}
+          >
+            <Plus size={13} style={{ marginRight: 4 }} />新建任务
+          </button>
+        </div>
       </header>
 
       <BoardFilters value={filters} onChange={setFilters} total={filteredTotal} directory={directory} projects={projects} view={view} workspaceId={workspaceId}
@@ -1805,11 +1806,13 @@ export default function Tasks({ onOpenTask = () => {}, workspaceId = null }: {
                 if (boardDropTargetKey !== group.key) setBoardDropTargetKey(group.key);
               }
             }} onDrop={(event) => { void dropBoardTask(event, group); }}>
-            <h3 style={{ fontSize: 12, color: 'var(--text-secondary)', margin: '0 0 2px', display: 'flex', alignItems: 'center', gap: 4, ...statusStyle(group.status || '') }}>
-              {group.status === 'done' ? <CheckCircle2 size={13} /> : group.status === 'in_progress' ? <Clock size={13} />
-                : <Circle size={13} style={group.kind === 'label' && group.color ? { color: group.color } : undefined} />}
-              {label}
-              <span style={{ color: 'var(--text-muted)' }}>({total})</span>
+            <h3 style={{ fontSize: 12.5, color: 'var(--text-secondary)', margin: '0 0 2px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, ...statusStyle(group.status || '') }}>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                <span className={`status-dot ${group.status === 'done' ? 'dot-success' : group.status === 'in_progress' ? 'dot-accent' : group.status === 'review' || group.status === 'in_review' ? 'dot-warning' : 'dot-muted'}`}
+                  style={group.kind === 'label' && group.color ? { background: group.color } : undefined} />
+                {label}
+              </span>
+              <span className="pill pill-neutral" style={{ fontSize: 11, padding: '1px 7px' }}>{total}</span>
             </h3>
             <div className="task-column-list">
               {(boardPages[group.key] || []).map((task) => <TaskCard key={task.id} task={task} selected={selectedIds.includes(task.id)} onSelect={(checked) => setSelectedIds((ids) => checked ? [...new Set([...ids, task.id])] : ids.filter((id) => id !== task.id))} onOpen={(selected) => onOpenTask(selected.id)} onChange={refreshCurrentView}

@@ -163,7 +163,7 @@ function CanvasInner({
   }, [onDrop, screenToFlowPosition]);
 
   return (
-    <div style={{ width: '100%', height: '100%', background: '#f4f6fa' }}
+    <div style={{ width: '100%', height: '100%', background: 'var(--bg-canvas, #efeee9)' }}
       onDragOverCapture={handleDragOver} onDropCapture={handleDrop}>
       <style>{`
         .scene-flow .react-flow__edgeupdater {
@@ -209,13 +209,13 @@ function CanvasInner({
         defaultEdgeOptions={{ type: 'sequential', animated: false }}
         proOptions={{ hideAttribution: true }}
       >
-        <Background color="#d8dee8" gap={24} size={1} />
-        <Controls style={{ background: 'var(--bg-card)', border: '1px solid var(--border)', borderRadius: 'var(--r-sm)' }} />
+        <Background color="#c8c5bc" gap={22} size={1.2} />
+        <Controls style={{ background: 'var(--bg-surface, #ffffff)', border: '1px solid var(--border)', borderRadius: 'var(--r-sm)' }} />
         <MiniMap
           nodeBorderRadius={4}
-          style={{ width: 160, height: 90, background: '#f5f7fb', border: '1px solid #b9c5d6', borderRadius: 8, boxShadow: '0 4px 18px rgba(17,32,55,0.18)' }}
-          nodeColor={(n) => n.type === 'startNode' ? '#28a36a' : n.type === 'endNode' ? '#e05f63' : '#3987f5'}
-          nodeStrokeColor="#ffffff" nodeStrokeWidth={2} maskColor="rgba(65,94,132,0.16)"
+          style={{ width: 160, height: 90, background: 'var(--bg-sidebar, #f9f8f5)', border: '1px solid var(--border)', borderRadius: 8, boxShadow: '0 4px 18px rgba(20,19,17,0.12)' }}
+          nodeColor={(n) => n.type === 'startNode' ? '#15803d' : n.type === 'endNode' ? '#b91c1c' : '#1d4ed8'}
+          nodeStrokeColor="#ffffff" nodeStrokeWidth={2} maskColor="rgba(20,19,17,0.08)"
         />
       </ReactFlow>
     </div>

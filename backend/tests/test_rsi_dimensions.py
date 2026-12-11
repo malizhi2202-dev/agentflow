@@ -142,10 +142,10 @@ class TestMemoryFields(_Base):
             self._promote(confidence=-0.1)
 
     def test_quarantine_sets_quarantine_until(self):
-        self._promote(source_ref="conversation:7")
-        n = rsi.quarantine_source(self.db, "conversation:7")
+        self._promote(source_ref="document:7")
+        n = rsi.quarantine_source(self.db, "document:7")
         self.assertEqual(n, 1)
-        row = self.db.query(Memory).filter(Memory.source_ref == "conversation:7").first()
+        row = self.db.query(Memory).filter(Memory.source_ref == "document:7").first()
         self.assertEqual(row.status, "quarantined")
         self.assertIsNotNone(row.quarantine_until)  # 静置期落时间列，不再只是布尔态
 
@@ -157,7 +157,7 @@ class TestMemoryFields(_Base):
         # 约束存在性：写入一个不存在的来源 id 必须被 DB 层拒绝
         from sqlalchemy.exc import IntegrityError
         with self.assertRaises(IntegrityError):
-            self._promote(source_conversation_id=999999)
+            self.db.add(Memory(source_conversation_id=999999))
             self.db.commit()
         self.db.rollback()
 
@@ -171,7 +171,10 @@ class TestMemoryFields(_Base):
         conv = Conversation(agent_id=agent.id, owner_id="admin", title="t")
         self.db.add(conv)
         self.db.commit()
-        out = self._promote(source_conversation_id=conv.id)
+        from models.workspace import WorkspaceMember
+        self.db.add(WorkspaceMember(workspace_id=1, user_id="admin", role="member"))
+        self.db.commit()
+        out = self._promote(owner_id="admin", source_conversation_id=conv.id)
         self.assertEqual(out["memory"]["source_conversation_id"], conv.id)
 
 

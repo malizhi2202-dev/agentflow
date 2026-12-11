@@ -1,35 +1,35 @@
 /* ═══════════════════════════════════════════════════════════════════
-   AgentFlow v1.1 · Warm Alabaster Notion × 飞书高对比协作主题
-   严格对齐 .specs/ui-redesign-tri-platform/DESIGN-SYSTEM.md §2
+   AgentFlow · 全站统一冷白协作主题
+   共享颜色只在此定义，页面样式不再覆盖主题变量
    WCAG AA/AAA 高对比度 + 旧版 CSS 变量全量平滑映射
    ═══════════════════════════════════════════════════════════════════ */
 
 :root {
-  /* ── v1.1 核心暖白背景层次 ── */
-  --bg-canvas:      #efeee9;
-  --bg-sidebar:     #f9f8f5;
+  /* ── 全站背景层次 ── */
+  --bg-canvas:      #ffffff;
+  --bg-sidebar:     #f5f7fb;
   --bg-surface:     #ffffff;
-  --bg-hover:       #e7e4dc;
-  --bg-selected:    #e5eeff;
-  --bg-subtle:      #f4f3ee;
+  --bg-hover:       #edf2fa;
+  --bg-selected:    #e8eeff;
+  --bg-subtle:      #f6f8fb;
 
   /* ── v1.1 高对比度文字层次 ── */
-  --text-primary:   #141311;
-  --text-secondary: #3a3833;
-  --text-muted:     #59564e;
-  --text-subtle:    #6e6a61;
+  --text-primary:   #172033;
+  --text-secondary: #525d70;
+  --text-muted:     #627087;
+  --text-subtle:    #68758a;
 
   /* ── v1.1 边框层次 ── */
-  --border-subtle:  #e4e1d8;
-  --border-default: #d2cec3;
-  --border-strong:  #b4aea0;
-  --border-input:   #c5c0b4;
+  --border-subtle:  #e9edf3;
+  --border-default: #dce2ec;
+  --border-strong:  #aab6c8;
+  --border-input:   #b8c4d6;
 
   /* ── v1.1 品牌与语义色（WCAG AA ≥ 5.9:1） ── */
-  --accent:         #1d4ed8;
+  --accent:         #315cfd;
   --accent-hover:   #1e40af;
-  --accent-soft:    #e5eeff;
-  --accent-border:  #a8c5ff;
+  --accent-soft:    #edf2ff;
+  --accent-border:  #cbd7ff;
   --ai-accent:      #5b21b6;
   --ai-soft:        #efeafe;
   --ai-border:      #c7b5fc;
@@ -146,6 +146,136 @@ html, body {
   line-height: 1.55;
   -webkit-font-smoothing: antialiased;
 }
+
+#root {
+  width: 100vw;
+  height: 100vh;
+}
+
+::selection {
+  background: var(--accent-soft);
+}
+
+/* ── 动画 ── */
+@keyframes pulse-red { 0%,100%{box-shadow:0 0 0 0 rgba(185,28,46,0.28)} 50%{box-shadow:0 0 0 6px rgba(185,28,46,0)} }
+@keyframes spin { to{transform:rotate(360deg)} }
+@keyframes slide-in { from{opacity:0;transform:translateY(-4px)} to{opacity:1;transform:translateY(0)} }
+@keyframes dash-flow { to{stroke-dashoffset:-24} }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0ms !important; transition-duration: 0ms !important; }
+}
+
+/* ── 基础表单控件（对齐原型 .input）── */
+input, select, textarea {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-input);
+  border-radius: var(--r-sm);
+  color: var(--text-primary);
+  font-family: var(--font);
+  font-size: 13px;
+  padding: 6px 10px;
+  outline: none;
+  transition: border-color var(--fast) var(--ease), box-shadow var(--fast) var(--ease);
+}
+input:focus, select:focus, textarea:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(29, 78, 216, 0.14);
+}
+input::placeholder, textarea::placeholder { color: var(--text-muted); }
+select { cursor: pointer; }
+
+/* ── 标签徽章（对齐原型 .pill）── */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+.badge-blue { background: var(--accent-soft); color: var(--accent); }
+.badge-green { background: var(--success-bg); color: var(--success); }
+.badge-red { background: var(--danger-bg); color: var(--danger); }
+.badge-orange { background: var(--warning-bg); color: var(--warning); }
+.badge-purple { background: var(--ai-soft); color: var(--ai-accent); }
+
+/* ── 状态点 ── */
+.dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; flex-shrink: 0; }
+.dot-green { background: var(--success); }
+.dot-red { background: var(--danger); }
+.dot-orange { background: var(--warning); }
+.dot-blue { background: var(--accent); }
+.dot-gray { background: var(--text-subtle); }
+
+/* ── 卡片与统计卡（对齐原型 .card）── */
+.card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-default);
+  border-radius: var(--r-md);
+  padding: var(--s4);
+  box-shadow: var(--shadow-xs);
+  transition: background var(--fast) var(--ease), border-color var(--fast) var(--ease);
+}
+.card:hover { border-color: var(--border-strong); }
+.card-clickable { cursor: pointer; }
+.card-clickable:hover { background: var(--bg-subtle); }
+
+.progress { height: 5px; background: var(--bg-hover); border-radius: 999px; overflow: hidden; }
+.progress-fill { height: 100%; border-radius: 999px; background: var(--accent); transition: width 0.3s var(--ease); }
+
+.stat,
+.control-metric-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-default);
+  border-radius: var(--r-md);
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  box-shadow: var(--shadow-xs);
+}
+.stat-value { font-size: 24px; font-weight: 700; line-height: 1.15; font-family: var(--font-mono); color: var(--text-primary); }
+.stat-label { font-size: 11.5px; color: var(--text-muted); font-weight: 500; }
+.stat-sub { font-size: 11px; color: var(--text-muted); font-family: var(--font-mono); }
+
+/* ── 标签页栏（对齐原型 .underline-tabs / .utab）── */
+.tab-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  border-bottom: 1px solid var(--border-default);
+  margin-bottom: var(--s4);
+  flex-shrink: 0;
+}
+.tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: color var(--fast) var(--ease), background var(--fast) var(--ease), border-color var(--fast) var(--ease);
+  margin-bottom: -1px;
+}
+.tab:hover { color: var(--text-primary); background: var(--bg-hover); border-radius: 7px 7px 0 0; }
+.tab.active {
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+  font-weight: 600;
+}
+.tab-bar.sub { margin-bottom: var(--s3); }
+.tab-bar.sub .tab { padding: 5px 11px; font-size: 12px; }
 
 /* ── §10 极简文案与防大段文字工具类 ── */
 .cell-clamp,

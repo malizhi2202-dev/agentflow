@@ -74,12 +74,17 @@ class GroupOpenAIResponsesTests(AuthHarness, unittest.TestCase):
         seen = []
         def handler(request):
             seen.append(request)
-            return httpx.Response(200, json={'status': 'completed', 'output': [
+            return httpx.Response(200, json={'status': 'completed', 'model': 'actual-model-v2',
+                'usage': {'input_tokens': 4, 'output_tokens': 2}, 'output': [
                 {'type': 'message', 'role': 'assistant', 'content': [
                     {'type': 'output_text', 'text': 'One brief plan.'}]}]})
         with self._http_fixture(handler):
             answer = execute_group_response(self.Session, run_id)
         self.assertEqual(answer, 'One brief plan.')
+        from models.metrics import SessionMetric
+        metric = self.db.query(SessionMetric).filter_by(event_kind='model').one()
+        self.assertEqual((metric.model_name, metric.total_tokens, metric.conversation_id),
+                         ('actual-model-v2', 6, self.gid))
         self.assertEqual(len(seen), 1)
         req = seen[0]
         self.assertEqual(str(req.url), 'https://api.openai.com/v1/responses')
@@ -96,12 +101,23 @@ class GroupOpenAIResponsesTests(AuthHarness, unittest.TestCase):
         run = self.db.get(ChatRun, run_id)
         self.assertEqual(validate_before_publication(self.db, run_id, run.scope_hash)['run_id'], run_id)
 
-    def test_no_connection_never_falls_back_to_cli(self):
+    def test_authorized_shared_codex_uses_cli_without_private_connection(self):
         run_id = self._run()
-        with self._http_fixture(lambda request: self.fail('HTTP must not be called')):
-            with self.assertRaises(HTTPException) as caught:
-                execute_group_response(self.Session, run_id)
-        self.assertEqual(caught.exception.status_code, 409)
+        with self._http_fixture(lambda request: self.fail('HTTP must not be called')), \
+                patch('services.cli_provider.CliProvider.chat', autospec=True, return_value=('shared reply', {})) as chat:
+            self.assertEqual(execute_group_response(self.Session, run_id), 'shared reply')
+        chat.assert_called_once()
+        self.assertTrue(chat.call_args.args[0].inference_only)
+
+    def test_codex_group_can_complete_more_than_seven_bounded_actions(self):
+        run_id = self._run()
+        replies = [(' {"tool_call":{"name":"get_task","arguments":{"task_id":1}}}', {})] * 8 + [('验收收尾完成。', {})]
+        with patch('services.cli_provider.CliProvider.chat', side_effect=replies), \
+                patch('services.group_action_tools.catalog_for_run', return_value=[{'name':'get_task'}]), \
+                patch('services.group_action_tools.execute_for_run', return_value={'task':{'id':1}}) as execute:
+            answer = execute_group_response(self.Session, run_id)
+        self.assertIn('验收收尾完成。', answer)
+        self.assertEqual(execute.call_count, 8)
 
     def test_mention_autocreates_once_without_model_and_human_mention_does_not_dispatch(self):
         from models.chat_event import ChatEvent
@@ -109,14 +125,14 @@ class GroupOpenAIResponsesTests(AuthHarness, unittest.TestCase):
         from models.conversation_member import ConversationMember
         run_id = self._run()
         run = self.db.get(ChatRun, run_id)
-        self.assertEqual(run.status, 'blocked')
+        self.assertEqual(run.status, 'queued')
         self.assertEqual(run.execution_scope_json['model'], None)
         self.db.rollback()
         replay = self.bob.post(f'/api/chat/groups/{self.gid}/messages', json={
             'content': 'Write one brief plan', 'client_message_id': 'source',
             'mentions': [self.target]})
         self.assertEqual(replay.status_code, 200, replay.text)
-        self.assertEqual(replay.json()['request']['nodes'][0]['reason_code'], 'model_connection_required')
+        self.assertEqual(replay.json()['request']['nodes'][0]['status'], 'queued')
         human = self.db.query(ConversationMember).filter_by(conversation_id=self.gid,
             member_kind='user', user_id='bob').one()
         self.db.rollback()
@@ -128,6 +144,23 @@ class GroupOpenAIResponsesTests(AuthHarness, unittest.TestCase):
         self.assertEqual(self.db.query(GroupRequest).count(), 1)
         self.assertEqual(self.db.query(ChatRun).count(), 1)
         self.assertEqual(self.db.query(ChatEvent).filter_by(event_type='request.created').count(), 1)
+
+    def test_codex_budget_reserves_final_evidence_handoff_without_extra_action(self):
+        run_id = self._run()
+        calls = []
+        def chat(messages, *args, **kwargs):
+            calls.append(len(calls))
+            if len(calls) == 25:
+                self.assertIn('本轮工具预算已用完', messages[-1]['content'])
+                self.assertTrue(any('仅剩6次' in row['content'] for row in messages))
+                return ('已核验真实来源；尚未执行状态收尾，保留为后续动作。', {'input_tokens':1,'output_tokens':1})
+            return ('{"tool_call":{"name":"get_task","arguments":{"task_id":1}}}', {'input_tokens':1,'output_tokens':1})
+        with patch('services.cli_provider.CliProvider.chat', side_effect=chat), \
+                patch('services.group_action_tools.catalog_for_run', return_value=[{'name':'get_task'}]), \
+                patch('services.group_action_tools.execute_for_run', return_value={'task':{'id':1}}) as execute:
+            answer = execute_group_response(self.Session, run_id)
+        self.assertIn('尚未执行状态收尾', answer)
+        self.assertEqual(execute.call_count, 24)
 
     def test_attachment_mention_records_blocked_material_without_text_only_execution(self):
         from models.group_request import GroupRequest
@@ -144,11 +177,14 @@ class GroupOpenAIResponsesTests(AuthHarness, unittest.TestCase):
         self.assertEqual(request['nodes'][0]['reason_code'], 'attachment_parse_required')
         self.assertEqual(self.db.get(GroupRequest, request['id']).status, 'awaiting_material')
         self.db.rollback()
-        with self._http_fixture(lambda request: self.fail('no model grant may call the model')):
+        with self._http_fixture(lambda request: self.fail('material must not call the model')), \
+                patch('services.cli_provider.CliProvider.chat') as chat:
             self.assertTrue(consume_one_queued_group(self.Session))
+        chat.assert_not_called()
         self.db.expire_all()
         prepared = self.db.get(GroupRequest, request['id'])
-        self.assertEqual(prepared.status, 'awaiting_runtime')
+        self.assertIn('materials', prepared.route_json, prepared.route_json)
+        self.assertEqual(prepared.status, 'queued')
         self.assertEqual(prepared.route_json['materials'][0]['coverage'], 'text_only')
 
     def test_suggest_explicit_agent_waits_for_confirmation_without_model_call(self):
@@ -200,11 +236,15 @@ class GroupOpenAIResponsesTests(AuthHarness, unittest.TestCase):
     def test_error_is_redacted_and_revocation_during_http_blocks_result(self):
         connection = self._connection_and_grant()
         run_id = self._run()
+        self.db.get(ChatRun,run_id).attempts=1  # Match first worker admission before exercising its retry.
+        self.db.commit()
         with self._http_fixture(lambda request: httpx.Response(401, text='PRIVATE upstream detail fixture-secret')):
             with self.assertRaises(HTTPException) as caught:
                 execute_group_response(self.Session, run_id)
         self.assertEqual(caught.exception.status_code, 502)
         self.assertNotIn('PRIVATE', caught.exception.detail)
+        self.db.get(ChatRun,run_id).attempts+=1  # An explicit retry has a new billable attempt identity.
+        self.db.commit()
         def handler(request):
             self.assertEqual(self.alice.delete(f'/api/group-model-connections/{connection["id"]}').status_code, 204)
             return httpx.Response(200, json={'status': 'completed', 'output': [

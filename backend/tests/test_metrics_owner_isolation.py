@@ -68,6 +68,8 @@ class MetricsOwnerIsolationTests(AuthHarness, unittest.TestCase):
         self.assertEqual(response.status_code, 200, response.text)
         self.assertEqual(response.json()["total_tokens"], 7)
         self.assertEqual(response.json()["total_sessions"], 1)
+        self.assertEqual(response.json()["models"], [{"name": "local", "tokens": 7,
+            "calls": 1, "total_ms": 0}])
 
         sessions = self.client("alice").get("/api/metrics/sessions?minutes=60")
         self.assertEqual(sessions.status_code, 200, sessions.text)
@@ -100,6 +102,33 @@ class MetricsOwnerIsolationTests(AuthHarness, unittest.TestCase):
             f"/api/metrics/entity/agent/{self.bob_agent_id}/breakdown?minutes=60",
         )
         self.assertEqual(detail.status_code, 404, detail.text)
+
+    def test_agent_breakdown_groups_by_agent_identity_including_no_tool(self):
+        for tool, tokens in [("read", 3), ("", 5)]:
+            self.db.add(SessionMetric(session_id="additional-" + tool,
+                entity_type="agent", entity_id=self.alice_agent_id, owner_id="alice",
+                model_name="local", total_tokens=tokens, tool_name=tool, timestamp=utcnow()))
+        self.db.commit()
+        response = self.client("alice").get("/api/metrics/entity-breakdown")
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json()["agents"], [{"id": self.alice_agent_id,
+            "name": "Alice agent", "tokens": 15, "calls": 3, "total_ms": 0}])
+
+    def test_sessions_pagination_reports_filtered_total_and_stable_pages(self):
+        for index in range(3):
+            self.db.add(SessionMetric(session_id=f"page-{index}", entity_type="agent",
+                entity_id=self.alice_agent_id, owner_id="alice", model_name="local",
+                total_tokens=index, timestamp=utcnow()))
+        self.db.commit()
+        client = self.client("alice")
+        first = client.get("/api/metrics/sessions?limit=2&offset=0").json()
+        second = client.get("/api/metrics/sessions?limit=2&offset=2").json()
+        self.assertEqual(first["total"], 4)
+        self.assertEqual(second["total"], 4)
+        self.assertEqual(len(second["sessions"]), 2)
+        self.assertFalse({s["id"] for s in first["sessions"]} &
+                         {s["id"] for s in second["sessions"]})
+        self.assertEqual(client.get("/api/metrics/sessions?offset=-1").status_code, 422)
 
     def test_public_foreign_agent_does_not_expose_owner_usage_counters(self):
         agent = self.db.query(Agent).filter_by(id=self.bob_agent_id).one()
@@ -155,7 +184,7 @@ class MetricsOwnerIsolationTests(AuthHarness, unittest.TestCase):
         self.assertIn(project.id, [row["id"] for row in selected_ranking.json()])
         selected_breakdown = client.get("/api/metrics/entity-breakdown", headers=selected)
         self.assertEqual(selected_breakdown.status_code, 200, selected_breakdown.text)
-        self.assertIn("Second workspace private project",
+        self.assertIn("Second workspace metrics",
                       str(selected_breakdown.json()["projects"]))
 
     def test_global_metrics_remain_admin_only(self):

@@ -25,6 +25,9 @@ import uuid
 
 ANSI_RE = re.compile(r"\x1b\[[0-9;]*[mK]")
 MAX_OUTPUT_BYTES = 1_000_000
+# JSON-RPC envelopes can repeat tool receipts and full turn metadata. This is
+# transport framing, independent of rendered output and execution Token limits.
+MAX_PROTOCOL_FRAME_BYTES = 8_000_000
 MAX_EVENT_TEXT_BYTES = 24 * 1024
 HEARTBEAT_SECONDS = 8
 MAX_HEARTBEAT_OUTAGE = 24
@@ -222,6 +225,13 @@ class ScopedRuntimeProcess:
 
 def _spawn_runtime_process(argv: list[str], spawn_options: dict, *, popen=subprocess.Popen):
     """Launch one CLI in a per-run systemd cgroup and preserve its exact child env."""
+    if os.name == 'nt':
+        import importlib.util
+        helper = Path(__file__).resolve().with_name('windows_runtime_process.py')
+        spec = importlib.util.spec_from_file_location('agentflow_windows_job', helper)
+        job_module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(job_module)
+        return job_module.spawn(argv, spawn_options, ScopedRuntimeProcess, popen)
     systemd_run, systemctl, manager_env = _systemd_user_scope_backend()
     unit = f"agentflow-runtime-{uuid.uuid4().hex}.scope"
     runtime_env = dict(spawn_options.get("env") or os.environ)
@@ -358,8 +368,10 @@ class CodexAppServer:
     def __init__(self, binary: str, cwd: str, env: dict, *, popen=subprocess.Popen,
                  thread_id: str | None = None, pass_fds: tuple[int, ...] = (),
                  dynamic_tools: list[dict] | None = None, model_name: str = "",
-                 thinking_level: str = "", service_tier: str = ""):
+                 thinking_level: str = "", service_tier: str = "", on_tick=None, usage_total=None,
+                 budget_options=None, budget_capabilities=None, launch_prefix=None):
         self._next_id = 0
+        self._on_tick = on_tick
         self._buffer = b""
         self._notifications: list[dict] = []
         spawn_options = {"cwd": cwd, "env": env, "stdin": subprocess.PIPE,
@@ -367,10 +379,14 @@ class CodexAppServer:
                          "bufsize": 0, "start_new_session": True}
         if os.name != "nt" and pass_fds:
             spawn_options["pass_fds"] = pass_fds
-        self.proc = _spawn_runtime_process([binary, "app-server"], spawn_options, popen=popen)
+        self.budget_capabilities=budget_capabilities or []
+        self.budget_policy={}
+        self.proc = _spawn_runtime_process([*(launch_prefix or [binary]), *(budget_options or []), "app-server"], spawn_options, popen=popen)
         self.thread_id = thread_id
         self.cwd = cwd
         self.model_name = model_name
+        self.reported_model = None
+        self.reported_provider = None
         self.thinking_level = thinking_level
         self.service_tier = service_tier
         self.dynamic_tools = dynamic_tools or []
@@ -409,6 +425,12 @@ class CodexAppServer:
             if not isinstance(record, dict) or not isinstance(record.get("id"), str):
                 raise RuntimeError("Codex app-server 未返回 thread id")
             self.thread_id = record["id"]
+            self._usage_total = (dict(usage_total) if isinstance(usage_total, dict) else None) if method == 'thread/resume' else {}
+            for field, attribute in (('model', 'reported_model'), ('modelProvider', 'reported_provider')):
+                value = thread.get(field)
+                if isinstance(value, str) and re.fullmatch(r'[A-Za-z0-9_.:/-]{1,128}', value):
+                    setattr(self, attribute, value)
+            self._on_tick = None
         except Exception:
             self.close()
             raise
@@ -427,6 +449,8 @@ class CodexAppServer:
         while True:
             newline = self._buffer.find(b"\n")
             if newline >= 0:
+                if newline > MAX_PROTOCOL_FRAME_BYTES:
+                    raise RuntimeError('Codex app-server protocol frame exceeds 8 MB')
                 line, self._buffer = self._buffer[:newline], self._buffer[newline + 1:]
                 if not line.strip():
                     continue
@@ -439,22 +463,42 @@ class CodexAppServer:
                 return None
             if self.proc.poll() is not None:
                 raise RuntimeError(f"Codex app-server 已退出（{self.proc.returncode}）")
-            ready, _, _ = select.select([self.proc.stdout], [], [], remaining)
-            if not ready:
-                return None
-            chunk = os.read(self.proc.stdout.fileno(), 65536)
+            if os.name == 'nt':
+                import ctypes
+                from ctypes import wintypes
+                import msvcrt
+                available = wintypes.DWORD()
+                peek = ctypes.WinDLL('kernel32', use_last_error=True).PeekNamedPipe
+                peek.argtypes = [wintypes.HANDLE, ctypes.c_void_p, wintypes.DWORD,
+                    ctypes.c_void_p, ctypes.POINTER(wintypes.DWORD), ctypes.c_void_p]
+                handle = msvcrt.get_osfhandle(self.proc.stdout.fileno())
+                if not peek(handle, None, 0, None, ctypes.byref(available), None):
+                    raise ctypes.WinError(ctypes.get_last_error())
+                if not available.value:
+                    time.sleep(min(.01, remaining))
+                    continue
+                chunk = os.read(self.proc.stdout.fileno(), min(available.value, 65536))
+            else:
+                ready, _, _ = select.select([self.proc.stdout], [], [], remaining)
+                if not ready:
+                    return None
+                chunk = os.read(self.proc.stdout.fileno(), 65536)
             if not chunk:
                 raise RuntimeError("Codex app-server 已关闭输出流")
             self._buffer += chunk
-            if len(self._buffer) > MAX_OUTPUT_BYTES:
-                raise RuntimeError("Codex app-server 单次协议缓冲超过 1 MB")
+            newline=self._buffer.find(b'\n')
+            if (newline < 0 and len(self._buffer) > MAX_PROTOCOL_FRAME_BYTES) or newline > MAX_PROTOCOL_FRAME_BYTES:
+                raise RuntimeError('Codex app-server protocol frame exceeds 8 MB')
 
     def request(self, method: str, params: dict, *, timeout: float = 20) -> dict:
         request = self.make_request(method, params)
         self.proc.stdin.write((json.dumps(request, ensure_ascii=False) + "\n").encode())
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
-            message = self._read_message(max(0.05, deadline - time.monotonic()))
+            tick = getattr(self, '_on_tick', None)
+            if tick and tick():
+                raise RuntimeError('Codex app-server 初始化已取消')
+            message = self._read_message(min(0.5, max(0.05, deadline - time.monotonic())))
             if message is None:
                 continue
             if message.get("id") == request["id"]:
@@ -470,6 +514,8 @@ class CodexAppServer:
         raise RuntimeError(f"Codex app-server {method} 响应超时")
 
     def run_turn(self, prompt: str, on_text, on_tick, on_tool_call=None) -> tuple[str, str, dict[str, int]]:
+        command_succeeded = False
+        transport_failed = False
         params = {"threadId": self.thread_id, "cwd": self.cwd,
                   "approvalPolicy": "never",
                   "sandboxPolicy": {"type": "workspaceWrite", "writableRoots": [self.cwd],
@@ -487,11 +533,17 @@ class CodexAppServer:
         output: list[str] = []
         output_bytes = 0
         usage: dict[str, int] = {}
+        previous_usage = getattr(self, '_usage_total', {})
+        usage_baseline = dict(previous_usage) if isinstance(previous_usage, dict) else None
         interrupt_sent = False
+        budget_steered = False
         interrupt_deadline: float | None = None
         status = "unknown"
         while True:
-            if on_tick() and not interrupt_sent:
+            budget_stop=getattr(self,'budget_policy',{}).get('action')=='stop'
+            if (on_tick() or budget_stop) and not interrupt_sent:
+                if budget_stop:
+                    self.budget_paused=True
                 self._next_id += 1
                 interrupt_request = {"jsonrpc": "2.0", "id": self._next_id,
                                      "method": "turn/interrupt",
@@ -508,6 +560,19 @@ class CodexAppServer:
                     return "".join(output).strip(), "interrupted", usage
                 continue
             parsed = codex_app_server_message(message)
+            if 'runtime provisioning service is unavailable' in json.dumps(message, ensure_ascii=False):
+                transport_failed = True
+            if message.get('method') == 'item/completed':
+                item = (message.get('params') or {}).get('item') or {}
+                if item.get('type') == 'commandExecution':
+                    if item.get('exitCode') == 0:
+                        command_succeeded = True
+                        callback=getattr(self,'on_progress',None)
+                        if callback:
+                            callback(hashlib.sha256(json.dumps({k:item.get(k) for k in ('command','exitCode','aggregatedOutput')},sort_keys=True,default=str).encode()).hexdigest())
+                    detail = str(item.get('aggregatedOutput') or '')
+                    if 'runtime provisioning service is unavailable' in detail:
+                        transport_failed = True
             if parsed and parsed[0] == "delta":
                 output_bytes += len(parsed[1].encode("utf-8"))
                 if output_bytes > MAX_OUTPUT_BYTES:
@@ -516,16 +581,45 @@ class CodexAppServer:
                 on_text(parsed[1])
             elif parsed and parsed[0] == "completed":
                 status = parsed[1]
+                if transport_failed and not command_succeeded:
+                    status = 'failed'
                 return "".join(output).strip(), status, usage
             elif message.get("method") == "thread/tokenUsage/updated":
-                data = message.get("params", {}).get("tokenUsage", {}).get("last", {})
+                # `last` describes only the latest model response, not all
+                # native tool/model steps in this task turn. Thread totals are
+                # cumulative: subtract the previous turn rather than summing
+                # them again when a JSON-tool fallback starts another turn.
+                data = message.get("params", {}).get("tokenUsage", {}).get("total")
                 if isinstance(data, dict):
+                    totals = {}
                     for source, target in (("inputTokens", "input_tokens"),
                                            ("outputTokens", "output_tokens"),
                                            ("cachedInputTokens", "cache_read_tokens")):
                         value = data.get(source)
                         if type(value) is int and value >= 0:
-                            usage[target] = min(value, 10**12)
+                            totals[target] = value
+                            baseline = (usage_baseline.get(target, 0 if not usage_baseline else None)
+                                        if usage_baseline is not None else None)
+                            if baseline is not None and value >= baseline:
+                                usage[target] = min(value - baseline, 10**12)
+                            else:
+                                usage.pop(target, None)
+                    if totals:
+                        self._usage_total = totals
+                    callback=getattr(self,'on_usage',None)
+                    if callback and usage:
+                        callback(dict(usage))
+                    if (getattr(self,'budget_policy',{}).get('action')=='checkpoint' and not budget_steered
+                            and 'steer_rpc' in getattr(self,'budget_capabilities',[])):
+                        self.proc.stdin.write((json.dumps(self.make_request('turn/steer',{
+                            'threadId':self.thread_id,'expectedTurnId':turn_id,
+                            'input':[{'type':'text','text':'平台执行预算进入收尾阶段。请保存已有代码与可核验证据，简要交接目标、已完成/未完成事项和下一步；不要新增工作或假报完成，随后结束本轮以便检查点续执行。'}]
+                        }),ensure_ascii=False)+'\n').encode())
+                        budget_steered=True
+                        self.budget_paused=True
+                else:
+                    self._usage_total = None
+                    usage.clear()
             elif message.get("method") == "item/tool/call":
                 request_id = message.get("id")
                 params = message.get("params")
@@ -586,6 +680,11 @@ def codex_session_path(claim: dict, env: dict | None = None,
     identity = (executor_id, task.get("id"), caller.get("id"), agent.get("id"))
     if any(value is None for value in identity):
         return None
+    epoch=claim.get('context_epoch')
+    if epoch is not None:
+        if not isinstance(epoch,str) or not epoch or len(epoch)>80 or epoch!=claim.get('run_id'):
+            raise ValueError('执行上下文代际无效')
+        identity=(*identity,epoch)
     import hashlib
     key = hashlib.sha256("/".join(map(str, identity)).encode()).hexdigest()
     source = os.environ if env is None else env
@@ -604,7 +703,7 @@ def codex_tool_signature(tools: list[dict] | None) -> str:
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
-def load_codex_thread(path: Path | None, tool_signature: str | None = None) -> str | None:
+def load_codex_thread(path: Path | None, tool_signature: str | None = None, *, require_usage_checkpoint=False) -> str | None:
     if path is None:
         return None
     try:
@@ -614,13 +713,32 @@ def load_codex_thread(path: Path | None, tool_signature: str | None = None) -> s
         thread = data.get("thread_id")
         if tool_signature is not None and data.get("tool_signature") != tool_signature:
             return None
+        if require_usage_checkpoint and load_codex_usage(path, tool_signature) is None:
+            return None
         return thread if isinstance(thread, str) and 0 < len(thread) <= 200 else None
     except (OSError, ValueError):
         return None
 
 
+def load_codex_usage(path: Path | None, tool_signature: str | None = None):
+    if path is None:
+        return None
+    try:
+        data = json.loads(path.read_text(encoding='utf-8'))
+        if tool_signature is not None and data.get('tool_signature') != tool_signature:
+            return None
+        totals = data.get('usage_total')
+        if not isinstance(totals, dict) or not all(type(totals.get(key)) is int and totals[key] >= 0
+                for key in ('input_tokens', 'output_tokens')):
+            return None
+        return {key: value for key, value in totals.items() if key in
+            ('input_tokens', 'output_tokens', 'cache_read_tokens') and type(value) is int and 0 <= value <= 10**18}
+    except (OSError, ValueError, AttributeError):
+        return None
+
+
 def save_codex_thread(path: Path | None, thread_id: str,
-                      tool_signature: str | None = None) -> None:
+                      tool_signature: str | None = None, *, usage_total=None) -> None:
     if path is None or not isinstance(thread_id, str) or not thread_id:
         return
     temp = path.with_suffix(".tmp")
@@ -630,6 +748,8 @@ def save_codex_thread(path: Path | None, thread_id: str,
             data = {"thread_id": thread_id}
             if tool_signature is not None:
                 data["tool_signature"] = tool_signature
+            if isinstance(usage_total, dict):
+                data['usage_total'] = usage_total
             json.dump(data, stream)
             stream.flush()
             os.fsync(stream.fileno())
@@ -808,6 +928,12 @@ def build_child_env(runtime: str, env: dict | None = None, custom_env=None) -> d
     """Keep runtime permissions anchored to the per-run checkout."""
     source = os.environ if env is None else env
     child = dict(source, NO_COLOR="1", TERM="dumb")
+    for key in ('CODEX_APP_RUNTIME_CLI_PATH', 'CODEX_APP_TOOLS_PIPE_PATH',
+                'CODEX_INTERNAL_ORIGINATOR_OVERRIDE', 'CODEX_SESSION_ID',
+                'CODEX_THREAD_ID', 'CODEX_TOOL_CALL_ID',
+                'CODEX_WINDOWS_REGISTERED_CORE', 'CODEX_WINDOWS_SANDBOX_PACKAGE_FAMILY',
+                'CODEX_PERMISSION_PROFILE', 'CODEX_TECTONIC_PATH', 'CODEX_SHELL'):
+        child.pop(key, None)
     # Durable daemon credentials are never inherited by model/runtime children.
     for key in ("AF_EXECUTOR_ID", "AF_EXECUTOR_TOKEN", "AF_DAEMON_TOKEN", "AF_PAT_TOKEN"):
         child.pop(key, None)
@@ -858,6 +984,10 @@ def parse_codex_output(stdout: str) -> tuple[str, dict[str, int]]:
 
 
 def post_json(api: str, path: str, payload: dict | None, headers: dict, timeout: int = 10) -> dict:
+    if (path.endswith('/tools') and isinstance(payload, dict)
+            and payload.get('name') == 'project_runtime'
+            and (payload.get('arguments') or {}).get('action') == 'repair_permissions'):
+        timeout = max(timeout, 180)  # verified byte-preserving workspace recovery
     data = None if payload is None else json.dumps(payload, ensure_ascii=False).encode("utf-8")
     request_headers = {"Accept": "application/json", **headers}
     if data is not None:
@@ -984,7 +1114,7 @@ def run_dsh_tool_rounds(api: str, run_path: str, headers: dict, protocol,
                         initial_prompt: str, cwd: str, child_env: dict, popen,
                         task_workspace_lock=None, on_heartbeat=None, *,
                         model_name: str = "", custom_args=None,
-                        shutdown_requested=None) -> tuple[str, str, bool, dict[str, int]]:
+                        shutdown_requested=None, pass_fds=()) -> tuple[str, str, bool, dict[str, int]]:
     """Run DSh headless turns and round-trip strict AgentFlow tool requests."""
     prompt = initial_prompt
     history: list[dict] = []
@@ -1001,6 +1131,8 @@ def run_dsh_tool_rounds(api: str, run_path: str, headers: dict, protocol,
                          "stderr": None, "start_new_session": True}
         if os.name != "nt" and task_workspace_lock:
             spawn_options["pass_fds"] = task_workspace_lock.inherited_fds()
+        if os.name != "nt" and pass_fds:
+            spawn_options['pass_fds'] = tuple(dict.fromkeys((*spawn_options.get('pass_fds', ()), *pass_fds)))
         with tempfile.TemporaryFile() as stdout_file, tempfile.TemporaryFile() as stderr_file:
             spawn_options["stdout"], spawn_options["stderr"] = stdout_file, stderr_file
             proc = _spawn_runtime_process(argv, spawn_options, popen=popen)
@@ -1103,6 +1235,8 @@ def execute_claim(api: str, executor_id: str, executor_token: str, raw_claim: di
     headers = _run_headers(executor_id, executor_token, claim)
     run_path = "/api/executor/runs/" + urllib.parse.quote(claim["run_id"], safe="")
     sequence = 0
+    budget_policy=dict(claim.get('budget_policy') or {})
+    budget_paused=False
     sensitive_local_paths: list[str] = []
     sensitive_runtime_env = claim.get("agent", {}).get("custom_env") or {}
 
@@ -1120,7 +1254,9 @@ def execute_claim(api: str, executor_id: str, executor_token: str, raw_claim: di
                 saved_sequence = saved_event.get("sequence") if isinstance(saved_event, dict) else None
                 sequence = (saved_sequence if isinstance(saved_sequence, int)
                             and not isinstance(saved_sequence, bool) else next_sequence)
-                return
+                if isinstance(response,dict) and isinstance(response.get('budget_policy'),dict):
+                    budget_policy.update(response['budget_policy'])
+                return response
             except ExecutorProtocolError as exc:
                 # MCP tool calls append their own events on the server. A 409
                 # with the next expected sequence means this local counter is
@@ -1201,6 +1337,10 @@ def execute_claim(api: str, executor_id: str, executor_token: str, raw_claim: di
             task_workspace_lock.touch_manifest()
         if on_heartbeat:
             on_heartbeat()
+
+    def execution_lock_fds():
+        return tuple(fd for lock in (task_workspace_lock, local_directory_lock) if lock
+                     for fd in lock.inherited_fds())
 
     workspace_heartbeat_failed_at = None
 
@@ -1302,6 +1442,18 @@ def execute_claim(api: str, executor_id: str, executor_token: str, raw_claim: di
                         f"只在与任务相关的目录中修改：{repo_dirs}。"
                     )
                 if workspace_checkout.get("mode") == "in_place":
+                    write_scope=claim.get('execution_write_scope')
+                    if write_scope:
+                        config=claim.get('agent') or {}
+                        if (runtime!='codex' or config.get('custom_args')
+                                or (env or os.environ).get('AF_RUNTIME_CODEX_EXECUTION_MODE','app-server')!='app-server'):
+                            raise ExecutorProtocolError('当前入口不支持已声明的受限目录沙箱，拒绝扩大写入范围')
+                        from runtime_workspace import scoped_execution_directory
+                        project_cwd=cwd
+                        cwd=str(scoped_execution_directory(cwd,write_scope.get('subdirectory')))
+                        execution_prompt += ('\n\n平台强制写入边界：本次CLI当前目录和唯一项目写入根为 '+cwd+
+                            '。项目根为 '+project_cwd+'，其他项目目录仅可读取。代码、测试与本任务说明只能写在当前子目录；'
+                            '不要再次嵌套同名目录。需要扩大范围时保留进展、说明原因并结束本轮，重新准入后再执行。')
                     canonical_path = os.path.realpath(cwd)
                     if canonical_path not in sensitive_local_paths:
                         sensitive_local_paths.append(canonical_path)
@@ -1382,6 +1534,18 @@ def execute_claim(api: str, executor_id: str, executor_token: str, raw_claim: di
                 # no equivalent CLI argument channel, so never silently drop it.
                 mode = "exec"
             use_app_server = runtime == "codex" and mode == "app-server"
+            profile_spec=_validated_runtime_profile(runtime,agent_config.get('runtime_profile'))
+            launch_prefix=[argv[0],*(profile_spec['fixed_args'] if profile_spec else [])]
+            caps=[];budget_options=[]
+            if budget_policy and runtime=='codex':
+                import importlib.util
+                spec=importlib.util.spec_from_file_location('af_executor_budget_contract',Path(__file__).with_name('runtime_budget_contract.py'))
+                budget_contract=importlib.util.module_from_spec(spec);spec.loader.exec_module(budget_contract)
+                entrypoint='app-server' if use_app_server else 'exec'
+                caps=budget_contract.probe_capabilities(launch_prefix,'codex',entrypoint,env=child_env)
+                budget_options=budget_contract.cli_budget_args('codex',entrypoint,caps,budget_policy)
+                if not use_app_server:
+                    argv[len(launch_prefix):len(launch_prefix)]=budget_options
             if use_app_server:
                 session_path = codex_session_path(claim, env, executor_id)
                 tool_catalog = claim.get("tool_catalog") or []
@@ -1392,16 +1556,28 @@ def execute_claim(api: str, executor_id: str, executor_token: str, raw_claim: di
                                  if isinstance(row, dict) and isinstance(row.get("name"), str)
                                  and isinstance(row.get("parameters"), dict)]
                 tool_signature = codex_tool_signature(dynamic_tools) if dynamic_tools else None
+                startup_heartbeat_at = time.monotonic()
+                def keep_startup_alive():
+                    nonlocal startup_heartbeat_at
+                    if shutting_down():
+                        return True
+                    if time.monotonic() - startup_heartbeat_at < HEARTBEAT_SECONDS:
+                        return False
+                    state = protocol(api, run_path + '/heartbeat', None, headers)
+                    startup_heartbeat_at = time.monotonic()
+                    refresh_workspace_heartbeat()
+                    return bool(state.get('cancel_requested'))
                 app_server = CodexAppServer(argv[0], cwd, child_env, popen=popen,
-                                            thread_id=load_codex_thread(session_path, tool_signature),
-                                            pass_fds=(task_workspace_lock.inherited_fds()
-                                                      if task_workspace_lock else ()),
+                                            thread_id=load_codex_thread(session_path, tool_signature, require_usage_checkpoint=True),
+                                            usage_total=load_codex_usage(session_path, tool_signature),
+                                            pass_fds=execution_lock_fds(),
                                             dynamic_tools=dynamic_tools,
                                             model_name=model_name,
                                             thinking_level=thinking_level,
-                                            service_tier=service_tier)
+                                            service_tier=service_tier, on_tick=keep_startup_alive,
+                                            budget_options=budget_options,budget_capabilities=caps,launch_prefix=launch_prefix)
                 try:
-                    save_codex_thread(session_path, app_server.thread_id, tool_signature)
+                    save_codex_thread(session_path, app_server.thread_id, tool_signature, usage_total=getattr(app_server, '_usage_total', None))
                     event("started", {"text": "Codex app-server 会话已连接，开始执行任务"})
                     last_heartbeat = time.monotonic()
                     heartbeat_failed_at: float | None = None
@@ -1447,16 +1623,29 @@ def execute_claim(api: str, executor_id: str, executor_token: str, raw_claim: di
                         return result if isinstance(result, dict) else {"error": "AgentFlow 工具返回格式无效"}
 
                     tool_rounds = 0
-                    usage_totals = {"input_tokens": 0, "output_tokens": 0,
-                                    "cache_read_tokens": 0}
+                    usage_totals = {}
+                    def report_budget_usage(current):
+                        if all(type(current.get(k)) is int for k in ('input_tokens','output_tokens')):
+                            data={k:usage_totals.get(k,0)+current[k] for k in ('input_tokens','output_tokens')}
+                            fingerprint=getattr(app_server,'last_progress_fingerprint',None)
+                            if fingerprint:
+                                data['progress_fingerprint']=fingerprint
+                            event('usage',data)
+                            app_server.budget_policy=dict(budget_policy)
+                    app_server.on_usage=report_budget_usage if budget_policy else None
+                    app_server.on_progress=(lambda fingerprint:setattr(app_server,'last_progress_fingerprint',fingerprint)) if budget_policy else None
+                    usage_complete = {key: True for key in ('input_tokens', 'output_tokens', 'cache_read_tokens')}
                     for _turn_index in range(4):
                         turn_deltas: list[str] = []
                         summary, turn_status, turn_usage = app_server.run_turn(
                             execution_prompt, turn_deltas.append, app_server_tick,
                             call_platform_tool,
                         )
-                        for key in usage_totals:
-                            usage_totals[key] = min(10**12, usage_totals[key] + turn_usage.get(key, 0))
+                        for key in ('input_tokens', 'output_tokens', 'cache_read_tokens'):
+                            if key in turn_usage:
+                                usage_totals[key] = min(10**12, usage_totals.get(key, 0) + turn_usage[key])
+                            else:
+                                usage_complete[key] = False
                         tool_call = parse_platform_tool_call(summary)
                         if not tool_call:
                             for text in text_chunks(summary):
@@ -1479,11 +1668,20 @@ def execute_claim(api: str, executor_id: str, executor_token: str, raw_claim: di
                               '整条回复仅输出 JSON：{"tool_call":{"name":"工具名","arguments":{}}}；'
                               "否则直接给出面向用户的自然语言最终答复。"
                         )
-                    usage = {key: value for key, value in usage_totals.items() if value}
-                    if turn_status == "interrupted":
+                    usage = {key: value for key, value in usage_totals.items() if usage_complete.get(key)}
+                    if all(key in usage for key in ('input_tokens', 'output_tokens')):
+                        usage['aggregation'] = 'thread_total_delta'
+                    reported_model = getattr(app_server, 'reported_model', None)
+                    if reported_model or model_name:
+                        usage.update(model=reported_model or model_name,
+                                     model_source='runtime' if reported_model else 'requested')
+                    if getattr(app_server, 'reported_provider', None):
+                        usage['provider'] = app_server.reported_provider
+                    budget_paused=bool(getattr(app_server,'budget_paused',False))
+                    if turn_status == "interrupted" and not budget_paused:
                         summary = ""
-                    save_codex_thread(session_path, app_server.thread_id, tool_signature)
-                    if turn_status == "interrupted":
+                    save_codex_thread(session_path, app_server.thread_id, tool_signature, usage_total=getattr(app_server, '_usage_total', None))
+                    if turn_status == "interrupted" and not budget_paused:
                         if shutting_down():
                             process_error = SHUTDOWN_STOP_REASON
                         else:
@@ -1509,6 +1707,8 @@ def execute_claim(api: str, executor_id: str, executor_token: str, raw_claim: di
                             return cancelled
                     if turn_status != "completed":
                         process_error = process_error or f"Codex app-server 回合结束状态：{turn_status}"
+                    if budget_paused:
+                        process_error='已保存预算检查点，等待平台分配下一次执行；本轮不代表任务完成。'
                     if not summary and not process_error:
                         process_error = "Codex app-server 未返回最终 assistant 消息"
                 finally:
@@ -1520,6 +1720,7 @@ def execute_claim(api: str, executor_id: str, executor_token: str, raw_claim: di
                     popen, task_workspace_lock, refresh_workspace_heartbeat,
                     model_name=model_name, custom_args=custom_args,
                     shutdown_requested=shutdown_requested,
+                    pass_fds=execution_lock_fds(),
                 )
                 if dsh_cancelled:
                     if workspace_items(workspace_checkout):
@@ -1545,8 +1746,8 @@ def execute_claim(api: str, executor_id: str, executor_token: str, raw_claim: di
             else:
                 spawn_options = {"cwd": cwd, "env": child_env, "stdout": stdout_file,
                                  "stderr": stderr_file, "start_new_session": True}
-                if os.name != "nt" and task_workspace_lock:
-                    spawn_options["pass_fds"] = task_workspace_lock.inherited_fds()
+                if os.name != "nt" and execution_lock_fds():
+                    spawn_options["pass_fds"] = execution_lock_fds()
                 proc = _spawn_runtime_process(argv, spawn_options, popen=popen)
             if not use_app_server and runtime != "dsh":
                 last_heartbeat = time.monotonic()
@@ -1694,6 +1895,8 @@ def execute_claim(api: str, executor_id: str, executor_token: str, raw_claim: di
             event("warning", {"text": process_error[-1000:]})
         result = {"status": "failed" if process_error else "succeeded",
                   "summary": summary or process_error or "CLI 未返回文本结果"}
+        if budget_paused:
+            result['budget_checkpoint']=True
         if usage:
             result["usage"] = usage
             event("usage", usage)
@@ -1726,14 +1929,14 @@ def _begin_shutdown_sensitive_operation(shutdown_requested) -> bool:
 
 def execute_one_claim(api: str, executor_id: str, executor_token: str,
                       *, protocol=post_json, environ: dict | None = None,
-                      on_heartbeat=None, shutdown_requested=None) -> bool:
+                      on_heartbeat=None, shutdown_requested=None, long_poll=False) -> bool:
     """Claim and run at most one item. Returns False when the queue is empty."""
     auth = {"X-Executor-ID": executor_id, "X-Executor-Token": executor_token}
     # Passing this gate makes the remote claim request an in-flight operation.
     # If shutdown arrives during the request, execute_claim terminalizes its claim.
     if not _begin_shutdown_sensitive_operation(shutdown_requested):
         return False
-    response = protocol(api, "/api/executor/claim", {}, auth)
+    response = protocol(api, "/api/executor/claim" + ('?wait_seconds=5' if long_poll else ''), {}, auth)
     claim = response.get("claim") if isinstance(response, dict) else None
     if not claim:
         return False
@@ -1762,14 +1965,20 @@ def execute_one_file_operation(api: str, executor_id: str, executor_token: str,
         protocol(api, f"/api/executor/project-file-operations/{operation_id}/complete",
                  {"lease_token": lease_token, "error": message}, auth)
 
-    from runtime_workspace import create_file_in_local_directory
+    from runtime_workspace import create_file_in_local_directory, LocalDirectoryLock
     # This is the local-write linearization point. A shutdown before it reports
     # the claimed operation as failed without writing; a signal after it passes
     # sees an in-flight write, which is allowed to finish and be completed.
     if not _begin_shutdown_sensitive_operation(shutdown_requested):
         complete_error(SHUTDOWN_STOP_REASON)
         return True
+    directory_lock = None
     try:
+        root = os.environ.get('AF_RUNTIME_WORKSPACE_ROOT') or os.path.expanduser('~/.agentflow/workspaces')
+        directory_lock = LocalDirectoryLock(Path(operation.get('local_path') or ''), Path(root))
+        if not directory_lock.try_acquire():
+            complete_error('项目目录正在由任务写入，请在该执行结束后重试文件操作。')
+            return True
         result = create_file_in_local_directory(
             operation.get("local_path"), operation.get("relative_path"), operation.get("content"),
         )
@@ -1777,6 +1986,9 @@ def execute_one_file_operation(api: str, executor_id: str, executor_token: str,
     except Exception as exc:
         # Do not send a local path, file content, credential, or traceback back to the server.
         body = {"lease_token": lease_token, "error": f"{type(exc).__name__}: 文件写入失败"}
+    finally:
+        if directory_lock:
+            directory_lock.release()
     protocol(api, f"/api/executor/project-file-operations/{operation_id}/complete", body, auth)
     return True
 

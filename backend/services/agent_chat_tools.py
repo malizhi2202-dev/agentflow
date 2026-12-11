@@ -20,6 +20,9 @@ from time_utils import utcnow
 
 
 READ_TOOLS = {
+    'get_context_checkpoint':'按平台交接中的source_sha256读取本人有权访问的压缩前上下文，参数source_sha256、可选offset消息位置和content_offset字符位置；分页返回脱敏原文，不推断省略内容。',
+    'inspect_project_evidence': '只读核验平台真实追溯证据。必传project_id；view=decisions读取真实决策小模型调用、配对对照和调用链ID，含当前关联群的建项前记录（保持原归属），路由不等于专家评审；view默认overview返回L0会话计数、L2样本、真实用量与trace目录；task_chain传task_id沿真实parent_span_id返回执行至上游祖先、源消息和运行文档引用；conversation传source_id对话ID，offset消息位置、content_offset原文字符位置；memory传source_id记忆ID读取派生关系；trace传trace_id，offset分页；document传source_id为list_knowledge来源manifest中的document_id、content_offset字符位置，分页读取当前已索引文件原文和完整文件SHA256。文件版本变更或授权失效拒绝读取。候选不等于批准、未知不可填零，读取源码不等于测试已执行，不修改记录。',
+    'search_project_memory': '只读检索当前用户有权读取的项目记忆及真实来源，参数project_id、可选query和limit。明确区分已批准记忆与须核对来源的候选证据；不抽取、不晋升、不写入。',
     "list_projects": "列出可见项目",
     "get_project": "读取项目详情，参数 project_id",
     "list_tasks": "列出可见任务，可传 project_id、status",
@@ -30,24 +33,41 @@ READ_TOOLS = {
     "list_tools": "列出可见工具与技能目录",
     "list_mcp_tools": "列出当前 Agent 授权挂载的 MCP 工具与参数定义",
     "call_mcp_tool": "调用授权 MCP，参数 server、name、arguments；写操作须人工审批，通过后使用 approval_id 重试",
-    "list_knowledge": "列出当前 Agent 可见的已挂载资料目录",
+    "list_knowledge": "检索并读取当前Agent已挂载知识资料，可传project_id、query。已知相对文件路径时可用单个路径作query精确查询；每次最多返回2个项目文件片段，不是全部命中。返回retrieved_context正文及source_manifest真实来源；当前任务或群默认本项目。未返回不等于未索引，sources旧目录为空不等于项目资料为空；静态文件查询不受记忆模型抽取日配额限制。",
     "list_scenes": "列出可见场景",
     "read_skill_file": "读取当前 Agent 已挂载且有权使用的技能文件，参数 skill_id、path",
     "invoke_scene": "显式调用可见场景，参数 scene_id、可选 input；结果返回当前对话",
 }
 WRITE_TOOLS = {
+    'stop_task_run':'停止本人有权管理任务的指定运行，参数task_id、run_pk（get_task返回的运行数字id）。只请求停止该运行，不取消任务；运行中须保存检查点并等待实际终止，不把请求受理当成已停止。',
+    'update_task_execution_policy':'修正已有任务的依赖和资源声明，参数task_id、execution_policy={dependencies:[],effects:[]}。沿用任务管理权限；排队或运行中的任务拒绝修改，先用stop_task_run停止其实际运行并核验终态，再修正并用start_task接续。不能改当前活动运行的冻结范围，不扩大CLI目录权限；修复前置任务验收缺陷的修复任务不能反过来等待该前置任务验收完成。',
+    'begin_skill_execution':'在正式执行已挂载技能前登记本次调用边界，参数skill_id；读取技能文件不算执行，不得重复开始重置预算。结束后调用finish_skill_execution。仅正式任务可用。',
+    'finish_skill_execution':'结束本次技能执行边界，参数invocation_id；用量取运行时真实上报的区间差，无法精确归属时保留未知。',
+    'set_project_status': '更新本人独立协作项目状态，参数project_id、status(running/completed)。completed须已有真实任务、所有任务结束且无活动运行；不代替验收，不自动完成任务。',
+    'configure_project_collaboration': '关联本人项目、已有团队及已授权协作群，参数project_id、team_id，可选group_id（默认当前群或原群）、task_ids。只设置关联，不生成资料、不改变任务状态或授予权限；所选任务须无活动运行。',
     'start_task': '按用户明确指令启动任务；参数task_id，可选assignee_kind、assignee_id。不传负责人沿用已有负责人。将未结束任务受理并进入待做，返回真实执行记录；没有负责人时先查询负责人，禁止猜编号。',
     "record_team_evaluation": "当前团队领导者任务记录评估，参数 outcome(action/no_action/failed)、reason；no_action 不发任务评论",
-    "create_project": "创建项目，参数 name、可选 requirement_raw；项目归当前用户",
-    "create_task": "创建任务，参数 title、可选 project_id、description、assignee_kind、assignee_id；项目按名称提及时先 list_projects 并使用精确匹配的 id，禁止猜编号；assignee_kind 与 assignee_id 必须同时提供；立即执行时传 execute=true 并指定有权调用的负责人",
+    "create_project": "创建项目，参数 name、可选 requirement_raw；local_workspace=true 分配全新独立可写目录并绑定当前Agent的已配置同机执行器，返回工具链和服务端口；不会生成项目代码。项目归当前用户",
+    "project_runtime": "管理本人自主项目的持久本机服务，参数project_id、action(info/start/status/stop/probe/repair_permissions)，start可传backend_module默认backend.main:app。repair_permissions用于多Agent遗留文件EPERM，保留原件备份并逐文件验证字节不变，停止服务后恢复项目文件的既有权限继承，随后需Agent自己build、start和验收。代码和前端dist必须由Agent先写好构建好；probe只检查前端及健康，真实问答须在终端请求实际/api/ask。无任意shell命令参数。",
+    "create_task": "创建任务，参数title、可选project_id、description、assignee_kind、assignee_id；项目先查询精确id。立即执行传execute=true并指定有权调用的负责人。只读评审也可通过此工具交给有权调用且推理通道可用的Agent；chat_only不代表不能承担对话评审，不要求先有场景或MCP。说明中提供待审资料、实际来源及问题，由目标角色返回真实意见；创建成功不等于评审完成，须读取实际运行回复，不伪造票据。需要修改文件、构建或部署则选择bound_executor。可传execution_policy={dependencies:[实际前置任务id],effects:[{kind:file|symbol|database|cache,scope:[资源层级标识],access:read|write|delete}]}，按真实依赖分工，不把全部任务串联；数据库和缓存用连接别名，禁止写密钥。声明不扩大权限，CLI未知写范围仍保守互斥。",
     "create_subtask_from_comment": "根据刚读取的评论来源预览创建子任务；必须传原 capture_token，来源变化时服务端拒绝；参数 task_id、comment_id、capture_token、title、可选 description",
     "assign_task": "指派已有任务，参数 task_id、assignee_kind、assignee_id，可选 start=false 仅登记；已受理待做任务默认入队",
     "create_agent": "根据用户要求创建私有 Agent，参数 name、description、system_prompt、可选 role_def、sop；运行时及模型沿用当前 Agent",
-    "set_task_status": "修改任务状态，参数 task_id、status",
+    "set_task_status": "修改任务状态，参数task_id、status，可选evidence数组（真实证据的label、ref）。先实际验收，再用已存在的报告/运行/来源填写引用，不生成证据。",
     "comment_task": "追加任务评论，参数 task_id、body",
 }
 
 _INPUTS = {
+    'stop_task_run':{'task_id':'integer','run_pk':'integer'},
+    'update_task_execution_policy':{'task_id':'integer','execution_policy':'object'},
+    'get_context_checkpoint':{'source_sha256':'string','offset':'integer','content_offset':'integer'},
+    'begin_skill_execution': {'skill_id':'integer'},
+    'finish_skill_execution': {'invocation_id':'string'},
+    'inspect_project_evidence': {'project_id':'integer','view':'string','source_id':'integer','trace_id':'string','offset':'integer','content_offset':'integer','task_id':'integer'},
+    'set_project_status': {'project_id': 'integer', 'status': 'string'},
+    'list_knowledge': {'project_id': 'integer', 'query': 'string'},
+    'search_project_memory': {'project_id': 'integer', 'query': 'string', 'limit': 'integer'},
+    'configure_project_collaboration': {'project_id': 'integer', 'team_id': 'integer', 'group_id': 'integer', 'task_ids': 'array'},
     'start_task': {'task_id': 'integer', 'assignee_kind': 'string', 'assignee_id': 'string'},
     "record_team_evaluation": {"outcome": "string", "reason": "string"},
     "get_project": {"project_id": "integer"}, "get_task": {"task_id": "integer"},
@@ -57,24 +77,35 @@ _INPUTS = {
     "invoke_scene": {"scene_id": "integer", "input": "object"},
     "list_mcp_tools": {"server": "string"},
     "call_mcp_tool": {"server": "string", "name": "string", "arguments": "object", "approval_id": "integer"},
-    "create_project": {"name": "string", "requirement_raw": "string"},
+    "create_project": {"name": "string", "requirement_raw": "string", "local_workspace": "boolean"},
+    "project_runtime": {"project_id": "integer", "action": "string", "backend_module": "string"},
     "create_task": {"title": "string", "project_id": "integer", "description": "string",
-                    "assignee_kind": "string", "assignee_id": "string", "execute": "boolean"},
+                    "assignee_kind": "string", "assignee_id": "string", "execute": "boolean", "execution_policy":"object"},
     "create_subtask_from_comment": {"task_id": "integer", "comment_id": "integer",
                                     "capture_token": "string", "title": "string", "description": "string"},
     "assign_task": {"task_id": "integer", "assignee_kind": "string", "assignee_id": "string", "start": "boolean"},
     "create_agent": {"name": "string", "description": "string", "system_prompt": "string", "role_def": "string", "sop": "string"},
-    "set_task_status": {"task_id": "integer", "status": "string"},
+    "set_task_status": {"task_id": "integer", "status": "string", "evidence": "array"},
     "comment_task": {"task_id": "integer", "body": "string"},
 }
 
 _REQUIRED = {
+    'stop_task_run':['task_id','run_pk'],
+    'update_task_execution_policy':['task_id','execution_policy'],
+    'get_context_checkpoint':['source_sha256'],
+    'begin_skill_execution':['skill_id'],
+    'finish_skill_execution':['invocation_id'],
+    'inspect_project_evidence': ['project_id'],
+    'set_project_status': ['project_id', 'status'],
+    'search_project_memory': ['project_id'],
+    'configure_project_collaboration': ['project_id', 'team_id'],
     'start_task': ['task_id'],
     "record_team_evaluation": ["outcome", "reason"],
     "get_project": ["project_id"], "get_task": ["task_id"],
     "get_comment_source_context": ["task_id", "comment_id"],
     "read_skill_file": ["skill_id", "path"], "invoke_scene": ["scene_id"],
     "call_mcp_tool": ["server", "name", "arguments"], "create_project": ["name"],
+    "project_runtime": ["project_id", "action"],
     "create_task": ["title"], "assign_task": ["task_id", "assignee_kind", "assignee_id"],
     "create_subtask_from_comment": ["task_id", "comment_id", "capture_token", "title"],
     "create_agent": ["name", "system_prompt"], "set_task_status": ["task_id", "status"],
@@ -84,6 +115,37 @@ _REQUIRED = {
 
 class ToolDenied(ValueError):
     pass
+
+
+def _queue_feedback(db, latest):
+    """Explain self-blocking delegation without changing either task's state."""
+    from services.execution_control import current_task_run
+    from models.collab import WorkItemRun
+    from models.runtime_registry import RuntimeRegistry
+    current_id = current_task_run()
+    if not latest or latest.status != 'queued':
+        return None
+    target = db.get(Agent, latest.agent_id) if latest.agent_id else None
+    if target and target.total_tokens_used >= target.token_hard_limit:
+        return {'state':'agent_token_budget_exhausted', 'agent_id':target.id,
+            'message':'负责人Token额度已达到硬上限；需有权配置者明确调整额度后才会自动继续。重复启动或轮询不会解除额度门禁，不得绕过。'}
+    for line in (latest.summary or '').splitlines():
+        for marker, state in (('[write_scope_wait]','waiting_write_scope'),
+                              ('[dependency_wait]','dependency_wait'),
+                              ('[resource_effect_wait]','resource_effect_wait')):
+            if line.startswith(marker):
+                return {'state':state, 'message':line[len(marker):].strip()}
+    if not current_id:
+        return None
+    current = db.query(WorkItemRun).filter_by(run_id=current_id, status='running').first()
+    runtime = db.get(RuntimeRegistry, target.runtime_registry_id) if target and target.runtime_registry_id else None
+    if not current or not current.executor_id or not runtime or runtime.executor_id != current.executor_id:
+        return None
+    same_task = latest.work_item_id == current.work_item_id
+    return {'state': 'waiting_for_current_executor' if same_task else 'admitted_for_execution',
+        'current_task_id': current.work_item_id,
+        'message': ('同一任务与Agent已有运行，本次接续等待当前运行释放租约。' if same_task else
+            '目标任务已持久派发，执行器可并发领取；是否等待取决于实际写入冲突、执行槽和预算，不能仅因共用执行器认定阻塞。')}
 
 
 class SceneToolOutcomeUnknown(RuntimeError):
@@ -312,7 +374,8 @@ def capabilities(user: dict) -> list[dict]:
         item["parameters"]["required"] = _REQUIRED.get(item["name"], [])
         if "status" in item["parameters"]["properties"]:
             from models.collab import TASK_STATUSES
-            item["parameters"]["properties"]["status"]["enum"] = list(TASK_STATUSES)
+            item["parameters"]["properties"]["status"]["enum"] = (
+                ['running', 'completed'] if item['name'] == 'set_project_status' else list(TASK_STATUSES))
         if "assignee_kind" in item["parameters"]["properties"]:
             item["parameters"]["properties"]["assignee_kind"]["enum"] = ["agent", "team", "member"]
     return result
@@ -457,6 +520,51 @@ def _execute_impl(name: str, arguments: dict, *, user: dict, agent: Agent, db: S
     """固定白名单调用；不接收任意 URL、SQL、代码或提权目标。"""
     _validate_call(name, arguments, user)
     try:
+        if name=='stop_task_run':
+            from routes.tasks_api import stop_task_run
+            return stop_task_run(_id(arguments,'task_id'),_id(arguments,'run_pk'),_request(user,db),db)
+        if name=='update_task_execution_policy':
+            from routes.tasks_api import update_task_execution_policy
+            return update_task_execution_policy(_id(arguments,'task_id'),arguments['execution_policy'],_request(user,db),db)
+        if name=='get_context_checkpoint':
+            from services.context_compaction import read_checkpoint
+            return read_checkpoint(db,user,**arguments)
+        if name in ('begin_skill_execution','finish_skill_execution'):
+            from services.skill_execution_budget import begin,finish
+            try:
+                return begin(db,user,agent,_id(arguments,'skill_id')) if name=='begin_skill_execution' else finish(db,user,arguments['invocation_id'])
+            except ValueError as exc:
+                raise ToolDenied(str(exc)) from exc
+        if name == 'inspect_project_evidence':
+            from services.project_evidence_inspection import inspect
+            try:
+                return inspect(db,user,agent,_id(arguments,'project_id'),**{k:v for k,v in arguments.items() if k!='project_id'})
+            except ValueError as exc:
+                raise ToolDenied(str(exc)) from exc
+        if name == 'set_project_status':
+            from services.project_collaboration import set_status
+            try:
+                return set_status(db, user, _id(arguments, 'project_id'), arguments.get('status'))
+            except ValueError as exc:
+                raise ToolDenied(str(exc)) from exc
+        if name == 'search_project_memory':
+            from services.project_memory_search import search
+            try:
+                return search(db, user, agent, _id(arguments, 'project_id'), arguments.get('query', ''), arguments.get('limit', 5))
+            except ValueError as exc:
+                raise ToolDenied(str(exc)) from exc
+        if name == 'configure_project_collaboration':
+            from services.project_collaboration import configure
+            from services.observability import current_context
+            context = current_context()
+            group_id = arguments.get('group_id') or (context.group_id if context else None)
+            if type(group_id) is not int or group_id <= 0:
+                raise ToolDenied('没有原群上下文，请提供有权管理的group_id')
+            try:
+                return configure(db, user, project_id=_id(arguments, 'project_id'),
+                    team_id=_id(arguments, 'team_id'), group_id=group_id, task_ids=arguments.get('task_ids', []))
+            except ValueError as exc:
+                raise ToolDenied(str(exc)) from exc
         if name == "record_team_evaluation":
             from services.team_activity import record_leader_evaluation
             try:
@@ -492,6 +600,7 @@ def _execute_impl(name: str, arguments: dict, *, user: dict, agent: Agent, db: S
             if not row:
                 raise ToolDenied("项目不存在或不可访问")
             return {"project": {"id": row.id, "name": row.name, "status": row.status,
+                                "lead_kind": row.lead_kind, "lead_id": row.lead_id, "agent_id": row.agent_id,
                                 "summary": (row.parsed_summary or row.requirement_raw or "")[:4000]}}
         if name == "list_tasks":
             from routes.tasks_api import _visible
@@ -526,7 +635,26 @@ def _execute_impl(name: str, arguments: dict, *, user: dict, agent: Agent, db: S
         if name == "get_task":
             from routes.tasks_api import _visible
             row = _visible(db, user, _id(arguments, "task_id"))
-            return {"task": row.to_dict()}
+            from models.collab import WorkItemRun
+            latest = db.query(WorkItemRun).filter_by(work_item_id=row.id).order_by(WorkItemRun.id.desc()).first()
+            result = {"task": row.to_dict(), "latest_run": ({
+                "id": latest.id, "run_id": latest.run_id, "agent_id": latest.agent_id,
+                "status": latest.status, "summary": (latest.summary or '')[:3000],
+            } if latest else None)}
+            from models.task_execution_policy import TaskExecutionPolicy
+            policy = db.get(TaskExecutionPolicy, row.id)
+            result['execution_policy'] = {'dependencies':policy.dependencies_json if policy else [],
+                                          'effects':policy.effects_json if policy else []}
+            from models.collab import WorkItemComment
+            result['recent_comments'] = [{'id': comment.id, 'task_id': row.id,
+                'source_run_id': comment.source_run_id, 'author_kind': comment.author_kind,
+                'author_id': comment.author_id, 'body': comment.body[:800]}
+                for comment in db.query(WorkItemComment).filter_by(work_item_id=row.id, deleted_at=None)
+                    .order_by(WorkItemComment.id.desc()).limit(5)]
+            feedback = _queue_feedback(db, latest)
+            if feedback:
+                result['queue_state'] = feedback
+            return result
         if name == "get_comment_source_context":
             from routes.tasks_api import preview_comment_subtask
             source = preview_comment_subtask(
@@ -542,7 +670,16 @@ def _execute_impl(name: str, arguments: dict, *, user: dict, agent: Agent, db: S
             rows = query.order_by(Agent.updated_at.desc()).limit(30).all()
             return {"agents": [{"id": row.id, "name": row.name, "status": row.status,
                                 "description": (row.description or "")[:1000],
-                                "role_def": (row.role_def or "")[:1000]} for row in rows]}
+                                "role_def": (row.role_def or "")[:1000],
+                                "runtime": row.runtime,
+                                "task_execution": ('bound_executor' if row.owner_id == user['id']
+                                    and row.runtime in ('codex', 'dsh')
+                                    and (row.runtime_registry_id or row.runtime_profile_id) else 'chat_only'),
+                                "execution_note": ('已配置任务执行器，实际接单仍校验在线状态与权限' if
+                                    row.owner_id == user['id'] and row.runtime in ('codex', 'dsh')
+                                    and (row.runtime_registry_id or row.runtime_profile_id) else
+                                    '仅对话推理；只读分析/评审可用create_task execute=true按现有授权发起，实际运行仍校验推理通道；需要写文件、构建或部署时委派给已绑定执行器的成员')}
+                               for row in rows]}
         if name == "list_teams":
             rows = team_service.list_for_user(db, user)[:30]
             return {"teams": [{"id": row["id"], "name": row["name"], "status": row["status"]} for row in rows]}
@@ -551,13 +688,61 @@ def _execute_impl(name: str, arguments: dict, *, user: dict, agent: Agent, db: S
             return {"tools": [{"id": row.id, "name": row.name, "type": row.type,
                                "description": row.description[:300]} for row in rows]}
         if name == "list_knowledge":
+            query_text = arguments.get('query', '')
+            if not isinstance(query_text, str) or len(query_text) > 200:
+                raise ToolDenied('资料检索query最长200字')
             query = db.query(KnowledgeSource).filter(KnowledgeSource.agent_id == agent.id,
                                                       KnowledgeSource.enabled.is_(True))
             if not is_admin(user):
                 query = query.filter(KnowledgeSource.owner_id == user["id"])
             rows = query.order_by(KnowledgeSource.updated_at.desc()).limit(30).all()
-            return {"sources": [{"id": row.id, "name": row.name, "description": row.description[:300]}
-                                for row in rows]}
+            from services.agent_execution_context import memory_knowledge_context
+            from services.execution_control import current_task_run
+            from models.collab import WorkItemRun
+            active = db.query(WorkItemRun).filter_by(run_id=current_task_run()).first() if current_task_run() else None
+            task = db.get(WorkItem, active.work_item_id) if active else None
+            project_id = task.project_id if task else None
+            if arguments.get('project_id') is not None:
+                project_id = _id(arguments, 'project_id')
+                from services.project_access import can_use_project
+                project = db.query(Project).filter_by(id=project_id, workspace_id=user.get('workspace_id')).first()
+                if not project or not can_use_project(db, project, user):
+                    raise ToolDenied('项目资料不可访问')
+            if project_id is None:
+                from services.observability import current_context
+                context = current_context()
+                if context and context.group_id:
+                    from models.conversation import Conversation
+                    group = db.query(Conversation).filter_by(id=context.group_id, kind='group',
+                        workspace_id=user.get('workspace_id'), archived_at=None).first()
+                    project_id = group.project_id if group else None
+            sources, memories = [], []
+            context = memory_knowledge_context(db, agent, user['id'], query_text, actor=user,
+                source_manifest=memories, memory_source_manifest=sources,
+                active_project_id=project_id, compact_project=True)
+            response = {"sources": [{"id": row.id, "name": row.name, "description": row.description[:300]}
+                                for row in rows], "retrieved_context": context,
+                    "source_manifest": sources, "governed_memory_sources": memories,
+                    'retrieval_policy':'项目资料每次最多2个片段，且全文与来源共用大小上限；已知文件可用单个相对路径作query。未返回的文件不代表未索引；记忆模型抽取日配额不限制静态文件查询。'}
+            # Executor responses have a 20KB UTF-8 bound. Chinese context and
+            # provenance must share that budget, rather than being discarded.
+            response['context_truncated'] = False
+            while len(json.dumps(response, ensure_ascii=False).encode('utf-8')) > 18500:
+                response['context_truncated'] = True
+                value = response['retrieved_context']
+                if len(value) > 500:
+                    response['retrieved_context'] = value[:max(500, len(value)//2)]
+                elif len(response['sources']) > 1:
+                    response['sources'].pop()
+                elif len(response['governed_memory_sources']) > 1:
+                    response['governed_memory_sources'].pop()
+                elif len(response['source_manifest']) > 1:
+                    response['source_manifest'].pop()
+                else:
+                    break
+            if response['context_truncated']:
+                response['retrieval_note'] = '仅返回受大小限制的正文摘录；来源清单用于核对，不代表已完整阅读原文。请用更具体query继续检索。'
+            return response
         if name == "list_scenes":
             from sqlalchemy import or_
             rows = db.query(OrchestrationInstance).filter(or_(
@@ -597,10 +782,37 @@ def _execute_impl(name: str, arguments: dict, *, user: dict, agent: Agent, db: S
             project_name = str(arguments.get("name") or "").strip()
             if not project_name or len(project_name) > 128:
                 raise ToolDenied("项目名称不能为空且不能超过 128 字")
-            result = api_create_project({"name": project_name,
-                "requirement_raw": str(arguments.get("requirement_raw") or "")[:10000]},
-                _request(user, db), db)
-            return {"project": {"id": result["id"], "name": result["name"]}}
+            payload = {"name": project_name,
+                "requirement_raw": str(arguments.get("requirement_raw") or "")[:10000]}
+            if arguments.get('local_workspace') is True:
+                from services.local_project_runtime import allocate_workspace
+                payload['code_resource'] = allocate_workspace(db, user, agent)
+            result = api_create_project(payload, _request(user, db), db)
+            response = {"project": {"id": result["id"], "name": result["name"]}}
+            if arguments.get('local_workspace') is True:
+                from services.local_project_runtime import project_info, execution_contract
+                info = project_info(db, user, result['id'])
+                response.update(workspace=info, execution_contract=execution_contract(info))
+            return response
+        if name == 'project_runtime':
+            from services import local_project_runtime as local
+            project_id = _id(arguments, 'project_id')
+            info = local.project_info(db, user, project_id)
+            action = arguments.get('action')
+            if action == 'info':
+                return {'workspace': info, 'execution_contract': local.execution_contract(info)}
+            if action == 'start':
+                return local.start(info, arguments.get('backend_module') or 'backend.main:app')
+            if action == 'repair_permissions':
+                return local.repair_permissions(info)
+            if action == 'stop':
+                local.stop(project_id)
+                return local.public_status(project_id)
+            if action == 'status':
+                return local.public_status(project_id)
+            if action == 'probe':
+                return local.probe(info)
+            raise ToolDenied('不支持的项目托管动作')
         if name == "create_agent":
             from routes.agents_api import api_create_agent
             agent_name = str(arguments.get("name") or "").strip()
@@ -614,7 +826,9 @@ def _execute_impl(name: str, arguments: dict, *, user: dict, agent: Agent, db: S
                 "system_prompt": prompt,
                 "role_def": str(arguments.get("role_def") or "")[:4000],
                 "sop": str(arguments.get("sop") or "")[:4000],
-                "runtime": agent.runtime, "model_name": agent.model_name},
+                "runtime": agent.runtime, "model_name": agent.model_name,
+                "runtime_registry_id": agent.runtime_registry_id,
+                "runtime_profile_id": agent.runtime_profile_id},
                 _request(user, db), db)
             return {"agent": {"id": result["id"], "name": result["name"],
                               "visibility": result["visibility"]}}
@@ -626,6 +840,11 @@ def _execute_impl(name: str, arguments: dict, *, user: dict, agent: Agent, db: S
             payload = {"title": title, "description": str(arguments.get("description") or "")[:10000]}
             if arguments.get("project_id") is not None:
                 payload["project_id"] = _id(arguments, "project_id")
+                project = db.get(Project, payload['project_id'])
+                if project and project.owner_id == user['id'] and project.lead_kind == 'team' and project.lead_id:
+                    payload['team_id'] = project.lead_id
+            if arguments.get('execution_policy') is not None:
+                payload['execution_policy'] = arguments['execution_policy']
             kind = arguments.get("assignee_kind")
             target = arguments.get("assignee_id")
             if bool(kind) != bool(target):
@@ -725,8 +944,11 @@ def _execute_impl(name: str, arguments: dict, *, user: dict, agent: Agent, db: S
                                _request(user, db), BackgroundTasks(), db)
         if name == "set_task_status":
             from routes.tasks_api import change_task_status
+            payload = {"status": str(arguments.get("status") or "")}
+            if 'evidence' in arguments:
+                payload['evidence'] = arguments['evidence']
             result = change_task_status(_id(arguments, "task_id"),
-                {"status": str(arguments.get("status") or "")}, _request(user, db), BackgroundTasks(), db)
+                payload, _request(user, db), BackgroundTasks(), db)
             return {"task": result["task"], "warnings": result.get("warnings", [])}
         if name == "comment_task":
             from routes.tasks_api import _visible
@@ -750,6 +972,10 @@ def _execute_impl(name: str, arguments: dict, *, user: dict, agent: Agent, db: S
                 db, item, agent.id, comment, str(user["id"]),
             )
             return {"comment": comment}
+    except (ValueError, OSError) as exc:
+        if name in ('create_project', 'project_runtime'):
+            raise ToolDenied(str(exc)[:500]) from exc
+        raise
     except HTTPException as exc:
         if exc.status_code in (403, 404):
             raise ToolDenied("资源不存在或当前用户无权操作") from exc

@@ -10,6 +10,11 @@ class GroupRequestAdmissionTests(AuthHarness, unittest.TestCase):
 
     def setUp(self):
         super().setUp()
+        # Admission fixture intentionally has no usable group model; do not let
+        # a Codex installed on the test machine change initial node states.
+        shared_runtime = patch('config.SERVER_SHARED_RUNTIMES_ENABLED', False)
+        shared_runtime.start()
+        self.addCleanup(shared_runtime.stop)
         from models.agent import Agent
         self.alice=self.client('alice');self.bob=self.client('bob');self.admin=self.client('admin')
         self.db.add_all(Agent(id=i,owner_id='alice',name=f'Agent {i}',runtime='codex',
@@ -32,6 +37,7 @@ class GroupRequestAdmissionTests(AuthHarness, unittest.TestCase):
     def admit(self,client=None,**payload):
         return (client or self.bob).post(self.base+'/requests',json={'source_message_id':self.source,**payload})
 
+    @patch('config.SERVER_SHARED_RUNTIMES_ENABLED', False)
     def test_request_nodes_scopes_and_event_commit_once_without_execution(self):
         from models.group_request import GroupRequest
         from models.chat_run import ChatRun

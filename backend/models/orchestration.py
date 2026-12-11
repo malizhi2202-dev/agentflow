@@ -1,9 +1,10 @@
 """编排模块 ORM 模型 — k8s 风格编排实例、拓扑快照、模板、调度队列、调用链追踪."""
 from time_utils import utcnow
 import datetime
-from sqlalchemy import String, Integer, DateTime, Text, JSON, Boolean, ForeignKey, UniqueConstraint
+from sqlalchemy import String, Integer, DateTime, Text, JSON, Boolean, ForeignKey, UniqueConstraint, BigInteger
 from sqlalchemy.orm import Mapped, mapped_column
 from models import Base
+from models.observability_context import ObservabilityContextColumns
 
 
 class OrchestrationInstance(Base):
@@ -166,7 +167,7 @@ class OrchestrationTemplate(Base):
     updated_at: Mapped[datetime.datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
 
 
-class TraceSpan(Base):
+class TraceSpan(ObservabilityContextColumns, Base):
     """调用链追踪 span — 一次模型/工具/Agent 调用的耗时与 token（P2-4 产生端）。
 
     P2-4 之前这张表**零写入**（只有表结构与读 API）。现在由 `runtime_tracer` 真正写：
@@ -177,6 +178,13 @@ class TraceSpan(Base):
     """
 
     __tablename__ = "trace_spans"
+    source_key: Mapped[str | None] = mapped_column(String(191, collation="utf8mb4_bin"), nullable=True, unique=True)
+    context_fingerprint: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    started_at: Mapped[datetime.datetime | None] = mapped_column(DateTime, nullable=True)
+    finished_at: Mapped[datetime.datetime | None] = mapped_column(DateTime, nullable=True)
+    error_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    links_json: Mapped[str | None] = mapped_column(Text, default="[]", nullable=True)
+    attempt: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     trace_id: Mapped[str] = mapped_column(String(32), default="", index=True)
@@ -193,7 +201,7 @@ class TraceSpan(Base):
     )  # internal|server|client
     status: Mapped[str] = mapped_column(String(16), default="ok", index=True)  # ok|error
     duration_ms: Mapped[int] = mapped_column(Integer, default=0)
-    tokens: Mapped[int] = mapped_column(Integer, default=0)
+    tokens: Mapped[int] = mapped_column(BigInteger, default=0)
     input_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
     output_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
     span_type: Mapped[str] = mapped_column(

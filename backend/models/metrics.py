@@ -1,7 +1,8 @@
 """监控指标 ORM 模型 — 会话级 + 工具调用级 + Agent级."""
 from time_utils import utcnow
 import datetime
-from sqlalchemy import String, Integer, DateTime, Text
+from sqlalchemy import String, Integer, DateTime, Text, BigInteger
+from models.observability_context import ObservabilityContextColumns
 from sqlalchemy.orm import Mapped, mapped_column
 from models import Base
 
@@ -31,7 +32,7 @@ class MetricRaw(Base):
         }
 
 
-class SessionMetric(Base):
+class SessionMetric(ObservabilityContextColumns, Base):
     """模型会话级 metrics — 每次模型调用记录."""
     __tablename__ = "session_metrics"
 
@@ -41,9 +42,18 @@ class SessionMetric(Base):
     entity_id: Mapped[int] = mapped_column(Integer, nullable=False)
     owner_id: Mapped[str] = mapped_column(String(64), nullable=False)
     model_name: Mapped[str] = mapped_column(String(128), nullable=False)  # 实际调用的模型
-    prompt_tokens: Mapped[int] = mapped_column(Integer, default=0)
-    completion_tokens: Mapped[int] = mapped_column(Integer, default=0)
-    total_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    prompt_tokens: Mapped[int | None] = mapped_column(BigInteger, nullable=True, default=0)
+    completion_tokens: Mapped[int | None] = mapped_column(BigInteger, nullable=True, default=0)
+    total_tokens: Mapped[int | None] = mapped_column(BigInteger, nullable=True, default=0)
+    event_kind: Mapped[str] = mapped_column(String(24), default="legacy", server_default="legacy")
+    source_key: Mapped[str | None] = mapped_column(String(191, collation="utf8mb4_bin"), nullable=True, unique=True)
+    trace_id: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)
+    span_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
+    usage_source: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    model_source: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    cache_read_tokens: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    cache_write_tokens: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    cost_usd_ticks: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     duration_ms: Mapped[int] = mapped_column(Integer, default=0)
     tool_name: Mapped[str] = mapped_column(String(128), default="")  # 使用的工具名
     tool_calls: Mapped[int] = mapped_column(Integer, default=0)  # 工具调用次数
@@ -61,4 +71,5 @@ class SessionMetric(Base):
             "tool_name": self.tool_name, "tool_calls": self.tool_calls,
             "status": self.status, "error_msg": self.error_msg,
             "timestamp": self.timestamp.isoformat() if self.timestamp else None,
+            **{key: getattr(self, key) for key in ("event_kind", "source_key", "trace_id", "span_id", "usage_source", "model_source", "workspace_id", "project_id", "task_id", "run_id", "conversation_id", "group_id", "agent_id", "runtime_registry_id", "cache_read_tokens", "cache_write_tokens", "cost_usd_ticks")},
         }

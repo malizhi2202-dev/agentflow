@@ -68,7 +68,7 @@ describe('运行时', () => {
     await waitFor(() => expect(screen.getByText('s-1')).toBeInTheDocument());
     expect(screen.getByText('hermes')).toBeInTheDocument();
     expect(screen.getByRole('region', { name: '运行时会话' })).toBeInTheDocument();
-    expect(screen.getByText(/会话 1 条/)).toBeInTheDocument();
+    expect(screen.getByText(/导入日志分组 1 条/)).toBeInTheDocument();
   });
 
   it('空会话显示空态；失败会话可重试', async () => {
@@ -91,8 +91,8 @@ describe('运行时', () => {
       'GET /api/runtime/sessions': { body: { sessions: [] } },
     });
     render(<Runtimes />);
-    await waitFor(() => expect(screen.getByText(/还没有运行时数据/)).toBeInTheDocument());
-    expect(screen.getByText(/暂无运行时会话/)).toBeInTheDocument();
+    await waitFor(() => expect(screen.getAllByText('未知').length).toBeGreaterThan(0));
+    expect(screen.getByText(/暂无导入日志记录/)).toBeInTheDocument();
   });
 });
 

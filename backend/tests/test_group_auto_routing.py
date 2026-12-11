@@ -17,6 +17,18 @@ from tests._auth_harness import AuthHarness
 class GroupAutoRoutingTests(AuthHarness, unittest.TestCase):
     users = [('alice', 'member'), ('bob', 'member')]
 
+    def test_receipts_do_not_echo_retrieved_corpora_or_task_bodies(self):
+        import json
+        from services.group_openai_responses import _receipt_summary
+        receipts = [{'tool':'list_knowledge','result':{'retrieved_context':'资料'*50000,
+            'source_manifest':[{'source_id':9}]}},
+            {'tool':'create_task','result':{'task':{'id':99,'status':'todo','description':'正文'*50000},
+                'run':{'run_id':'actual-run','status':'queued'}}}]
+        result = _receipt_summary(receipts)
+        self.assertLess(len(result.encode('utf-8')), 2000)
+        self.assertEqual(json.loads(result)[1]['result']['run']['run_id'], 'actual-run')
+        self.assertNotIn('资料', result)
+
     def setUp(self):
         key_patch = patch.dict(os.environ, {'ENCRYPTION_KEY': 'T07-3-test-master-key-32-bytes-long!'}, clear=False)
         key_patch.start(); self.addCleanup(key_patch.stop)
@@ -67,6 +79,19 @@ class GroupAutoRoutingTests(AuthHarness, unittest.TestCase):
     def _decision(self, **changes):
         return {'intent': 'task', 'candidate_ids': [94], 'rule_intent': None,
             'request_id': None, 'reason': 'Agent 94 writes plans', 'required_resources': [], **changes}
+
+    def test_shared_codex_router_requires_chat_grant_and_obeys_revocation(self):
+        from services.group_auto_routing import _router_eligible
+        from models.conversation import Conversation
+        actor = {'id': 'alice', 'workspace_id': 1}
+        with patch('services.group_execution_scope.group_runtime_available', return_value=True):
+            conversation = self.db.get(Conversation, self.gid)
+            self.assertTrue(_router_eligible(self.db, conversation, actor, 93, 256))
+            self.assertFalse(_router_eligible(self.db, conversation, actor, 93, 1025))
+            self.db.rollback()
+            response = self.alice.delete(self.base + '/agent-grants/93')
+            self.assertEqual(response.status_code, 204, response.text)
+            self.assertFalse(_router_eligible(self.db, self.db.get(Conversation, self.gid), actor, 93, 256))
 
     def test_unconfigured_is_persisted_then_configured_new_message_queues_once(self):
         current = self.alice.get(self.base+'/routing-config')
@@ -129,6 +154,15 @@ class GroupAutoRoutingTests(AuthHarness, unittest.TestCase):
         request = self.db.query(GroupRequest).filter_by(source_message_id=sent.json()['message']['id']).one()
         run = self.db.query(ChatRun).filter_by(group_request_id=request.id).one()
         self.assertEqual((run.agent_id, run.status, run.caller_user_id), (94, 'queued', 'bob'))
+        import json
+        from models.orchestration import TraceSpan
+        context = run.trace_context_json
+        self.assertIsInstance(context, dict)
+        route_span = self.db.get(TraceSpan, context['parent_span_id'])
+        self.assertEqual(route_span.name, 'group_route')
+        self.assertEqual(route_span.trace_id, context['trace_id'])
+        self.assertEqual(context['agent_id'], 94)
+        self.assertEqual(route_span.agent_id, 93)
         self.db.rollback()
         original = httpx.Client
         with patch('services.group_openai_responses.httpx.Client', side_effect=lambda *a, **kw:
@@ -140,8 +174,50 @@ class GroupAutoRoutingTests(AuthHarness, unittest.TestCase):
         run = self.db.get(ChatRun, run.id)
         self.assertEqual(run.status, 'done')
         self.assertEqual(self.db.get(Message, run.agent_message_id).content, 'Here is the plan')
+        agent_span = self.db.query(TraceSpan).filter_by(trace_id=context['trace_id'], name='group_agent').one()
+        self.assertEqual(agent_span.parent_span_id, route_span.id)
         self.db.rollback()
         self.assertFalse(consume_one_auto_route(self.Session, inference=lambda *a: self.fail('duplicate routing')))
+
+    def test_linked_project_is_retained_by_route_and_reply_context(self):
+        from services.chat_queue import consume_one_auto_route
+        from models.project import Project
+        from models.conversation import Conversation
+        from models.orchestration import TraceSpan
+        self._configure()
+        project = Project(owner_id='bob', workspace_id=1, name='Linked QA', visibility='public')
+        self.db.add(project); self.db.flush()
+        self.db.get(Conversation, self.gid).project_id = project.id
+        self.db.commit()
+        sent = self._send('linked-project-context')
+        self.assertEqual(sent.status_code, 201, sent.text)
+        self.assertTrue(consume_one_auto_route(self.Session, inference=lambda *args:self._decision()))
+        self.db.expire_all()
+        request = self.db.query(GroupRequest).filter_by(source_message_id=sent.json()['message']['id']).one()
+        run = self.db.query(ChatRun).filter_by(group_request_id=request.id).one()
+        self.assertEqual(run.trace_context_json['project_id'], project.id)
+        parent = self.db.get(TraceSpan, run.trace_context_json['parent_span_id'])
+        self.assertEqual(parent.project_id, project.id)
+
+    def test_router_unpacks_response_text_and_usage(self):
+        import json
+        from services.decision_inference import infer_group_route
+        decision = self._decision()
+        with patch('services.group_openai_responses._invoke', return_value=(json.dumps(decision), {'input_tokens': 4})):
+            result = infer_group_route('fixture', {'model_slug': 'test', 'budget_tokens': 256}, {})
+        self.assertEqual(result, decision)
+
+    def test_followup_routes_with_bounded_same_group_goal_context(self):
+        from services.group_dispatch import route_group_message
+        self._configure()
+        goal = self._send('context-goal', content='Create a new multi-agent question answering project').json()['message']
+        followup = self._send('context-continue', content='Continue the previous goal').json()['message']
+        seen = []
+        result = route_group_message(self.Session, self.gid, followup['id'],
+            {'id': 'bob', 'workspace_id': 1}, routing_agent_id=93, routing_budget_tokens=256,
+            inference=lambda credential, model, payload: (seen.append(payload) or self._decision()))
+        self.assertEqual(result['status'], 'selected')
+        self.assertEqual(seen[0]['recent_group_messages'], [{'message_id': goal['id'], 'role': 'user', 'content': goal['content']}])
 
     def test_suggest_waits_for_original_author_confirmation(self):
         from services.chat_queue import consume_one_auto_route

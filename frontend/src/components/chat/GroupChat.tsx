@@ -8,6 +8,7 @@ import GroupMembers from './GroupMembers';
 import GroupWorkPanel from './GroupWorkPanel';
 import GroupAttachments from './GroupAttachments';
 import GroupDecisions from './GroupDecisions';
+import GroupMyActionsPanel from './GroupMyActionsPanel';
 import type { AgentLite, GroupConversation, GroupMessage } from './types';
 import './group-chat.css';
 
@@ -16,7 +17,7 @@ export default function GroupChat({ group, userId, agents, onBack }: {
 }) {
   const state = useGroupChat();
   const [showMembers, setShowMembers] = useState(false);
-  const [activeTab, setActiveTab] = useState<'chat' | 'work' | 'materials'>('chat');
+  const [activeTab, setActiveTab] = useState<'chat' | 'work' | 'materials' | 'actions'>('chat');
   const [reply, setReply] = useState<GroupMessage | null>(null);
   const [connection, setConnection] = useState<GroupConnection>('connecting');
   const [atBottom, setAtBottom] = useState(true);
@@ -38,16 +39,19 @@ export default function GroupChat({ group, userId, agents, onBack }: {
     }
     requestAnimationFrame(() => scroller.current?.querySelector(`#group-message-${messageId}`)?.scrollIntoView({ block: 'center' }));
   };
-  const latestId = state.messages[state.messages.length - 1]?.id || 0;
-  const personName = (id: string | null) => state.people.find(person => person.user_id === id)?.name || id || '未知作者';
+  const safeMessages = Array.isArray(state.messages) ? state.messages : [];
+  const safeMembers = Array.isArray(state.members) ? state.members : [];
+  const safePeople = Array.isArray(state.people) ? state.people : [];
+  const latestId = safeMessages[safeMessages.length - 1]?.id || 0;
+  const personName = (id: string | null) => safePeople.find(person => person.user_id === id)?.name || id || '未知作者';
   const agentName = (id?: number | null) => agents.find(agent => agent.id === id)?.name || (id ? `Agent #${id}` : '未标识 Agent');
   const author = (message: GroupMessage) => message.role === 'user' ? personName(message.sender_user_id)
     : message.role === 'agent' ? agentName(message.agent_id) : '系统';
   const messageSummary = (message: GroupMessage) => message.content || message.attachments?.map(file => file.filename).join('、') || '附件消息';
   const replyMessage = reply || (state.failedDraft?.reply_to_message_id
-    ? state.messages.find(message => message.id === state.failedDraft?.reply_to_message_id) : null);
+    ? safeMessages.find(message => message.id === state.failedDraft?.reply_to_message_id) : null);
   const mentionName = (id: number) => {
-    const member = state.members.find(item => item.id === id);
+    const member = safeMembers.find(item => item.id === id);
     return member ? member.member_kind === 'user' ? personName(member.user_id) : agentName(member.agent_id) : `成员 #${id}`;
   };
   useEffect(() => { void useGroupChat.getState().open(group); return () => useGroupChat.getState().close(); }, [group.id, group.workspace_id]);
@@ -100,8 +104,8 @@ export default function GroupChat({ group, userId, agents, onBack }: {
 
   return <section className="group-chat panel" aria-label="群聊">
     <header className="group-chat-heading"><div><h2>{group.title}</h2>
-      <p className="group-muted">{state.members.filter(member => member.member_kind === 'user').length} 位人类 · {' '}
-        {state.members.filter(member => member.member_kind === 'agent').length} 位 Agent · 群成员可见</p></div>
+      <p className="group-muted">{safeMembers.filter(member => member.member_kind === 'user').length} 位人类 · {' '}
+        {safeMembers.filter(member => member.member_kind === 'agent').length} 位 Agent · 群成员可见</p></div>
       <div className="group-member-actions"><button className="btn btn-sm" onClick={openMembers}>成员</button>
         {group.owner_id === userId && <button className="btn btn-ghost btn-sm" disabled={deleting}
           onClick={() => void deleteGroup()} aria-label="删除群"><Trash2 size={14} />删除群</button>}
@@ -115,7 +119,8 @@ export default function GroupChat({ group, userId, agents, onBack }: {
         <Briefcase size={16} /> 工作</button>
       <button className={`group-tab${activeTab === 'materials' ? ' active' : ''}`}
         aria-current={activeTab === 'materials' ? 'page' : undefined} onClick={() => setActiveTab('materials')}><Files size={16} /> 资料</button>
-      <button className="group-tab" disabled title="待我处理将在任务协作接入后开放"><Inbox size={16} /> 待我处理</button>
+      <button className={`group-tab${activeTab === 'actions' ? ' active' : ''}`}
+        aria-current={activeTab === 'actions' ? 'page' : undefined} onClick={() => setActiveTab('actions')}><Inbox size={16} /> 待我处理</button>
     </nav>
     <div className="group-chat-body" hidden={activeTab !== 'chat'}><div className="group-chat-main">
       <div className="group-context-bar"><span>群内交流 · 可点名人类或 Agent</span>
@@ -132,9 +137,9 @@ export default function GroupChat({ group, userId, agents, onBack }: {
           setAtBottom(false); await state.loadOlder();
           requestAnimationFrame(() => { if (node) node.scrollTop = top + node.scrollHeight - height; });
         }}>{state.loadingOlder ? '加载历史中…' : '加载更早消息'}</button>}
-        {state.ready && !state.messages.length && <div className="group-chat-empty"><MessageSquare size={32} />
+        {state.ready && !safeMessages.length && <div className="group-chat-empty"><MessageSquare size={32} />
           <h3>从一句话开始协作</h3><p className="group-muted">邀请同事和 Agent，或在这里发送第一条消息。</p></div>}
-        {state.messages.map(message => {
+        {safeMessages.map(message => {
           const mine = message.role === 'user' && message.sender_user_id === userId;
           const quoted = state.messages.find(item => item.id === message.reply_to_message_id);
           return <article key={message.id} id={`group-message-${message.id}`} className={`group-message${mine ? ' mine' : ''}`}>
@@ -164,9 +169,9 @@ export default function GroupChat({ group, userId, agents, onBack }: {
       }}>回到最新消息{state.unread.unread_count ? ` · ${state.unread.unread_count} 条未读` : ''}</button>}
       <GroupComposer key={state.composerKey} active={activeTab === 'chat'} initialDraft={state.failedDraft} focusOnMount={state.composerKey.startsWith('confirmed:')}
         uploads={state.uploads} onFiles={state.addFiles} onRemoveUpload={state.removeUpload} onRetryUpload={state.retryUpload}
-        options={state.members.filter(member => !(member.member_kind === 'user' && member.user_id === userId))
+        options={safeMembers.filter(member => !(member.member_kind === 'user' && member.user_id === userId))
           .map(member => ({ id: member.id, name: mentionName(member.id), kind: member.member_kind,
-        available: member.member_kind === 'user' || state.grants.some(grant => grant.agent_id === member.agent_id) }))}
+        available: member.member_kind === 'user' || (Array.isArray(state.grants) ? state.grants : []).some(grant => grant.agent_id === member.agent_id) }))}
         reply={replyMessage ? { id: replyMessage.id, content: messageSummary(replyMessage) }
           : state.failedDraft?.reply_to_message_id ? { id: state.failedDraft.reply_to_message_id,
             content: '原引用消息（历史尚未载入）' } : null} onCancelReply={() => setReply(null)} onSend={state.send}
@@ -187,6 +192,8 @@ export default function GroupChat({ group, userId, agents, onBack }: {
       void locateWorkSource(messageId);
     }} />}
     {activeTab === 'materials' && <GroupDecisions group={group} messages={state.messages} members={state.members}
+      onLocate={messageId => { void locateWorkSource(messageId); }} />}
+    {activeTab === 'actions' && <GroupMyActionsPanel group={group}
       onLocate={messageId => { void locateWorkSource(messageId); }} />}
   </section>;
 }

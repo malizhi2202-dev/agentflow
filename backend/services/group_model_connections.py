@@ -206,6 +206,21 @@ def list_model_grants(db, conversation_id, actor):
         chat_grant = db.query(ConversationAgentGrant).filter_by(conversation_id=conversation_id,
             agent_id=row.agent_id).populate_existing().with_for_update().first()
         items.append(_grant_dict(row, connection, chat_grant, db, actor))
+    # Shared CLI routing uses the existing group chat grant, never an API key.
+    from models.conversation_member import ConversationMember
+    from services.group_execution_scope import group_runtime_available
+    if group_runtime_available('codex'):
+        configured = {item['agent_id'] for item in items}
+        members = db.query(ConversationMember).filter_by(conversation_id=conversation_id,
+            member_kind='agent', left_at=None).all()
+        for member in members:
+            agent = db.get(Agent, member.agent_id)
+            if (agent and agent.runtime == 'codex' and agent.id not in configured
+                    and can_invoke_group_agent(db, conversation_id, agent.id, actor, lock=True)):
+                items.append({'agent_id': agent.id, 'connection_id': None,
+                    'model_slug': agent.model_name or '', 'budget_tokens': 1024,
+                    'target_available': True, 'executable': False,
+                    'runtime': 'server_shared_codex'})
     return {'items': items}
 
 

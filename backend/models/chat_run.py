@@ -10,6 +10,7 @@ from models import Base
 
 class ChatRun(Base):
     __tablename__ = 'chat_runs'
+    trace_context_json: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     __table_args__ = (
         UniqueConstraint('group_request_id', 'node_key', name='ux_chat_runs_group_node'),
         ForeignKeyConstraint(['conversation_id','group_request_id','caller_user_id'],

@@ -134,6 +134,7 @@ export function useAgentDraft(agent: any): AgentDraft {
       mcp_config: mcp.value,
     };
 
+    let savedPayload: any = payload;
     if (agentId) {
       setSaving(true);
       try {
@@ -149,6 +150,8 @@ export function useAgentDraft(agent: any): AgentDraft {
           setLocalError(typeof detail === 'string' ? detail : JSON.stringify(detail));
           return;
         }
+        const saved = await res.json().catch(function () { return null; });
+        savedPayload = Object.assign({}, payload, saved || {}, { id: agentId, _alreadySaved: true });
       } catch (e: any) {
         setLocalError('保存失败（网络错误）：' + ((e && e.message) || String(e)));
         return;
@@ -158,7 +161,7 @@ export function useAgentDraft(agent: any): AgentDraft {
     }
 
     // 壳层仍需拿到同一份期望态（列表页用它刷新 / 关闭覆盖态），保持既有 onSave 契约不变
-    onSave(payload);
+    onSave(savedPayload);
     setDirty(false);
     setSavedAt(new Date().toLocaleTimeString('zh-CN'));
   }

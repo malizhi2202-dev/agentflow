@@ -67,21 +67,47 @@ export default function ToolMarket({ onSelect }: Props) {
         <div className="list-empty" role="status">{search ? <>没有匹配的工具。<button type="button" className="btn btn-ghost btn-sm" onClick={() => setSearch('')}>清除搜索</button></> : <>还没有工具。<button type="button" className="btn btn-sm btn-primary" onClick={() => openNewTool({ name: '', type: 'plugin', description: '', content_md: '', token_soft_limit: 80000, token_hard_limit: 100000, permissions: ['read'], gate_pre: '', gate_post: '', io_filter: 'none' })}>创建第一个工具</button></>}</div>
       ) : (
         <>
-          <div className="resource-list">
+          <div className="tool-card-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(290px, 1fr))', gap: 12 }}>
             {pagination.items.map((tool) => (
-              <div className="resource-row tool-resource-row" key={tool.id}>
-                <div className="resource-row-main">
-                  <button type="button" className="resource-row-title-button" onClick={() => onSelect?.(tool)}>{TYPE_ICONS[tool.type]} {tool.name}</button>
-                  <div className="resource-row-detail summary-clamp">{tool.description || '未填写说明'}{(tool.files_count || 0) > 0 && <span className="chip">{tool.files_count} 文件</span>}</div>
+              <article className="card" key={tool.id} style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: 16 }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                  <button
+                    type="button"
+                    className="resource-row-title-button line-clamp-1"
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: 7, background: 'transparent', border: 'none', padding: 0, fontWeight: 600, fontSize: 14, color: 'var(--text-primary)', cursor: 'pointer', textAlign: 'left', minWidth: 0 }}
+                    onClick={() => onSelect?.(tool)}
+                  >
+                    {TYPE_ICONS[tool.type]} <span className="line-clamp-1">{tool.name}</span>
+                  </button>
+                  <span className={`chip ${tool.status === 'active' ? 'ok' : ''}`}>{tool.status === 'active' ? '已启用' : '已停用'}</span>
                 </div>
-                <div className="tool-resource-meta"><span className="chip">{TYPE_LABELS[tool.type] || tool.type}</span><span className={`chip ${tool.status === 'active' ? 'ok' : ''}`}>{tool.status === 'active' ? '已启用' : '已停用'}</span></div>
-                <div className="tool-resource-usage">{toolStats[tool.name] ? <>近 24 小时 {toolStats[tool.name].calls} 次调用</> : '暂无调用记录'}</div>
-                <div className="resource-row-actions">
-                  <button type="button" className="btn btn-ghost btn-sm" aria-label={`查看 ${tool.name} 使用情况`} title="使用情况" onClick={() => setMonitorTool(tool)}><BarChart3 size={14} /></button>
-                  <button type="button" className="btn btn-ghost btn-sm" aria-label={`下载 ${tool.name} 示例`} title="下载示例" onClick={() => window.open(`/api/tools/${tool.id}/demo`, '_blank', 'noopener,noreferrer')}><Download size={14} /></button>
-                  <button type="button" className="btn btn-ghost btn-sm danger-action" aria-label={`删除 ${tool.name}`} title="删除" onClick={() => setDeleteId(tool.id)}><Trash2 size={14} /></button>
+
+                <div className="line-clamp-2" style={{ fontSize: 12.5, color: 'var(--text-secondary)', lineHeight: 1.5, minHeight: 36 }}>
+                  {tool.description || '未填写说明'}
                 </div>
-              </div>
+
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                  <span className="chip">{TYPE_LABELS[tool.type] || tool.type}</span>
+                  {(tool.files_count || 0) > 0 && <span className="chip">{tool.files_count} 文件</span>}
+                  <span className="chip mono">{toolStats[tool.name] ? `近 24 小时 ${toolStats[tool.name].calls} 次调用` : '暂无调用记录'}</span>
+                </div>
+
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, paddingTop: 8, marginTop: 'auto', borderTop: '1px solid var(--border-subtle)' }}>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    style={{ color: 'var(--accent)', padding: '0 4px' }}
+                    onClick={() => onSelect?.(tool)}
+                  >
+                    查看详情 →
+                  </button>
+                  <div className="resource-row-actions" style={{ display: 'flex', gap: 4 }}>
+                    <button type="button" className="btn btn-ghost btn-sm" aria-label={`查看 ${tool.name} 使用情况`} title="使用情况" onClick={() => setMonitorTool(tool)}><BarChart3 size={14} /></button>
+                    <button type="button" className="btn btn-ghost btn-sm" aria-label={`下载 ${tool.name} 示例`} title="下载示例" onClick={() => window.open(`/api/tools/${tool.id}/demo`, '_blank', 'noopener,noreferrer')}><Download size={14} /></button>
+                    <button type="button" className="btn btn-ghost btn-sm danger-action" aria-label={`删除 ${tool.name}`} title="删除" onClick={() => setDeleteId(tool.id)}><Trash2 size={14} /></button>
+                  </div>
+                </div>
+              </article>
             ))}
           </div>
           <Pagination {...pagination} pageSize={20} onPageChange={pagination.setPage} />

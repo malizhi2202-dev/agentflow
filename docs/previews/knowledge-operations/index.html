@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>AgentFlow · 页面设计评审</title>
+  <style>
+    :root{font:14px/1.5 Inter,"Segoe UI","Microsoft YaHei",sans-serif;color:#182131;background:#f5f7fa;color-scheme:light}
+    *{box-sizing:border-box}body{margin:0}button,a{font:inherit}button{cursor:pointer}button:focus-visible,a:focus-visible{outline:3px solid #a7b9ff;outline-offset:3px}
+    header{background:#fff;border-bottom:1px solid #e0e5ed;padding:20px 28px 0} .top{display:flex;align-items:center;justify-content:space-between;gap:18px;flex-wrap:wrap}
+    h1{font-size:22px;letter-spacing:-.4px;margin:0}p{margin:5px 0 0;color:#637086} .actions{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+    a{color:#315cfd;text-decoration:none}a:hover{text-decoration:underline}.control{border:1px solid #d8deea;border-radius:6px;padding:7px 12px;background:#fff;color:#303e54}
+    nav{display:flex;gap:6px;margin-top:19px;overflow-x:auto}nav button{border:0;border-bottom:3px solid transparent;padding:11px 15px;background:transparent;color:#667187;white-space:nowrap}
+    nav button[aria-selected="true"]{color:#2453ed;border-bottom-color:#315cfd;font-weight:650}
+    main{padding:18px 28px 28px}.caption{display:flex;justify-content:space-between;gap:12px;align-items:center;margin-bottom:12px;flex-wrap:wrap}.caption strong{font-size:15px}.caption span{color:#69768a;font-size:12px}
+    figure{margin:0;background:#fff;border:1px solid #e0e5ed;overflow:auto}figure img{display:block;width:100%;height:auto;max-width:1600px;margin:auto}figure.actual img{width:auto;max-width:none;margin:0}
+    footer{display:flex;gap:20px;flex-wrap:wrap;margin-top:14px;color:#637086;font-size:12px} .note{max-width:1120px;margin:14px 0 0;color:#46566e}
+    @media(max-width:700px){header{padding:15px 14px 0}main{padding:15px 10px}.actions{gap:10px}h1{font-size:19px}nav button{padding:10px 12px}.note{font-size:12px}}
+  </style>
+</head>
+<body>
+  <header>
+    <div class="top"><div><h1>AgentFlow 页面设计评审</h1><p>六个页面方案 · 示例数据 · 先评审设计，再调整正式界面</p></div>
+      <div class="actions"><button class="control" id="size" type="button" aria-pressed="false">查看原尺寸</button><a id="original" href="monitor-overview.png" target="_blank" rel="noopener">打开原图</a><a href="http://127.0.0.1:4173/monitor" target="_blank" rel="noopener">返回运行中的平台</a></div>
+    </div>
+    <nav role="tablist" aria-label="页面设计方案">
+      <button type="button" role="tab" data-page="monitor-overview" aria-selected="true" aria-controls="design-panel">监控总览</button>
+      <button type="button" role="tab" data-page="monitor-trace" aria-selected="false" aria-controls="design-panel">调用链分析</button>
+      <button type="button" role="tab" data-page="memory-center" aria-selected="false" aria-controls="design-panel">记忆中心</button>
+      <button type="button" role="tab" data-page="project-knowledge" aria-selected="false" aria-controls="design-panel">项目知识空间</button>
+      <button type="button" role="tab" data-page="inbox" aria-selected="false" aria-controls="design-panel">收件箱</button>
+      <button type="button" role="tab" data-page="runtimes" aria-selected="false" aria-controls="design-panel">运行时详情</button>
+    </nav>
+  </header>
+  <main id="design-panel" role="tabpanel">
+    <div class="caption" aria-live="polite"><strong id="caption">监控总览：概览、用量、调用链与审计各归其位</strong><span>设计稿预览，图内控件用于表达方案</span></div>
+    <figure id="figure"><img id="design" src="monitor-overview.png" alt="监控总览页面设计：共享名称筛选、明确计量单位、趋势与分页表格"></figure>
+    <p class="note" id="note">全局统一时间、项目和 Agent 筛选。Token、调用次数、耗时分别标明单位；工具调用次数不再伪装成 Token。各维度复用同一账本，不跨榜单重复累加。</p>
+    <footer><span>设计版本：2026-12-09 / 第一版</span><span>布局与信息归属供评审，数据不代表当前平台实况。</span><a href="BRIEF.md">设计依据</a></footer>
+  </main>
+  <script>
+  (()=>{
+    const pages={
+      'monitor-overview':['监控总览：概览、用量、调用链与审计各归其位','全局统一时间、项目和 Agent 筛选。Token、调用次数、耗时分别标明单位；工具调用次数不再伪装成 Token。各维度复用同一账本，不跨榜单重复累加。'],
+      'monitor-trace':['调用链分析：列表、瀑布与节点详情','按项目、Agent、任务名称筛选，详情提供树形、瀑布时间线及 Agent 关系视图。父节点汇总和模型本次用量明确区分，不跨层重复计量；缺失数据展示“未上报”。'],
+      'memory-center':['记忆中心：自动抽取、分级沉淀与来源追溯','L0 原文 → L1 原子记忆 → L2 场景记忆 → L3 核心记忆。抽取与候选入库自动运行；原文来源、派生去向、失败重试及晋升状态可追踪。候选与已生效记忆分开展示。'],
+      'project-knowledge':['项目知识空间：浏览项目沉淀的资料','知识库内直接查看项目资料，不再通过“记忆空间”跳转到任务页。项目总结、代码与接口、外部资料按来源、版本和索引状态管理，Agent 按需检索相关片段。'],
+      'inbox':['收件箱：分组列表与独立阅读区','按项目或任务折叠分组，通知列表保留摘要，完整内容在详情区阅读。待处理、全部、归档分区，始终显示总条数和分页，不把长正文平铺在列表里。'],
+      'runtimes':['运行时：类型、接入实例与执行状态分开','按 Codex、Claude、DSh 等类型进入实例列表，再进入可链接的实例详情。注册、可用性、活动会话和进程状态分别表达；未探测显示未知。详情集中模型、Skills 与执行记录。']
+    };
+    const buttons=[...document.querySelectorAll('[data-page]')];
+    const images={'memory-center':'memory-center-v2.png','runtimes':'runtimes-v2.png'};
+    function select(name){
+      if(!Object.hasOwn(pages,name))name='monitor-overview';
+      buttons.forEach((b,i)=>{b.id='design-tab-'+i;b.setAttribute('aria-selected',String(b.dataset.page===name));if(b.dataset.page===name)document.getElementById('design-panel').setAttribute('aria-labelledby',b.id)});
+      const file=images[name]||name+'.png';
+      document.getElementById('design').src=file;
+      document.getElementById('design').alt=pages[name][0];
+      document.getElementById('caption').textContent=pages[name][0];
+      document.getElementById('note').textContent=pages[name][1];
+      document.getElementById('original').href=file;
+      history.replaceState(null,'','#'+name);
+    }
+    buttons.forEach(b=>b.addEventListener('click',()=>select(b.dataset.page)));
+    document.getElementById('size').addEventListener('click',function(){const actual=document.getElementById('figure').classList.toggle('actual');this.setAttribute('aria-pressed',String(actual));this.textContent=actual?'适应页面宽度':'查看原尺寸'});
+    select(location.hash.slice(1));
+  })();
+  </script>
+</body></html>

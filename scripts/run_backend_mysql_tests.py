@@ -20,6 +20,8 @@ def _child_environment(test_url: str, source: dict[str, str] | None = None) -> d
     """Keep deployment/runtime settings and unrelated credentials out of test processes."""
     source = source if source is not None else os.environ
     env = {key: source[key] for key in ("PATH", "HOME", "TMPDIR", "TEMP", "TMP", "LANG",
+                                        "SystemRoot", "SYSTEMROOT", "WINDIR", "COMSPEC",
+                                        "USERPROFILE", "APPDATA", "LOCALAPPDATA",
                                         "AGENTFLOW_RT04_REAL_CODEX", "AGENTFLOW_RT04_REAL_HERMES")
            if source.get(key)}
     env["DATABASE_URL"] = test_url

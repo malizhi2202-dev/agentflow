@@ -1,0 +1,19 @@
+
+> question-analysis-ui@1.0.0 build
+> tsc -b && vite build
+
+vite v8.4.2 building client environment for production...
+transforming...
+✓ 2211 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.44 kB │ gzip:  0.31 kB
+dist/assets/index-Cdh1k7tK.css    9.47 kB │ gzip:  2.88 kB
+dist/assets/index-B7fwxyPL.js   233.11 kB │ gzip: 73.99 kB
+
+✓ built in 334ms
+npm notice
+npm notice New major version of npm available! 11.12.1 -> 12.2.3
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+npm notice To update run: npm install -g npm@12.2.3
+npm notice

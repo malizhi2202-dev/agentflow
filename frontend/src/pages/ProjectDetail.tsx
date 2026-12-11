@@ -7,7 +7,7 @@ import { useAuth } from '../stores/auth';
 import { useRuntimes } from '../stores/runtimes';
 import ChatWindow from '../components/ChatWindow';
 import EntityBreakdownPanel from '../components/EntityBreakdownPanel';
-import ProjectMemorySpace from '../components/project/ProjectMemorySpace';
+
 import ProjectMembers from '../components/project/ProjectMembers';
 import Pagination from '../components/ui/Pagination';
 import { STATUS_LABEL, taskIdentifier, type TaskStatus } from '../stores/collab';
@@ -20,7 +20,7 @@ interface Props { projectId: number; onBack: () => void; onSelectTask?: (id: num
 
 const PROJECT_TABS = ['overview', 'tasks', 'resources', 'members', 'memory', 'chat', 'agent', 'orchestration', 'monitor', 'history'] as const;
 const PROJECT_TAB_LABELS: Record<(typeof PROJECT_TABS)[number], string> = {
-  overview: '概览', tasks: '项目任务', resources: '代码资源', members: '成员', memory: '记忆空间', chat: '对话', agent: 'Agent', orchestration: '场景', monitor: '监控', history: '历史',
+  overview: '概览', tasks: '项目任务', resources: '代码资源', members: '成员', memory: '知识空间', chat: '对话', agent: 'Agent', orchestration: '场景', monitor: '监控', history: '历史',
 };
 const PROJECT_PLANNING_LABELS: Record<ProjectPlanningStatus, string> = {
   planned: '计划中', in_progress: '进行中', paused: '已暂停', completed: '已完成', cancelled: '已取消',
@@ -46,7 +46,6 @@ export default function ProjectDetail({ projectId, onBack, onSelectTask, onNavig
   const { agents, fetchAgents } = useAgents();
   const { registry: runtimeRegistry, executors, fetchRegistry, fetchExecutors } = useRuntimes();
   const currentUser = useAuth((state) => state.currentUser);
-  const [projectSquads, setProjectSquads] = useState<any[]>([]);
   const [projectTeams, setProjectTeams] = useState<any[]>([]);
   const [projectUsers, setProjectUsers] = useState<{ id: string; name: string }[]>([]);
   const [editingAssignment, setEditingAssignment] = useState(false);
@@ -85,8 +84,8 @@ export default function ProjectDetail({ projectId, onBack, onSelectTask, onNavig
   const project = projects.find(p => p.id === projectId);
   const projectTabs = PROJECT_TABS.filter((item) => item !== 'memory' || Boolean(project?.memory_space));
   const projectLeadAgentId = project?.lead_kind === 'agent' ? Number(project.lead_id)
-    : project?.lead_kind === 'team' ? Number(projectTeams.find((team) => String(team.id) === String(project.lead_id))?.leader_agent_id)
-    : project?.lead_kind === 'squad' ? Number(projectSquads.find((s) => String(s.id) === String(project.lead_id))?.leader_agent_id)
+    : (project?.lead_kind === 'team' || project?.lead_kind === 'squad')
+      ? Number(projectTeams.find((team) => String(team.id) === String(project.lead_id) || String(team.legacy_squad_id ?? '') === String(project.lead_id))?.leader_agent_id)
       : null;
   const boundAgent = project ? agents.find(a => a.id === (project.agent_id || projectLeadAgentId)) : undefined;
   const localDirectoryExecutors = executors.filter((executor) => !executor.revoked && runtimeRegistry.some((runtime) =>
@@ -455,7 +454,6 @@ export default function ProjectDetail({ projectId, onBack, onSelectTask, onNavig
 
   useEffect(() => {
     fetchProjects(); fetchAgents();
-    fetch('/api/squads').then((r) => r.json()).then((d) => setProjectSquads(d.squads || [])).catch(() => setProjectSquads([]));
     fetch('/api/teams').then((r) => r.json()).then((d) => setProjectTeams(d.teams || [])).catch(() => setProjectTeams([]));
     fetch('/api/auth/list').then((r) => r.ok ? r.json() : Promise.reject()).then((d) => setProjectUsers(d.users || [])).catch(() => setProjectUsers([]));
   }, []);
@@ -532,7 +530,7 @@ export default function ProjectDetail({ projectId, onBack, onSelectTask, onNavig
                   className={`btn btn-ghost btn-sm${tab === t ? ' active' : ''}`}
                   style={{ color: tab === t ? 'var(--blue)' : 'var(--text-secondary)',
                     fontWeight: tab === t ? 600 : 400, borderBottom: tab === t ? '2px solid var(--blue)' : '2px solid transparent', borderRadius: 0 }}
-                  onClick={() => setTab(t)}
+                  onClick={() => { if (t === 'memory') window.location.assign(`/knowledge?scope=spaces&project=${projectId}`); else setTab(t); }}
                   onKeyDown={(event) => {
                     let next: number | null = null;
                     if (event.key === 'ArrowRight') next = (index + 1) % projectTabs.length;
@@ -553,7 +551,7 @@ export default function ProjectDetail({ projectId, onBack, onSelectTask, onNavig
       {tab === 'overview' && (
         <div id="project-panel-overview" role="tabpanel" aria-labelledby="project-tab-overview" style={{ display: 'flex', flexDirection: 'column', gap: 16, maxWidth: 640 }}>
           {/* 需求 */}
-          <div style={{ background: 'var(--bg-card, #181a1f)', borderRadius: 8, padding: 16, border: '1px solid var(--border-normal, #2a2d35)' }}>
+          <div style={{ background: 'var(--bg-surface, #ffffff)', borderRadius: 12, padding: 16, border: '1px solid var(--border-default, #d2cec3)' }}>
             <h3 style={{ fontSize: 13, fontWeight: 600, margin: '0 0 8px 0', display: 'flex', alignItems: 'center', gap: 6 }}><FileText size={14} /> 需求文档</h3>
             <div style={{ fontSize: 13, color: 'var(--color-text)', lineHeight: 1.6, whiteSpace: 'pre-wrap', maxHeight: 200, overflow: 'auto' }}>
               {project.parsed_summary || project.requirement_raw || '暂无需求'}
@@ -561,7 +559,7 @@ export default function ProjectDetail({ projectId, onBack, onSelectTask, onNavig
           </div>
 
           {/* Planning lifecycle is separate from runtime execution status. */}
-          <section aria-labelledby="project-planning-title" style={{ background: 'var(--bg-card, #181a1f)', borderRadius: 8, padding: 16, border: '1px solid var(--border-normal, #2a2d35)' }}>
+          <section aria-labelledby="project-planning-title" style={{ background: 'var(--bg-surface, #ffffff)', borderRadius: 12, padding: 16, border: '1px solid var(--border-default, #d2cec3)' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 12 }}>
               <h3 id="project-planning-title" style={{ fontSize: 13, fontWeight: 600, margin: 0, display: 'flex', alignItems: 'center', gap: 6 }}><Flag size={14} /> 项目规划</h3>
               {(project.owner_id === currentUser?.id || currentUser?.role === 'admin') && !editingPlanning && <button type="button" className="btn btn-sm" onClick={openPlanningEditor}>编辑规划</button>}
@@ -596,7 +594,7 @@ export default function ProjectDetail({ projectId, onBack, onSelectTask, onNavig
           </section>
 
           {/* 项目负责人与默认执行 Agent（可选） */}
-          <div style={{ background: 'var(--bg-card, #181a1f)', borderRadius: 8, padding: 16, border: '1px solid var(--border-normal, #2a2d35)' }}>
+          <div style={{ background: 'var(--bg-surface, #ffffff)', borderRadius: 12, padding: 16, border: '1px solid var(--border-default, #d2cec3)' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 12 }}>
               <h3 style={{ fontSize: 13, fontWeight: 600, margin: 0, display: 'flex', alignItems: 'center', gap: 6 }}><Bot size={14} /> 项目分配</h3>
               <button type="button" className="btn btn-sm" onClick={openAssignment}>{project.lead_id || project.agent_id ? '重新选择' : '设置负责人 / Agent'}</button>
@@ -689,7 +687,7 @@ export default function ProjectDetail({ projectId, onBack, onSelectTask, onNavig
                   })()}
                 </button></td>
                 <td><span className={`project-task-status status-${task.status}`}>{STATUS_LABEL[task.status as TaskStatus] || task.status}</span></td>
-                <td><span className={`project-task-assignee${task.assignee_id ? '' : ' is-unassigned'}`}>{task.assignee_kind === 'agent' ? (agents.find((agent) => String(agent.id) === String(task.assignee_id))?.name || `Agent ${task.assignee_id}`) : task.assignee_kind === 'team' ? (projectTeams.find((team) => String(team.id) === String(task.assignee_id))?.name || `团队 ${task.assignee_id}`) : task.assignee_kind === 'member' ? `成员 ${task.assignee_id}` : task.assignee_kind === 'squad' ? `小队 ${task.assignee_id}` : '未指派'}</span></td>
+                <td><span className={`project-task-assignee${task.assignee_id ? '' : ' is-unassigned'}`}>{task.assignee_kind === 'agent' ? (agents.find((agent) => String(agent.id) === String(task.assignee_id))?.name || `Agent ${task.assignee_id}`) : (task.assignee_kind === 'team' || task.assignee_kind === 'squad') ? (projectTeams.find((team) => String(team.id) === String(task.assignee_id) || String(team.legacy_squad_id ?? '') === String(task.assignee_id))?.name || `团队 ${task.assignee_id}`) : task.assignee_kind === 'member' ? `成员 ${task.assignee_id}` : '未指派'}</span></td>
                 <td><span className={`project-task-priority priority-${task.priority >= 70 ? 'high' : task.priority < 30 ? 'low' : 'normal'}`}><Flag size={12} />{task.priority >= 70 ? '高' : task.priority < 30 ? '低' : '普通'}</span></td>
                 <td><span className="project-task-date">{task.due_date ? <><CalendarDays size={13} />{task.due_date}</> : '—'}</span></td>
                 <td><span className="project-task-date">{task.updated_at ? new Date(task.updated_at).toLocaleDateString() : '—'}</span></td>
@@ -791,7 +789,7 @@ export default function ProjectDetail({ projectId, onBack, onSelectTask, onNavig
 
       {tab === 'memory' && project?.memory_space && (
         <div id="project-panel-memory" role="tabpanel" aria-labelledby="project-tab-memory">
-          <ProjectMemorySpace projectId={projectId} canManage={project.owner_id === currentUser?.id || currentUser?.role === 'admin'} canMountKnowledge={project.owner_id === currentUser?.id} visibility={project.memory_space.visibility} onVisibilityChange={() => fetchProjects()} />
+          <a className="btn btn-primary" href={`/knowledge?scope=spaces&project=${projectId}`}>打开项目知识空间</a>
         </div>
       )}
 
@@ -893,7 +891,7 @@ export default function ProjectDetail({ projectId, onBack, onSelectTask, onNavig
                           <BarChart data={ag.buckets.map((b: any) => ({ time: new Date(b.ts * 1000).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }), tokens: b.tokens }))}>
                             <XAxis dataKey="time" tick={{ fontSize: 10, fill: '#888' }} />
                             <YAxis tick={{ fontSize: 10, fill: '#888' }} />
-                            <Tooltip contentStyle={{ background: '#1f2937', border: '1px solid #374151', borderRadius: 6, fontSize: 12, color: '#f1f5f9' }} />
+                            <Tooltip contentStyle={{ background: '#ffffff', border: '1px solid #d2cec3', borderRadius: 8, fontSize: 12, color: '#141311' }} />
                             <Bar dataKey="tokens" fill="#5cb878" radius={[3, 3, 0, 0]} />
                           </BarChart>
                         </ResponsiveContainer>
@@ -924,7 +922,7 @@ export default function ProjectDetail({ projectId, onBack, onSelectTask, onNavig
                               <BarChart data={ag.buckets.map((b: any) => ({ time: new Date(b.ts * 1000).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }), tokens: b.tokens }))}>
                                 <XAxis dataKey="time" tick={{ fontSize: 10, fill: '#888' }} />
                                 <YAxis tick={{ fontSize: 10, fill: '#888' }} />
-                                <Tooltip contentStyle={{ background: '#1f2937', border: '1px solid #374151', borderRadius: 6, fontSize: 12, color: '#f1f5f9' }} />
+                                <Tooltip contentStyle={{ background: '#ffffff', border: '1px solid #d2cec3', borderRadius: 8, fontSize: 12, color: '#141311' }} />
                                 <Bar dataKey="tokens" fill="#f59e0b" radius={[3, 3, 0, 0]} />
                               </BarChart>
                             </ResponsiveContainer>
@@ -1069,7 +1067,7 @@ export default function ProjectDetail({ projectId, onBack, onSelectTask, onNavig
 }
 
 // Agent tab styles
-const panel: React.CSSProperties = { background: 'var(--bg-card, #181a1f)', borderRadius: 8, padding: 16, border: '1px solid var(--border-normal, #2a2d35)' };
+const panel: React.CSSProperties = { background: 'var(--bg-surface, #ffffff)', borderRadius: 12, padding: 16, border: '1px solid var(--border-default, #d2cec3)' };
 const sectionTitle: React.CSSProperties = { fontSize: 13, fontWeight: 600, margin: '0 0 12px 0', color: 'var(--color-text)' };
 const metricLabel: React.CSSProperties = { fontSize: 10, color: 'var(--text-dim)', display: 'block', marginBottom: 2 };
 const metricVal: React.CSSProperties = { fontSize: 18, fontFamily: 'var(--font-mono)', fontWeight: 600, color: 'var(--color-text)', display: 'block' };

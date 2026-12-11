@@ -64,7 +64,7 @@ function baseRoutes(over: Record<string, { status?: number; body: any }> = {}) {
 /** 选 Agent（§3 外部源按 Agent 绑定）+ 等表出来 */
 async function pickAgent() {
   // 必须先等 /api/agents 回来把 <option> 渲染出来，否则 change 到不存在的 option 会被丢弃（select 值留在 ''）
-  await screen.findByRole('option', { name: '审查 Agent' });
+  await screen.findByRole('option', { name: 'Agent：审查 Agent' });
   const select = screen.getByLabelText('Agent');
   fireEvent.change(select, { target: { value: '5' } });
   await waitFor(() => expect(screen.getByText('Confluence · 架构决策记录')).toBeInTheDocument());
@@ -110,10 +110,10 @@ describe('知识库分类与项目空间', () => {
     mockApi(baseRoutes());
     render(<KnowledgeBase />);
     fireEvent.click(screen.getByRole('tab', { name: '项目空间' }));
-    const list = await screen.findByLabelText('项目空间清单');
+    const list = await screen.findByLabelText('选择项目空间');
     expect(within(list).getByText('agentflow')).toBeInTheDocument();
     expect(within(list).getByText('infra-scripts')).toBeInTheDocument();
-    expect(within(list).getByText('项目 #1')).toBeInTheDocument();
+    expect(list).toHaveValue('1');
     expect(screen.queryByText(/未接入|文档数|成员数/)).toBeNull();
   });
 });
@@ -258,7 +258,7 @@ describe('筛选与空态：搜索 / 范围跨节生效，空就是空', () => {
     fireEvent.click(screen.getByRole('tab', { name: '项目空间' }));
     await screen.findByText('infra-scripts');
     fireEvent.change(search, { target: { value: 'agentflow' } });
-    expect(screen.getByText('agentflow')).toBeInTheDocument();
+    expect(within(screen.getByLabelText('选择项目空间')).getByText('agentflow')).toBeInTheDocument();
     expect(screen.queryByText('infra-scripts')).toBeNull();
 
     fireEvent.change(search, { target: { value: 'zzz-nothing' } });
@@ -301,3 +301,5 @@ describe('资料源创建门禁', () => {
     }
   });
 });
+
+

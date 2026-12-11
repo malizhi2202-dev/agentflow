@@ -121,13 +121,15 @@ def visible_context(db: Session, item: WorkItem, agent: Agent, *,
             if len(snippets) >= 3:
                 break
     leader_guidance = (
-        "如果当前是领导者任务，必须在最终回复的 <team_actions> 中输出 evaluate(outcome,reason)，"
+        '如果当前是领导者任务，必须在最终回复输出有效JSON，例如 <team_actions>{"actions":[{"type":"evaluate","outcome":"action","reason":"已执行实际协作动作"}]}</team_actions>；不要输出函数调用语法。'
         "outcome 只能是 action/no_action/failed；远程 CLI 回合不能调用 record_team_evaluation 工具。"
         if defer_evaluation_to_final_response else
         "如果当前是领导者任务，每次运行必须调用 record_team_evaluation(outcome,reason) 记录 action/no_action/failed；"
         "CLI 也可在 team_actions 中输出 evaluate(outcome,reason)。无需动作时记录 no_action，不能用评论代替，"
         "不应更改任务状态或同时执行其他写操作。评估调用失败时，留简短评论说明原因。"
     )
+    leader_guidance += ('只要本轮已经写评论、派任务、修改状态或产物，就不能选择no_action；'
+        'no_action仅用于整轮没有写操作。尚有可执行的验收或修复时，应自主派发并执行，而非仅列出阻断。')
     role_guidance = (
         "你是本团队领导者，负责理解团队目标、协调成员、拆解并派发任务、跟踪执行、汇总结果；"
         "收到成员进展后，判断是否需要追加子任务或指派协作，再向任务发起人汇报。" + leader_guidance
@@ -279,7 +281,7 @@ def _apply_run_actions_locked(db: Session, run_id: str, item: WorkItem, agent: A
             continue
         target = item
         if kind in ("assign", "set_status"):
-            target = db.query(WorkItem).filter(WorkItem.id == int(action.get("task_id") or 0),
+            target = db.query(WorkItem).filter(WorkItem.id == int(action.get("task_id", item.id) or 0),
                 WorkItem.team_id == str(team.id)).first()
             if target is None or (target.id != item.id and target.parent_id != item.id):
                 raise ActionRejected("只能操作当前任务或直接子任务")

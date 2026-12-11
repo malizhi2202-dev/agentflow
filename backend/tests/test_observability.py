@@ -39,6 +39,12 @@ class _Base(unittest.TestCase):
 
 
 class TestSpanProduction(_Base):
+    def test_http_request_is_not_a_model_call(self):
+        runtime_tracer.tracer.trace_http_call(owner_id='alice', name='POST /api/chat',
+                                             duration_ms=12, status='success')
+        self.assertEqual(self.db.query(SessionMetric).count(), 0)
+        self.assertEqual(self.db.query(TraceSpan).one().span_type, 'http')
+
     def test_tracer_writes_root_and_child_span(self):
         runtime_tracer.tracer.trace_model_call(
             entity_type="agent", entity_id=7, owner_id="alice",

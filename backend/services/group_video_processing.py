@@ -111,7 +111,12 @@ def _copy_source(path, fd, target, limits, deadline, cancel):
         raise VideoError('invalid_input')
     handle = None
     try:
-        handle = os.dup(fd) if fd is not None else os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        if fd is None and os.path.islink(path):
+            raise VideoError('invalid_input')
+        handle = os.dup(fd) if fd is not None else os.open(
+            path,
+            os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0) | getattr(os, 'O_NONBLOCK', 0) | getattr(os, 'O_BINARY', 0),
+        )
         info = os.fstat(handle)
         if not stat.S_ISREG(info.st_mode) or info.st_size < 1:
             raise VideoError('invalid_input')

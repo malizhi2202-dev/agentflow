@@ -1,5 +1,13 @@
+import { NamedFilter } from '../components/monitor/MonitorFilters';
+import MemoryL0Sources from '../components/knowledge/MemoryL0Sources';
+import MemoryLineageInspector from '../components/knowledge/MemoryLineageInspector';
+import { utcTimestamp } from '../utils/utcTimestamp';
+import { useProjects } from '../stores/projects';
+import { useAgents } from '../stores/agents';
+import '../components/knowledge/approved-knowledge.css';
+import MemoryAutomaticOverview from '../components/knowledge/MemoryAutomaticOverview';
 import { useEffect, useMemo, useState } from 'react';
-import { Activity, ChevronDown, ChevronRight, Plus, RefreshCw, ShieldAlert } from 'lucide-react';
+import { RefreshCw, Shield, ShieldAlert } from 'lucide-react';
 import {
   useRsi, LAYERS, MEMORY_STATUSES, MEMORY_DOMAINS, MEMORY_LIFE_STATUSES, DIMENSIONS,
   type Breaker, type Memory, type Proposal, type Switch,
@@ -7,26 +15,27 @@ import {
 import { useAuth } from '../stores/auth';
 import Pagination from '../components/ui/Pagination';
 import { useClientPagination } from '../components/ui/useClientPagination';
+import ResourceAclDrawer from '../components/acl/ResourceAclDrawer';
+import AclPerspectiveBar, { evalMemoryAcl, type AclSubjectKind } from '../components/acl/AclPerspectiveBar';
 
-const panel: React.CSSProperties = {
-  background: 'var(--bg-panel)', border: '1px solid var(--border)',
-  borderRadius: 'var(--r-sm)', padding: 10,
+const MEMORY_LABELS: Record<string, string> = { promoted: '已验证', confounded: '候选 · 待验证', quarantined: '已检疫', no_entry: '未入库', active: '有效', revoked: '已撤回', 'stale-flagged': '待复验', semantic: '语义知识', procedural: '操作流程', preference: '偏好', instruction: '指令', rule: '规则', agent: 'Agent', project: '项目', user: '用户', workspace: '工作区', group: '群聊' };
+function memoryLabel(value?: string) { return value ? MEMORY_LABELS[value] || value : '未提供'; }
+const MEM_STATUS_PILL: Record<string, string> = {
+  promoted: 'pill-success',
+  confounded: 'pill-accent',
+  quarantined: 'pill-danger',
+  no_entry: 'pill-neutral',
 };
-const chip: React.CSSProperties = {
-  display: 'inline-block', padding: '1px 6px', borderRadius: 10, fontSize: 10.5,
-  border: '1px solid var(--border)', marginRight: 4,
-};
-const labelStyle: React.CSSProperties = { fontSize: 11, color: 'var(--text-secondary)', display: 'block', marginBottom: 2 };
-const inputStyle: React.CSSProperties = { fontSize: 12, padding: '4px 7px', width: '100%' };
 
-const MEM_STATUS_COLOR: Record<string, string> = {
-  promoted: 'var(--green)', confounded: 'var(--orange)',
-  quarantined: 'var(--orange)', no_entry: 'var(--text-muted)',
-};
-const PROP_STATUS_COLOR: Record<string, string> = {
-  generated: 'var(--blue)', probed: 'var(--blue)', awaiting_approval: 'var(--orange)',
-  published: 'var(--green)', collapsed: 'var(--red)', blocked: 'var(--red)',
-  rejected: 'var(--red)', shadowing: 'var(--blue)',
+const PROP_STATUS_PILL: Record<string, string> = {
+  generated: 'pill-accent',
+  probed: 'pill-accent',
+  shadowing: 'pill-accent',
+  awaiting_approval: 'pill-warning',
+  published: 'pill-success',
+  collapsed: 'pill-danger',
+  blocked: 'pill-danger',
+  rejected: 'pill-danger',
 };
 
 function useWrite() {
@@ -60,59 +69,64 @@ function GovernanceFold({ open, onToggle }: { open: boolean; onToggle: () => voi
   const tripped = breakers.filter((b) => b.status === 'open').length;
 
   return (
-    <section style={{ ...panel, marginBottom: 10 }}>
-      <button className="btn btn-ghost btn-sm" onClick={onToggle} aria-expanded={open}
-              style={{ width: '100%', justifyContent: 'space-between', display: 'flex' }}>
-        <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-          <ShieldAlert size={14} />自动化治理（已暂停 {paused} · 熔断 {tripped}）
+    <section className="card card-pad" style={{ padding: '10px 14px' }}>
+      <button
+        type="button"
+        className="td-insp-head"
+        onClick={onToggle}
+        aria-expanded={open}
+        style={{ width: '100%' }}
+      >
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+          <ShieldAlert size={14} /> 自动化治理（已暂停 {paused} · 熔断 {tripped} · 噪声地板 {noiseFloor}）
         </span>
-        {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+        <span>{open ? '▾ 收起' : '▸ 展开'}</span>
       </button>
       {open && (
-        <div style={{ marginTop: 8 }}>
-          {govError && <div role="alert" style={{ color: 'var(--red)', fontSize: 11.5 }}>{govError}</div>}
-          <div style={{ marginBottom: 8 }}>
-            <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginBottom: 4 }}>四类自动化开关（关闭 = 自动体已暂停）</div>
+        <div style={{ marginTop: 10, display: 'flex', flexDirection: 'column', gap: 10, borderTop: '1px solid var(--border-subtle)', paddingTop: 10 }}>
+          {govError && <div role="alert" style={{ color: 'var(--danger)', fontSize: 12 }}>{govError}</div>}
+          <div>
+            <div className="muted" style={{ fontSize: 11.5, marginBottom: 5 }}>四类自动化开关（关闭 = 自动体已暂停，停用操作入审计）</div>
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
               {switches.map((sw: Switch) => (
-                <button key={sw.category} className="btn btn-ghost btn-sm"
-                        title={sw.enabled ? '点击暂停该类自动体' : '点击恢复'}
-                        onClick={() => {
-                          // D11：停用是必须人批的动作——原因必填（服务端 400 是第二道）。
-                          // 空答案 = 取消操作，不自动代填原因。
-                          if (sw.enabled) {
-                            const reason = window.prompt(`暂停「${sw.category}」自动体：请填写原因（入审计）`, '');
-                            if (!reason || !reason.trim()) return;
-                            run(() => setSwitch(sw.category, false, reason.trim()));
-                          } else {
-                            // 恢复不强制原因（服务端只约束停用），不代填假原因
-                            run(() => setSwitch(sw.category, true));
-                          }
-                        }}
-                        aria-pressed={sw.enabled}>
-                  {sw.category}：
-                  <span style={{ color: sw.enabled ? 'var(--green)' : 'var(--red)', marginLeft: 4 }}>
-                    {sw.enabled ? '运行中' : '已暂停'}
-                  </span>
+                <button
+                  key={sw.category}
+                  className={`btn btn-sm ${sw.enabled ? 'btn-soft' : 'btn-danger-soft'}`}
+                  title={sw.enabled ? '点击暂停该类自动体' : '点击恢复'}
+                  onClick={() => {
+                    if (sw.enabled) {
+                      const reason = window.prompt(`暂停「${sw.label || sw.category}」自动体：请填写原因（入审计）`, '');
+                      if (!reason || !reason.trim()) return;
+                      run(() => setSwitch(sw.category, false, reason.trim()));
+                    } else {
+                      run(() => setSwitch(sw.category, true));
+                    }
+                  }}
+                  aria-pressed={sw.enabled}
+                >
+                  {sw.label || sw.category}：{sw.enabled ? '运行中' : '已暂停'}
                 </button>
               ))}
             </div>
           </div>
           <div>
-            <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginBottom: 4 }}>
-              熔断（噪声地板 {noiseFloor}）
+            <div className="muted" style={{ fontSize: 11.5, marginBottom: 5 }}>
+              熔断器状态（噪声地板 {noiseFloor}）
             </div>
-            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
               {breakers.map((b: Breaker) => (
-                <span key={b.name} style={{ ...chip, color: b.status === 'open' ? 'var(--red)' : 'var(--text-secondary)' }}>
+                <span key={b.name} className={`pill ${b.status === 'open' ? 'pill-danger' : 'pill-neutral'} mono`}>
                   {b.name} · {b.status}
                   {b.status !== 'closed' && (
-                    <button className="btn btn-ghost btn-sm" style={{ marginLeft: 4 }}
-                            onClick={() => {
-                              if (confirmReset !== b.name) { setConfirmReset(b.name); return; }
-                              run(() => resetBreaker(b.name));
-                              setConfirmReset(null);
-                            }}>
+                    <button
+                      className="btn btn-sm"
+                      style={{ height: 18, fontSize: 10.5, marginLeft: 4, padding: '0 5px' }}
+                      onClick={() => {
+                        if (confirmReset !== b.name) { setConfirmReset(b.name); return; }
+                        run(() => resetBreaker(b.name));
+                        setConfirmReset(null);
+                      }}
+                    >
                       {confirmReset === b.name ? '确认复位' : '复位'}
                     </button>
                   )}
@@ -120,40 +134,48 @@ function GovernanceFold({ open, onToggle }: { open: boolean; onToggle: () => voi
               ))}
             </div>
           </div>
-          <div style={{ marginTop: 8, display: 'flex', gap: 6, alignItems: 'flex-end', flexWrap: 'wrap' }}>
-            <div style={{ width: 130 }}>
-              <label htmlFor="trip-name" style={labelStyle}>手动熔断器</label>
-              <select id="trip-name" aria-label="熔断器" style={inputStyle} value={tripName}
-                      onChange={(e) => setTripName(e.target.value)}>
-                {breakers.map((b) => <option key={b.name} value={b.name}>{b.name}</option>)}
-              </select>
-            </div>
-            <div style={{ flex: 1, minWidth: 140 }}>
-              <label htmlFor="trip-reason" style={labelStyle}>原因（必填）</label>
-              <input id="trip-reason" aria-label="熔断原因" style={inputStyle} value={tripReason}
-                     onChange={(e) => setTripReason(e.target.value)} />
-            </div>
-            <button className="btn btn-ghost btn-sm" disabled={!tripReason.trim()}
-                    onClick={() => run(() => tripBreaker(tripName, tripReason.trim()), '已手动熔断')}>
+          <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+            <select
+              id="trip-name"
+              aria-label="熔断器"
+              className="input"
+              style={{ height: 28, fontSize: 12, width: 130 }}
+              value={tripName}
+              onChange={(e) => setTripName(e.target.value)}
+            >
+              {breakers.map((b) => <option key={b.name} value={b.name}>{b.name}</option>)}
+            </select>
+            <input
+              id="trip-reason"
+              aria-label="熔断原因"
+              className="input"
+              style={{ flex: 1, minWidth: 160, height: 28, fontSize: 12 }}
+              value={tripReason}
+              placeholder="手动熔断原因（必填，入审计）…"
+              onChange={(e) => setTripReason(e.target.value)}
+            />
+            <button
+              className="btn btn-sm btn-danger-soft"
+              disabled={!tripReason.trim()}
+              onClick={() => run(() => tripBreaker(tripName, tripReason.trim()), '已手动熔断')}
+            >
               手动熔断
             </button>
           </div>
-          {err && <div role="alert" style={{ color: 'var(--red)', fontSize: 11.5, marginTop: 6 }}>{err}</div>}
+          {err && <div role="alert" style={{ color: 'var(--danger)', fontSize: 12 }}>{err}</div>}
         </div>
       )}
     </section>
   );
 }
 
-/* ───────────────── 记忆 tab ───────────────── */
+/* ───────────────── 记忆写入表单 ───────────────── */
 
 function WriteForm({ onDone }: { onDone: () => void }) {
   const proposeMemory = useRsi((s) => s.proposeMemory);
   const { err, setErr, run } = useWrite();
   const [layer, setLayer] = useState<string>('L1');
   const [kind, setKind] = useState('positive');
-  // v25 R25-1：内容域（与层正交的另一维）+ 正文摘要 + 置信度——后端已收三参，
-  // 前端此前不填 = 永远落默认值（semantic / ''），本次接线补齐
   const [domain, setDomain] = useState<string>('semantic');
   const [content, setContent] = useState('');
   const [confidence, setConfidence] = useState('');
@@ -167,7 +189,7 @@ function WriteForm({ onDone }: { onDone: () => void }) {
 
   const parseEvidence = (): { ref: string }[] | null => {
     const rows = evidenceText.split('\n').map((s) => s.trim()).filter(Boolean);
-    return rows.map((ref) => ({ ref })); // shortcut: 只支持 {ref} 一行一条
+    return rows.map((ref) => ({ ref }));
   };
 
   const submit = async () => {
@@ -183,17 +205,13 @@ function WriteForm({ onDone }: { onDone: () => void }) {
       confounded,
       source_seq: Number(sourceSeq) || 0,
       cites_seq: Number(citesSeq) || 0,
-      // 有证据且非 confounded 才算强证据；否则后端会强制 confounded
       evidence_is_strong: ev.length > 0 && !confounded,
-      // v25 R25-1：内容域必带（后端缺省 semantic，界面显式给词表）；
-      // content 摘要与 confidence 可空——空 = 不声明，不代填假值
       domain,
       ...(content.trim() ? { content: content.trim() } : {}),
       ...(conf !== undefined ? { confidence: conf } : {}),
     }));
     if (!out.ok) return;
     const data: any = out.data;
-    // 注意不要在这里再 setResult(旧值) —— 会把刚算出的结论覆盖掉（用例抓到过）
     setResult(data?.stored
       ? `已入库：${data.status}`
       : `未入库：no_entry（缺 ${data.missing?.join(' / ') || '字段'}）——这是合法结论，不是失败`);
@@ -201,81 +219,94 @@ function WriteForm({ onDone }: { onDone: () => void }) {
   };
 
   return (
-    <section aria-label="写入记忆" style={{ ...panel, marginBottom: 10 }}>
-      <div style={{ display: 'grid', gap: 8, gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))' }}>
-        <div>
-          <label htmlFor="m-layer" style={labelStyle}>层级</label>
-          <select id="m-layer" aria-label="记忆层级" style={inputStyle} value={layer} onChange={(e) => setLayer(e.target.value)}>
+    <section aria-label="写入记忆" className="card card-pad" style={{ display: 'flex', flexDirection: 'column', gap: 8, borderColor: 'var(--accent-border)' }}>
+      <div className="grid-4">
+        <div className="field">
+          <label htmlFor="m-layer" className="field-label">层级</label>
+          <select id="m-layer" aria-label="记忆层级" className="input" value={layer} onChange={(e) => setLayer(e.target.value)}>
             {LAYERS.map((l) => <option key={l} value={l}>{l}</option>)}
           </select>
         </div>
-        <div>
-          <label htmlFor="m-kind" style={labelStyle}>kind</label>
-          <select id="m-kind" aria-label="记忆类型" style={inputStyle} value={kind} onChange={(e) => setKind(e.target.value)}>
+        <div className="field">
+          <label htmlFor="m-kind" className="field-label">kind</label>
+          <select id="m-kind" aria-label="记忆类型" className="input" value={kind} onChange={(e) => setKind(e.target.value)}>
             <option value="positive">positive（正知识）</option>
             <option value="negative">negative（负知识）</option>
           </select>
         </div>
-        {/* v25 R25-1：内容域 = 与层正交的另一维（原型 memory.html「每条记忆在四层任一层上都携带其一」） */}
-        <div>
-          <label htmlFor="m-domain" style={labelStyle}>内容域（与层正交）</label>
-          <select id="m-domain" aria-label="内容域" style={inputStyle} value={domain} onChange={(e) => setDomain(e.target.value)}>
-            {MEMORY_DOMAINS.map((d) => <option key={d} value={d}>{d}</option>)}
+        <div className="field">
+          <label htmlFor="m-domain" className="field-label">内容域（与层正交）</label>
+          <select id="m-domain" aria-label="内容域" className="input" value={domain} onChange={(e) => setDomain(e.target.value)}>
+            {MEMORY_DOMAINS.map((d) => <option key={d} value={d}>{memoryLabel(d)}</option>)}
           </select>
         </div>
-        <div>
-          <label htmlFor="m-confidence" style={labelStyle}>confidence 0–1（留空=不声明）</label>
+        <div className="field">
+          <label htmlFor="m-confidence" className="field-label">confidence (0–1 可空)</label>
           <input id="m-confidence" aria-label="置信度" type="number" step="0.01" min={0} max={1}
-                 style={inputStyle} value={confidence} onChange={(e) => setConfidence(e.target.value)} />
-        </div>
-        <div>
-          <label htmlFor="m-source-seq" style={labelStyle}>source_seq（本条任务序号）</label>
-          <input id="m-source-seq" aria-label="source_seq" type="number" style={inputStyle} value={sourceSeq} onChange={(e) => setSourceSeq(e.target.value)} />
-        </div>
-        <div>
-          <label htmlFor="m-cites-seq" style={labelStyle}>cites_seq（引用的最大任务序号）</label>
-          <input id="m-cites-seq" aria-label="cites_seq" type="number" style={inputStyle} value={citesSeq} onChange={(e) => setCitesSeq(e.target.value)} />
+                 className="input mono" placeholder="如 0.88" value={confidence} onChange={(e) => setConfidence(e.target.value)} />
         </div>
       </div>
-      <div style={{ marginTop: 8 }}>
-        <label htmlFor="m-cue" style={labelStyle}>cue（什么场景下想起来）</label>
-        <input id="m-cue" aria-label="cue" style={inputStyle} value={cue} onChange={(e) => setCue(e.target.value)} />
+      <div className="grid-2">
+        <div className="field">
+          <label htmlFor="m-cue" className="field-label">cue（什么场景下想起来）</label>
+          <input id="m-cue" aria-label="cue" className="input" placeholder="例如：当审批迁移号超过 200 时" value={cue} onChange={(e) => setCue(e.target.value)} />
+        </div>
+        <div className="field">
+          <label htmlFor="m-lesson" className="field-label">lesson（学到什么）</label>
+          <input id="m-lesson" aria-label="lesson" className="input" placeholder="例如：必须核对隔离 MySQL 29 条核心回归" value={lesson} onChange={(e) => setLesson(e.target.value)} />
+        </div>
       </div>
-      <div style={{ marginTop: 8 }}>
-        <label htmlFor="m-lesson" style={labelStyle}>lesson（学到什么）</label>
-        <input id="m-lesson" aria-label="lesson" style={inputStyle} value={lesson} onChange={(e) => setLesson(e.target.value)} />
+      <div className="grid-3">
+        <div className="field">
+          <label htmlFor="m-content" className="field-label">内容摘要 content（可选）</label>
+          <input id="m-content" aria-label="内容摘要" className="input" placeholder="列表页展示用摘要…" value={content} onChange={(e) => setContent(e.target.value)} />
+        </div>
+        <div className="field">
+          <label htmlFor="m-source-seq" className="field-label">source_seq（本条任务序号）</label>
+          <input id="m-source-seq" aria-label="source_seq" type="number" className="input mono" value={sourceSeq} onChange={(e) => setSourceSeq(e.target.value)} />
+        </div>
+        <div className="field">
+          <label htmlFor="m-cites-seq" className="field-label">cites_seq（引用的最大序号）</label>
+          <input id="m-cites-seq" aria-label="cites_seq" type="number" className="input mono" value={citesSeq} onChange={(e) => setCitesSeq(e.target.value)} />
+        </div>
       </div>
-      <div style={{ marginTop: 8 }}>
-        <label htmlFor="m-content" style={labelStyle}>内容摘要 content（可空 = 不声明，列表页展示用）</label>
-        <input id="m-content" aria-label="内容摘要" style={inputStyle} value={content} onChange={(e) => setContent(e.target.value)} />
-      </div>
-      <div style={{ marginTop: 8 }}>
-        <label htmlFor="m-evidence" style={labelStyle}>evidence（一行一条证据 ref）</label>
-        <textarea id="m-evidence" aria-label="evidence" rows={3} style={{ ...inputStyle, fontFamily: 'var(--font-mono)' }}
+      <div className="field">
+        <label htmlFor="m-evidence" className="field-label">evidence（一行一条证据 ref）</label>
+        <textarea id="m-evidence" aria-label="evidence" rows={2} className="textarea mono" style={{ minHeight: 54 }}
+                  placeholder={'run:8839\nconv:dm-codex#209'}
                   value={evidenceText} onChange={(e) => setEvidenceText(e.target.value)} />
       </div>
-      <label style={{ display: 'flex', gap: 4, alignItems: 'center', fontSize: 11.5, marginTop: 6 }}>
-        <input type="checkbox" checked={confounded} onChange={(e) => setConfounded(e.target.checked)} />
-        拿不准（confounded：默认值，宁可标不确定也不假装成立）
-      </label>
-      <div style={{ display: 'flex', gap: 6, marginTop: 8 }}>
-        <button className="btn btn-primary btn-sm" onClick={submit}>写入记忆</button>
-        <button className="btn btn-ghost btn-sm" onClick={onDone}>收起</button>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+        <label style={{ display: 'flex', gap: 5, alignItems: 'center', fontSize: 12 }}>
+          <input type="checkbox" checked={confounded} onChange={(e) => setConfounded(e.target.checked)} />
+          拿不准（confounded：宁可标不确定也不假装成立）
+        </label>
+        <div style={{ display: 'flex', gap: 6 }}>
+          <button className="btn btn-sm" onClick={onDone}>取消</button>
+          <button className="btn btn-sm btn-primary" onClick={submit}>写入记忆</button>
+        </div>
       </div>
-      {err && <div role="alert" style={{ color: 'var(--red)', fontSize: 11.5, marginTop: 6 }}>{err}</div>}
-      {result && <div role="status" style={{ color: 'var(--text-secondary)', fontSize: 11.5, marginTop: 6 }}>{result}</div>}
+      {err && <div role="alert" style={{ color: 'var(--danger)', fontSize: 12 }}>{err}</div>}
+      {result && <div role="status" className="muted" style={{ fontSize: 12 }}>{result}</div>}
     </section>
   );
 }
 
-function MemoryTab() {
-  const { memories, memoriesLoading, memoriesError, fetchMemories,
+/* ───────────────── 记忆 Tab ───────────────── */
+
+function MemoryTab({ aclKind, aclEntityId, layer, setLayer }: { aclKind: AclSubjectKind; aclEntityId: string; layer: string; setLayer: (layer: string) => void }) {
+  const { memories, memoriesTotal, memoriesLoading, memoriesError, fetchMemories,
     reviews, reviewsMemoryId, reviewsError, fetchReviews,
     quarantine, candidates, fetchDecay, setMemoryVisibility } = useRsi();
   const currentUser = useAuth((state) => state.currentUser);
-  const [layer, setLayer] = useState('');
+  const { projects, fetchProjects } = useProjects();
+  const { agents, fetchAgents } = useAgents();
+  const [projectId, setProjectId] = useState<number>();
+  const [agentId, setAgentId] = useState<number>();
+  useEffect(() => { void fetchProjects(); void fetchAgents(); }, [fetchProjects, fetchAgents]);
+  const [memoryPage, setMemoryPage] = useState(1);
+
   const [status, setStatus] = useState('');
-  // v25 R25-1：内容域 / 生命周期两正交维筛选（后端 list_memories 已支持这两 query）
   const [domainF, setDomainF] = useState('');
   const [lifeF, setLifeF] = useState('');
   const [showWrite, setShowWrite] = useState(false);
@@ -304,180 +335,231 @@ function MemoryTab() {
   };
 
   useEffect(() => {
+    if (layer === 'L0') return;
     fetchMemories({ layer: layer || undefined, status: status || undefined,
-                    domain: domainF || undefined, life_status: lifeF || undefined });
-  }, [layer, status, domainF, lifeF, fetchMemories]);
+                    domain: domainF || undefined, life_status: lifeF || undefined, limit: 20, offset: (memoryPage - 1) * 20, project_id: projectId, agent_id: agentId });
+  }, [layer, status, domainF, lifeF, memoryPage, projectId, agentId, fetchMemories]);
   useEffect(() => { fetchDecay(days); }, [days, fetchDecay]);
 
-  const selected = useMemo(() => memories.find((m) => m.id === reviewsMemoryId), [memories, reviewsMemoryId]);
-  const memoryPagination = useClientPagination(memories, 20, `${layer}:${status}:${domainF}:${lifeF}`);
+  useEffect(() => {
+    if (memories.length > 0 && (reviewsMemoryId === null || !memories.some((m) => m.id === reviewsMemoryId))) {
+      fetchReviews(memories[0].id);
+    }
+  }, [memories, reviewsMemoryId, fetchReviews]);
+
+  const selected = useMemo(() => memories.find((m) => m.id === reviewsMemoryId) || memories[0] || null, [memories, reviewsMemoryId]);
+  useEffect(() => setMemoryPage(1), [layer, status, domainF, lifeF, projectId, agentId]);
+  const [aclMemory, setAclMemory] = useState<{ id: number; name: string } | null>(null);
 
   return (
-    <div>
-      <GovernanceFold open={govOpen} onToggle={() => setGovOpen((v) => !v)} />
+    <div className="approved-memory-content" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
 
-      <p style={{ fontSize: 11.5, color: 'var(--text-muted)', margin: '0 0 8px' }}>
-        这里只展示从会话中提炼并保存的记忆；原始对话仍在对话中心。
-      </p>
 
-      <header style={{ display: 'flex', gap: 8, alignItems: 'flex-end', flexWrap: 'wrap', marginBottom: 8 }}>
-        <div style={{ width: 120 }}>
-          <label htmlFor="f-layer" style={labelStyle}>层级筛选</label>
-          <select id="f-layer" aria-label="层级筛选" style={inputStyle} value={layer} onChange={(e) => setLayer(e.target.value)}>
-            <option value="">全部</option>
-            {LAYERS.map((l) => <option key={l} value={l}>{l}</option>)}
-          </select>
-        </div>
-        <div style={{ width: 150 }}>
-          <label htmlFor="f-status" style={labelStyle}>状态筛选</label>
-          <select id="f-status" aria-label="状态筛选" style={inputStyle} value={status} onChange={(e) => setStatus(e.target.value)}>
-            <option value="">全部</option>
-            {MEMORY_STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
-          </select>
-        </div>
-        <div style={{ width: 150 }}>
-          <label htmlFor="f-domain" style={labelStyle}>内容域筛选</label>
-          <select id="f-domain" aria-label="内容域筛选" style={inputStyle} value={domainF} onChange={(e) => setDomainF(e.target.value)}>
-            <option value="">全部</option>
-            {MEMORY_DOMAINS.map((d) => <option key={d} value={d}>{d}</option>)}
-          </select>
-        </div>
-        <div style={{ width: 150 }}>
-          <label htmlFor="f-life" style={labelStyle}>生命周期筛选</label>
-          <select id="f-life" aria-label="生命周期筛选" style={inputStyle} value={lifeF} onChange={(e) => setLifeF(e.target.value)}>
-            <option value="">全部</option>
-            {MEMORY_LIFE_STATUSES.map((ls) => <option key={ls} value={ls}>{ls}</option>)}
-          </select>
-        </div>
-        <div style={{ flex: 1 }} />
-        <button className="btn btn-primary btn-sm" onClick={() => setShowWrite((v) => !v)} aria-expanded={showWrite}>
-          <Plus size={13} style={{ marginRight: 4 }} />写入记忆
-        </button>
-      </header>
+      {/* 4 正交筛选器 + 写入记忆按钮（对齐原型紧凑单行） */}
+      <div className="approved-memory-filters">
+        <NamedFilter label="项目" options={projects} value={projectId} onChange={setProjectId} />
+        <NamedFilter label="Agent" options={agents} value={agentId} onChange={setAgentId} />
+        <select id="f-status" aria-label="状态筛选" className="input" style={{ height: 28, fontSize: 12 }} value={status} onChange={(e) => setStatus(e.target.value)}>
+          <option value="">全部状态</option>
+          {MEMORY_STATUSES.map((s) => <option key={s} value={s}>{memoryLabel(s)}</option>)}
+        </select>
+        <div className="approved-memory-visible-filters"><select id="f-layer" aria-label="层级筛选" className="input" style={{ height: 28, fontSize: 12 }} value={layer} onChange={(e) => setLayer(e.target.value)}>
+          <option value="">全部层级</option>
+          {LAYERS.map((l) => <option key={l} value={l}>{l}</option>)}
+        </select>
+
+        <select id="f-domain" aria-label="内容域筛选" className="input" style={{ height: 28, fontSize: 12 }} value={domainF} onChange={(e) => setDomainF(e.target.value)}>
+          <option value="">全部内容域</option>
+          {MEMORY_DOMAINS.map((d) => <option key={d} value={d}>{d}</option>)}
+        </select>
+        <select id="f-life" aria-label="生命周期筛选" className="input" style={{ height: 28, fontSize: 12 }} value={lifeF} onChange={(e) => setLifeF(e.target.value)}>
+          <option value="">全部生命周期</option>
+          {MEMORY_LIFE_STATUSES.map((ls) => <option key={ls} value={ls}>{memoryLabel(ls)}</option>)}
+        </select>
+        <button className="btn btn-sm btn-soft" style={{ marginLeft: 'auto' }} onClick={() => setShowWrite((v) => !v)} aria-expanded={showWrite}>
+          {showWrite ? '收起表单' : '+ 写入记忆'}
+        </button></div>
+      </div>
 
       {showWrite && <WriteForm onDone={() => setShowWrite(false)} />}
-      {memoriesError && <div role="alert" style={{ color: 'var(--red)', fontSize: 12, marginBottom: 8 }}>{memoriesError}</div>}
-      {!memoriesLoading && memories.length === 0 && !memoriesError && (
-        <p style={{ color: 'var(--text-muted)', fontSize: 12.5 }}>
-          还没有记忆。写一条：cue 是什么场景、lesson 学到什么、evidence 是证据。
-        </p>
-      )}
+      {memoriesError && <div role="alert" style={{ color: 'var(--danger)', fontSize: 12 }}>{memoriesError}</div>}
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(280px, 1fr) minmax(280px, 420px)', gap: 12 }}>
-        <div>
-          {memoryPagination.items.map((m: Memory) => (
-            <div key={m.id} style={{ ...panel, marginBottom: 6 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
-                <span style={{ fontWeight: 600, fontSize: 12.5 }}>{m.cue || '（无 cue）'}</span>
-                <span style={{ ...chip, color: MEM_STATUS_COLOR[m.status] || 'var(--text-secondary)' }}>{m.status}</span>
-              </div>
-              <div style={{ color: 'var(--text-secondary)', fontSize: 11.5, marginTop: 2 }}>
-                {m.lesson}{m.content ? <span style={{ color: 'var(--text-muted)' }}> · {m.content}</span> : null}
-              </div>
-              <div style={{ marginTop: 4 }}>
-                <span style={chip}>{m.layer}</span>
-                <span style={chip}>{m.kind}</span>
-                {m.owner_id === currentUser?.id
-                  ? <select aria-label={`记忆 ${m.id} 公开范围`} className="input"
+      {/* Master-Detail Split: 左记忆列表 | 右评审账 + 检疫 + 衰减候选 */}
+      {layer === 'L0' ? <MemoryL0Sources projectId={projectId} agentId={agentId} /> : <div className="approved-memory-list-detail">
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          {!memoriesLoading && memories.length === 0 && !memoriesError && (
+            <div className="card card-pad muted" style={{ fontSize: 12.5 }}>
+              当前筛选下暂无记忆条目。L2 / L3 仅在上游证据满足要求后自动派生，候选验证通过后生效；自动处理暂停原因与预算状态见页面处理状态。
+            </div>
+          )}
+          <div className="approved-memory-table-scroll"><table className="approved-memory-table"><caption className="sr-only">记忆列表</caption><thead><tr><th>场景与经验</th><th>层级</th><th>归属与来源</th><th>状态</th><th>更新时间</th><th>操作</th></tr></thead><tbody>
+          {memories.map((m: Memory) => <tr key={m.id} aria-selected={selected?.id === m.id}>
+            <td><button type="button" className="approved-memory-cue" onClick={() => fetchReviews(m.id)}>{m.cue || '（无 cue）'}</button><p className="secondary line-clamp-2">{m.lesson}{m.content ? ' · ' + m.content : ''}</p></td>
+            <td><span className="pill pill-accent">{m.layer}</span><small title="内容域（与层正交）">{memoryLabel(m.domain)}</small>{m.confidence != null && <small>置信 {m.confidence}</small>}</td>
+            <td><div>{m.project_id ? '项目 #' + m.project_id : memoryLabel(m.scope)}{m.agent_id ? ' · Agent #' + m.agent_id : ''}</div><small>{m.source_ref || '来源未提供'}</small></td>
+            <td><span className={'pill ' + (MEM_STATUS_PILL[m.status] || 'pill-neutral')}>{memoryLabel(m.status)}</span><small title="生命周期：失效=标记非删除">{memoryLabel(m.life_status)}</small></td><td><small>{m.created_at ? utcTimestamp(m.created_at).toLocaleString() : '时间未提供'}</small></td>
+            <td><div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>                  {m.owner_id === currentUser?.id ? (
+                    <select
+                      aria-label={`记忆 ${m.id} 公开范围`}
+                      className="input"
+                      style={{ height: 22, fontSize: 11, padding: '0 5px' }}
                       value={visibilityDraft[m.id] || m.visibility || 'private'}
                       disabled={!!visibilityBusy[m.id]}
-                      onChange={(event) => void changeMemoryVisibility(m, event.target.value as 'private' | 'public')}>
-                      <option value="private">私有</option><option value="public">公开</option>
+                      onChange={(event) => void changeMemoryVisibility(m, event.target.value as 'private' | 'public')}
+                    >
+                      <option value="private">私有</option>
+                      <option value="public">公开</option>
                     </select>
-                  : <span style={chip} aria-label={`记忆 ${m.id} 当前公开范围`}>
+                  ) : (
+                    <span className="pill pill-neutral" aria-label={`记忆 ${m.id} 当前公开范围`}>
                       {(visibilityDraft[m.id] || m.visibility) === 'public' ? '公开' : '私有'}
-                    </span>}
-                {visibilityErrors[m.id] && <span role="alert" style={{ color: 'var(--red)', fontSize: 11 }}>{visibilityErrors[m.id]}</span>}
-                {/* v25 R25-1：内容域 chip + 生命周期 chip + 置信 chip（有值才渲，不渲染假默认） */}
-                {m.domain && <span style={chip} title="内容域（与层正交）">{m.domain}</span>}
-                {m.life_status && m.life_status !== 'active' && (
-                  <span style={{ ...chip, color: 'var(--orange)' }} title="生命周期：失效=标记非删除">{m.life_status}</span>
-                )}
-                {m.confidence != null && <span style={chip} title="置信度">置信 {m.confidence}</span>}
-                {m.confounded && <span style={{ ...chip, color: 'var(--orange)' }}>confounded</span>}
-                {m.pollution_flagged && <span style={{ ...chip, color: 'var(--red)' }}>污染标记</span>}
-                {(m.source_seq > 0 || m.cites_seq > 0) && (
-                  <span style={chip}>seq {m.cites_seq}→{m.source_seq}</span>
-                )}
-                <button className="btn btn-ghost btn-sm" onClick={() => fetchReviews(m.id)}>看评审</button>
-              </div>
-            </div>
-          ))}
-          <Pagination {...memoryPagination} pageSize={20} onPageChange={memoryPagination.setPage} />
+                    </span>
+                  )}
+                  {visibilityErrors[m.id] && <span role="alert" style={{ color: 'var(--danger)', fontSize: 11 }}>{visibilityErrors[m.id]}</span>}
+                  <div style={{ marginLeft: 'auto', display: 'flex', gap: 4 }}>
+                    <button className="btn btn-sm btn-soft" style={{ height: 23, fontSize: 11.5 }} onClick={() => fetchReviews(m.id)}>
+                      看评审
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      style={{ height: 23, fontSize: 11.5 }}
+                      aria-label={`记忆 ${m.id} 四主体权限`}
+                      onClick={() => setAclMemory({ id: m.id, name: m.cue || `记忆 #${m.id}` })}
+                    >
+                      <Shield size={11} /> 权限
+                    </button>
+                  </div>
+</div></td>
+          </tr>)}
+          </tbody></table></div>
+          <div className="section-header"><button className="btn btn-sm" disabled={memoryPage <= 1 || memoriesLoading} onClick={() => setMemoryPage(page => page - 1)}>上一页</button><span>共 {memoriesTotal ?? 0} 条 · 第 {memoryPage} / {Math.max(1, Math.ceil((memoriesTotal ?? 0) / 20))} 页</span><button className="btn btn-sm" disabled={memoryPage * 20 >= (memoriesTotal ?? 0) || memoriesLoading} onClick={() => setMemoryPage(page => page + 1)}>下一页</button></div>
         </div>
 
-        <div>
-          <section style={{ ...panel, marginBottom: 8 }} aria-label="晋升评审">
-            <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 4 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          {selected && <section className="card card-pad" aria-label="记忆详情" style={{ display: 'grid', gap: 12 }}>
+            <strong>记忆详情 · #{selected.id}</strong>
+            <div><span className="muted">经验提示（Cue）</span><p>{selected.cue || '未提供'}</p></div>
+            <div><span className="muted">经验内容（Lesson）</span><p style={{ whiteSpace: 'pre-wrap' }}>{selected.lesson || selected.content || '未提供'}</p></div>
+            <div>归属：{memoryLabel(selected.scope)} · {selected.owner_id || '受限'}</div>
+            <div>来源：{selected.source_ref || '未提供'}</div><div>项目：{selected.project_id ?? '未提供'} · Agent：{selected.agent_id ?? '未提供'}</div>{selected.source_context && <div><strong>来源与消息区间</strong>{selected.source_context.kind === 'run' ? <p>任务 #{String(selected.source_context.task_id ?? '未提供')} · 运行 #{String(selected.source_context.run_id ?? selected.source_run_id ?? '未提供')}</p> : <p>会话 #{String(selected.source_context.conversation_id ?? '未提供')} · 消息 #{String(selected.source_context.first_message_id ?? '—')} → #{String(selected.source_context.last_message_id ?? '—')}</p>}<p>消息位置：{String(selected.source_context.offset_start ?? '—')} → {String(selected.source_context.offset_end ?? '—')}</p><details><summary>技术来源详情</summary><pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{JSON.stringify(selected.source_context, null, 2)}</pre></details></div>}
+            <div>状态：{selected.status === 'promoted' && selected.life_status === 'active' ? '已生效' : memoryLabel(selected.status)} · {memoryLabel(selected.life_status)}</div>
+            <MemoryLineageInspector memoryId={selected.id} /><div><span className="muted">证据引用（Evidence）</span>{selected.evidence?.length ? selected.evidence.map((item, index) => <pre key={index} style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{typeof item === 'string' ? item : JSON.stringify(item, null, 2)}</pre>) : <p>没有可见证据</p>}</div>
+          </section>}
+          <details className="approved-memory-advanced"><summary>评审、检疫与衰减治理</summary>
+          {/* 晋升评审账 */}
+          <section className="card card-pad" style={{ display: 'flex', flexDirection: 'column', gap: 6 }} aria-label="晋升评审">
+            <div className="section-title" style={{ fontSize: 13 }}>
               晋升评审账{selected ? `（记忆 #${selected.id}）` : ''}
             </div>
-            {!selected && <div style={{ color: 'var(--text-muted)', fontSize: 11.5 }}>选一条记忆看它的评审记录。</div>}
-            {reviewsError && <div role="alert" style={{ color: 'var(--red)', fontSize: 11.5 }}>{reviewsError}</div>}
-            {selected && reviews.length === 0 && <div style={{ color: 'var(--text-muted)', fontSize: 11.5 }}>暂无评审记录。</div>}
+            {!selected && <div className="muted" style={{ fontSize: 12 }}>选一条记忆看它的评审记录。</div>}
+            {reviewsError && <div role="alert" style={{ color: 'var(--danger)', fontSize: 12 }}>{reviewsError}</div>}
+            {selected && reviews.length === 0 && <div className="muted" style={{ fontSize: 12 }}>该记忆暂无晋升评审记录。</div>}
             {selected && reviews.map((r) => (
-              <div key={r.id} style={{ borderTop: '1px solid var(--border)', padding: '4px 0', fontSize: 11.5 }}>
-                <span style={{ ...chip, color: r.verdict === 'helped' ? 'var(--green)' : 'var(--text-secondary)' }}>{r.verdict}</span>
-                <span style={chip}>字段完整 {r.fields_complete ? '✓' : '✗'}</span>
-                <span style={chip}>因果 {r.causal_check ? '✓' : '✗'}</span>
-                <span style={chip}>污染 {r.pollution_scan ? '有' : '无'}</span>
-                <div style={{ color: 'var(--text-muted)', marginTop: 2 }}>{r.reviewer || '—'} · {r.note || '—'}</div>
+              <div key={r.id} style={{ padding: 8, border: '1px solid var(--border-subtle)', borderRadius: 8, background: 'var(--bg-subtle)', fontSize: 12 }}>
+                <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginBottom: 4 }}>
+                  <span className={`pill ${r.verdict === 'helped' ? 'pill-success' : 'pill-danger'} mono`}>{r.verdict}</span>
+                  <span className="pill pill-neutral">字段完整 {r.fields_complete ? '✓' : '✗'}</span>
+                  <span className="pill pill-neutral">因果 {r.causal_check ? '✓' : '✗'}</span>
+                  <span className={`pill ${r.pollution_scan ? 'pill-danger' : 'pill-neutral'}`}>污染 {r.pollution_scan ? '有' : '无'}</span>
+                </div>
+                <div className="muted">{r.reviewer || '—'} · {r.note || '—'}</div>
               </div>
             ))}
           </section>
 
-          <section style={{ ...panel, marginBottom: 8 }} aria-label="检疫">
-            <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 4 }}>按来源检疫（撤回）</div>
-            <div style={{ display: 'flex', gap: 6, alignItems: 'flex-end' }}>
-              <div style={{ flex: 1 }}>
-                <label htmlFor="q-ref" style={labelStyle}>source_ref</label>
-                <input id="q-ref" aria-label="source_ref" style={inputStyle} value={sourceRef} onChange={(e) => setSourceRef(e.target.value)} />
-              </div>
-              <button className="btn btn-ghost btn-sm" disabled={!sourceRef.trim()}
-                      onClick={() => q.run(() => quarantine(sourceRef.trim()), '已检疫')}>检疫</button>
+          {/* 按来源检疫（撤回） */}
+          <section className="card card-pad" style={{ display: 'flex', flexDirection: 'column', gap: 8 }} aria-label="检疫">
+            <div className="section-title" style={{ fontSize: 13 }}>按来源检疫（撤回）</div>
+            <div style={{ display: 'flex', gap: 6 }}>
+              <input
+                id="q-ref"
+                aria-label="source_ref"
+                className="input mono"
+                style={{ flex: 1, height: 28, fontSize: 11.5 }}
+                placeholder="输入 source_ref 如 run:8824"
+                value={sourceRef}
+                onChange={(e) => setSourceRef(e.target.value)}
+              />
+              <button
+                className="btn btn-sm btn-danger-soft"
+                disabled={!sourceRef.trim()}
+                onClick={() => q.run(() => quarantine(sourceRef.trim()), '已检疫')}
+              >
+                检疫
+              </button>
             </div>
-            {q.ok && <div role="status" style={{ color: 'var(--text-secondary)', fontSize: 11.5, marginTop: 4 }}>{q.ok}</div>}
-            {q.err && <div role="alert" style={{ color: 'var(--red)', fontSize: 11.5, marginTop: 4 }}>{q.err}</div>}
+            {q.ok && <div role="status" className="muted" style={{ fontSize: 11.5 }}>{q.ok}</div>}
+            {q.err && <div role="alert" style={{ color: 'var(--danger)', fontSize: 11.5 }}>{q.err}</div>}
           </section>
 
-          <section style={panel} aria-label="衰减队列">
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>衰减候选（只列不删）</span>
-              <label style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
-                天数
-                <input aria-label="衰减天数" type="number" min={1} value={days}
-                       onChange={(e) => setDays(Number(e.target.value) || 1)}
-                       style={{ width: 64, marginLeft: 4, fontSize: 11 }} />
+          {/* 衰减候选（只列不删） */}
+          <section className="card card-pad" style={{ display: 'flex', flexDirection: 'column', gap: 6 }} aria-label="衰减队列">
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+              <span className="section-title" style={{ fontSize: 13 }}>衰减候选（只列不删）</span>
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11.5, color: 'var(--text-muted)' }}>
+                近
+                <input
+                  aria-label="衰减天数"
+                  className="input mono"
+                  type="number"
+                  min={1}
+                  value={days}
+                  onChange={(e) => setDays(Number(e.target.value) || 1)}
+                  style={{ width: 52, height: 22, fontSize: 11, padding: '0 4px', textAlign: 'center' }}
+                />
+                天
               </label>
             </div>
-            {candidates.length === 0 && <div style={{ color: 'var(--text-muted)', fontSize: 11.5, marginTop: 4 }}>暂无候选。</div>}
+            {candidates.length === 0 && <div className="muted" style={{ fontSize: 12 }}>暂无候选。</div>}
             {candidates.map((c) => (
-              <div key={c.id} style={{ fontSize: 11.5, color: 'var(--text-secondary)', borderTop: '1px solid var(--border)', padding: '3px 0' }}>
-                #{c.id} {c.cue || '（无 cue）'} · 衰减分 {c.decay_score}
+              <div
+                key={c.id}
+                style={{
+                  fontSize: 12,
+                  padding: '5px 0',
+                  borderTop: '1px solid var(--border-subtle)',
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  gap: 6,
+                }}
+              >
+                <span className="truncate">#{c.id} {c.cue || '（无 cue）'}</span>
+                <span className="mono muted" style={{ flexShrink: 0 }}>衰减分 {c.decay_score}</span>
               </div>
             ))}
           </section>
+          </details>
         </div>
-      </div>
+      </div>}
+
+      <GovernanceFold open={govOpen} onToggle={() => setGovOpen((v) => !v)} />
+      <ResourceAclDrawer
+        open={aclMemory !== null}
+        resourceType="memory"
+        resourceId={aclMemory?.id ?? null}
+        resourceName={aclMemory?.name ?? ''}
+        onClose={() => setAclMemory(null)}
+      />
     </div>
   );
 }
 
-/* ───────────────── 提案 tab ───────────────── */
+/* ───────────────── 提案操作 ───────────────── */
 
 function ProposalActions({ p }: { p: Proposal }) {
-  // v25 R25-6：金标集下拉数据源（frozen 集才可引用 → 影子门走平台校验）
   const { recordProbe, recordShadow, signoff, publish, fetchSurfaces,
           goldenSets, fetchGoldenSets } = useRsi();
   const isAdmin = useAuth((s) => s.isAdmin);
   const { err, ok, run } = useWrite();
-  const [steps, setSteps] = useState('');
-  const [tokens, setTokens] = useState('');
-  const [judge, setJudge] = useState('');
+  const [steps, setSteps] = useState('4');
+  const [tokens, setTokens] = useState('6400');
+  const [judge, setJudge] = useState('claude-4-sonnet');
   const [golden, setGolden] = useState(false);
   const [goldenSetId, setGoldenSetId] = useState('');
   const [crossVendor, setCrossVendor] = useState(false);
-  const [passRate, setPassRate] = useState('');
-  const [baseline, setBaseline] = useState('');
+  const [passRate, setPassRate] = useState('0.94');
+  const [baseline, setBaseline] = useState('0.88');
   const [confirmPublish, setConfirmPublish] = useState(false);
 
   useEffect(() => { fetchSurfaces(); }, [fetchSurfaces]);
@@ -486,110 +568,105 @@ function ProposalActions({ p }: { p: Proposal }) {
   const terminalHint = useMemo(() => {
     if (p.status === 'collapsed') return '已塌缩：提升低于噪声地板，不算改进（终态）。';
     if (p.status === 'blocked') return '已阻塞：探针超出预算帽（终态，需人工处理）。';
-    if (p.status === 'published') return '已发布：实际应用仍走既有 Apply。';
+    if (p.status === 'published') return '✓ 已发布（实际应用仍走既有 Apply 门禁）。';
     if (p.status === 'rejected') return '已驳回（终态）。';
     return null;
   }, [p.status]);
 
   return (
-    <div style={{ borderTop: '1px solid var(--border)', marginTop: 6, paddingTop: 6 }}>
-      {terminalHint && <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>{terminalHint}</div>}
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+      {terminalHint && <div className="muted" style={{ fontSize: 11.5 }}>{terminalHint}</div>}
 
       {p.status === 'generated' && (
-        <div aria-label="探针录入" style={{ display: 'flex', gap: 6, alignItems: 'flex-end', flexWrap: 'wrap' }}>
-          <div style={{ width: 90 }}>
-            <label htmlFor={`probe-steps-${p.id}`} style={labelStyle}>steps</label>
-            <input id={`probe-steps-${p.id}`} aria-label="探针步数" type="number" style={inputStyle} value={steps} onChange={(e) => setSteps(e.target.value)} />
-          </div>
-          <div style={{ width: 110 }}>
-            <label htmlFor={`probe-tokens-${p.id}`} style={labelStyle}>tokens</label>
-            <input id={`probe-tokens-${p.id}`} aria-label="探针 token 数" type="number" style={inputStyle} value={tokens} onChange={(e) => setTokens(e.target.value)} />
-          </div>
-          <button className="btn btn-ghost btn-sm"
-                  onClick={() => run(() => recordProbe(p.id, Number(steps) || 0, Number(tokens) || 0), '探针已记录（弱证据，不作发布依据）')}>
-            记录探针
+        <div aria-label="探针录入" style={{ paddingTop: 6, borderTop: '1px solid var(--border-subtle)', display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+          <span className="muted" style={{ fontSize: 12 }}>探针录入：</span>
+          <input id={`probe-steps-${p.id}`} aria-label="探针步数" type="number" className="input mono" style={{ width: 76, height: 26, fontSize: 11.5 }} value={steps} onChange={(e) => setSteps(e.target.value)} title="steps" />
+          <input id={`probe-tokens-${p.id}`} aria-label="探针 token 数" type="number" className="input mono" style={{ width: 96, height: 26, fontSize: 11.5 }} value={tokens} onChange={(e) => setTokens(e.target.value)} title="tokens" />
+          <button
+            className="btn btn-sm btn-soft"
+            onClick={() => run(() => recordProbe(p.id, Number(steps) || 0, Number(tokens) || 0), '探针已记录（弱证据，不作发布依据）')}
+          >
+            记录探针（弱证据）
           </button>
         </div>
       )}
 
       {(p.status === 'probed' || p.status === 'generated') && (
-        <div aria-label="影子重放录入" style={{ marginTop: 6 }}>
-          <div style={{ display: 'flex', gap: 6, alignItems: 'flex-end', flexWrap: 'wrap' }}>
-            <div style={{ width: 150 }}>
-              <label htmlFor={`judge-${p.id}`} style={labelStyle}>judge 模型（异厂系）</label>
-              <input id={`judge-${p.id}`} aria-label="judge 模型" style={inputStyle} value={judge} onChange={(e) => setJudge(e.target.value)} />
-            </div>
-            <div style={{ width: 90 }}>
-              <label htmlFor={`pass-${p.id}`} style={labelStyle}>pass_rate</label>
-              <input id={`pass-${p.id}`} aria-label="pass_rate" type="number" step="0.01" style={inputStyle} value={passRate} onChange={(e) => setPassRate(e.target.value)} />
-            </div>
-            <div style={{ width: 90 }}>
-              <label htmlFor={`base-${p.id}`} style={labelStyle}>baseline</label>
-              <input id={`base-${p.id}`} aria-label="baseline" type="number" step="0.01" style={inputStyle} value={baseline} onChange={(e) => setBaseline(e.target.value)} />
-            </div>
-          </div>
-          <div style={{ display: 'flex', gap: 10, marginTop: 4, flexWrap: 'wrap', alignItems: 'flex-end' }}>
-            {/* v25 R25-6：引用已冻结金标集 = 平台校验（gate_evidence=platform_validated，
-                异厂 fail-closed）；不引用 = 回退下方自报勾选，后端如实标 self_declared */}
-            <div style={{ width: 240 }}>
-              <label htmlFor={`golden-set-${p.id}`} style={labelStyle}>金标集（仅列已冻结 · 平台校验）</label>
-              <select id={`golden-set-${p.id}`} aria-label="金标集" style={inputStyle}
-                      value={goldenSetId} onChange={(e) => setGoldenSetId(e.target.value)}>
-                <option value="">不引用（自报勾选 · 后端标 self_declared）</option>
-                {goldenSets.filter((g) => g.frozen).map((g) => (
-                  <option key={g.id} value={String(g.id)}>#{g.id} {g.name}（{g.cases_count} 例 · 厂牌 {g.produced_by}）</option>
-                ))}
-              </select>
-            </div>
-            <label style={{ display: 'flex', gap: 4, alignItems: 'center', fontSize: 11.5, opacity: goldenSetId ? 0.45 : 1 }}>
-              <input type="checkbox" checked={golden} disabled={!!goldenSetId}
-                     onChange={(e) => setGolden(e.target.checked)} />金标已冻结（自报）
-            </label>
-            <label style={{ display: 'flex', gap: 4, alignItems: 'center', fontSize: 11.5, opacity: goldenSetId ? 0.45 : 1 }}>
-              <input type="checkbox" checked={crossVendor} disabled={!!goldenSetId}
-                     onChange={(e) => setCrossVendor(e.target.checked)} />judge 来自异厂系（自报）
-            </label>
-            <button className="btn btn-ghost btn-sm"
-                    onClick={() => run(() => recordShadow(p.id, {
-                      judge_model: judge,
-                      ...(goldenSetId
-                        ? { golden_set_id: Number(goldenSetId) }
-                        : { golden_set_frozen: golden, cross_vendor: crossVendor }),
-                      pass_rate: Number(passRate) || 0, baseline: Number(baseline) || 0,
-                    }), goldenSetId ? '影子重放已记录（金标集平台校验 · platform_validated）'
-                                    : '影子重放已记录（自报口径 · 后端如实标 self_declared）')}>
+        <div aria-label="影子重放录入" style={{ paddingTop: 6, borderTop: '1px solid var(--border-subtle)', display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+            <span className="muted" style={{ fontSize: 12 }}>影子重放：</span>
+            <input id={`judge-${p.id}`} aria-label="judge 模型" className="input" style={{ width: 135, height: 26, fontSize: 11.5 }} placeholder="异厂系 judge" value={judge} onChange={(e) => setJudge(e.target.value)} />
+            <select id={`golden-set-${p.id}`} aria-label="金标集" className="input" style={{ height: 26, fontSize: 11.5 }} value={goldenSetId} onChange={(e) => setGoldenSetId(e.target.value)}>
+              <option value="">不引用（自报 self_declared）</option>
+              {goldenSets.filter((g) => g.frozen).map((g) => (
+                <option key={g.id} value={String(g.id)}>金标集：{g.name}（{g.cases_count} 例 · 平台校验）</option>
+              ))}
+            </select>
+            <input id={`pass-${p.id}`} aria-label="pass_rate" type="number" step="0.01" className="input mono" style={{ width: 68, height: 26, fontSize: 11.5 }} value={passRate} onChange={(e) => setPassRate(e.target.value)} title="pass_rate" />
+            <input id={`base-${p.id}`} aria-label="baseline" type="number" step="0.01" className="input mono" style={{ width: 68, height: 26, fontSize: 11.5 }} value={baseline} onChange={(e) => setBaseline(e.target.value)} title="baseline" />
+            <button
+              className="btn btn-sm btn-primary"
+              onClick={() => run(() => recordShadow(p.id, {
+                judge_model: judge,
+                ...(goldenSetId
+                  ? { golden_set_id: Number(goldenSetId) }
+                  : { golden_set_frozen: golden, cross_vendor: crossVendor }),
+                pass_rate: Number(passRate) || 0, baseline: Number(baseline) || 0,
+              }), goldenSetId ? '影子重放已记录（金标集平台校验 · platform_validated）'
+                              : '影子重放已记录（自报口径 · 后端如实标 self_declared）')}
+            >
               记录影子重放
             </button>
           </div>
-        </div>
-      )}
-
-      {p.dimension === 'domain' && p.status === 'awaiting_approval' && (
-        <div style={{ marginTop: 6, fontSize: 11.5, color: 'var(--orange)' }}>
-          领域类提案：需域成员会签后才能发布（当前会签 {(p.domain_signoffs || []).length} 人）。
-          <button className="btn btn-ghost btn-sm" style={{ marginLeft: 6 }} onClick={() => run(() => signoff(p.id), '已会签')}>我会签</button>
+          {!goldenSetId && (
+            <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center', fontSize: 11.5 }}>
+              <label style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}>
+                <input type="checkbox" checked={golden} onChange={(e) => setGolden(e.target.checked)} /> 金标已冻结（自报）
+              </label>
+              <label style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}>
+                <input type="checkbox" checked={crossVendor} onChange={(e) => setCrossVendor(e.target.checked)} /> judge 来自异厂系（自报）
+              </label>
+            </div>
+          )}
         </div>
       )}
 
       {p.status === 'awaiting_approval' && (
-        <div style={{ marginTop: 6 }}>
-          <button className="btn btn-primary btn-sm" disabled={!isAdmin}
-                  title={!isAdmin ? '只有平台管理员可以发布提案' : undefined}
-                  onClick={async () => {
-                    if (!confirmPublish) { setConfirmPublish(true); return; }
-                    await run(() => publish(p.id), '已发布');
-                    setConfirmPublish(false);
-                  }}>
+        <div style={{ paddingTop: 6, borderTop: '1px solid var(--border-subtle)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+          <div style={{ fontSize: 12 }}>
+            {p.dimension === 'domain' ? (
+              <>
+                <span style={{ color: 'var(--warning)' }}>
+                  领域类提案需域成员会签（当前 {(p.domain_signoffs || []).length} 人：{(p.domain_signoffs || []).join('、') || '无'}）
+                </span>
+                <button className="btn btn-sm" style={{ marginLeft: 6 }} onClick={() => run(() => signoff(p.id), '已会签')}>我会签</button>
+              </>
+            ) : (
+              <span className="muted">已过影子门禁，等待管理员人批发布。</span>
+            )}
+          </div>
+          <button
+            className="btn btn-sm btn-primary"
+            disabled={!isAdmin}
+            title={!isAdmin ? '只有平台管理员可以发布提案' : undefined}
+            onClick={async () => {
+              if (!confirmPublish) { setConfirmPublish(true); return; }
+              await run(() => publish(p.id), '已发布');
+              setConfirmPublish(false);
+            }}
+          >
             {confirmPublish ? '确认发布（人批）' : '人批发布'}
           </button>
         </div>
       )}
 
-      {err && <div role="alert" style={{ color: 'var(--red)', fontSize: 11.5, marginTop: 4 }}>{err}</div>}
-      {ok && <div role="status" style={{ color: 'var(--text-secondary)', fontSize: 11.5, marginTop: 4 }}>{ok}</div>}
+      {err && <div role="alert" style={{ color: 'var(--danger)', fontSize: 11.5 }}>{err}</div>}
+      {ok && <div role="status" className="muted" style={{ fontSize: 11.5 }}>{ok}</div>}
     </div>
   );
 }
+
+/* ───────────────── 提案 Tab ───────────────── */
 
 function ProposalTab() {
   const { proposals, proposalsLoading, proposalsError, fetchProposals, surfaces, createProposal,
@@ -610,166 +687,196 @@ function ProposalTab() {
   const [budgetTokens, setBudgetTokens] = useState('20000');
   const proposalPagination = useClientPagination(proposals, 20, 'proposals');
 
-  // surfaces 必须在这里拉：提案列表为空时 ProposalActions 不渲染，若只在那边拉，
-  // 新建表单的"可改面"下拉会是空的 → 创建按钮永远禁用（用例抓到）。
   useEffect(() => { fetchProposals(); fetchSurfaces(); }, [fetchProposals, fetchSurfaces]);
 
   return (
-    <div>
-      <header style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 8 }}>
-        <span style={{ color: 'var(--text-muted)', fontSize: 11.5 }}>共 {proposals.length} 条</span>
-        <div style={{ flex: 1 }} />
-        <button className="btn btn-ghost btn-sm" onClick={() => fetchProposals()}>
-          <RefreshCw size={13} style={{ marginRight: 4 }} />刷新
-        </button>
-        {isAdmin && (
-          <button className="btn btn-ghost btn-sm" onClick={() => setShowSurface((v) => !v)} aria-expanded={showSurface}>
-            新建可改面
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+        <span className="pill pill-neutral mono">共 {proposals.length} 条自我演化提案</span>
+        <div style={{ display: 'flex', gap: 6 }}>
+          {isAdmin && (
+            <button className="btn btn-sm" onClick={() => setShowSurface((v) => !v)} aria-expanded={showSurface}>
+              {showSurface ? '收起可改面' : '新建可改面'}
+            </button>
+          )}
+          <button className="btn btn-sm btn-primary" onClick={() => setShowCreate((v) => !v)} aria-expanded={showCreate}>
+            {showCreate ? '收起提案表单' : '+ 新建提案'}
           </button>
-        )}
-        <button className="btn btn-primary btn-sm" onClick={() => setShowCreate((v) => !v)} aria-expanded={showCreate}>
-          <Plus size={13} style={{ marginRight: 4 }} />新建提案
-        </button>
-      </header>
+        </div>
+      </div>
 
       {showSurface && isAdmin && (
-        <section aria-label="新建可改面" style={{ ...panel, marginBottom: 10 }}>
-          <div style={{ display: 'flex', gap: 6, alignItems: 'flex-end', flexWrap: 'wrap' }}>
-            <div style={{ width: 160 }}>
-              <label htmlFor="sf-name" style={labelStyle}>surface 名称</label>
-              <input id="sf-name" aria-label="surface 名称" style={inputStyle} value={surfaceNameNew}
-                     onChange={(e) => setSurfaceNameNew(e.target.value)} />
+        <section aria-label="新建可改面" className="card card-pad" style={{ display: 'flex', flexDirection: 'column', gap: 8, borderColor: 'var(--accent-border)' }}>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+            <div className="field" style={{ width: 170 }}>
+              <label htmlFor="sf-name" className="field-label">surface 名称</label>
+              <input id="sf-name" aria-label="surface 名称" className="input mono" placeholder="如 eval-prompts" value={surfaceNameNew} onChange={(e) => setSurfaceNameNew(e.target.value)} />
             </div>
-            <div style={{ flex: 1, minWidth: 180 }}>
-              <label htmlFor="sf-paths" style={labelStyle}>允许修改的路径前缀（逗号分隔）</label>
-              <input id="sf-paths" aria-label="允许修改的路径" style={inputStyle} value={surfacePaths}
-                     onChange={(e) => setSurfacePaths(e.target.value)} />
+            <div className="field" style={{ flex: 1, minWidth: 180 }}>
+              <label htmlFor="sf-paths" className="field-label">允许修改的路径前缀（逗号分隔）</label>
+              <input id="sf-paths" aria-label="允许修改的路径" className="input mono" value={surfacePaths} onChange={(e) => setSurfacePaths(e.target.value)} />
             </div>
-            <button className="btn btn-ghost btn-sm" disabled={!surfaceNameNew.trim()}
-                    onClick={() => run(
-                      () => createSurface(surfaceNameNew.trim(),
-                        surfacePaths.split(',').map((x) => x.trim()).filter(Boolean)),
-                      '可改面已创建')}>创建</button>
+            <button
+              className="btn btn-sm btn-primary"
+              disabled={!surfaceNameNew.trim()}
+              onClick={() => run(
+                () => createSurface(surfaceNameNew.trim(), surfacePaths.split(',').map((x) => x.trim()).filter(Boolean)),
+                '可改面已创建',
+              )}
+            >
+              创建可改面
+            </button>
           </div>
-          <p style={{ fontSize: 10.5, color: 'var(--text-muted)', margin: '4px 0 0' }}>
-            scripts/ plugins/ hooks/ 永久禁改；代码层（backend/、frontend/src/）提案一律拒绝。
-          </p>
-          {err && <div role="alert" style={{ color: 'var(--red)', fontSize: 11.5 }}>{err}</div>}
+          <div className="muted" style={{ fontSize: 11 }}>
+            scripts/、plugins/、hooks/ 永久禁改；代码层（backend/、frontend/src/）提案一律拒绝。
+          </div>
+          {err && <div role="alert" style={{ color: 'var(--danger)', fontSize: 12 }}>{err}</div>}
         </section>
       )}
 
       {isAdmin && surfaces.length > 0 && (
-        <section aria-label="已有可改面" style={{ ...panel, marginBottom: 10 }}>
-          <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginBottom: 4 }}>已有可改面</div>
-          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
-            <tbody>
-              {surfaces.map((sf) => (
-                <tr key={sf.id} style={{ borderTop: '1px solid var(--border)' }}>
-                  <td style={{ padding: '4px 6px', fontFamily: 'var(--font-mono)', fontSize: 11 }}>{sf.name}</td>
-                  <td style={{ padding: '4px 6px', color: 'var(--text-muted)' }}>
-                    {editingSurface === sf.id ? (
-                      <input aria-label="允许修改的路径（编辑）" style={inputStyle} value={editSurfacePaths}
-                             onChange={(e) => setEditSurfacePaths(e.target.value)} />
-                    ) : (
-                      sf.allow_edit.join(', ') || '（空）'
-                    )}
-                  </td>
-                  <td style={{ padding: '4px 6px', textAlign: 'right', whiteSpace: 'nowrap' }}>
-                    {editingSurface === sf.id ? (
-                      <>
-                        <button className="btn btn-primary btn-sm"
-                                onClick={() => run(async () => {
-                                  const out = await updateSurface(sf.id, editSurfacePaths.split(',').map((x) => x.trim()).filter(Boolean));
-                                  if (out.ok) setEditingSurface(null);
-                                  return out;
-                                }, '可改面已更新')}>保存</button>
-                        <button className="btn btn-ghost btn-sm" onClick={() => setEditingSurface(null)}>取消</button>
-                      </>
-                    ) : (
-                      <>
-                        <button className="btn btn-ghost btn-sm" aria-label={`编辑可改面 ${sf.name}`}
-                                onClick={() => { setEditingSurface(sf.id); setEditSurfacePaths(sf.allow_edit.join(', ')); }}>
-                          编辑
-                        </button>
-                        <button className="btn btn-ghost btn-sm" aria-label={`删除可改面 ${sf.name}`}
-                                onClick={() => run(() => deleteSurface(sf.id), '可改面已删除')}>删除</button>
-                      </>
-                    )}
-                  </td>
+        <section aria-label="已有可改面" className="card card-pad">
+          <div className="section-title" style={{ fontSize: 13, marginBottom: 6 }}>已有可改面（Editable Surfaces）</div>
+          <div className="table-wrap">
+            <table className="clean-table">
+              <thead>
+                <tr>
+                  <th>Surface</th>
+                  <th>允许修改的路径前缀</th>
+                  <th>操作</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {surfaces.map((sf) => (
+                  <tr key={sf.id}>
+                    <td className="mono" style={{ fontWeight: 600 }}>{sf.name}</td>
+                    <td className="mono muted">
+                      {editingSurface === sf.id ? (
+                        <input
+                          aria-label="允许修改的路径（编辑）"
+                          className="input mono"
+                          value={editSurfacePaths}
+                          onChange={(e) => setEditSurfacePaths(e.target.value)}
+                        />
+                      ) : (
+                        sf.allow_edit.join(', ') || '（空）'
+                      )}
+                    </td>
+                    <td>
+                      <div style={{ display: 'flex', gap: 4 }}>
+                        {editingSurface === sf.id ? (
+                          <>
+                            <button
+                              className="btn btn-sm btn-primary"
+                              onClick={() => run(async () => {
+                                const out = await updateSurface(sf.id, editSurfacePaths.split(',').map((x) => x.trim()).filter(Boolean));
+                                if (out.ok) setEditingSurface(null);
+                                return out;
+                              }, '可改面已更新')}
+                            >
+                              保存
+                            </button>
+                            <button className="btn btn-sm" onClick={() => setEditingSurface(null)}>取消</button>
+                          </>
+                        ) : (
+                          <>
+                            <button
+                              className="btn btn-sm"
+                              aria-label={`编辑可改面 ${sf.name}`}
+                              onClick={() => { setEditingSurface(sf.id); setEditSurfacePaths(sf.allow_edit.join(', ')); }}
+                            >
+                              编辑
+                            </button>
+                            <button
+                              className="btn btn-sm btn-danger-soft"
+                              aria-label={`删除可改面 ${sf.name}`}
+                              onClick={() => run(() => deleteSurface(sf.id), '可改面已删除')}
+                            >
+                              删除
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </section>
       )}
 
       {showCreate && (
-        <section aria-label="新建提案" style={{ ...panel, marginBottom: 10 }}>
-          <div style={{ display: 'grid', gap: 8, gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))' }}>
-            <div>
-              <label htmlFor="p-title" style={labelStyle}>标题</label>
-              <input id="p-title" aria-label="提案标题" style={inputStyle} value={title} onChange={(e) => setTitle(e.target.value)} />
+        <section aria-label="新建提案" className="card card-pad" style={{ display: 'flex', flexDirection: 'column', gap: 8, borderColor: 'var(--accent-border)' }}>
+          <div className="grid-3">
+            <div className="field">
+              <label htmlFor="p-title" className="field-label">提案标题</label>
+              <input id="p-title" aria-label="提案标题" className="input" placeholder="描述要改进的提示或模板…" value={title} onChange={(e) => setTitle(e.target.value)} />
             </div>
-            <div>
-              <label htmlFor="p-dim" style={labelStyle}>维度（INV⟂DOM）</label>
-              <select id="p-dim" aria-label="提案维度" style={inputStyle} value={dimension} onChange={(e) => setDimension(e.target.value)}>
+            <div className="field">
+              <label htmlFor="p-dim" className="field-label">维度（INV⟂DOM）</label>
+              <select id="p-dim" aria-label="提案维度" className="input" value={dimension} onChange={(e) => setDimension(e.target.value)}>
                 {DIMENSIONS.map((d) => <option key={d} value={d}>{d === 'invariant' ? '不变量类' : '领域类'}</option>)}
               </select>
             </div>
-            <div>
-              <label htmlFor="p-surface" style={labelStyle}>可改面</label>
-              <select id="p-surface" aria-label="可改面" style={inputStyle} value={surfaceName} onChange={(e) => setSurfaceName(e.target.value)}>
+            <div className="field">
+              <label htmlFor="p-surface" className="field-label">可改面</label>
+              <select id="p-surface" aria-label="可改面" className="input" value={surfaceName} onChange={(e) => setSurfaceName(e.target.value)}>
                 <option value="">选择 surface</option>
                 {surfaces.map((s) => <option key={s.id} value={s.name}>{s.name}</option>)}
               </select>
             </div>
-            <div>
-              <label htmlFor="p-target" style={labelStyle}>目标路径（须在允许修改的范围内）</label>
-              <input id="p-target" aria-label="目标路径" style={inputStyle} value={target} onChange={(e) => setTarget(e.target.value)} />
+            <div className="field">
+              <label htmlFor="p-target" className="field-label">目标路径（须在允许修改的范围内）</label>
+              <input id="p-target" aria-label="目标路径" className="input mono" placeholder="prompts/agents/architect.md" value={target} onChange={(e) => setTarget(e.target.value)} />
             </div>
-            <div>
-              <label htmlFor="p-steps" style={labelStyle}>budget_steps (≤50)</label>
-              <input id="p-steps" aria-label="budget_steps" type="number" style={inputStyle} value={budgetSteps} onChange={(e) => setBudgetSteps(e.target.value)} />
+            <div className="field">
+              <label htmlFor="p-steps" className="field-label">budget_steps (≤50)</label>
+              <input id="p-steps" aria-label="budget_steps" type="number" className="input mono" value={budgetSteps} onChange={(e) => setBudgetSteps(e.target.value)} />
             </div>
-            <div>
-              <label htmlFor="p-tokens" style={labelStyle}>budget_tokens (≤200000)</label>
-              <input id="p-tokens" aria-label="budget_tokens" type="number" style={inputStyle} value={budgetTokens} onChange={(e) => setBudgetTokens(e.target.value)} />
+            <div className="field">
+              <label htmlFor="p-tokens" className="field-label">budget_tokens (≤200000)</label>
+              <input id="p-tokens" aria-label="budget_tokens" type="number" className="input mono" value={budgetTokens} onChange={(e) => setBudgetTokens(e.target.value)} />
             </div>
           </div>
-          <div style={{ display: 'flex', gap: 6, marginTop: 8 }}>
-            <button className="btn btn-primary btn-sm" disabled={!title.trim() || !surfaceName || !target.trim()}
-                    onClick={() => run(() => createProposal({
-                      title, dimension, surface_name: surfaceName, target,
-                      budget_steps: Number(budgetSteps) || 10, budget_tokens: Number(budgetTokens) || 20000,
-                    }), '提案已创建')}>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6 }}>
+            <button className="btn btn-sm" onClick={() => setShowCreate(false)}>取消</button>
+            <button
+              className="btn btn-sm btn-primary"
+              disabled={!title.trim() || !surfaceName || !target.trim()}
+              onClick={() => run(() => createProposal({
+                title, dimension, surface_name: surfaceName, target,
+                budget_steps: Number(budgetSteps) || 10, budget_tokens: Number(budgetTokens) || 20000,
+              }), '提案已创建')}
+            >
               创建提案
             </button>
-            <button className="btn btn-ghost btn-sm" onClick={() => setShowCreate(false)}>收起</button>
           </div>
-          {err && <div role="alert" style={{ color: 'var(--red)', fontSize: 11.5, marginTop: 6 }}>{err}</div>}
+          {err && <div role="alert" style={{ color: 'var(--danger)', fontSize: 12 }}>{err}</div>}
         </section>
       )}
 
-      {proposalsError && <div role="alert" style={{ color: 'var(--red)', fontSize: 12, marginBottom: 8 }}>{proposalsError}</div>}
+      {proposalsError && <div role="alert" style={{ color: 'var(--danger)', fontSize: 12 }}>{proposalsError}</div>}
       {!proposalsLoading && proposals.length === 0 && !proposalsError && (
-        <p style={{ color: 'var(--text-muted)', fontSize: 12.5 }}>
+        <div className="card card-pad muted" style={{ fontSize: 12.5 }}>
           还没有提案。新建的提案需审核后才能发布。
-        </p>
+        </div>
       )}
 
-      {proposalPagination.items.map((p) => (
-        <article key={p.id} style={{ ...panel, marginBottom: 8 }} aria-label={`提案 ${p.title}`}>
-          <header style={{ display: 'flex', gap: 8, alignItems: 'baseline', flexWrap: 'wrap' }}>
-            <strong style={{ fontSize: 13 }}>{p.title}</strong>
-            <span style={{ ...chip, color: PROP_STATUS_COLOR[p.status] || 'var(--text-secondary)' }}>{p.status}</span>
-            <span style={chip}>{p.dimension}</span>
-            <span style={chip}>{p.surface_name} · {p.target}</span>
-            <span style={chip}>预算 {p.budget.steps} 步 / {p.budget.tokens} tok</span>
-            <span style={chip}>已用 {p.used.steps} / {p.used.tokens}</span>
-          </header>
-          <ProposalActions p={p} />
-        </article>
-      ))}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        {proposalPagination.items.map((p) => (
+          <article key={p.id} className="card card-pad" style={{ display: 'flex', flexDirection: 'column', gap: 8 }} aria-label={`提案 ${p.title}`}>
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+              <strong style={{ fontSize: 13.5 }}>{p.title}</strong>
+              <span className={`pill ${PROP_STATUS_PILL[p.status] || 'pill-neutral'} mono`}>{p.status}</span>
+              <span className="pill pill-ai">{p.dimension === 'domain' ? '领域类' : '不变量类'}</span>
+              <span className="pill pill-neutral mono">{p.surface_name} · {p.target}</span>
+              <span className="pill pill-neutral mono">预算 {p.used.steps}/{p.budget.steps} 步 · {p.used.tokens}/{p.budget.tokens} tok</span>
+            </div>
+            <ProposalActions p={p} />
+          </article>
+        ))}
+      </div>
       <Pagination {...proposalPagination} pageSize={20} onPageChange={proposalPagination.setPage} />
     </div>
   );
@@ -779,32 +886,55 @@ function ProposalTab() {
 
 export default function Memory() {
   const [tab, setTab] = useState<'memories' | 'proposals'>('memories');
+  const [selectedLayer, setSelectedLayer] = useState('');
+  const [aclKind, setAclKind] = useState<AclSubjectKind>('user');
+  const [aclEntityId, setAclEntityId] = useState<string>('admin');
+  const memoriesCount = useRsi((s) => s.memoriesTotal ?? s.memories.length);
+  const proposalsCount = useRsi((s) => s.proposals.length);
   const fetchMemories = useRsi((s) => s.fetchMemories);
   const fetchProposals = useRsi((s) => s.fetchProposals);
 
+  useEffect(() => {
+    fetchProposals();
+  }, [fetchProposals]);
+
   return (
-    <div style={{ padding: 16 }}>
-      <header className="toolbar" style={{ marginBottom: 12 }}>
-        <div role="tablist" aria-label="记忆或提案" style={{ display: 'flex', gap: 4 }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+      <MemoryAutomaticOverview selectedLayer={selectedLayer} onLayerChange={layer => { setSelectedLayer(layer); setTab('memories'); }} />
+      <details className="approved-memory-permissions"><summary>权限视角与文档矩阵</summary><AclPerspectiveBar
+        scopeTitle="记忆中心"
+        kind={aclKind}
+        entityId={aclEntityId}
+        onKindChange={setAclKind}
+        onEntityChange={setAclEntityId}
+      /></details>
+      <div className="approved-memory-navigation" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+        <div className="tabs" role="tablist" aria-label="记忆或提案">
           {(['memories', 'proposals'] as const).map((k) => (
-            <button key={k} role="tab" aria-selected={tab === k} tabIndex={tab === k ? 0 : -1}
-                    className="btn btn-ghost btn-sm"
-                    style={{ color: tab === k ? 'var(--blue)' : 'var(--text-secondary)', fontWeight: tab === k ? 600 : 400 }}
-                    onKeyDown={(e) => {
-                      if (e.key === 'ArrowRight') { e.preventDefault(); setTab('proposals'); }
-                      if (e.key === 'ArrowLeft') { e.preventDefault(); setTab('memories'); }
-                    }}
-                    onClick={() => setTab(k)}>
-              {k === 'memories' ? '记忆' : '提案'}
+            <button
+              key={k}
+              role="tab"
+              aria-selected={tab === k}
+              tabIndex={tab === k ? 0 : -1}
+              className={`tab-btn ${tab === k ? 'active' : ''}`}
+              onKeyDown={(e) => {
+                if (e.key === 'ArrowRight') { e.preventDefault(); setTab('proposals'); }
+                if (e.key === 'ArrowLeft') { e.preventDefault(); setTab('memories'); }
+              }}
+              onClick={() => setTab(k)}
+            >
+              {k === 'memories' ? `记忆（${memoriesCount}）` : `提案（${proposalsCount}）`}
             </button>
           ))}
         </div>
-        <div style={{ flex: 1 }} />
-        <button className="btn btn-ghost btn-sm" onClick={() => { fetchMemories(); fetchProposals(); }}>
-          <Activity size={13} style={{ marginRight: 4 }} />刷新
+        <button className="btn btn-sm" onClick={() => { fetchMemories(); fetchProposals(); }}>
+          <RefreshCw size={13} /> 刷新
         </button>
-      </header>
-      {tab === 'memories' ? <MemoryTab /> : <ProposalTab />}
+      </div>
+      {tab === 'memories' ? <MemoryTab aclKind={aclKind} aclEntityId={aclEntityId} layer={selectedLayer} setLayer={setSelectedLayer} /> : <ProposalTab />}
     </div>
   );
 }
+
+
+

@@ -1,4 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import ReactMarkdown from 'react-markdown';
+import { safeFetch } from '../utils/requestDedup';
+import { useProjects } from '../stores/projects';
+import '../styles/inbox-operations.css';
+import { utcTimestamp } from '../utils/utcTimestamp';
+import { useEffect, useId, useRef, useState } from 'react';
 import { AlertCircle, Archive, Bell, Check, RefreshCw } from 'lucide-react';
 import { STATUS_LABEL, useCollab, type InboxArchiveFilters, type InboxEntry, type TaskPriorityLevel } from '../stores/collab';
 import { TASK_PRIORITY_LABEL, TASK_PRIORITY_OPTIONS } from '../components/task/axis';
@@ -9,18 +14,22 @@ const EVENT_LABEL: Record<string, string> = {
   assigned: '指派给我', unassigned: '取消指派', mentioned: '被提及', comment: '新评论',
   status: '状态变化', priority: '优先级变化', date: '日期变化', reactions: '回应',
   task_failed: '运行失败', quick_create: '快速创建', automation: '自动化',
+  approval: '审批', group_mention: '群 @我', review_requested: '请求评审',
 };
+
+function eventPillClass(entry: InboxEntry): string {
+  if (entry.has_failure || entry.event_type === 'task_failed') return 'pill-danger';
+  if (entry.event_type === 'approval') return 'pill-warning';
+  if (entry.event_type === 'mentioned' || entry.event_type === 'group_mention') return 'pill-ai';
+  if (entry.event_type === 'assigned' || entry.action_required) return 'pill-accent';
+  return 'pill-success';
+}
 
 const PREFERENCE_GROUPS = [
   ['assignments', '任务指派'], ['status_changes', '任务状态变化'],
   ['comments', '任务评论'], ['mentions', '@提及'], ['updates', '优先级与日期更新'],
   ['agent_activity', 'Agent 执行活动'], ['system_notifications', '系统通知横幅'],
 ] as const;
-
-const rowStyle: React.CSSProperties = {
-  display: 'flex', alignItems: 'flex-start', gap: 10,
-  padding: '8px 10px', borderBottom: '1px solid var(--border)', fontSize: 12.5,
-};
 
 type ArchiveFacets = { statuses: Record<string, number>; priorities: Record<string, number>; actors: Record<string, number>; unread_count: number };
 const EMPTY_ARCHIVE_FILTERS: InboxArchiveFilters = { statuses: [], priorities: [], actors: [], unreadOnly: false };
@@ -32,8 +41,31 @@ function actorLabel(key: string): string {
   return kind === 'agent' ? `Agent #${id.join(':')}` : `成员 ${id.join(':')}`;
 }
 
-function Row({ entry, onOpenAutomation, archiveFilters }: {
-  entry: InboxEntry; onOpenAutomation?: (id: number) => void; archiveFilters?: InboxArchiveFilters;
+function NotificationBody({ body }: { body: string }) {
+  const [expanded, setExpanded] = useState(false);
+  const bodyId = useId();
+  const long = body.length > 180 || body.split('\n').length > 4;
+  const preview = body.replace(/\s+/g, ' ').trim().slice(0, 160);
+  return <div style={{ marginTop: 3 }}>
+    <div id={bodyId} className="secondary" style={{ fontSize: 12.5, lineHeight: 1.6,
+      whiteSpace: long && !expanded ? 'normal' : 'pre-wrap', overflowWrap: 'anywhere' }}>
+      {long && !expanded ? `${preview}…` : body}
+    </div>
+    {long && <button type="button" className="btn btn-ghost btn-sm"
+      aria-expanded={expanded} aria-controls={bodyId}
+      onKeyDown={event => event.stopPropagation()}
+      onClick={event => { event.stopPropagation(); setExpanded(value => !value); }}>
+      {expanded ? '收起全文' : '展开全文'}
+    </button>}
+  </div>;
+}
+
+function Row({ entry, onOpenTask, onOpenAutomation, onNavigate, archiveFilters }: {
+  entry: InboxEntry;
+  onOpenTask?: (id: number) => void;
+  onOpenAutomation?: (id: number) => void;
+  onNavigate?: (page: string) => void;
+  archiveFilters?: InboxArchiveFilters;
 }) {
   const readItem = useCollab((s) => s.readItem);
   const unreadItem = useCollab((s) => s.unreadItem);
@@ -47,47 +79,101 @@ function Row({ entry, onOpenAutomation, archiveFilters }: {
     if (!out.ok) setErr(out.error || '操作失败');
   };
 
+  const canOpen = Boolean(
+    (entry.automation_id != null && onOpenAutomation)
+    || (entry.work_item_id != null && onOpenTask)
+    || (entry.event_type === 'approval' && onNavigate)
+    || (entry.event_type === 'group_mention' && onNavigate)
+  );
+
+  const handleOpen = () => {
+    if (!entry.read) {
+      void readItem(entry.id, archiveFilters);
+    }
+    if (entry.event_type === 'approval' && onNavigate) {
+      onNavigate('approvals');
+      return;
+    }
+    if (entry.event_type === 'group_mention' && onNavigate) {
+      onNavigate('chat');
+      return;
+    }
+    if (entry.automation_id != null && onOpenAutomation) {
+      onOpenAutomation(entry.automation_id);
+      return;
+    }
+    if (entry.work_item_id != null && onOpenTask) {
+      onOpenTask(entry.work_item_id);
+    }
+  };
+
   return (
-    <div style={{ ...rowStyle, background: entry.read ? 'transparent' : 'var(--bg-selected)' }}>
+    <div
+      className="action-row"
+      role={canOpen ? 'button' : undefined}
+      tabIndex={canOpen ? 0 : undefined}
+      onClick={canOpen ? handleOpen : undefined}
+      onKeyDown={canOpen ? (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handleOpen(); } } : undefined}
+      style={{
+        alignItems: 'flex-start',
+        cursor: canOpen ? 'pointer' : 'default',
+        background: entry.read ? 'transparent' : 'var(--bg-selected, #E5EEFF)',
+      }}
+    >
       <span
         aria-hidden
-        style={{
-          width: 7, height: 7, borderRadius: '50%', marginTop: 6, flexShrink: 0,
-          background: entry.read ? 'var(--border)' : entry.has_failure ? 'var(--red)' : 'var(--blue)',
-        }}
+        className={`status-dot ${entry.read ? 'dot-muted' : entry.has_failure ? 'dot-danger' : 'dot-accent'}`}
+        style={{ marginTop: 7 }}
       />
       <div style={{ flex: 1, minWidth: 0 }}>
         <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
-          <span style={{ fontWeight: entry.read ? 400 : 600 }}>{entry.title || '（无标题）'}</span>
-          <span style={{ fontSize: 10.5, color: 'var(--text-muted)', border: '1px solid var(--border)', borderRadius: 10, padding: '0 6px' }}>
+          <span className={`pill ${eventPillClass(entry)}`} style={{ fontSize: 11 }}>
             {EVENT_LABEL[entry.event_type] || entry.event_type}
           </span>
+          <strong style={{ fontWeight: entry.read ? 500 : 650, fontSize: 13 }}>{entry.title || '（无标题）'}</strong>
           {entry.merged_count > 1 && (
-            <span style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>合并 {entry.merged_count} 条</span>
+            <span className="pill pill-neutral" style={{ fontSize: 10.5 }}>合并 {entry.merged_count} 条</span>
           )}
-          {entry.has_failure && <span style={{ fontSize: 10.5, color: 'var(--red)' }}>失败</span>}
+          {entry.has_failure && <span className="pill pill-danger" style={{ fontSize: 10.5 }}>失败</span>}
         </div>
-        {entry.body && <div style={{ color: 'var(--text-secondary)', marginTop: 2 }}>{entry.body}</div>}
-        <div style={{ color: 'var(--text-muted)', fontSize: 11, marginTop: 2 }}>
-          {entry.automation_id != null ? <button className="btn btn-ghost btn-sm" onClick={() => onOpenAutomation?.(entry.automation_id!)}>打开自动化 #{entry.automation_id}</button> : `任务 #${entry.work_item_id ?? '—'}`}
-          {' · '}{entry.updated_at ? new Date(entry.updated_at).toLocaleString() : ''}
+        {entry.body && <NotificationBody key={entry.body} body={entry.body} />}
+        <div className="muted" style={{ fontSize: 11.5, marginTop: 3 }}>
+          {entry.automation_id != null
+            ? `自动化 #${entry.automation_id}`
+            : entry.event_type === 'approval'
+              ? '审批中心'
+              : entry.event_type === 'group_mention'
+                ? '对话中心'
+                : `任务 #${entry.work_item_id ?? '—'}`}
+          {' · '}{entry.updated_at ? utcTimestamp(entry.updated_at).toLocaleString() : ''}
         </div>
         {err && <div role="alert" style={{ color: 'var(--red)', fontSize: 11.5, marginTop: 4 }}>{err}</div>}
       </div>
-      <div style={{ display: 'flex', gap: 4, flexShrink: 0 }}>
+      <div
+        style={{ display: 'flex', gap: 6, flexShrink: 0, alignItems: 'center' }}
+        onClick={(e) => e.stopPropagation()}
+        onKeyDown={(e) => e.stopPropagation()}
+      >
+        {canOpen && (
+          <button type="button" className="btn btn-sm" onClick={handleOpen}
+            aria-label={entry.automation_id != null ? `打开自动化 #${entry.automation_id}`
+              : entry.work_item_id != null ? `打开任务 #${entry.work_item_id}` : '打开通知详情'}>
+            前往 →
+          </button>
+        )}
         {entry.read ? (
-          <button className="btn btn-ghost btn-sm" onClick={() => run(() => unreadItem(entry.id, archiveFilters))} title="标为未读">未读</button>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => run(() => unreadItem(entry.id, archiveFilters))} title="标为未读">未读</button>
         ) : (
-          <button className="btn btn-ghost btn-sm" onClick={() => run(() => readItem(entry.id, archiveFilters))} title="标为已读（只动指针）">
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => run(() => readItem(entry.id, archiveFilters))} title="标为已读">
             <Check size={13} />
           </button>
         )}
         {entry.archived ? (
-          <button className="btn btn-ghost btn-sm" onClick={() => run(() => unarchiveItem(entry.id, archiveFilters))} title="取消归档">
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => run(() => unarchiveItem(entry.id, archiveFilters))} title="取消归档">
             <Archive size={13} />
           </button>
         ) : (
-          <button className="btn btn-ghost btn-sm" onClick={() => run(() => archiveItem(entry.id, archiveFilters))} title="归档（只动指针，任务本身不动）">
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => run(() => archiveItem(entry.id, archiveFilters))} title="归档通知">
             <Archive size={13} />
           </button>
         )}
@@ -96,11 +182,29 @@ function Row({ entry, onOpenAutomation, archiveFilters }: {
   );
 }
 
-export default function Inbox({ onOpenAutomation }: { onOpenAutomation?: (id: number) => void }) {
+export default function Inbox({ onOpenTask, onOpenAutomation, onNavigate }: {
+  onOpenTask?: (id: number) => void;
+  onOpenAutomation?: (id: number) => void;
+  onNavigate?: (page: string) => void;
+}) {
   const {
     actionRequired, muted, unreadCount, inboxLoading, inboxError,
     inboxTotal, inboxOffset, inboxHasMore, fetchInbox, readAll, archiveRead,
   } = useCollab();
+  const projects = useProjects(state => state.projects);
+  const storedTasks = useCollab(state => state.tasks);
+  const [taskDetails, setTaskDetails] = useState<Record<number, { id: number; project_id: number | null; status: string }>>({});
+  const tasks = [...Object.values(taskDetails), ...storedTasks];
+  const taskIds = [...new Set([...actionRequired, ...muted].map(entry => entry.work_item_id).filter((id): id is number => id != null))].sort((a,b) => a-b).join(',');
+  useEffect(() => { void useProjects.getState().fetchProjects(); }, []);
+  useEffect(() => { let active = true; setTaskDetails({});
+    void Promise.all(taskIds.split(',').filter(Boolean).map(async id => { const result = await safeFetch(`/api/tasks/${id}`); return result.ok ? result.data?.task : null; })).then(rows => { if (active) setTaskDetails(Object.fromEntries(rows.filter(Boolean).map(task => [task.id, task]))); });
+    return () => { active = false; };
+  }, [taskIds]);
+  const [search, setSearch] = useState('');
+  const groupFor = (entry: InboxEntry) => { const projectId = tasks.find(task => task.id === entry.work_item_id)?.project_id; return projects.find(project => project.id === projectId)?.name || (entry.work_item_id != null ? '任务通知' : '自动化与协作通知'); };
+  const [allView, setAllView] = useState(false);
+  const [selectedId, setSelectedId] = useState<number | null>(null);
   const [archiveView, setArchiveView] = useState(false);
   const [archivePage, setArchivePage] = useState(0);
   const [archiveFilters, setArchiveFilters] = useState<InboxArchiveFilters>(EMPTY_ARCHIVE_FILTERS);
@@ -117,7 +221,9 @@ export default function Inbox({ onOpenAutomation }: { onOpenAutomation?: (id: nu
   const mutedRows = archiveView
     ? [...actionRequired, ...muted].filter((entry) => entry.archived)
     : muted.filter((entry) => !entry.archived);
-  const actionPagination = useClientPagination(actionRows, 20, 'inbox-action');
+  const listRows = (allView ? [...actionRows, ...mutedRows] : actionRows).filter(entry => `${entry.title} ${entry.body} ${entry.work_item_id ?? ''}`.toLowerCase().includes(search.toLowerCase()));
+  const selected = [...actionRows, ...mutedRows].find(entry => entry.id === selectedId) || (archiveView ? mutedRows[0] : listRows[0]);
+  const actionPagination = useClientPagination(listRows, 10, `${allView}:${search}`);
   const mutedPagination = useClientPagination(mutedRows, 20, 'inbox-muted');
 
   useEffect(() => {
@@ -227,9 +333,9 @@ export default function Inbox({ onOpenAutomation }: { onOpenAutomation?: (id: nu
     + archiveFilters.actors.length + Number(archiveFilters.unreadOnly);
 
   return (
-    <div style={{ padding: 16 }}>
+    <div className="inbox-operations">
       <header className="toolbar" style={{ marginBottom: 12 }}>
-        <span className="chip mono">{archiveView ? `已归档 ${inboxTotal}` : `未读 ${unreadCount} · 需我处理 ${actionRows.length}`}</span>
+        <span className="inbox-unread-heading">{archiveView ? `已归档 ${inboxTotal}` : `未读 ${unreadCount} · 需我处理 ${actionRows.length}`}</span>
         <div style={{ flex: 1 }} />
         <button className="btn btn-ghost btn-sm" onClick={() => fetchInbox({ includeArchived: archiveView, offset: archiveView ? archivePage * 20 : 0, filters: archiveView ? archiveFilters : undefined })} disabled={inboxLoading}>
           <RefreshCw size={13} style={{ marginRight: 4 }} />刷新
@@ -271,11 +377,13 @@ export default function Inbox({ onOpenAutomation }: { onOpenAutomation?: (id: nu
         {preferenceError && <div role="alert" style={{ color: 'var(--red)', fontSize: 12, marginTop: 8 }}>{preferenceError}</div>}
       </section>}
 
-      {archiveView ? <section aria-label="已归档通知">
-        <h3 style={{ fontSize: 12, color: 'var(--text-secondary)', margin: '0 0 6px' }}>
-          已归档通知（{inboxTotal}）
-        </h3>
-        <div role="group" aria-label="归档通知筛选" style={{ display: 'flex', alignItems: 'flex-start', gap: 12, flexWrap: 'wrap', padding: 10, marginBottom: 8, border: '1px solid var(--border)', borderRadius: 'var(--r-sm)', background: 'var(--bg-card)' }}>
+      <div className="inbox-split">
+      {archiveView ? <section aria-label="已归档通知" className="card">
+        <div className="section-header" style={{ padding: '12px 16px', margin: 0, borderBottom: '1px solid var(--border-subtle)' }}>
+          <span className="section-title">已归档通知（{inboxTotal}）</span>
+        </div>
+        <div style={{ padding: '10px 14px', borderBottom: '1px solid var(--border-subtle)', background: 'var(--bg-subtle)' }}>
+        <div role="group" aria-label="归档通知筛选" style={{ display: 'flex', alignItems: 'flex-start', gap: 12, flexWrap: 'wrap' }}>
           <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12 }}>
             <input type="checkbox" aria-label="仅显示未读归档通知" checked={archiveFilters.unreadOnly}
               onChange={() => updateArchiveFilters(current => ({ ...current, unreadOnly: !current.unreadOnly }))} />
@@ -307,42 +415,31 @@ export default function Inbox({ onOpenAutomation }: { onOpenAutomation?: (id: nu
           {archiveFacetsLoading && <span role="status" style={{ fontSize: 11, color: 'var(--text-muted)' }}>更新筛选计数…</span>}
           {archiveFacetsError && <span role="alert" style={{ fontSize: 11, color: 'var(--red)' }}>{archiveFacetsError}</span>}
         </div>
-        <div style={{ background: 'var(--bg-panel)', border: '1px solid var(--border)', borderRadius: 'var(--r-sm)', overflow: 'hidden' }}>
-          {mutedRows.length === 0
-            ? <div style={{ padding: 12, color: 'var(--text-muted)', fontSize: 12 }}>暂无归档通知。</div>
-            : mutedRows.map((entry) => <Row key={entry.id} entry={entry} onOpenAutomation={onOpenAutomation}
-              archiveFilters={archiveFilters} />)}
         </div>
-        {inboxTotal > 20 && <div className="toolbar" style={{ justifyContent: 'flex-end', marginTop: 8 }}>
+        <div>
+          {mutedRows.length === 0
+            ? <div style={{ padding: 14, color: 'var(--text-muted)', fontSize: 12.5 }}>暂无归档通知。</div>
+            : mutedRows.map(entry => <button className="inbox-summary" key={entry.id} onClick={() => setSelectedId(entry.id)}>{entry.read ? '○' : '●'} {entry.title}</button>)}
+        </div>
+        {inboxTotal > 20 && <div className="toolbar" style={{ justifyContent: 'flex-end', padding: '10px 14px', borderTop: '1px solid var(--border-subtle)' }}>
           <button className="btn btn-ghost btn-sm" disabled={archivePage === 0 || inboxLoading} onClick={() => setArchivePage(page => Math.max(0, page - 1))}>上一页</button>
           <span className="chip mono">第 {archivePage + 1} 页</span>
           <button className="btn btn-ghost btn-sm" disabled={!inboxHasMore || inboxLoading} onClick={() => setArchivePage(page => page + 1)}>下一页</button>
         </div>}
-      </section> : <>
-      <section aria-label="需我处理" style={{ marginBottom: 16 }}>
-        <h3 style={{ fontSize: 12, color: 'var(--text-secondary)', margin: '0 0 6px' }}>
-          需我处理（{actionRows.length}）
-        </h3>
-        <div style={{ background: 'var(--bg-panel)', border: '1px solid var(--border)', borderRadius: 'var(--r-sm)', overflow: 'hidden' }}>
-          {actionRows.length === 0
-            ? <div style={{ padding: 12, color: 'var(--text-muted)', fontSize: 12 }}>没有需要你处理的事。</div>
-            : actionPagination.items.map((e) => <Row key={e.id} entry={e} onOpenAutomation={onOpenAutomation} />)}
+      </section> : <section className="card" aria-label="通知摘要列表">
+        <div className="inbox-tabs" role="tablist" aria-label="通知视图">
+          <button role="tab" aria-selected={!allView} onClick={() => setAllView(false)}>待处理 · {actionRows.length}</button>
+          <button role="tab" aria-selected={allView} onClick={() => setAllView(true)}>全部 · {actionRows.length + mutedRows.length}</button><button role="tab" aria-selected={false} onClick={() => { setArchiveView(true); setArchivePage(0); }}>已归档</button>
         </div>
-        <Pagination {...actionPagination} pageSize={20} onPageChange={actionPagination.setPage} />
-      </section>
-
-      <section aria-label="其余">
-        <h3 style={{ fontSize: 12, color: 'var(--text-secondary)', margin: '0 0 6px' }}>
-          其余（{muted.length}）
-        </h3>
-        <div style={{ background: 'var(--bg-panel)', border: '1px solid var(--border)', borderRadius: 'var(--r-sm)', overflow: 'hidden' }}>
-          {muted.length === 0
-            ? <div style={{ padding: 12, color: 'var(--text-muted)', fontSize: 12 }}>暂无其它通知。</div>
-            : mutedPagination.items.map((e) => <Row key={e.id} entry={e} onOpenAutomation={onOpenAutomation} />)}
-        </div>
-        <Pagination {...mutedPagination} pageSize={20} onPageChange={mutedPagination.setPage} />
-      </section>
-      </>}
+        <div className="inbox-list-search"><span>按项目分组</span><input aria-label="搜索通知" placeholder="搜索通知标题、任务或内容" value={search} onChange={event => setSearch(event.target.value)} /></div>
+        {actionPagination.items.length === 0 && <p>暂无通知</p>}
+        {Array.from(new Set(actionPagination.items.map(groupFor))).map(taskId => <details open key={taskId ?? 'system'} className="inbox-group"><summary>{taskId}<span>本页 {actionPagination.items.filter(entry => groupFor(entry) === taskId).length} 条</span></summary>
+          {actionPagination.items.filter(entry => groupFor(entry) === taskId).map(entry => <button className={'inbox-summary ' + (selected?.id === entry.id ? 'selected' : '')} key={entry.id} onClick={() => setSelectedId(entry.id)}><span>{entry.read ? '○' : '●'}</span><strong>{entry.title || '（无标题）'}</strong><span className={'pill ' + eventPillClass(entry)}>{EVENT_LABEL[entry.event_type] || entry.event_type}</span><time>{entry.updated_at ? utcTimestamp(entry.updated_at).toLocaleString() : ''}</time></button>)}
+        </details>)}
+        <Pagination {...actionPagination} pageSize={10} onPageChange={actionPagination.setPage} />
+      </section>}
+      <article className="inbox-reader" aria-label="通知全文阅读区">{selected ? <><span className={`pill ${eventPillClass(selected)}`}>{EVENT_LABEL[selected.event_type] || selected.event_type}</span><h2>{selected.title || '（无标题）'}</h2><dl className="inbox-metadata"><dt>来源任务</dt><dd>{selected.work_item_id != null ? `任务 #${selected.work_item_id}` : selected.automation_id != null ? `自动化 #${selected.automation_id}` : '协作通知'}</dd><dt>任务状态</dt><dd>{(selected.work_item_status || tasks.find(task => task.id === selected.work_item_id)?.status) ? STATUS_LABEL[selected.work_item_status || tasks.find(task => task.id === selected.work_item_id)!.status] || selected.work_item_status || tasks.find(task => task.id === selected.work_item_id)?.status : '未上报'}</dd><dt>通知时间</dt><dd>{selected.updated_at ? utcTimestamp(selected.updated_at).toLocaleString() : '未上报'}</dd></dl><div className="inbox-full-body"><ReactMarkdown>{selected.body || '此通知没有正文。'}</ReactMarkdown></div><Row entry={{ ...selected, body: '' }} onOpenTask={onOpenTask} onOpenAutomation={onOpenAutomation} onNavigate={onNavigate} archiveFilters={archiveView ? archiveFilters : undefined} /></> : <p>选择通知阅读全文</p>}</article>
+      </div>
     </div>
   );
 }

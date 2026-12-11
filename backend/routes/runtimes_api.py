@@ -60,6 +60,19 @@ def get_runtime_models(runtime_id: int, request_id: str, request: Request):
         db.close()
 
 
+@router.get("/api/runtimes/{runtime_id}/local-skills")
+def runtime_local_skill_snapshot(runtime_id: int, request: Request):
+    db = SessionLocal()
+    try:
+        return runtime_local_skills.snapshot(db, runtime_id, request.state.user["id"])
+    except runtime_local_skills.NotFound as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except runtime_local_skills.Offline as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    finally:
+        db.close()
+
+
 @router.post("/api/runtimes/{runtime_id}/local-skills")
 def initiate_runtime_local_skill_discovery(runtime_id: int, request: Request):
     db = SessionLocal()
@@ -539,16 +552,27 @@ def executor_runtime_profiles(request: Request, response: Response,
 def executor_claim(request: Request, response: Response,
                    x_executor_id: str | None = Header(default=None, alias="X-Executor-ID"),
                    x_executor_token: str | None = Header(default=None, alias="X-Executor-Token")):
-    db = SessionLocal()
+    import time
+    from services.dispatch_wakeup import signal
     try:
-        executor = executor_service.authenticate(db, x_executor_id, x_executor_token)
-        if executor is None:
-            raise HTTPException(status_code=401, detail="executor credential 无效或已撤销")
-        claim = executor_queue.claim_next(db, executor)
-        response.headers["Cache-Control"] = "no-store"
-        return {"claim": claim}
-    finally:
-        db.close()
+        wait_seconds = min(5, max(0, float(request.query_params.get('wait_seconds', '0'))))
+    except ValueError:
+        raise HTTPException(status_code=422, detail='wait_seconds 必须是数字')
+    deadline = time.monotonic() + wait_seconds
+    while True:
+        version = signal.version()
+        # Never hold a DB connection/transaction while waiting. Reauthenticate
+        # each claim attempt so revocation during a long poll is respected.
+        with SessionLocal() as db:
+            executor = executor_service.authenticate(db, x_executor_id, x_executor_token)
+            if executor is None:
+                raise HTTPException(status_code=401, detail="executor credential 无效或已撤销")
+            claim = executor_queue.claim_next(db, executor)
+        if claim or time.monotonic() >= deadline:
+            response.headers["Cache-Control"] = "no-store"
+            return {"claim": claim}
+        # One-second fallback sees commits made by another API process.
+        signal.wait(version, min(1, max(0, deadline-time.monotonic())))
 
 
 @router.post("/api/executor/project-file-operations/claim")

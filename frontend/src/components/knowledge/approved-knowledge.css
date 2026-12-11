@@ -1,0 +1,94 @@
+.approved-knowledge-layout { display: grid; grid-template-columns: minmax(180px, 1fr) minmax(0, 4fr); gap: 18px; }
+.approved-project-documents { display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+.approved-project-documents > article { border: 0 !important; border-radius: 0 !important; border-bottom: 1px solid var(--border) !important; }
+@media (max-width: 850px) { .approved-knowledge-layout { grid-template-columns: minmax(0, 1fr); } }
+.approved-documents-with-preview { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; } @media(max-width: 1100px) { .approved-documents-with-preview { grid-template-columns: minmax(0, 1fr); } }
+.approved-memory-list-detail { display: grid; grid-template-columns: minmax(0, 1.75fr) minmax(280px, 1fr); gap: 16px; align-items: start; } @media(max-width: 1000px) { .approved-memory-list-detail { grid-template-columns: minmax(0, 1fr); } }
+.approved-memory-table-scroll { overflow-x: auto; } .approved-memory-table { width:100%; border-collapse:collapse; font-size:12px; } .approved-memory-table th { text-align:left; padding:12px 9px; background:var(--bg-input); white-space:nowrap; } .approved-memory-table td { padding:12px 9px; border-bottom:1px solid var(--border); vertical-align:top; } .approved-memory-table tr[aria-selected=true] { background:color-mix(in srgb,var(--accent) 9%,transparent); } .approved-memory-table td:first-child { min-width:200px; } .approved-memory-table small { display:block; margin-top:6px; color:var(--text-secondary); overflow-wrap:anywhere; } .approved-memory-cue { padding:0; border:0; background:transparent; color:inherit; font:inherit; font-weight:600; text-align:left; cursor:pointer; } .approved-memory-table p { margin:6px 0 0; }
+.approved-memory-stages { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; } @media(max-width:850px) { .approved-memory-stages { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+.approved-knowledge-layout { grid-template-columns:220px minmax(0,1fr); gap:0; min-height:68vh; } .approved-knowledge-layout>nav { border-right:1px solid var(--border); padding:14px 12px 14px 0; } .approved-knowledge-layout>div { padding-left:16px; } .approved-project-browser { gap:12px!important; } .approved-project-browser>details { order:5; } .approved-project-browser>nav[aria-label="记忆空间资料类型"] { order:4; opacity:.8; } .approved-project-browser .approved-project-documents { border:0; border-radius:0; overflow:auto; } .approved-project-browser .approved-memory-table { font-size:14px; } .approved-project-browser .approved-memory-table td { padding:16px 9px; } .approved-project-browser .approved-memory-table td:first-child { min-width:150px; } .approved-documents-with-preview { grid-template-columns:minmax(0,1.2fr) minmax(260px,1fr); gap:14px; min-height:55vh; } .approved-memory-list-detail { grid-template-columns:minmax(0,2.5fr) minmax(300px,1fr); gap:18px; } .approved-memory-table { font-size:14px; } .approved-memory-table td { padding:16px 10px; } .approved-memory-cue { font-size:15px; } .approved-memory-permissions { order:5; } .approved-memory-stages>article { min-height:112px; box-shadow:none; border-radius:12px; } .approved-memory-stages strong { font-size:17px; } .approved-memory-stages>article:nth-child(2) { border-color:#315cff; background:#eef2ff; } .approved-memory-advanced { font-size:13px; } @media(max-width:1100px) { .approved-documents-with-preview,.approved-memory-list-detail { grid-template-columns:minmax(0,1fr); } } @media(max-width:850px) { .approved-knowledge-layout { grid-template-columns:minmax(0,1fr); } }
+.approved-knowledge-permissions { order:10; } .approved-project-browser .approved-memory-table td:first-child .approved-memory-cue { display:flex; align-items:center; gap:5px; } .approved-project-browser section[aria-label="文件内容预览"] { position:sticky; top:12px; min-height:360px; border-radius:8px!important; } .approved-memory-list-detail section[aria-label="记忆详情"] { box-shadow:none; border-radius:12px; } .approved-memory-list-detail section[aria-label="记忆详情"]>div { padding-bottom:10px; border-bottom:1px solid var(--border); } .approved-memory-list-detail section[aria-label="记忆详情"] p { margin:6px 0; line-height:1.6; }
+.approved-memory-navigation { order:4; } .approved-memory-filters { display:flex; gap:14px; align-items:center; min-height:54px; padding:8px 0; } .approved-memory-filters>.input { width:180px; height:36px!important; font-size:14px!important; } .approved-memory-more-filters { margin-left:auto; position:relative; font-size:13px; } .approved-memory-more-filters[open] { max-width:360px; } .approved-memory-more-filters select { width:auto; max-width:140px; } .approved-memory-stages>article { min-height:100px!important; height:100px; padding:12px 14px 10px 58px!important; position:relative; box-sizing:border-box; } .approved-layer-badge { position:absolute; left:12px; top:14px; width:34px; height:34px; border-radius:50%; background:#e9edf5; display:grid; place-items:center; font-size:17px; } .approved-memory-stages>article:nth-child(2) .approved-layer-badge { background:#315cff; color:white; } .approved-memory-stages>article>strong { display:block; font-size:16px; } .approved-memory-stages>article>span { display:block; font-size:13px; margin-top:3px; } .approved-memory-stages>article>p { margin:4px 0 0; font-size:12px; line-height:1.4; } .approved-memory-auto-overview>.approved-memory-explanation,.approved-memory-auto-overview>details { display:none; } .approved-memory-table-scroll { max-height:600px; overflow:auto; } .approved-memory-table-scroll .approved-memory-table { table-layout:fixed; } .approved-memory-table-scroll th:first-child { width:33%; } .approved-memory-table-scroll th:nth-child(2) { width:7%; } .approved-memory-table-scroll th:nth-child(3) { width:19%; } .approved-memory-table-scroll th:nth-child(4) { width:14%; } .approved-memory-table-scroll th:nth-child(5) { width:13%; } .approved-memory-table-scroll th:last-child { width:14%; } .approved-memory-table-scroll td { padding:10px 8px; height:88px; box-sizing:border-box; overflow-wrap:anywhere; } .approved-memory-table-scroll .line-clamp-2 { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; max-height:42px; line-height:21px; } .approved-memory-table-scroll td:last-child .btn { padding:2px 4px; font-size:11px!important; } .approved-memory-table-scroll td:last-child>div>div { margin-left:0!important; } .approved-memory-table-scroll small { font-size:11px; }
+.approved-memory-auto-overview { display:contents!important; } .approved-memory-auto-overview>.section-header { order:0; } .approved-memory-auto-overview>.approved-memory-stages { order:1; } .approved-memory-auto-overview>.approved-memory-explanation { display:block; order:6; } .approved-memory-auto-overview>details { display:block; order:7; }
+.approved-memory-content { order:2; } .approved-memory-table-scroll .approved-memory-table thead { position:sticky; top:0; z-index:1; background:var(--bg-input); }
+/* Frequent knowledge filters remain above content and retain native control geometry. */
+.approved-design-shell .approved-knowledge-page> :not(.approved-knowledge-permissions):not(.approved-knowledge-toolbar){order:2}
+.approved-design-shell .approved-knowledge-toolbar>div:first-child{min-height:32px}
+.approved-design-shell .knowledge-scope-actions{min-height:32px}
+.approved-design-shell .knowledge-scope-filters{width:100%;min-height:40px}
+.approved-design-shell .knowledge-scope-filters>input{flex:1;min-width:140px}
+.approved-design-shell .knowledge-scope-filters>select{width:240px;max-width:48%}
+.approved-knowledge-page{overflow-anchor:none}
+.approved-design-shell .approved-knowledge-page{display:flex!important;flex-direction:column;overflow:visible!important}
+.approved-design-shell .approved-knowledge-page>.approved-knowledge-permissions{order:0!important;display:block!important;overflow:visible!important}
+.approved-design-shell .approved-knowledge-page>.approved-knowledge-toolbar{order:1!important;display:flex!important;position:static!important;height:auto!important;min-height:0!important;overflow:visible!important;padding:16px!important;border:1px solid var(--border)!important}
+.approved-design-shell .approved-knowledge-page>.approved-project-spaces{order:2!important}
+.approved-design-shell .approved-knowledge-toolbar.knowledge-project-mode>div:first-child{display:flex!important}
+.approved-design-shell .approved-knowledge-toolbar input,.approved-design-shell .approved-knowledge-toolbar select,.approved-knowledge-permissions input,.approved-knowledge-permissions select,.approved-design-shell .approved-project-browser .approved-document-filters input,.approved-design-shell .approved-project-browser .approved-document-filters select{height:40px!important;min-height:40px!important;line-height:normal!important;padding:8px 10px!important;font-size:14px!important;box-sizing:border-box!important;overflow:visible!important}
+.approved-design-shell .approved-project-browser{display:flex!important;flex-direction:column!important;grid-template-rows:none!important;height:auto!important;overflow:visible!important;gap:12px!important}
+.approved-design-shell .approved-project-browser>.approved-document-filters{order:0!important;display:flex!important;height:auto!important;min-height:56px!important;overflow:visible!important;padding:12px!important;box-sizing:border-box!important;flex-wrap:wrap!important;align-items:center!important;gap:12px!important;flex-shrink:0}
+.approved-document-filters label{display:flex!important;align-items:center!important;gap:8px;line-height:normal;white-space:nowrap}
+.approved-design-shell .approved-project-browser>nav[aria-label="项目资料类别"]{order:1!important;height:auto!important;min-height:48px;flex-wrap:wrap;overflow:visible!important}
+.approved-design-shell .approved-project-browser>.approved-document-upload{order:2!important}
+.approved-design-shell .approved-project-browser>.approved-document-body{order:3!important;min-height:0}
+.approved-design-shell .approved-project-browser>details{order:8!important}
+.approved-design-shell .approved-project-browser>nav[aria-label="记忆空间资料类型"]{order:7!important}
+.approved-design-shell .approved-project-spaces>.approved-knowledge-layout{overflow:visible!important;min-height:0!important;height:auto!important;align-items:start}
+.approved-memory-stage { position:relative; text-align:left; cursor:pointer; min-height:100px; padding:12px 14px 10px 58px!important; background:var(--bg-card); color:inherit; } .approved-memory-stage[aria-selected=true] { border-color:var(--accent); background:color-mix(in srgb,var(--accent) 10%,var(--bg-card)); } .approved-memory-stage strong,.approved-memory-stage>span { display:block; } .approved-memory-stage p { font-size:12px; } .approved-memory-visible-filters { display:flex; gap:8px; flex-wrap:wrap; align-items:center; } .approved-memory-visible-filters .input { width:auto; min-width:112px; height:36px!important; font-size:13px!important; } .approved-memory-filters { flex-wrap:wrap; overflow:visible; }
+
+/* Project library: one project selector, one document workspace, on-demand reader. */
+.project-library-heading{display:flex;align-items:center;gap:20px;padding:20px 0 16px;flex-wrap:wrap}
+.project-library-heading>div{display:grid;gap:7px;min-width:280px;max-width:100%}
+.project-library-heading label{font-size:12px;color:var(--text-secondary)}
+.project-library-heading select{height:44px;font-size:16px;font-weight:600;max-width:100%;width:370px}
+.project-library-heading p{flex:1;min-width:200px;font-size:13px;color:var(--text-secondary);margin:22px 0 0}
+.approved-design-shell .approved-project-spaces>.approved-knowledge-layout{display:block;border:0;border-radius:0;min-height:0}
+.approved-design-shell .approved-project-spaces>.approved-knowledge-layout>div{padding:0}
+.approved-design-shell .approved-project-browser>.approved-document-upload{order:-2!important;min-height:40px;padding:0!important;align-self:flex-end}
+.approved-design-shell .approved-project-browser>.approved-document-filters{order:-1!important;padding:0!important;min-height:40px!important}
+.approved-design-shell .approved-project-browser>.approved-document-filters>input{width:320px!important;max-width:100%}
+.approved-design-shell .approved-project-browser>.approved-document-body{display:block!important}
+.approved-design-shell .approved-project-browser .approved-project-documents{max-height:none!important;overflow-x:auto;border:1px solid var(--border);border-radius:8px}
+.approved-design-shell .approved-project-browser .approved-memory-table{table-layout:auto;font-size:14px}
+.approved-design-shell .approved-project-browser .approved-memory-table td{height:auto;padding:14px 16px}
+.approved-design-shell .approved-project-browser .approved-memory-table th{padding:12px 16px}
+.approved-design-shell .approved-project-browser .approved-memory-table td:first-child{width:48%;min-width:240px}
+.approved-design-shell .approved-project-browser>details{order:5!important;padding:14px 0;border-top:1px solid var(--border)}
+.approved-design-shell .approved-project-browser>nav[aria-label="记忆空间资料类型"]{order:4!important}
+.approved-design-shell .approved-project-browser .project-document-reader{position:fixed!important;inset:0 0 0 auto!important;margin:0!important;width:min(680px,94vw)!important;height:100dvh!important;max-width:94vw!important;max-height:100dvh!important;min-height:0!important;border:0!important;border-left:1px solid var(--border)!important;border-radius:0!important;padding:28px!important;overflow:auto!important;align-content:start;box-shadow:-12px 0 40px #17203318}
+.project-document-reader::backdrop{background:#17203344}
+.project-library-actions{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;order:-4!important}
+.project-materials-heading{order:-5!important;align-self:center;font-size:16px}
+@media(min-width:1000px){.approved-design-shell .approved-project-browser>.project-materials-heading{grid-column:1!important;grid-row:1!important}}
+.approved-design-shell .approved-project-browser>.approved-document-upload{display:none!important}
+.approved-design-shell .approved-project-browser>nav[aria-label="记忆空间资料类型"]{order:-3!important}
+.project-space-settings{position:fixed;inset:0 0 0 auto;margin:0;width:min(600px,94vw);max-width:94vw;height:100dvh;max-height:100dvh;border:0;border-left:1px solid var(--border);padding:24px;overflow:auto;background:var(--bg-surface);color:var(--text-primary)}
+.project-space-settings::backdrop{background:#17203344}
+.project-space-settings>header{background:none!important;border:0!important;padding:12px 0!important}
+.project-space-settings>header>div:first-child{display:none!important}
+.approved-design-shell .approved-project-browser>footer{order:3!important;padding:16px 0}
+.project-document-actions{display:inline-block;position:relative;margin-left:8px;font-size:12px}
+.project-document-actions summary{cursor:pointer;color:var(--text-secondary)}
+.project-document-actions[open]>button{position:absolute;right:0;top:100%;z-index:3;background:var(--bg-surface);border:1px solid var(--border);color:var(--danger);white-space:nowrap;padding:8px 16px}
+.project-document-actions[open]>button+button{top:calc(100% + 34px)}
+@media(min-width:1000px){
+ .approved-design-shell .approved-knowledge-page>.approved-knowledge-toolbar{display:grid!important;grid-template-columns:minmax(0,1fr) auto;gap:12px!important;padding:12px 16px!important}
+ .approved-design-shell .approved-knowledge-toolbar>div:first-child{grid-column:2;grid-row:1;justify-content:flex-end!important;gap:16px!important}
+ .approved-design-shell .approved-knowledge-toolbar>div:first-child>div:first-child>strong{display:none}
+ .approved-design-shell .approved-knowledge-toolbar>div:nth-child(2){display:contents!important}
+ .approved-knowledge-toolbar [aria-label="知识类别"]{grid-column:1;grid-row:1}
+ .approved-design-shell .knowledge-scope-filters{grid-column:1/-1;grid-row:2}
+ .project-library-heading{padding:12px 0;gap:16px}
+ .approved-design-shell .approved-project-browser{display:grid!important;grid-template-columns:minmax(0,1fr) auto!important;gap:12px!important}
+ .approved-design-shell .approved-project-browser>.project-library-actions{grid-column:2!important;grid-row:1!important}
+ .approved-design-shell .approved-project-browser>.approved-document-filters{grid-column:1/-1!important;grid-row:2!important}
+ .approved-design-shell .approved-project-browser>.approved-document-upload{grid-column:2!important;grid-row:1!important;align-self:center}
+ .approved-design-shell .approved-project-browser>nav[aria-label="项目资料类别"]{grid-column:1/-1!important;grid-row:3!important}
+ .approved-design-shell .approved-project-browser>.approved-document-body{grid-column:1/-1!important;grid-row:4!important}
+ .approved-design-shell .approved-project-browser>footer{grid-column:1/-1!important;grid-row:5!important}
+ .approved-design-shell .approved-project-browser>nav[aria-label="记忆空间资料类型"]{grid-column:1!important;grid-row:1!important}
+ .approved-design-shell .approved-project-browser>details{grid-column:1/-1!important;grid-row:6!important}
+}
+.project-document-reader pre{font-size:14px!important;line-height:1.8!important}
+.project-document-reader>div:first-child{position:sticky;top:-28px;background:var(--bg-surface);padding:16px 0;border-bottom:1px solid var(--border);z-index:1}
+@media(max-width:768px){.project-library-heading p{margin:0}.project-library-heading select{width:100%}.approved-design-shell .approved-project-browser .approved-memory-table td:first-child{min-width:180px}.approved-design-shell .approved-project-browser .project-document-reader{padding:18px!important}}

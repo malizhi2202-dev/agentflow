@@ -155,21 +155,35 @@ export default function AgentDetail({ agent, onBack, onSave, onDelete, saveError
   var topTabs = isNew ? TOP_TABS_CREATE : TOP_TABS_DETAIL;
 
   return (
-    <div style={{ padding: 24, height: '100%', overflow: 'auto' }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 12 }}>
-        <button onClick={onBack} aria-label="返回" style={{ padding: 6, background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-secondary)' }}>
-          <ArrowLeft size={18} />
-        </button>
-        <span style={{ fontSize: 16, fontWeight: 600, color: 'var(--text)' }}>
-          {isNew ? '创建 Agent' : (data.name || agent?.name || 'Agent')}
-        </span>
-        {!isNew && <span className="chip mono">{'ID ' + agent.id}</span>}
+    <div className="page" style={{ gap: 12, height: '100%', overflow: 'auto', scrollbarGutter: 'stable' }}>
+      <div className="subpage-bar" style={{ marginBottom: 0, flexShrink: 0 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, flexWrap: 'wrap' }}>
+          <button onClick={onBack} aria-label="返回" className="btn btn-sm" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+            <ArrowLeft size={14} /> Agent
+          </button>
+          <span className="muted">›</span>
+          <strong style={{ fontSize: 14, color: 'var(--text)' }}>
+            {isNew ? '创建 Agent' : (data.name || agent?.name || 'Agent')}
+          </strong>
+          {!isNew && <span className="pill pill-neutral mono">{'ID ' + agent.id}</span>}
+          {!isNew && agent?.model_name && <span className="pill pill-ai mono">{agent.model_name}</span>}
+        </div>
+        {!isNew && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <button type="button" className="pill pill-success" onClick={function () { goto('set', 'probe'); }}>
+              ● 探活状态 ▸
+            </button>
+            <button type="button" className="btn btn-sm btn-soft" onClick={function () { setTab('chat'); }}>
+              直接对话
+            </button>
+          </div>
+        )}
       </div>
 
-      <div className="tab-bar" aria-label="Agent 详情标签">
+      <div className="underline-tabs" aria-label="Agent 详情标签" style={{ overflowX: 'auto', whiteSpace: 'nowrap', marginBottom: 0, flexShrink: 0 }}>
         {topTabs.map(function (t) {
           return (
-            <button key={t.id} aria-current={tab === t.id ? 'page' : undefined} className={'tab' + (tab === t.id ? ' active' : '')}
+            <button key={t.id} aria-current={tab === t.id ? 'page' : undefined} className={'utab' + (tab === t.id ? ' active' : '')}
               onClick={function () { setTab(t.id); }}>
               {t.label}
             </button>

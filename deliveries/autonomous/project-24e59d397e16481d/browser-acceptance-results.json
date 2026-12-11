@@ -1,0 +1,65 @@
+{
+  "exitCode": 0,
+  "assertions": [
+    {
+      "assertion": "页面加载成功",
+      "passed": true,
+      "detail": "HTTP 200"
+    },
+    {
+      "assertion": "空白输入按钮禁用",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "assertion": "纯空格输入仍禁用",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "assertion": "空白输入未发送请求",
+      "passed": true,
+      "detail": "requests=0"
+    },
+    {
+      "assertion": "提交后显示处理中状态",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "assertion": "真实 /api/ask 返回 2xx",
+      "passed": true,
+      "detail": "HTTP 200"
+    },
+    {
+      "assertion": "至少两个不同角色公开分析非空",
+      "passed": true,
+      "detail": "roles=产品分析师,技术顾问"
+    },
+    {
+      "assertion": "页面展示至少两个角色分析",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "assertion": "页面展示非空最终汇总",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "assertion": "模拟服务错误呈现可读反馈",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "assertion": "错误后可再次提交且请求成功",
+      "passed": true,
+      "detail": "HTTP 200"
+    },
+    {
+      "assertion": "恢复后页面重新显示非空最终答案",
+      "passed": true,
+      "detail": ""
+    }
+  ]
+}

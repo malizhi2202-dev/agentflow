@@ -134,14 +134,23 @@ def codex_usage(stdout: str) -> dict[str, int]:
             candidate = event.get("usage")
             if isinstance(candidate, dict):
                 usage = candidate
-    prompt = usage.get("input_tokens", 0)
-    completion = usage.get("output_tokens", 0)
-    if type(prompt) is not int or prompt < 0:
-        prompt = 0
-    if type(completion) is not int or completion < 0:
-        completion = 0
-    return {"prompt_tokens": prompt, "completion_tokens": completion,
-            "total_tokens": prompt + completion}
+    return _token_usage(usage)
+
+
+def _token_usage(raw):
+    result = {}
+    for source, target in (('input_tokens', 'prompt_tokens'), ('output_tokens', 'completion_tokens'),
+                           ('cached_input_tokens', 'cache_read_tokens'), ('cache_read_input_tokens', 'cache_read_tokens'),
+                           ('cache_creation_input_tokens', 'cache_write_tokens')):
+        value = raw.get(source)
+        if type(value) is int and 0 <= value <= 2**63-1:
+            result[target] = value
+    if 'prompt_tokens' in result and 'completion_tokens' in result:
+        total = result['prompt_tokens'] + result['completion_tokens']
+        if total <= 2**63-1:
+            result['total_tokens'] = total
+    return result
+
 
 
 def claude_result(stdout: str) -> dict:
@@ -168,42 +177,70 @@ def claude_reply(stdout: str) -> str:
 def claude_usage(stdout: str) -> dict[str, int]:
     usage = claude_result(stdout).get("usage")
     usage = usage if isinstance(usage, dict) else {}
-    prompt = usage.get("input_tokens", 0)
-    completion = usage.get("output_tokens", 0)
-    if type(prompt) is not int or prompt < 0:
-        prompt = 0
-    if type(completion) is not int or completion < 0:
-        completion = 0
-    return {"prompt_tokens": prompt, "completion_tokens": completion,
-            "total_tokens": prompt + completion}
+    return _token_usage(usage)
 
 
 class CliProvider(BaseProvider):
     """`chat()` 兼容既有 provider；仅 Claude Code 接受显式 model 名。"""
 
-    def __init__(self, kind: str | None = None, runner=None):
+    def __init__(self, kind: str | None = None, runner=None, *, inference_only: bool = False):
         self.kind = (kind or config.RSI_CLI_PROVIDER or "dsh").strip().lower()
+        self.inference_only = inference_only
+        if inference_only and self.kind not in ("codex", "claude_code"):
+            raise ValueError("此运行时尚未支持无工具抽取模式")
         # runner 可注入（测试用，避免真的起 agent）；签名 (argv, timeout) -> (rc, out, err)
         self._runner = runner
 
     def chat(self, messages: list[dict[str, str]], api_key: str,
              model_name: str, timeout_seconds: float | None = None,
              thinking_level: str = "", service_tier: str = "") -> tuple[str, dict]:
+        from services.token_budgets import current_budget
+        budget = current_budget()
+        if budget:
+            from services.context_compaction import compact_messages, save_checkpoint
+            messages, checkpoint = compact_messages(messages,trigger_tokens=budget['compact_at_tokens'])
+            if checkpoint:
+                save_checkpoint(checkpoint)
         prompt = "\n\n".join(
             f"[{m.get('role', 'user')}] {m.get('content', '')}" for m in messages
         )
+        if budget:
+            from services.token_budgets import BudgetDenied
+            estimated=(len(prompt.encode('utf-8'))+2)//3
+            if estimated+budget['output_tokens']>min(budget['context_tokens'],budget['remaining_tokens']):
+                raise BudgetDenied('上下文和收尾预留超过本次预算；请按检查点按需读取资料，未启动CLI推理')
         if self.kind in ("codex", "claude_code"):
             # Chat-only CLI calls must not inherit the platform repo as their workspace.
             with tempfile.TemporaryDirectory(prefix=f"agentflow-{self.kind}-") as cwd:
-                argv = build_argv(prompt, self.kind, model_name,
+                use_stdin = self.kind == "codex" and os.name == "nt" and self._runner is None
+                argv = build_argv("-" if use_stdin else prompt, self.kind, model_name,
                                   thinking_level=thinking_level if self.kind == "codex" else "",
                                   service_tier=service_tier if self.kind == "codex" else "")
+                if budget:
+                    from services.runtime_budget_adapter import probe, contract
+                    entrypoint='exec' if self.kind=='codex' else 'print'
+                    caps=probe(argv[0],self.kind,entrypoint)
+                    argv[-1:-1]=contract().cli_budget_args(self.kind,entrypoint,caps,budget)
                 if self.kind == "codex":
                     argv[-1:-1] = ["--cd", cwd]
+                    if self.inference_only:
+                        features = ('shell_tool', 'unified_exec', 'apps', 'browser_use',
+                            'browser_use_external', 'computer_use', 'in_app_browser', 'view_image',
+                            'image_generation', 'multi_agent', 'multi_agent_v2', 'skill_search',
+                            'code_mode', 'code_mode_host', 'sleep_tool', 'tool_suggest')
+                        for feature in features:
+                            argv[-1:-1] = ['--config', f'features.{feature}=false']
+                        argv[-1:-1] = ['--config', 'web_search="disabled"']
+                stdin_path = None
+                if use_stdin:
+                    stdin_path = os.path.join(cwd, "prompt.txt")
+                    with open(stdin_path, "w", encoding="utf-8") as fh:
+                        fh.write(prompt)
+                stdin_options = {"stdin_path": stdin_path} if stdin_path else {}
                 if timeout_seconds is None:
-                    rc, out, err = self._run(argv, cwd)
+                    rc, out, err = self._run(argv, cwd, **stdin_options)
                 else:
-                    rc, out, err = self._run(argv, cwd, timeout_seconds)
+                    rc, out, err = self._run(argv, cwd, timeout_seconds, **stdin_options)
         else:
             argv = build_argv(prompt, self.kind)
             if timeout_seconds is None:
@@ -232,15 +269,27 @@ class CliProvider(BaseProvider):
             reply = hermes_reply(out)
         else:
             reply = normalize_reply(out)
-        usage = {"total_tokens": 0, "cli": self.kind}
+        usage = {"cli": self.kind}
         if self.kind == "codex":
             usage.update(codex_usage(out))
+            model_header = re.search(r'^model:\s*([A-Za-z0-9_.:/-]{1,128})\s*$', ANSI_RE.sub('', err or ''), re.MULTILINE)
+            if model_header:
+                usage.update(model=model_header.group(1), model_source='runtime')
         elif self.kind == "claude_code":
             usage.update(claude_usage(out))
+            result = claude_result(out)
+            models = result.get('modelUsage')
+            if isinstance(result.get('model'), str):
+                usage.update(model=result['model'][:128], model_source='response')
+            elif isinstance(models, dict) and len(models) == 1:
+                usage.update(model=str(next(iter(models)))[:128], model_source='runtime')
+        if self.kind in ('codex','claude_code') and model_name and not usage.get('model'):
+            usage.update(model=model_name.strip()[:128],model_source='requested')
         return reply, usage
 
     def _run(self, argv: list[str], cwd: str | None = None,
-             timeout_seconds: float | None = None) -> tuple[int, str, str]:
+             timeout_seconds: float | None = None,
+             stdin_path: str | None = None) -> tuple[int, str, str]:
         timeout = float(config.RSI_CLI_TIMEOUT_SECONDS)
         if timeout_seconds is not None:
             timeout_seconds = float(timeout_seconds)
@@ -252,9 +301,32 @@ class CliProvider(BaseProvider):
         child_env = build_cli_child_env()
         if self.kind in ("codex", "claude_code"):
             proc = None
+            stdin_fh = None
             try:
-                proc = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                        text=True, cwd=cwd, start_new_session=True, env=child_env)
+                popen_kwargs = {
+                    "stdout": subprocess.PIPE,
+                    "stderr": subprocess.PIPE,
+                    "text": True,
+                    "encoding": "utf-8",
+                    "errors": "replace",
+                    "cwd": cwd,
+                    "env": child_env,
+                }
+                if stdin_path:
+                    stdin_fh = open(stdin_path, "r", encoding="utf-8")
+                    popen_kwargs["stdin"] = stdin_fh
+                if os.name != "nt":
+                    popen_kwargs["start_new_session"] = True
+                if os.name == 'nt':
+                    import importlib.util
+                    from pathlib import Path
+                    helper = Path(__file__).resolve().parents[2] / 'scripts' / 'windows_runtime_process.py'
+                    spec = importlib.util.spec_from_file_location('agentflow_windows_job', helper)
+                    job_module = importlib.util.module_from_spec(spec)
+                    spec.loader.exec_module(job_module)
+                    proc = job_module.spawn(argv, popen_kwargs)
+                else:
+                    proc = subprocess.Popen(argv, **popen_kwargs)
                 deadline = time.monotonic() + timeout
                 while True:
                     check_cancelled()
@@ -269,18 +341,31 @@ class CliProvider(BaseProvider):
             except (ExecutionCancelled, subprocess.TimeoutExpired) as exc:
                 if proc is not None:
                     try:
-                        os.killpg(proc.pid, signal.SIGTERM)
+                        if os.name != "nt" and hasattr(os, "killpg"):
+                            os.killpg(proc.pid, signal.SIGTERM)
+                        else:
+                            proc.terminate()
                         proc.communicate(timeout=.5)
                     except (ProcessLookupError, subprocess.TimeoutExpired):
                         if proc.poll() is None:
-                            os.killpg(proc.pid, signal.SIGKILL)
-                        proc.communicate()
+                            if os.name != "nt" and hasattr(os, "killpg"):
+                                os.killpg(proc.pid, signal.SIGKILL)
+                            else:
+                                proc.kill()
+                        try:
+                            proc.communicate(timeout=2)
+                        except subprocess.TimeoutExpired:
+                            # A reader thread must not turn bounded cancellation into an infinite wait.
+                            pass
                 if isinstance(exc, subprocess.TimeoutExpired):
                     raise RuntimeError(
                         f"CLI({self.kind}) 超时（>{timeout:g}s）") from exc
                 raise
             except FileNotFoundError as exc:
                 raise RuntimeError(f"CLI({self.kind}) 命令不存在: {argv[0]}") from exc
+            finally:
+                if stdin_fh is not None:
+                    stdin_fh.close()
         try:
             proc = subprocess.run(
                 argv, capture_output=True, text=True,

@@ -476,3 +476,23 @@ describe('④ 既有三层树不退化', () => {
     expect(container.querySelectorAll('h1, h2')).toHaveLength(0);
   });
 });
+
+it('探针守护如实说明HTTP条件与未接入的自动重启', async () => {
+  mockApi(baseRoutes());
+  render(<AgentControlPlane />);
+  await flushImmediateEffects();
+  expect(screen.getByText('仅探测已配置的 HTTP 健康端点；自动重启尚未接入')).toBeTruthy();
+  expect(screen.queryByText('自动探测 Agent 存活并在超时后重启恢复')).toBeNull();
+});
+
+it('未接入的重启与重新调度操作禁用且不发请求', async () => {
+  const calls=mockApi(baseRoutes());
+  render(<AgentControlPlane />);
+  fireEvent.click(await screen.findByText('审查 Agent · 标准'));
+  const restart=await screen.findByRole('button',{name:'重启未接入'});
+  const reschedule=screen.getByRole('button',{name:'重新调度未接入'});
+  expect((restart as HTMLButtonElement).disabled).toBe(true);
+  expect((reschedule as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.click(restart);fireEvent.click(reschedule);
+  expect(calls.some(call=>call.method==='POST')).toBe(false);
+});

@@ -24,6 +24,10 @@ export interface RuntimeSession {
 }
 
 export interface RuntimeRegistryRow {
+  availability?: string;
+  availability_source?: string;
+  process_state?: string;
+  availability_checked_at?: string;
   id: number;
   machine_id: string;
   machine_name: string;
@@ -47,6 +51,10 @@ export interface RuntimeRegistryRow {
   executor_id?: string | null;
   executor_active?: boolean;
   task_execution_ready?: boolean;
+  chat_execution_ready?: boolean;
+  host_kind?: 'server_shared' | 'local_cli';
+  shared_scope?: 'private' | 'workspace' | 'public';
+  accepting?: boolean;
 }
 
 export interface RuntimeExecutor {
@@ -84,6 +92,7 @@ interface RuntimesState {
   revokeExecutor: (id: string) => Promise<WriteResult>;
   fetchAgentOptions: () => Promise<void>;
   setVisibility: (id: number, isPublic: boolean) => Promise<WriteResult>;
+  setAccepting: (id: number, accepting: boolean) => Promise<WriteResult>;
   renameRuntime: (id: number, customName: string, applyToMachine: boolean) => Promise<WriteResult>;
   retry: (sessionId: string) => Promise<WriteResult>;
 }
@@ -178,6 +187,23 @@ export const useRuntimes = create<RuntimesState>((set, get) => ({
     }
   },
 
+  setAccepting: async (id, accepting) => {
+    try {
+      const res = await dedupedFetch(`/api/runtimes/${id}/accepting`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ accepting }),
+      });
+      invalidateCache();
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) return { ok: false, data, error: data?.detail || `请求失败 (${res.status})` };
+      await get().fetchRegistry();
+      return { ok: true, data };
+    } catch (err: any) {
+      return { ok: false, error: err?.message || '网络错误' };
+    }
+  },
+
   renameRuntime: async (id, customName, applyToMachine) => {
     try {
       const res = await dedupedFetch(`/api/runtimes/${id}`, {
@@ -233,3 +259,4 @@ async function executorWrite(path: string, method: string, body?: unknown, creat
     return { ok: false, error: err?.message || '网络错误' };
   }
 }
+

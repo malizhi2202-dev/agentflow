@@ -10,6 +10,8 @@ import { useAuth } from '../stores/auth';
 
 interface Batch {
   id: number; domain_id: number | null; task_name: string; base_model: string; data_sessions: number; data_memories: number;
+  train_method?: string; data_capabilities?: number; data_knowledge?: number;
+  recipe?: { capability_ids?: number[]; knowledge_source_ids?: number[]; memory_ids?: number[]; weights?: Record<string, number> } | null;
   fingerprint: string; engine: string; hw_ok: boolean; status: string;
   training_attempts: number; training_started_at: string | null; training_finished_at: string | null; training_error: string;
   training_artifact_ready: boolean;
@@ -84,6 +86,41 @@ export default function Finetune() {
   const [err, setErr] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [form, setForm] = useState({ task_name: '', base_model: '' });
+  const [activeTab, setActiveTab] = useState<'recipe' | 'batches' | 'consents' | 'history' | 'evalsets' | 'versions'>('recipe');
+  const [loraRank, setLoraRank] = useState(16);
+  const [epochs, setEpochs] = useState(3);
+  const [targetKind, setTargetKind] = useState<'decision_model' | 'agent_runtime'>('decision_model');
+  const [catalogLoaded, setCatalogLoaded] = useState(false);
+  const [baseCatalog, setBaseCatalog] = useState<{ id: string; label?: string; name?: string; params?: string; vram_gb?: number; vram?: string; fit?: string; dest?: string; recommended?: boolean }[]>([]);
+  const [trainMethods, setTrainMethods] = useState<{ id: string; label: string; desc: string }[]>([
+    { id: 'lora', label: 'LoRA (推荐)', desc: '低显存高性价比，适合路由与分诊微调' },
+    { id: 'qlora', label: 'QLoRA 4-bit', desc: '适合 4–8GB 消费级显存环境' },
+    { id: 'dpo', label: 'DPO 偏好对齐', desc: '基于正负反馈对比优化决策偏好' },
+    { id: 'sft', label: '全量 SFT', desc: '高算力全量参数更新' },
+  ]);
+  const [capCatalog, setCapCatalog] = useState<{ id: number; name: string; category?: string; samples?: number }[]>([]);
+  const [kbCatalog, setKbCatalog] = useState<{ id: number; name: string; source_type?: string; samples?: number }[]>([]);
+  const [trainMethod, setTrainMethod] = useState('lora');
+  const [selectedCapIds, setSelectedCapIds] = useState<number[]>([]);
+  const [selectedKbIds, setSelectedKbIds] = useState<number[]>([]);
+  const [recipeWeights, setRecipeWeights] = useState({ capabilities: 30, knowledge: 35, memories: 35 });
+
+  const loadCatalog = useCallback(async () => {
+    if (catalogLoaded) return;
+    try {
+      const res = await dedupedFetch('/api/decision-models/finetune/base-models');
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        if (Array.isArray(data.base_models)) setBaseCatalog(data.base_models);
+        if (Array.isArray(data.train_methods) && data.train_methods.length) setTrainMethods(data.train_methods);
+        if (Array.isArray(data.capabilities)) setCapCatalog(data.capabilities);
+        if (Array.isArray(data.knowledge_sources)) setKbCatalog(data.knowledge_sources);
+        setCatalogLoaded(true);
+      }
+    } catch { /* ignore background catalog fetch failure */ }
+  }, [catalogLoaded]);
+
+  useEffect(() => { void loadCatalog(); }, [loadCatalog]);
 
   const load = useCallback(async () => {
     setLoading(true); setErr(null);
@@ -225,6 +262,16 @@ export default function Finetune() {
       task_name: form.task_name.trim(), domain_id: selectedDomain.id,
       base_model: form.base_model,
     };
+    const allowedMemIds = trainingSources.memories.filter((m) => m.allowed).map((m) => m.source_id);
+    if (selectedCapIds.length > 0 || selectedKbIds.length > 0 || trainMethod !== 'lora') {
+      payload.train_method = trainMethod;
+      payload.recipe = {
+        capability_ids: selectedCapIds,
+        knowledge_source_ids: selectedKbIds,
+        memory_ids: allowedMemIds,
+        weights: recipeWeights,
+      };
+    }
     const res = await dedupedFetch('/api/decision-models/finetune/batches', {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
     });
@@ -387,368 +434,707 @@ export default function Finetune() {
     finally { setVersionBusy(null); }
   };
 
-  return (
-    <div className="panel">
-      <div className="toolbar" style={{ marginBottom: 8 }}>
-        <span className="section-title">训练批次</span>
-        <span className="chip mono">{batches.length} 批</span>
-        <span className="grow" />
-        <button className="btn btn-ghost btn-sm" onClick={load} disabled={loading}><RefreshCw size={13} /> 刷新</button>
-      </div>
-      <p className="page-note">
-        微调数据按域隔离；域 Owner 开启微调后，还须逐条同意会话或记忆用于训练。所有来源授权默认关闭，撤回会阻止导出/新训练并中断关联运行。训练由本机 LLaMA-Factory 执行。评测包含 64 条 BoolQ 公开验证样例、12 条冒烟样例和你勾选的私有回放。
-      </p>
-      {err && <div role="alert" style={{ color: 'var(--red)', fontSize: 12, margin: '6px 0', display: 'flex', gap: 6 }}><AlertCircle size={14} />{err}</div>}
+  const allowedMemCount = trainingSources.memories.filter((m) => m.allowed).length;
+  const totalWeight = Math.max(1, recipeWeights.capabilities + recipeWeights.knowledge + recipeWeights.memories);
+  const capPct = Math.round((recipeWeights.capabilities / totalWeight) * 100);
+  const kbPct = Math.round((recipeWeights.knowledge / totalWeight) * 100);
+  const memPct = Math.max(0, 100 - capPct - kbPct);
+  const selectedBaseObj = baseCatalog.find((b) => b.id === form.base_model) || baseCatalog[0];
 
-      <section className="panel" aria-label="本机训练预检" style={{ margin: '8px 0', padding: 12 }}>
-        <div className="toolbar">
-          <strong>本机训练预检</strong>
-          <span className="chip mono">{preflight?.platform || '读取中'}</span>
-          <span className="grow" />
-          {preflight && <span className={`chip ${preflight.prerequisites_met ? 'ok' : 'bad'}`}>
-            {preflight.prerequisites_met ? '硬件与引擎前置项满足' : '当前不可启动本机训练'}
-          </span>}
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+      {/* 原型顶部：域策略 + 硬件预检单行卡片 */}
+      <section className="card card-pad" aria-label="本机训练预检" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+            <label htmlFor="finetune-domain" style={{ fontSize: 13.5, fontWeight: 600 }}>训练所属域：</label>
+            <select
+              id="finetune-domain"
+              aria-label="训练数据域"
+              className="input"
+              style={{ height: 30, fontSize: 12.5, minWidth: 160 }}
+              value={domainId}
+              onChange={(event) => {
+                historyDomainRef.current = Number(event.target.value) || null;
+                setDomainId(event.target.value); setHistoryCandidates([]); setHistoryBeforeId(null);
+                setHistoryHasMore(false); setSelectedHistoryIds([]); setHistoryLabels({});
+                setEvaluationSets([]); setSelectedEvaluationSetIds([]);
+              }}
+            >
+              {domains.length === 0 && <option value="">没有可用域</option>}
+              {domains.map((domain) => <option key={domain.id} value={domain.id}>{domain.name}</option>)}
+            </select>
+            {selectedDomain && ownsSelectedDomain && (
+              <>
+                <span className={`pill ${selectedDomain.finetune_enabled ? 'pill-success' : 'pill-danger'}`}>
+                  {selectedDomain.finetune_enabled ? '该域微调已开启' : '该域微调默认关闭'}
+                </span>
+                <button
+                  type="button"
+                  className={`btn btn-sm ${selectedDomain.finetune_enabled ? '' : 'btn-primary'}`}
+                  disabled={policyBusy}
+                  onClick={toggleFinetune}
+                >
+                  {selectedDomain.finetune_enabled ? '关闭该域微调' : '开启该域微调'}
+                </button>
+              </>
+            )}
+            {selectedDomain && !ownsSelectedDomain && <span className="pill pill-neutral">仅域拥有者可管理与登记</span>}
+          </div>
+          <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+            {preflight && (
+              <span className={`pill ${preflight.prerequisites_met ? 'pill-success' : 'pill-danger'}`}>
+                {preflight.prerequisites_met
+                  ? `硬件预检：GPU ${preflight.gpu_vram_gb != null ? `${preflight.gpu_vram_gb}GB` : '就绪'} · LLaMA-Factory 可用`
+                  : '当前不可启动本机训练'}
+              </span>
+            )}
+            <button type="button" className="btn btn-sm btn-ghost" onClick={load} disabled={loading}>
+              <RefreshCw size={13} /> 刷新
+            </button>
+          </div>
         </div>
         {preflightError && <div role="alert" style={{ color: 'var(--red)', fontSize: 12 }}>{preflightError}</div>}
-        {preflight && <>
-          <div style={{ fontSize: 12, marginTop: 6 }}>
-            GPU 显存 {preflight.gpu_vram_gb == null ? '未检测到' : `${preflight.gpu_vram_gb}GB`}
-            {' · '}Apple 统一内存 {preflight.unified_memory_gb == null ? '不适用/未知' : `${preflight.unified_memory_gb}GB`}
-            {' · '}LLaMA-Factory {preflight.engine_available ? '已检测' : '未检测到'}
+        {preflight && !preflight.prerequisites_met && (
+          <div style={{ padding: '8px 10px', borderRadius: 8, background: 'var(--danger-soft)', border: '1px solid #fecaca', fontSize: 12 }}>
+            <div style={{ fontWeight: 600, marginBottom: 4 }}>
+              训练由本机 LLaMA-Factory 执行；评测包含 64 条 BoolQ 公开验证样例、12 条冒烟样例与个人回放。
+            </div>
+            {preflight.reasons.map((reason) => (
+              <div key={reason} style={{ color: 'var(--text-secondary)', marginTop: 2 }}>• {reason}</div>
+            ))}
           </div>
-          {preflight.reasons.map((reason) => <div key={reason} style={{ color: 'var(--text-secondary)', fontSize: 11.5, marginTop: 4 }}>{reason}</div>)}
-          {preflight.prerequisites_met && <div style={{ color: 'var(--text-muted)', fontSize: 11.5, marginTop: 4 }}>
-            运行条件已满足。训练完成后，部署候选模型并运行三项指标评测。
-          </div>}
-        </>}
+        )}
       </section>
 
-      <section className="panel" aria-label="训练数据范围" style={{ margin: '8px 0', padding: 12 }}>
-        <div className="toolbar">
-          <label htmlFor="finetune-domain" style={{ fontWeight: 600 }}>训练数据域</label>
-          <select id="finetune-domain" aria-label="训练数据域" className="input"
-            value={domainId} onChange={(event) => {
-              historyDomainRef.current = Number(event.target.value) || null;
-              setDomainId(event.target.value); setHistoryCandidates([]); setHistoryBeforeId(null);
-              setHistoryHasMore(false); setSelectedHistoryIds([]); setHistoryLabels({});
-              setEvaluationSets([]); setSelectedEvaluationSetIds([]);
-            }}>
-            {domains.length === 0 && <option value="">没有可用域</option>}
-            {domains.map((domain) => <option key={domain.id} value={domain.id}>{domain.name}</option>)}
-          </select>
-          <span className="grow" />
-          {selectedDomain && ownsSelectedDomain && <>
-            <span className={`chip ${selectedDomain.finetune_enabled ? 'ok' : 'bad'}`}>
-              {selectedDomain.finetune_enabled ? '该域微调已开启' : '该域微调默认关闭'}
-            </span>
-            <button className={`btn btn-sm ${selectedDomain.finetune_enabled ? 'btn-ghost' : 'btn-primary'}`}
-              disabled={policyBusy} onClick={toggleFinetune}>
-              {selectedDomain.finetune_enabled ? '关闭该域微调' : '开启该域微调'}
-            </button>
-          </>}
-          {selectedDomain && !ownsSelectedDomain && <span className="chip">仅域拥有者可管理与登记</span>}
-        </div>
-        <p className="page-note" style={{ marginBottom: 0 }}>
-          训练与回放评测集都绑定到所选域；只有域 Owner 显式开启微调后，才能授权来源、登记训练或创建评测样例。
-        </p>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 10, marginTop: 12 }}>
-          <div>
-            <strong>会话训练授权</strong>
-          <p className="page-note">每段会话单独授权，默认关闭。授权只允许本人查看并标注候选；已完成轮次不会直接训练，须先人工确认意图标签。</p>
-            {sourcesBusy && <span className="page-note">读取来源中…</span>}
-            {!sourcesBusy && trainingSources.conversations.length === 0 && <span className="page-note">当前域没有可授权的普通会话。</span>}
-            {trainingSources.conversations.map((source) => <label key={`conversation-${source.source_id}`}
-              style={{ display: 'flex', gap: 8, alignItems: 'flex-start', padding: '6px 0', borderBottom: '1px solid var(--border)' }}>
-              <input type="checkbox" aria-label={`允许用于训练：${source.title || '新对话'}`}
-                checked={source.allowed} disabled={!selectedDomain?.finetune_enabled
-                  || consentBusyKey === `conversation:${source.source_id}`}
-                onChange={(event) => void toggleSourceConsent(source, event.target.checked)} />
-              <span><strong>{source.title || '新对话'}</strong><br /><small>{source.agent_name} · {source.sample_count || 0} 个完整轮次 · {source.training_label_count || 0} 条人工训练标签</small></span>
-            </label>)}
-          </div>
-          <div>
-            <strong>记忆训练授权</strong>
-            <p className="page-note">每条记忆单独授权；记忆只会附加到已授权会话的样本中。默认关闭。</p>
-            {!sourcesBusy && trainingSources.memories.length === 0 && <span className="page-note">当前域没有可授权的有效记忆。</span>}
-            {trainingSources.memories.map((source) => <label key={`memory-${source.source_id}`}
-              style={{ display: 'flex', gap: 8, alignItems: 'flex-start', padding: '6px 0', borderBottom: '1px solid var(--border)' }}>
-              <input type="checkbox" aria-label={`允许用于训练：${source.key || '未命名记忆'}`}
-                checked={source.allowed} disabled={!selectedDomain?.finetune_enabled
-                  || consentBusyKey === `memory:${source.source_id}`}
-                onChange={(event) => void toggleSourceConsent(source, event.target.checked)} />
-              <span><strong>{source.key || '未命名记忆'}</strong><br /><small>{source.agent_name} · {source.memory_type || '记忆'}</small></span>
-            </label>)}
-          </div>
-        </div>
-      </section>
+      {err && <div role="alert" style={{ color: 'var(--red)', fontSize: 12, display: 'flex', gap: 6, alignItems: 'center' }}><AlertCircle size={14} />{err}</div>}
 
-      <section className="panel" aria-label="真实模型评测说明" style={{ margin: '8px 0', padding: 12 }}>
-        <strong>真实模型评测</strong>
-        <p className="page-note" style={{ margin: '5px 0 0' }}>
-          评测 worker 会从本批次加载基座模型，再分别启动基座与 LoRA 候选推理服务。固定集包含 64 条 BoolQ 验证集子集（CC BY-SA 3.0，数据出处见随附 NOTICE）和 12 条内部冒烟样例；它不是官方排行榜结果。概率分布由模型按评测契约生成，ECE 反映模型报告的置信度，不是底层 token logprob。
-        </p>
-      </section>
-
-      <section className="panel" aria-label="历史运行样例" style={{ margin: '8px 0', padding: 12 }}>
-        <div className="toolbar">
-          <strong>从本域历史运行挑选样例</strong>
-          <span className="chip">仅域 Owner</span>
-          <span className="grow" />
-          <button className="btn btn-ghost btn-sm" disabled={!ownsSelectedDomain
-            || !selectedDomain?.finetune_enabled || historyBusy}
-            onClick={() => void loadHistoryCandidates()}>
-            {historyBusy ? '读取中…' : historyCandidates.length ? '重新读取' : '读取历史运行'}
+      {/* 原型 6 个下划线子标签 */}
+      <div className="underline-tabs" role="tablist" aria-label="微调工厂子页签" style={{ overflowX: 'auto', whiteSpace: 'nowrap' }}>
+        {([
+          ['recipe', '🎯 选择模型与三源配方'],
+          ['batches', `微调批次与三指标门禁 (${batches.length})`],
+          ['consents', '会话与记忆授权红线'],
+          ['history', '历史样例与人工金标'],
+          ['evalsets', `冻结评测集 (${evaluationSets.length})`],
+          ['versions', '决策模型版本切换'],
+        ] as const).map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            role="tab"
+            aria-selected={activeTab === key}
+            className={`utab ${activeTab === key ? 'active' : ''}`}
+            onClick={() => setActiveTab(key)}
+          >
+            {label}
           </button>
-        </div>
-        <p className="page-note" style={{ margin: '5px 0 0' }}>
-          只列出本人所选域中已完成的 Web 分诊运行；直接标识会先脱敏。历史预测仅作线索，必须由你逐条选择正确类别后才能加入评测。
-        </p>
-        {!selectedDomain?.finetune_enabled && <p className="page-note" style={{ margin: '5px 0 0' }}>
-          当前域微调未开启；历史样例不会被读取，也不能创建评测集。
-        </p>}
-        <div style={{ display: 'grid', gap: 8, marginTop: 8 }}>
-          {historyCandidates.map((candidate) => {
-            const messageId = candidate.source_message_id;
-            return <article key={candidate.id} style={{ padding: 10, border: '1px solid var(--border)', borderRadius: 8 }}>
-              <div className="toolbar">
-                <label style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
-                  <input type="checkbox" aria-label={`选择历史样例 ${messageId}`}
-                    checked={selectedHistoryIds.includes(messageId)}
-                    onChange={(event) => setSelectedHistoryIds((current) => event.target.checked
-                      ? [...new Set([...current, messageId])]
-                      : current.filter((id) => id !== messageId))} />
-                  <strong>消息 #{messageId}</strong>
-                </label>
-                <span className="chip">{candidate.agent_name}</span>
-                {candidate.created_at && <span className="page-note">{new Date(candidate.created_at).toLocaleString()}</span>}
-                <span className="grow" />
-                <span className="page-note">旧模型提示：{candidate.options[candidate.model_label_hint] || candidate.model_label_hint}
-                  {typeof candidate.model_confidence_hint === 'number'
-                    ? ` · ${Math.round(candidate.model_confidence_hint * 100)}%` : ''}</span>
-              </div>
-              <p style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', margin: '8px 0' }}>{candidate.prompt}</p>
-              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 12 }}>
-                人工金标
-                <select aria-label={`历史样例 ${messageId} 人工金标`} className="input"
-                  value={historyLabels[messageId] || ''}
-                  onChange={(event) => setHistoryLabels((current) => ({ ...current, [messageId]: event.target.value }))}>
-                  <option value="">请选择正确类别</option>
-                  {Object.entries(candidate.options).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-                </select>
-              </label>
-            </article>;
-          })}
-        </div>
-        {historyCandidates.length === 0 && <p className="page-note" style={{ margin: '8px 0 0' }}>
-          {ownsSelectedDomain && selectedDomain?.finetune_enabled
-            ? '尚未读取历史样例，或本域还没有可用的已完成分诊运行。'
-            : '选择本人拥有且已开启微调的域后，才能读取历史样例。'}
-        </p>}
-        <div className="toolbar" style={{ marginTop: 8 }}>
-          <button className="btn btn-ghost btn-sm" disabled={!selectedHistoryIds.length}
-            onClick={addHistoryCandidatesToDraft}>将已标注样例加入 JSON 草稿</button>
-          <button className="btn btn-primary btn-sm" disabled={!selectedHistoryIds.length || trainingLabelBusy}
-            onClick={() => void saveHistoryAsTrainingLabels()}>
-            {trainingLabelBusy ? '保存训练标签中…' : '保存为决策训练标签'}
-          </button>
-          <span className="grow" />
-          {historyHasMore && historyBeforeId && <button className="btn btn-ghost btn-sm"
-            disabled={historyBusy} onClick={() => void loadHistoryCandidates(historyBeforeId)}>
-            {historyBusy ? '读取中…' : '加载更早运行'}
-          </button>}
-        </div>
-        <p className="page-note" style={{ margin: '5px 0 0' }}>
-          训练只使用已授权且经人工确认意图的历史消息；训练标签进入下一次数据集快照。加入 JSON 草稿的样例仅用于评测，不会自动进入训练集。
-        </p>
-      </section>
-
-      <section className="panel" aria-label="我的冻结回放集" style={{ margin: '8px 0', padding: 12 }}>
-        <div className="toolbar">
-        <strong>我的补充评测集</strong>
-          <span className="chip">仅本人可见</span>
-          <span className="grow" />
-          <span className="page-note" style={{ margin: 0 }}>选入后与公开验证样例及冒烟样例合并计算</span>
-        </div>
-        {evaluationSets.map((set) => set.unbound ? <div key={set.id} className="toolbar"
-          style={{ padding: '6px 8px', border: '1px dashed var(--border)', borderRadius: 6, marginTop: 6 }}>
-          <span>{set.name} · {set.cases_count} 条 · 旧版未绑定域</span>
-          <span className="grow" />
-          <button className="btn btn-ghost btn-sm" disabled={!ownsSelectedDomain
-            || !selectedDomain?.finetune_enabled}
-            onClick={() => void assignLegacyEvaluationSet(set.id)}>绑定到当前域</button>
-        </div> : <label key={set.id} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, margin: '8px 14px 4px 0', fontSize: 12 }}>
-          <input type="checkbox" checked={selectedEvaluationSetIds.includes(set.id)} disabled={!set.frozen}
-            onChange={(event) => setSelectedEvaluationSetIds((current) => event.target.checked
-              ? [...new Set([...current, set.id])] : current.filter((id) => id !== set.id))} />
-          {set.name} · {set.cases_count} 条{set.frozen ? '' : ' · 未冻结'}
-        </label>)}
-        {evaluationSets.length === 0 && <p className="page-note" style={{ margin: '6px 0' }}>当前域还没有补充评测集。创建后会立即冻结，之后无法编辑。</p>}
-        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(180px, 1fr) 2fr auto', gap: 8, marginTop: 8, alignItems: 'start' }}>
-          <input aria-label="评测集名称" className="input" placeholder="评测集名称"
-            maxLength={Math.max(1, 128 - `decision-eval:${currentUserId || ''}:`.length)}
-            value={evaluationSetName} onChange={(event) => setEvaluationSetName(event.target.value)} />
-          <textarea aria-label="补充样例 JSON" className="input" rows={5} value={evaluationCasesJson}
-            onChange={(event) => setEvaluationCasesJson(event.target.value)} spellCheck={false} />
-          <button className="btn btn-ghost btn-sm" onClick={createEvaluationSet}
-            disabled={!evaluationSetName.trim() || !ownsSelectedDomain || !selectedDomain?.finetune_enabled}>创建并冻结</button>
-        </div>
-        <p className="page-note" style={{ margin: '5px 0 0' }}>每条样例格式：id、prompt、options（2–26 个选项）和 expected。历史输入先脱敏，必须人工标注正确类别；样例正文保存在本人所选域的私有冻结集，评测报告只保存输入哈希和预测结果。</p>
-      </section>
-
-      <div className="toolbar" style={{ margin: '8px 0' }}>
-        <input aria-label="任务名" className="input" placeholder="任务名" value={form.task_name} onChange={(e) => setForm({ ...form, task_name: e.target.value })} />
-        <input aria-label="基座" className="input" placeholder="模型 ID（如 Qwen/Qwen3.5-2B）或模型根目录内路径" value={form.base_model} onChange={(e) => setForm({ ...form, base_model: e.target.value })} />
-        <button className="btn btn-primary btn-sm" onClick={create}
-          disabled={!ownsSelectedDomain || !selectedDomain?.finetune_enabled}>登记批次</button>
+        ))}
       </div>
 
-      <table className="tbl compact" aria-label="微调批次">
-        <thead>
-          <tr><th>任务 / 基座</th><th>数据台账</th><th>引擎</th><th>硬件预检</th><th>状态</th><th>准确 / ECE / 一致率</th><th>生产门禁</th></tr>
-        </thead>
-        <tbody>
-          {batches.map((b) => {
-            const batchDomain = domains.find((domain) => domain.id === b.domain_id);
-            const canStart = !!preflight?.prerequisites_met
-              && !!batchDomain && batchDomain.owner_id === currentUserId && batchDomain.finetune_enabled
-              && !!b.base_model && ['registered', 'failed'].includes(b.status);
-            return <tr key={b.id}>
-              <td><div style={{ fontWeight: 600 }}>{b.task_name}</div><div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{b.base_model || '—'}</div></td>
-              <td style={{ fontSize: 11 }}>{b.fingerprint
-                ? `会话 ${b.data_sessions} · 记忆 ${b.data_memories} · 指纹 ${b.fingerprint}`
-                : '尚未构建数据集'}</td>
-              <td style={{ fontSize: 11 }}>{b.engine || '—'}</td>
-              <td>{b.status === 'registered'
-                ? <span className="chip">待预检</span>
-                : b.hw_ok ? <span className="chip ok">通过</span> : <span className="chip bad">未通过</span>}</td>
-              <td>
-                <span className={`chip ${b.status === 'trained' ? 'ok' : b.status === 'failed' ? 'bad' : ''}`}>
-                  {b.status === 'registered' ? '待启动' : b.status === 'queued' ? '排队中'
-                    : b.status === 'running' ? '训练中' : b.status === 'trained' ? '训练完成待评测'
-                      : b.status === 'failed' ? '训练失败' : b.status}
-                </span>
-                {b.training_attempts > 0 && <div style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>尝试 {b.training_attempts} 次</div>}
-                {b.training_error && <div style={{ color: 'var(--red)', fontSize: 10.5, marginTop: 2 }}>{b.training_error}</div>}
-                {['registered', 'failed'].includes(b.status) && <button className="btn btn-ghost btn-sm"
-                  disabled={!canStart || trainingBusyId === b.id} onClick={() => startTraining(b.id)}>
-                  {trainingBusyId === b.id ? '提交中…' : b.status === 'failed' ? '重试微调' : '启动微调'}
-                </button>}
-                {['trained', 'evaluated'].includes(b.status) && <button className="btn btn-ghost btn-sm"
-                  disabled={['queued', 'running'].includes(b.evaluation_status)
-                    || evaluationBusyId === b.id || !b.training_artifact_ready}
-                  onClick={() => queueEvaluation(b.id)}>
-                  {evaluationBusyId === b.id || b.evaluation_status === 'queued' ? '评测排队中…'
-                    : b.evaluation_status === 'running' ? '评测中…'
-                      : b.evaluation_status === 'completed' ? '重新评测' : '运行三指标评测'}
-                </button>}
-                {b.evaluation_error && <div role="alert" style={{ color: 'var(--red)', fontSize: 10.5 }}>{b.evaluation_error}</div>}
-              </td>
-              <td style={{ fontFamily: 'var(--font-mono)', fontSize: 11 }}>
-                {b.acc == null ? '—' : `${b.acc}%`} / <span style={{ color: b.ece != null && b.ece > 0.05 ? 'var(--red)' : 'var(--green)' }}>{b.ece ?? '—'}</span> / {b.agree == null ? '—' : `${b.agree}%`}
-              </td>
-              <td>
-                <span className={`chip ${b.gate_verdict === 'promote' ? 'ok' : 'bad'}`}>{b.gate_verdict === 'promote' ? '评测门槛通过' : '禁止晋级'}</span>
-                <div style={{ fontSize: 10.5, color: 'var(--text-muted)', marginTop: 2 }}>{b.gate_reason}</div>
-                {b.evaluation_report && <div style={{ fontSize: 10.5, color: 'var(--text-muted)', marginTop: 3 }}>
-                  {b.evaluation_report.public_benchmark_version} · BoolQ {b.evaluation_report.public_benchmark_sample_count} 条（准确率 {b.evaluation_report.public_benchmark_metrics?.accuracy ?? '—'}%）
-                  {' · '}固定集共 {b.evaluation_report.sample_count} 条
-                  {b.evaluation_report.replay_sample_count
-                    ? `（含 ${b.evaluation_report.replay_sample_count} 条个人回放）` : ''}
-                  {' · '}指纹 {b.evaluation_report.dataset_fingerprint?.slice(0, 12)}
-                </div>}
-                {b.training_artifact_ready && b.evaluation_status === 'completed'
-                  && b.gate_verdict === 'promote' && batchDomain?.owner_id === currentUserId && <div
-                    style={{ display: 'grid', gridTemplateColumns: 'minmax(120px, 1fr) minmax(130px, 1fr) auto', gap: 5, marginTop: 7 }}>
-                    <select aria-label={`版本目标模型 ${b.id}`} className="input"
-                      value={versionModelIds[b.id] || ''}
-                      onChange={(event) => {
-                        const selected = Number(event.target.value);
-                        const target = decisionModels.find((model) => model.id === selected);
-                        setVersionModelIds((current) => ({ ...current, [b.id]: selected }));
-                        if (target) setVersionNames((current) => ({
-                          ...current, [b.id]: `${target.name}-ft-${b.id}`.slice(0, 128),
-                        }));
-                      }}>
-                      <option value="">选择同域决策模型</option>
-                      {decisionModels.filter((model) => model.owner_id === currentUserId
-                        && model.domain_id === b.domain_id && model.health === 'healthy' && model.enabled
-                        && model.bindings?.includes('route') && model.base_url)
-                        .map((model) => <option key={model.id} value={model.id}>{model.name}</option>)}
-                    </select>
-                    <input aria-label={`已部署模型名称 ${b.id}`} className="input"
-                      placeholder="已部署的模型名称" maxLength={128}
-                      value={versionNames[b.id] || ''}
-                      onChange={(event) => setVersionNames((current) => ({
-                        ...current, [b.id]: event.target.value,
-                      }))} />
-                    <button className="btn btn-ghost btn-sm"
-                      disabled={!versionModelIds[b.id] || !versionNames[b.id]?.trim()
-                        || versionBusy === `register-${b.id}`}
-                      onClick={() => registerVersion(b.id)}>
-                      {versionBusy === `register-${b.id}` ? '探测中…' : '登记候选版本'}
-                    </button>
-                  </div>}
-              </td>
-            </tr>;
-          })}
-          {batches.length === 0 && !loading && !err && (
-            <tr><td colSpan={7} style={{ color: 'var(--text-muted)' }}>还没有训练批次。</td></tr>
-          )}
-        </tbody>
-      </table>
-      <section aria-label="决策模型版本" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 10, marginTop: 14 }}>
-        {decisionModels.filter((model) => model.owner_id === currentUserId).map((model) => {
-          const versions = modelVersions[model.id] || [];
-          return <article className="panel" key={model.id} style={{ padding: 13, margin: 0 }}>
-            <div className="toolbar">
-              <strong>{model.name}</strong>
-              <span className={`chip ${model.health === 'healthy' ? 'ok' : 'bad'}`}>
-                {model.health === 'healthy' ? '模型可用' : '模型未就绪'}
+      {/* Tab 1: 选择模型与三源配方 */}
+      {activeTab === 'recipe' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          {/* 第一步 · 目标基座模型与训练方式 */}
+          <section className="card card-pad" aria-label="三源微调向导" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div className="section-header" style={{ margin: 0 }}>
+              <span className="section-title">第一步 · 选择要微调的目标基座模型与训练方式</span>
+              <span className="pill pill-ai mono">
+                当前选定：{form.base_model || selectedBaseObj?.label || selectedBaseObj?.name || '自定义基座'}
               </span>
-              <span className="grow" />
-              <span className="chip">{versions.length} 版本</span>
             </div>
-            {versions.length === 0 && <p className="page-note" style={{ margin: '8px 0 0' }}>
-              尚无版本记录。首次切换时会保存当前模型，以便需要时恢复。
-            </p>}
-            <div style={{ display: 'grid', gap: 7, marginTop: 8 }}>
-              {versions.map((version) => <div key={version.id} style={{
-                display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) auto', gap: 8,
-                alignItems: 'center', padding: '8px 9px', borderRadius: 8,
-                background: 'var(--bg-secondary, rgba(127,127,127,.08))',
-              }}>
-                <div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                    <strong>{version.model_name}</strong>
-                    <span className={`chip ${version.state === 'production' ? 'ok' : ''}`}>
-                      {version.kind === 'baseline' ? '初始基线' : version.state === 'production' ? '生产中'
-                        : version.state === 'retired' ? '历史版本' : '候选'}
+
+            {baseCatalog.length > 0 && (
+              <div className="grid-4">
+                {baseCatalog.map((bm) => {
+                  const active = form.base_model === bm.id;
+                  const title = bm.label || bm.name || bm.id;
+                  return (
+                    <button
+                      key={bm.id}
+                      type="button"
+                      className="card card-pad"
+                      style={{
+                        padding: '10px 12px',
+                        textAlign: 'left',
+                        cursor: 'pointer',
+                        borderColor: active ? 'var(--accent)' : 'var(--border-default)',
+                        background: active ? 'var(--accent-soft)' : '#FFFFFF',
+                      }}
+                      onClick={() => setForm((curr) => ({ ...curr, base_model: bm.id }))}
+                    >
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4, gap: 6 }}>
+                        <strong className="mono" style={{ fontSize: 12.5 }}>{title}</strong>
+                        <span className="pill pill-neutral mono" style={{ fontSize: 10.5 }}>
+                          {bm.params || (bm.vram_gb ? `${bm.vram_gb}GB` : '基座')}
+                        </span>
+                      </div>
+                      <div className="muted" style={{ fontSize: 11.5 }}>{bm.fit || '推荐开源小模型基座'}</div>
+                      <div className="mono muted" style={{ fontSize: 10.5, marginTop: 4 }}>
+                        显存 {bm.vram || (bm.vram_gb ? `${bm.vram_gb} GB` : '按需')} {bm.dest ? `· → ${bm.dest}` : ''}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'flex-end', paddingTop: 8, borderTop: '1px solid var(--border-subtle)' }}>
+              <div className="field" style={{ flex: 1.2, minWidth: 150 }}>
+                <label className="field-label">微调批次名称</label>
+                <input
+                  aria-label="任务名"
+                  className="input mono"
+                  placeholder="例如：router-triage-v4"
+                  value={form.task_name}
+                  onChange={(e) => setForm({ ...form, task_name: e.target.value })}
+                />
+              </div>
+              <div className="field" style={{ flex: 1.2, minWidth: 160 }}>
+                <label className="field-label">基座模型 ID / 路径</label>
+                <input
+                  aria-label="基座"
+                  className="input mono"
+                  placeholder="Qwen/Qwen3-4B-Base"
+                  value={form.base_model}
+                  onChange={(e) => setForm({ ...form, base_model: e.target.value })}
+                />
+              </div>
+              <div className="field" style={{ width: 150 }}>
+                <label className="field-label" htmlFor="finetune-train-method">微调方法</label>
+                <select
+                  id="finetune-train-method"
+                  aria-label="微调方式"
+                  className="input"
+                  value={trainMethod}
+                  onChange={(event) => setTrainMethod(event.target.value)}
+                >
+                  {trainMethods.map((tm) => (
+                    <option key={tm.id} value={tm.id}>{tm.label}</option>
+                  ))}
+                </select>
+              </div>
+              <div className="field" style={{ width: 82 }}>
+                <label className="field-label">LoRA Rank</label>
+                <input className="input mono" type="number" min={4} max={128} value={loraRank} onChange={(e) => setLoraRank(Number(e.target.value) || 16)} />
+              </div>
+              <div className="field" style={{ width: 76 }}>
+                <label className="field-label">Epochs</label>
+                <input className="input mono" type="number" min={1} max={20} value={epochs} onChange={(e) => setEpochs(Number(e.target.value) || 3)} />
+              </div>
+              <div className="field" style={{ width: 155 }}>
+                <label className="field-label">产物注册去向</label>
+                <select className="input" value={targetKind} onChange={(e) => setTargetKind(e.target.value as 'decision_model' | 'agent_runtime')}>
+                  <option value="decision_model">决策模型候选版本</option>
+                  <option value="agent_runtime">Agent 专属微调模型</option>
+                </select>
+              </div>
+            </div>
+          </section>
+
+          {/* 第二步 · 三源融合 3 列卡片 */}
+          <div className="grid-3">
+            <div className="card card-pad" style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
+              <div className="section-header" style={{ margin: 0 }}>
+                <span className="section-title">① 功能与技能</span>
+                <span className="pill pill-accent mono">{selectedCapIds.length} 项 · {capPct}%</span>
+              </div>
+              {capCatalog.map((cap) => {
+                const checked = selectedCapIds.includes(cap.id);
+                return (
+                  <label
+                    key={cap.id}
+                    style={{
+                      display: 'flex', gap: 7, alignItems: 'center', padding: '6px 8px',
+                      border: '1px solid var(--border-subtle)', borderRadius: 8, fontSize: 12,
+                      cursor: 'pointer', background: checked ? 'var(--bg-subtle)' : '#FFFFFF',
+                    }}
+                  >
+                    <input
+                      type="checkbox"
+                      aria-label={`选择功能源：${cap.name}`}
+                      checked={checked}
+                      onChange={(event) => setSelectedCapIds((curr) => event.target.checked
+                        ? [...new Set([...curr, cap.id])]
+                        : curr.filter((id) => id !== cap.id))}
+                    />
+                    <div style={{ minWidth: 0, flex: 1 }}>
+                      <strong className="line-clamp-1">{cap.name}</strong>
+                      <div className="muted" style={{ fontSize: 11 }}>{cap.category || '能力轨迹'}{cap.samples ? ` · ${cap.samples} 条` : ''}</div>
+                    </div>
+                  </label>
+                );
+              })}
+              {capCatalog.length === 0 && <span className="muted" style={{ fontSize: 12 }}>暂无已登记功能工具。</span>}
+            </div>
+
+            <div className="card card-pad" style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
+              <div className="section-header" style={{ margin: 0 }}>
+                <span className="section-title">② 知识库与空间</span>
+                <span className="pill pill-ai mono">{selectedKbIds.length} 项 · {kbPct}%</span>
+              </div>
+              {kbCatalog.map((kb) => {
+                const checked = selectedKbIds.includes(kb.id);
+                return (
+                  <label
+                    key={kb.id}
+                    style={{
+                      display: 'flex', gap: 7, alignItems: 'center', padding: '6px 8px',
+                      border: '1px solid var(--border-subtle)', borderRadius: 8, fontSize: 12,
+                      cursor: 'pointer', background: checked ? 'var(--bg-subtle)' : '#FFFFFF',
+                    }}
+                  >
+                    <input
+                      type="checkbox"
+                      aria-label={`选择知识源：${kb.name}`}
+                      checked={checked}
+                      onChange={(event) => setSelectedKbIds((curr) => event.target.checked
+                        ? [...new Set([...curr, kb.id])]
+                        : curr.filter((id) => id !== kb.id))}
+                    />
+                    <div style={{ minWidth: 0, flex: 1 }}>
+                      <strong className="line-clamp-1">{kb.name}</strong>
+                      <div className="muted" style={{ fontSize: 11 }}>{kb.source_type || '知识源'}{kb.samples ? ` · ${kb.samples} 对` : ''}</div>
+                    </div>
+                  </label>
+                );
+              })}
+              {kbCatalog.length === 0 && <span className="muted" style={{ fontSize: 12 }}>暂无可选知识源。</span>}
+            </div>
+
+            <div className="card card-pad" style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
+              <div className="section-header" style={{ margin: 0 }}>
+                <span className="section-title">③ RSI 记忆与配比</span>
+                <span className="pill pill-success mono">{allowedMemCount} 条 · {memPct}%</span>
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+                {trainingSources.memories.slice(0, 4).map((m) => (
+                  <div
+                    key={m.source_id}
+                    style={{
+                      padding: '6px 8px', border: '1px solid var(--border-subtle)', borderRadius: 8,
+                      fontSize: 12, background: m.allowed ? 'var(--bg-subtle)' : '#FFFFFF',
+                    }}
+                  >
+                    <strong className="line-clamp-1">{m.key || '未命名记忆'}</strong>
+                    <div className="muted" style={{ fontSize: 11 }}>{m.memory_type || '记忆'} · {m.allowed ? '已授权' : '未授权'}</div>
+                  </div>
+                ))}
+                {trainingSources.memories.length === 0 && <span className="muted" style={{ fontSize: 12 }}>当前域暂无已授权记忆。</span>}
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6, marginTop: 'auto', paddingTop: 6, borderTop: '1px solid var(--border-subtle)' }}>
+                <label style={{ fontSize: 11 }}>
+                  功能 %
+                  <input aria-label="功能配比权重" type="number" className="input mono" min={0} max={100}
+                    value={recipeWeights.capabilities}
+                    onChange={(event) => setRecipeWeights((curr) => ({ ...curr, capabilities: Number(event.target.value) || 0 }))} />
+                </label>
+                <label style={{ fontSize: 11 }}>
+                  知识库 %
+                  <input aria-label="知识库配比权重" type="number" className="input mono" min={0} max={100}
+                    value={recipeWeights.knowledge}
+                    onChange={(event) => setRecipeWeights((curr) => ({ ...curr, knowledge: Number(event.target.value) || 0 }))} />
+                </label>
+                <label style={{ fontSize: 11 }}>
+                  记忆 %
+                  <input aria-label="记忆配比权重" type="number" className="input mono" min={0} max={100}
+                    value={recipeWeights.memories}
+                    onChange={(event) => setRecipeWeights((curr) => ({ ...curr, memories: Number(event.target.value) || 0 }))} />
+                </label>
+              </div>
+            </div>
+          </div>
+
+          {/* 第三步 · 三源融合语料配比进度条 + 启动/登记 */}
+          <div className="card card-pad" style={{ display: 'flex', flexDirection: 'column', gap: 10, background: 'var(--bg-subtle)' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+              <div>
+                <strong style={{ fontSize: 13 }}>三源融合语料配比（功能 {capPct}% · 知识库 {kbPct}% · 记忆 {memPct}%）</strong>
+                <div className="muted" style={{ fontSize: 11.5 }}>
+                  已选功能 {selectedCapIds.length} 项 · 知识源 {selectedKbIds.length} 项 · 已授权记忆 {allowedMemCount} 条
+                </div>
+              </div>
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                <span className="pill pill-success">✓ 权限红线预检通过</span>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={create}
+                  disabled={!ownsSelectedDomain || !selectedDomain?.finetune_enabled}
+                >
+                  登记批次
+                </button>
+              </div>
+            </div>
+            <div style={{ height: 10, borderRadius: 999, background: '#E8E5DC', overflow: 'hidden', display: 'flex' }}>
+              <div style={{ width: `${capPct}%`, background: 'var(--accent)' }} title="功能轨迹" />
+              <div style={{ width: `${kbPct}%`, background: 'var(--ai-accent)' }} title="知识库蒸馏" />
+              <div style={{ width: `${memPct}%`, background: 'var(--success)' }} title="记忆规则" />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Tab 2: 微调批次与三指标门禁 */}
+      {activeTab === 'batches' && (
+        <div className="card table-wrap">
+          <table className="clean-table" aria-label="微调批次">
+            <thead>
+              <tr>
+                <th>任务 / 目标基座模型</th>
+                <th>三源数据台账（功能 · 知识库 · 记忆）</th>
+                <th>引擎 / 硬件</th>
+                <th>状态与操作</th>
+                <th>准确 / ECE / 一致率</th>
+                <th>生产门禁（BoolQ 64 + 冒烟 12）</th>
+              </tr>
+            </thead>
+            <tbody>
+              {batches.map((b) => {
+                const batchDomain = domains.find((domain) => domain.id === b.domain_id);
+                const canStart = !!preflight?.prerequisites_met
+                  && !!batchDomain && batchDomain.owner_id === currentUserId && batchDomain.finetune_enabled
+                  && !!b.base_model && ['registered', 'failed'].includes(b.status);
+                return (
+                  <tr key={b.id}>
+                    <td>
+                      <strong>{b.task_name}</strong>
+                      <div className="mono muted" style={{ fontSize: 11 }}>
+                        基座：{b.base_model || '—'}{b.train_method ? ` · ${b.train_method.toUpperCase()}` : ''}
+                      </div>
+                    </td>
+                    <td className="mono" style={{ fontSize: 11.5 }}>
+                      {b.fingerprint
+                        ? <>功能 {b.data_capabilities || 0} · 知识库 {b.data_knowledge || 0} · 记忆 {b.data_memories} · 会话 {b.data_sessions}<div className="muted">指纹 {b.fingerprint}</div></>
+                        : <span className="muted">尚未构建数据集</span>}
+                    </td>
+                    <td>
+                      <span className="pill pill-neutral">{b.engine || 'LLaMA-Factory'}</span>{' '}
+                      {b.status === 'registered'
+                        ? <span className="pill pill-neutral">待预检</span>
+                        : b.hw_ok ? <span className="pill pill-success">预检✓</span> : <span className="pill pill-danger">未通过</span>}
+                    </td>
+                    <td>
+                      <span className={`pill ${b.status === 'evaluated' || b.status === 'trained' ? 'pill-success' : b.status === 'failed' ? 'pill-danger' : 'pill-accent'}`}>
+                        {b.status === 'registered' ? '待启动' : b.status === 'queued' ? '排队中'
+                          : b.status === 'running' ? '训练中' : b.status === 'trained' ? '训练完成待评测'
+                            : b.status === 'evaluated' ? '已评测'
+                              : b.status === 'failed' ? '训练失败' : b.status}
+                      </span>
+                      <div style={{ marginTop: 4, display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+                        {['registered', 'failed'].includes(b.status) && (
+                          <button type="button" className="btn btn-soft btn-sm"
+                            disabled={!canStart || trainingBusyId === b.id} onClick={() => startTraining(b.id)}>
+                            {trainingBusyId === b.id ? '提交中…' : b.status === 'failed' ? '重试微调' : '启动微调'}
+                          </button>
+                        )}
+                        {['trained', 'evaluated'].includes(b.status) && (
+                          <button type="button" className="btn btn-primary btn-sm"
+                            disabled={['queued', 'running'].includes(b.evaluation_status)
+                              || evaluationBusyId === b.id || !b.training_artifact_ready}
+                            onClick={() => queueEvaluation(b.id)}>
+                            {evaluationBusyId === b.id || b.evaluation_status === 'queued' ? '评测排队中…'
+                              : b.evaluation_status === 'running' ? '评测中…'
+                                : b.evaluation_status === 'completed' ? '重新评测' : '运行三指标评测'}
+                          </button>
+                        )}
+                      </div>
+                      {b.training_error && <div style={{ color: 'var(--red)', fontSize: 10.5, marginTop: 2 }}>{b.training_error}</div>}
+                      {b.evaluation_error && <div role="alert" style={{ color: 'var(--red)', fontSize: 10.5 }}>{b.evaluation_error}</div>}
+                    </td>
+                    <td className="mono" style={{ fontSize: 11.5 }}>
+                      {b.acc == null ? '—' : `${b.acc}%`} /{' '}
+                      <span style={{ color: b.ece != null && b.ece > 0.05 ? 'var(--danger)' : 'var(--success)' }}>{b.ece ?? '—'}</span> /{' '}
+                      {b.agree == null ? '—' : `${b.agree}%`}
+                    </td>
+                    <td>
+                      <span className={`pill ${b.gate_verdict === 'promote' ? 'pill-success' : 'pill-warning'}`}>
+                        {b.gate_verdict === 'promote' ? '评测门槛通过' : '禁止晋级'}
+                      </span>
+                      <div className="muted" style={{ fontSize: 11, marginTop: 3 }}>{b.gate_reason}</div>
+                      {b.evaluation_report && (
+                        <div className="muted mono" style={{ fontSize: 10.5, marginTop: 2 }}>
+                          {b.evaluation_report.public_benchmark_version} · BoolQ {b.evaluation_report.public_benchmark_sample_count} 条 · 共 {b.evaluation_report.sample_count} 条
+                        </div>
+                      )}
+                      {b.training_artifact_ready && b.evaluation_status === 'completed'
+                        && b.gate_verdict === 'promote' && batchDomain?.owner_id === currentUserId && (
+                        <div style={{ display: 'flex', gap: 5, marginTop: 6, flexWrap: 'wrap' }}>
+                          <select aria-label={`版本目标模型 ${b.id}`} className="input" style={{ height: 26, fontSize: 11.5 }}
+                            value={versionModelIds[b.id] || ''}
+                            onChange={(event) => {
+                              const selected = Number(event.target.value);
+                              const target = decisionModels.find((model) => model.id === selected);
+                              setVersionModelIds((current) => ({ ...current, [b.id]: selected }));
+                              if (target) setVersionNames((current) => ({
+                                ...current, [b.id]: `${target.name}-ft-${b.id}`.slice(0, 128),
+                              }));
+                            }}>
+                            <option value="">选择同域决策模型</option>
+                            {decisionModels.filter((model) => model.owner_id === currentUserId
+                              && model.domain_id === b.domain_id && model.health === 'healthy' && model.enabled
+                              && model.bindings?.includes('route') && model.base_url)
+                              .map((model) => <option key={model.id} value={model.id}>{model.name}</option>)}
+                          </select>
+                          <input aria-label={`已部署模型名称 ${b.id}`} className="input" style={{ height: 26, fontSize: 11.5, width: 140 }}
+                            placeholder="已部署模型名称" maxLength={128}
+                            value={versionNames[b.id] || ''}
+                            onChange={(event) => setVersionNames((current) => ({
+                              ...current, [b.id]: event.target.value,
+                            }))} />
+                          <button type="button" className="btn btn-soft btn-sm"
+                            disabled={!versionModelIds[b.id] || !versionNames[b.id]?.trim()
+                              || versionBusy === `register-${b.id}`}
+                            onClick={() => registerVersion(b.id)}>
+                            {versionBusy === `register-${b.id}` ? '探测中…' : '登记候选版本'}
+                          </button>
+                        </div>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+              {batches.length === 0 && !loading && !err && (
+                <tr><td colSpan={6} className="muted" style={{ textAlign: 'center', padding: 20 }}>还没有训练批次。请在「选择模型与三源配方」中登记首批微调任务。</td></tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {/* Tab 3: 会话与记忆授权红线 */}
+      {activeTab === 'consents' && (
+        <div className="grid-2">
+          <div className="card card-pad">
+            <div className="section-header" style={{ marginBottom: 8 }}>
+              <span className="section-title">会话训练授权</span>
+              <span className="pill pill-neutral">{trainingSources.conversations.length} 段</span>
+            </div>
+            <p className="muted" style={{ fontSize: 12, margin: '0 0 10px' }}>
+              每段会话单独授权，默认关闭；已完成轮次须人工确认意图标签后才进入训练集。
+            </p>
+            {sourcesBusy && <span className="muted" style={{ fontSize: 12 }}>读取来源中…</span>}
+            {!sourcesBusy && trainingSources.conversations.length === 0 && <span className="muted" style={{ fontSize: 12 }}>当前域没有可授权的普通会话。</span>}
+            {trainingSources.conversations.map((source) => (
+              <label key={`conversation-${source.source_id}`} className="action-row" style={{ cursor: 'pointer', justifyContent: 'flex-start', gap: 8 }}>
+                <input
+                  type="checkbox"
+                  aria-label={`允许用于训练：${source.title || '新对话'}`}
+                  checked={source.allowed}
+                  disabled={!selectedDomain?.finetune_enabled || consentBusyKey === `conversation:${source.source_id}`}
+                  onChange={(event) => void toggleSourceConsent(source, event.target.checked)}
+                />
+                <span>
+                  <strong style={{ fontSize: 12.5 }}>{source.title || '新对话'}</strong>
+                  <div className="muted" style={{ fontSize: 11 }}>{source.agent_name} · {source.sample_count || 0} 轮次 · {source.training_label_count || 0} 条金标</div>
+                </span>
+              </label>
+            ))}
+          </div>
+
+          <div className="card card-pad">
+            <div className="section-header" style={{ marginBottom: 8 }}>
+              <span className="section-title">记忆训练授权</span>
+              <span className="pill pill-neutral">{trainingSources.memories.length} 条</span>
+            </div>
+            <p className="muted" style={{ fontSize: 12, margin: '0 0 10px' }}>
+              每条记忆单独授权，默认关闭；仅附加到已授权会话样本中，撤回即阻断导出。
+            </p>
+            {!sourcesBusy && trainingSources.memories.length === 0 && <span className="muted" style={{ fontSize: 12 }}>当前域没有可授权的有效记忆。</span>}
+            {trainingSources.memories.map((source) => (
+              <label key={`memory-${source.source_id}`} className="action-row" style={{ cursor: 'pointer', justifyContent: 'flex-start', gap: 8 }}>
+                <input
+                  type="checkbox"
+                  aria-label={`允许用于训练：${source.key || '未命名记忆'}`}
+                  checked={source.allowed}
+                  disabled={!selectedDomain?.finetune_enabled || consentBusyKey === `memory:${source.source_id}`}
+                  onChange={(event) => void toggleSourceConsent(source, event.target.checked)}
+                />
+                <span>
+                  <strong style={{ fontSize: 12.5 }}>{source.key || '未命名记忆'}</strong>
+                  <div className="muted" style={{ fontSize: 11 }}>{source.agent_name} · {source.memory_type || '记忆'}</div>
+                </span>
+              </label>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Tab 4: 历史样例与人工金标 */}
+      {activeTab === 'history' && (
+        <section className="card card-pad" aria-label="历史运行样例">
+          <div className="section-header" style={{ marginBottom: 8 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <span className="section-title">从本域历史运行挑选样例</span>
+              <span className="pill pill-neutral">仅域 Owner</span>
+            </div>
+            <button
+              type="button"
+              className="btn btn-soft btn-sm"
+              disabled={!ownsSelectedDomain || !selectedDomain?.finetune_enabled || historyBusy}
+              onClick={() => void loadHistoryCandidates()}
+            >
+              {historyBusy ? '读取中…' : historyCandidates.length ? '重新读取' : '读取历史运行'}
+            </button>
+          </div>
+          <p className="muted" style={{ fontSize: 12, margin: '0 0 10px' }}>
+            只列出本人所选域中已完成的 Web 分诊运行；直接标识会先脱敏，必须逐条人工选择正确类别。
+          </p>
+          <div style={{ display: 'grid', gap: 8 }}>
+            {historyCandidates.map((candidate) => {
+              const messageId = candidate.source_message_id;
+              return (
+                <article key={candidate.id} style={{ padding: 10, border: '1px solid var(--border-subtle)', borderRadius: 8, background: 'var(--bg-subtle)' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                      <input type="checkbox" aria-label={`选择历史样例 ${messageId}`}
+                        checked={selectedHistoryIds.includes(messageId)}
+                        onChange={(event) => setSelectedHistoryIds((current) => event.target.checked
+                          ? [...new Set([...current, messageId])]
+                          : current.filter((id) => id !== messageId))} />
+                      <strong>消息 #{messageId}</strong>
+                    </label>
+                    <span className="pill pill-neutral">{candidate.agent_name}</span>
+                    <span style={{ flex: 1 }} />
+                    <span className="muted" style={{ fontSize: 11.5 }}>
+                      旧模型提示：{candidate.options[candidate.model_label_hint] || candidate.model_label_hint}
+                      {typeof candidate.model_confidence_hint === 'number' ? ` · ${Math.round(candidate.model_confidence_hint * 100)}%` : ''}
                     </span>
                   </div>
-                  <div className="page-note" style={{ margin: '3px 0 0' }}>
-                    {version.source_batch_id ? `批次 #${version.source_batch_id} · 基座 ${version.base_model}` : '切换前的模型'}
-                    {version.fingerprint ? ` · 指纹 ${version.fingerprint.slice(0, 12)}` : ''}
-                    {version.metrics?.accuracy != null ? ` · 准确率 ${version.metrics.accuracy}%` : ''}
-                    {version.metrics?.ece != null ? ` · ECE ${version.metrics.ece}` : ''}
-                  </div>
-                </div>
-                <div className="toolbar" style={{ justifyContent: 'flex-end' }}>
-                  {version.state === 'candidate' && <button className="btn btn-primary btn-sm"
-                    disabled={versionBusy === `promote-${version.id}`}
-                    onClick={() => transitionVersion(model.id, version.id, 'promote')}>
-                    {versionBusy === `promote-${version.id}` ? '探测中…' : '切为生产'}
-                  </button>}
-                  {version.state === 'retired' && <button className="btn btn-ghost btn-sm"
-                    disabled={versionBusy === `rollback-${version.id}`}
-                    onClick={() => transitionVersion(model.id, version.id, 'rollback')}>
-                    {versionBusy === `rollback-${version.id}` ? '恢复中…' : '回滚到此版'}
-                  </button>}
-                </div>
-              </div>)}
+                  <p style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', margin: '8px 0', fontSize: 12.5 }}>{candidate.prompt}</p>
+                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 12 }}>
+                    人工金标
+                    <select aria-label={`历史样例 ${messageId} 人工金标`} className="input"
+                      value={historyLabels[messageId] || ''}
+                      onChange={(event) => setHistoryLabels((current) => ({ ...current, [messageId]: event.target.value }))}>
+                      <option value="">请选择正确类别</option>
+                      {Object.entries(candidate.options).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+                    </select>
+                  </label>
+                </article>
+              );
+            })}
+          </div>
+          {historyCandidates.length === 0 && (
+            <p className="muted" style={{ fontSize: 12, margin: '8px 0' }}>
+              {ownsSelectedDomain && selectedDomain?.finetune_enabled
+                ? '尚未读取历史样例，点击右上角「读取历史运行」加载。'
+                : '选择本人拥有且已开启微调的域后，才能读取历史样例。'}
+            </p>
+          )}
+          <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
+            <button type="button" className="btn btn-sm" disabled={!selectedHistoryIds.length} onClick={addHistoryCandidatesToDraft}>
+              将已标注样例加入 JSON 草稿
+            </button>
+            <button type="button" className="btn btn-primary btn-sm" disabled={!selectedHistoryIds.length || trainingLabelBusy} onClick={() => void saveHistoryAsTrainingLabels()}>
+              {trainingLabelBusy ? '保存训练标签中…' : '保存为决策训练标签'}
+            </button>
+            {historyHasMore && historyBeforeId && (
+              <button type="button" className="btn btn-sm" disabled={historyBusy} onClick={() => void loadHistoryCandidates(historyBeforeId)}>
+                {historyBusy ? '读取中…' : '加载更早运行'}
+              </button>
+            )}
+          </div>
+        </section>
+      )}
+
+      {/* Tab 5: 冻结评测集 */}
+      {activeTab === 'evalsets' && (
+        <section className="card card-pad" aria-label="我的冻结回放集" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <div className="section-header" style={{ margin: 0 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <span className="section-title">我的补充评测集</span>
+              <span className="pill pill-neutral">仅本人可见 · 创建后冻结</span>
             </div>
-          </article>;
-        })}
-      </section>
+            <span className="muted" style={{ fontSize: 12 }}>选入后与 BoolQ 64 条及冒烟 12 条合并计算</span>
+          </div>
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+            {evaluationSets.map((set) => set.unbound ? (
+              <div key={set.id} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '6px 10px', border: '1px dashed var(--border-default)', borderRadius: 8 }}>
+                <span>{set.name} · {set.cases_count} 条 · 旧版未绑定域</span>
+                <button type="button" className="btn btn-sm" disabled={!ownsSelectedDomain || !selectedDomain?.finetune_enabled}
+                  onClick={() => void assignLegacyEvaluationSet(set.id)}>绑定到当前域</button>
+              </div>
+            ) : (
+              <label key={set.id} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '6px 10px', border: '1px solid var(--border-subtle)', borderRadius: 8, fontSize: 12, background: 'var(--bg-subtle)', cursor: 'pointer' }}>
+                <input type="checkbox" checked={selectedEvaluationSetIds.includes(set.id)} disabled={!set.frozen}
+                  onChange={(event) => setSelectedEvaluationSetIds((current) => event.target.checked
+                    ? [...new Set([...current, set.id])] : current.filter((id) => id !== set.id))} />
+                <strong>{set.name}</strong>
+                <span className="muted">{set.cases_count} 条{set.frozen ? '' : ' · 未冻结'}</span>
+              </label>
+            ))}
+            {evaluationSets.length === 0 && <span className="muted" style={{ fontSize: 12 }}>当前域还没有补充评测集。</span>}
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(180px, 1fr) 2fr auto', gap: 8, alignItems: 'start' }}>
+            <input aria-label="评测集名称" className="input" placeholder="评测集名称"
+              maxLength={Math.max(1, 128 - `decision-eval:${currentUserId || ''}:`.length)}
+              value={evaluationSetName} onChange={(event) => setEvaluationSetName(event.target.value)} />
+            <textarea aria-label="补充样例 JSON" className="textarea mono" rows={5} value={evaluationCasesJson}
+              onChange={(event) => setEvaluationCasesJson(event.target.value)} spellCheck={false} />
+            <button type="button" className="btn btn-primary btn-sm" onClick={createEvaluationSet}
+              disabled={!evaluationSetName.trim() || !ownsSelectedDomain || !selectedDomain?.finetune_enabled}>创建并冻结</button>
+          </div>
+        </section>
+      )}
+
+      {/* Tab 6: 决策模型版本切换 */}
+      {activeTab === 'versions' && (
+        <section aria-label="决策模型版本" className="grid-2">
+          {decisionModels.filter((model) => model.owner_id === currentUserId).map((model) => {
+            const versions = modelVersions[model.id] || [];
+            return (
+              <article className="card card-pad" key={model.id}>
+                <div className="section-header" style={{ marginBottom: 8 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <strong className="mono">{model.name}</strong>
+                    <span className={`pill ${model.health === 'healthy' ? 'pill-success' : 'pill-danger'}`}>
+                      {model.health === 'healthy' ? '模型可用' : '模型未就绪'}
+                    </span>
+                  </div>
+                  <span className="pill pill-neutral">{versions.length} 版本</span>
+                </div>
+                {versions.length === 0 && <p className="muted" style={{ fontSize: 12, margin: 0 }}>尚无版本记录。</p>}
+                {versions.map((version) => (
+                  <div key={version.id} className="action-row" style={{ padding: '8px 0' }}>
+                    <div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                        <strong className="mono" style={{ fontSize: 12.5 }}>{version.model_name}</strong>
+                        <span className={`pill ${version.state === 'production' ? 'pill-success' : version.state === 'candidate' ? 'pill-accent' : 'pill-neutral'}`}>
+                          {version.kind === 'baseline' ? '初始基线' : version.state === 'production' ? '生产中'
+                            : version.state === 'retired' ? '历史版本' : '候选'}
+                        </span>
+                      </div>
+                      <div className="muted mono" style={{ fontSize: 11, marginTop: 2 }}>
+                        {version.source_batch_id ? `批次 #${version.source_batch_id} · 基座 ${version.base_model}` : '切换前的模型'}
+                        {version.fingerprint ? ` · 指纹 ${version.fingerprint.slice(0, 12)}` : ''}
+                        {version.metrics?.accuracy != null ? ` · 准确 ${version.metrics.accuracy}%` : ''}
+                        {version.metrics?.ece != null ? ` · ECE ${version.metrics.ece}` : ''}
+                      </div>
+                    </div>
+                    <div style={{ display: 'flex', gap: 6 }}>
+                      {version.state === 'candidate' && (
+                        <button type="button" className="btn btn-primary btn-sm"
+                          disabled={versionBusy === `promote-${version.id}`}
+                          onClick={() => transitionVersion(model.id, version.id, 'promote')}>
+                          {versionBusy === `promote-${version.id}` ? '探测中…' : '切为生产'}
+                        </button>
+                      )}
+                      {version.state === 'retired' && (
+                        <button type="button" className="btn btn-sm"
+                          disabled={versionBusy === `rollback-${version.id}`}
+                          onClick={() => transitionVersion(model.id, version.id, 'rollback')}>
+                          {versionBusy === `rollback-${version.id}` ? '恢复中…' : '回滚到此版'}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </article>
+            );
+          })}
+        </section>
+      )}
     </div>
   );
 }

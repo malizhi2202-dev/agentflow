@@ -126,7 +126,7 @@ class TestRuntimeProfiles(unittest.TestCase):
                 """))
             os.chmod(cli, 0o755)
             with patch.object(daemon, "DSH_PROFILE", "headless"), \
-                 patch.object(daemon, "resolve", return_value=([cli], "test")):
+                 patch.object(daemon, "resolve", return_value=([sys.executable, cli], "test")):
                 result = daemon.discover_models_for_runtime({
                     "id": 17, "cli": "dsh", "protocol_family": "stdio", "profile_id": None,
                 }, [])
@@ -170,7 +170,7 @@ class TestRuntimeProfiles(unittest.TestCase):
                                           'result': result}), flush=True)
                 """))
             os.chmod(cli, 0o755)
-            with patch.object(daemon, "resolve", return_value=([cli], "test")):
+            with patch.object(daemon, "resolve", return_value=([sys.executable, cli], "test")):
                 result = daemon.discover_models_for_runtime({
                     "id": 17, "cli": "hermes", "protocol_family": "stdio", "profile_id": None,
                 }, [])
@@ -209,7 +209,7 @@ class TestRuntimeProfiles(unittest.TestCase):
                                           'result': result}), flush=True)
                 """))
             os.chmod(cli, 0o755)
-            with patch.object(daemon, "resolve", return_value=([cli], "test")):
+            with patch.object(daemon, "resolve", return_value=([sys.executable, cli], "test")):
                 result = daemon.discover_models_for_runtime({
                     "id": 17, "cli": "hermes", "protocol_family": "stdio", "profile_id": None,
                 }, [])
@@ -250,7 +250,7 @@ class TestRuntimeProfiles(unittest.TestCase):
             os.chmod(cli, 0o755)
             with patch.dict(os.environ, {"AF_EXECUTOR_TOKEN": "private-executor-token",
                                              "AF_DAEMON_TOKEN": "private-daemon-token"}), \
-                 patch.object(daemon, "resolve", return_value=([cli], "test")):
+                 patch.object(daemon, "resolve", return_value=([sys.executable, cli], "test")):
                 result = daemon.discover_models_for_runtime({
                     "id": 17, "cli": "codex", "protocol_family": "exec", "profile_id": None,
                 }, [])
@@ -363,7 +363,7 @@ class TestRuntimeProfiles(unittest.TestCase):
                 received["get_executor_token"] = self.headers.get("X-Executor-Token")
                 body = json.dumps({"runtime_profiles": [{
                     "id": profile_id, "runtime_type": "codex", "protocol_family": "codex",
-                    "command_name": received["command"], "fixed_args": [], "enabled": True,
+                    "command_name": received["command"], "fixed_args": received.get("fixed_args", []), "enabled": True,
                 }]}).encode()
                 self.send_response(200); self.send_header("Content-Type", "application/json")
                 self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body)
@@ -387,7 +387,8 @@ class TestRuntimeProfiles(unittest.TestCase):
                 fh.write("#!/usr/bin/env python3\nimport sys\n"
                          "print('codex-profile 1.2.3' if '--version' in sys.argv else 'provider/model-x')\n")
             os.chmod(cli, 0o755)
-            received["command"] = cli
+            received["command"] = sys.executable if os.name == "nt" else cli
+            received["fixed_args"] = [cli] if os.name == "nt" else []
             server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
             thread = __import__("threading").Thread(target=server.serve_forever, daemon=True)
             thread.start()
@@ -404,9 +405,9 @@ class TestRuntimeProfiles(unittest.TestCase):
                                 'executor-smoke', '--executor-token', 'token-smoke', '--once']
                     raise SystemExit(daemon.main())
                 """))
-            env = dict(os.environ, HOME=tmp, PATH=os.environ.get("PATH", "/usr/bin:/bin"))
+            env = dict(os.environ, HOME=tmp, USERPROFILE=tmp, PYTHONUTF8='1', PYTHONIOENCODING='utf-8', PATH=os.environ.get("PATH", "/usr/bin:/bin"))
             try:
-                completed = subprocess.run([sys.executable, wrapper], env=env, text=True,
+                completed = subprocess.run([sys.executable, wrapper], env=env, text=True,encoding='utf-8',errors='replace',
                                            capture_output=True, timeout=30)
             finally:
                 server.shutdown(); thread.join(timeout=2); server.server_close()
@@ -419,7 +420,7 @@ class TestRuntimeProfiles(unittest.TestCase):
         self.assertEqual(received["post_executor_id"], "executor-smoke")
         self.assertEqual(received["post_executor_token"], "token-smoke")
         reported = next(row for row in received["report"]["runtimes"] if row.get("profile_id") == profile_id)
-        self.assertEqual(reported["binary_path"], cli)
+        self.assertEqual(reported["binary_path"], sys.executable if os.name == "nt" else cli)
         self.assertEqual(reported["version"], "codex-profile 1.2.3")
         self.assertIn("task_execute_v1", reported["capabilities"])
 
@@ -787,7 +788,7 @@ class TestExecutorShutdown(unittest.TestCase):
         }
 
         def execute_one_claim(_api, _executor_id, _executor_token, *,
-                              on_heartbeat=None, shutdown_requested=None):
+                              on_heartbeat=None, shutdown_requested=None, long_poll=False):
             claim_calls.append("claim")
             shutdown_check["callback"] = shutdown_requested
             with patch.object(executor, "build_cli_argv", return_value=["fake-codex"]), \
@@ -805,7 +806,7 @@ class TestExecutorShutdown(unittest.TestCase):
             return bool(result)
 
         def execute_one_file_operation(*_args, **_kwargs):
-            file_operation_calls.append("file-operation")
+            file_operation_calls.append(bool(_kwargs.get('shutdown_requested') and _kwargs['shutdown_requested']()))
             return False
 
         fake_runtime_executor = SimpleNamespace(
@@ -823,7 +824,7 @@ class TestExecutorShutdown(unittest.TestCase):
             patch.object(daemon, "_log"),
             patch.object(signal, "signal", side_effect=fake_signal),
             patch.object(sys, "argv", ["runtime-daemon.py"]),
-            patch.dict(os.environ, {"AF_EXECUTOR_ID": "executor", "AF_EXECUTOR_TOKEN": "token"}),
+            patch.dict(os.environ, {"AF_EXECUTOR_ID": "executor", "AF_EXECUTOR_TOKEN": "token", "AF_EXECUTOR_CONCURRENCY": "1"}),
             patch.dict(sys.modules, {"runtime_executor": fake_runtime_executor}),
         ]
         active = []
@@ -839,7 +840,7 @@ class TestExecutorShutdown(unittest.TestCase):
         self.assertEqual(result, 0)
         self.assertTrue({signal.SIGTERM, signal.SIGINT}.issubset(signal_handlers))
         self.assertEqual(claim_calls, ["claim"], "shutdown must not trigger another claim")
-        self.assertEqual(file_operation_calls, [], "shutdown must not start another queued operation")
+        self.assertFalse(any(file_operation_calls), "shutdown must not start another queued operation")
         self.assertTrue(scope._scope_stopped)
         self.assertEqual(len(completion), 1)
         self.assertEqual(completion[0]["status"], "failed")
@@ -875,7 +876,7 @@ class TestExecutorShutdown(unittest.TestCase):
             return {"removed": 0, "errors": 0}
 
         def execute_one_claim(api, executor_id, executor_token, *,
-                              on_heartbeat=None, shutdown_requested=None):
+                              on_heartbeat=None, shutdown_requested=None, long_poll=False):
             return executor.execute_one_claim(
                 api, executor_id, executor_token, protocol=protocol,
                 on_heartbeat=on_heartbeat, shutdown_requested=shutdown_requested,
@@ -909,7 +910,7 @@ class TestExecutorShutdown(unittest.TestCase):
             patch.object(daemon.time, "monotonic", return_value=6 * 60 * 60 + 1),
             patch.object(signal, "signal", side_effect=fake_signal),
             patch.object(sys, "argv", ["runtime-daemon.py"]),
-            patch.dict(os.environ, {"AF_EXECUTOR_ID": "executor", "AF_EXECUTOR_TOKEN": "token"}),
+            patch.dict(os.environ, {"AF_EXECUTOR_ID": "executor", "AF_EXECUTOR_TOKEN": "token", "AF_EXECUTOR_CONCURRENCY": "1"}),
             patch.dict(sys.modules, {
                 "runtime_executor": fake_runtime_executor,
                 "runtime_workspace": fake_workspace,
@@ -988,7 +989,7 @@ class TestExecutorShutdown(unittest.TestCase):
             patch.object(daemon, "_log"),
             patch.object(signal, "signal", side_effect=fake_signal),
             patch.object(sys, "argv", ["runtime-daemon.py"]),
-            patch.dict(os.environ, {"AF_EXECUTOR_ID": "executor", "AF_EXECUTOR_TOKEN": "token"}),
+            patch.dict(os.environ, {"AF_EXECUTOR_ID": "executor", "AF_EXECUTOR_TOKEN": "token", "AF_EXECUTOR_CONCURRENCY": "1"}),
             patch.dict(sys.modules, {
                 "runtime_executor": fake_runtime_executor,
                 "runtime_workspace": fake_workspace,

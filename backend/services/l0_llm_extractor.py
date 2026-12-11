@@ -9,6 +9,8 @@ import json
 import config
 from services.llm_providers import get_provider
 
+MAX_INPUT_CHARS = 8000
+
 PROVIDERS_WITHOUT_KEY = ("ollama", "cli")
 
 # 实测（hermes CLI，v21 T-04）：prompt 里写「抽不出就输出 []」会被保守模型当成逃生口，
@@ -95,6 +97,8 @@ def parse_reply(raw: str) -> list[dict]:
 
 
 def configured() -> bool:
+    if config.RSI_EXTRACTOR_PROVIDER == 'cli':
+        return config.RSI_EXTRACTOR_RUNTIME in ('codex','claude_code')
     if not (config.RSI_EXTRACTOR_PROVIDER and config.RSI_EXTRACTOR_MODEL):
         return False
     if config.RSI_EXTRACTOR_PROVIDER in PROVIDERS_WITHOUT_KEY:
@@ -106,17 +110,87 @@ def build_extractor(provider=None):
     """返回 `(messages: list[str]) -> list[dict]`；未配置返回 None（调用方走 dry-run）。"""
     if provider is None and not configured():
         return None
-    provider = provider or get_provider(config.RSI_EXTRACTOR_PROVIDER)
+    if provider is None:
+        provider = (get_provider(config.RSI_EXTRACTOR_PROVIDER, config.RSI_EXTRACTOR_RUNTIME)
+                    if config.RSI_EXTRACTOR_PROVIDER == "cli"
+                    else get_provider(config.RSI_EXTRACTOR_PROVIDER))
+        if config.RSI_EXTRACTOR_PROVIDER == "cli":
+            from services.cli_provider import CliProvider
+            if isinstance(provider, CliProvider):
+                provider = CliProvider(kind=provider.kind, inference_only=True)
     model = config.RSI_EXTRACTOR_MODEL
     key = config.RSI_EXTRACTOR_API_KEY
 
     def extract(messages: list[str]) -> list[dict]:
-        text = "\n".join(messages)[:8000]
-        reply, _usage = provider.chat(
-            [{"role": "system", "content": PROMPT},
-             {"role": "user", "content": text}],
-            key, model,
-        )
+        text = "\n".join(messages)
+        if len(text) > MAX_INPUT_CHARS:
+            raise ValueError(f"Memory extraction input exceeds {MAX_INPUT_CHARS} characters")
+        def call():
+            from services.cli_provider import CliProvider
+            options = {'timeout_seconds':config.RSI_EXTRACTOR_TIMEOUT_SECONDS} if isinstance(provider, CliProvider) else {}
+            return provider.chat([{"role": "system", "content": PROMPT},
+                                  {"role": "user", "content": text}], key, model, **options)
+        from services.observability import current_context, observe_call
+        context = current_context()
+        if context is None:
+            reply, _usage = call()
+        else:
+            from database import SessionLocal
+            assert_daily_budget()
+            reply, _usage = observe_call(SessionLocal, context=context,
+                source_key=f'memory-extraction:{context.trace_id}', kind='model',
+                name='memory_extraction', call=call)
         return parse_reply(str(reply))
 
     return extract
+
+
+class BudgetExhausted(RuntimeError):
+    def __init__(self):
+        super().__init__('extraction_daily_budget_exhausted')
+
+
+def is_budget_exhausted(error):
+    return budget_pause_code(error) is not None
+
+
+def budget_pause_code(error):
+    from services.token_budgets import BudgetDenied
+    seen = set()
+    while error is not None and id(error) not in seen:
+        if isinstance(error, BudgetExhausted):
+            return 'daily_budget_exhausted'
+        if isinstance(error,BudgetDenied):
+            return 'token_budget_wait'
+        seen.add(id(error))
+        error = error.__cause__
+    return None
+
+
+def next_budget_window(now=None,*,error=None):
+    import datetime
+    from time_utils import utcnow
+    if budget_pause_code(error)=='token_budget_wait':
+        return (now or utcnow())+datetime.timedelta(seconds=30)
+    return ((now or utcnow()) + datetime.timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
+
+
+def daily_budget_status():
+    """Count actual receipts, including failed requests; never unlimited by accident."""
+    from database import SessionLocal
+    from models.metrics import SessionMetric
+    from models.orchestration import TraceSpan
+    from time_utils import utcnow
+    with SessionLocal() as db:
+        count = db.query(SessionMetric.id).join(TraceSpan, TraceSpan.id == SessionMetric.span_id).filter(
+            TraceSpan.name.in_(('memory_extraction', 'public_skill_extraction')),
+            SessionMetric.timestamp >= utcnow().replace(hour=0, minute=0, second=0, microsecond=0)).count()
+    limit = max(0, int(config.RSI_EXTRACTOR_MAX_CALLS_PER_DAY))
+    return {'used':count, 'limit':limit,
+            'paused_reason':'daily_budget_exhausted' if count >= limit else None,
+            'resumes_at':next_budget_window() if count >= limit else None}
+
+
+def assert_daily_budget():
+    if daily_budget_status()['paused_reason']:
+        raise BudgetExhausted()

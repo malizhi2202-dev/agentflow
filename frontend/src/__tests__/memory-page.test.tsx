@@ -79,6 +79,27 @@ beforeEach(() => {
 });
 
 describe('记忆 tab', () => {
+  it('层级卡片切换真实筛选，名称目录选择按ID提交', async () => {
+    const calls = mockApi({
+      'GET /api/rsi/memories': { body: { memories: [], total: 0 } },
+      'GET /api/projects': { body: { projects: [{ id: 31, name: '真实工程' }] } },
+      'GET /api/agents': { body: { agents: [{ id: 8, name: '研发助手' }] } },
+      'GET /api/rsi/l0-sources': { body: { items: [], total: 0 } },
+      'GET /api/rsi/memories/decay': { body: { candidates: [] } }, ...GOV,
+    });
+    render(<Memory />);
+    fireEvent.click(screen.getByRole('tab', { name: /场景记忆/ }));
+    await waitFor(() => expect(calls.some(call => call.url.includes('/api/rsi/memories?layer=L2'))).toBe(true));
+    expect(screen.getByRole('tab', { name: /场景记忆/ })).toHaveAttribute('aria-selected', 'true');
+    fireEvent.click(screen.getByRole('button', { name: '项目筛选' }));
+    fireEvent.change(screen.getByRole('textbox', { name: '搜索项目' }), { target: { value: '真实' } });
+    fireEvent.click(await screen.findByRole('option', { name: /真实工程/ }));
+    await waitFor(() => expect(calls.some(call => call.url.includes('layer=L2') && call.url.includes('project_id=31'))).toBe(true));
+    fireEvent.click(screen.getByRole('tab', { name: /对话记忆/ }));
+    await screen.findByRole('region', { name: 'L0 对话记忆' });
+    await waitFor(() => expect(calls.some(call => call.url.includes('/api/rsi/l0-sources?') && call.url.includes('project_id=31'))).toBe(true));
+  });
+
   it('列表渲染字段；空态有引导', async () => {
     mockApi({
       'GET /api/rsi/memories': { body: { memories: [MEM(), MEM({ id: 2, status: 'no_entry', cue: '空记忆' })] } },
@@ -86,10 +107,12 @@ describe('记忆 tab', () => {
       ...GOV,
     });
     render(<Memory />);
-    await waitFor(() => expect(screen.getByText('构建失败时先看 tsc')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getAllByText('构建失败时先看 tsc')[0]).toBeInTheDocument());
     // 状态筛选下拉里也有 promoted/no_entry，这里只断言"列表里出现了" 
-    expect(screen.getAllByText('promoted').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('no_entry').length).toBeGreaterThan(0);
+    expect(screen.getByRole('table', { name: '记忆列表' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '空记忆' }));
+    await waitFor(() => expect(screen.getByText('记忆详情 · #2')).toBeInTheDocument());
+    expect(screen.getAllByText('未入库').length).toBeGreaterThan(0);
   });
 
   it('记忆拥有者可以切换公开范围，其他查看者只能看到当前范围', async () => {
@@ -129,12 +152,12 @@ describe('记忆 tab', () => {
       ...GOV,
     });
     render(<Memory />);
-    await waitFor(() => expect(screen.getByText(/还没有记忆/)).toBeInTheDocument());
-    fireEvent.click(screen.getAllByText('写入记忆')[0]);
+    await waitFor(() => expect(screen.getByText(/当前筛选下暂无记忆条目/)).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: '+ 写入记忆' }));
     const form = screen.getByRole('region', { name: '写入记忆' });
     fireEvent.click(within(form).getByText('写入记忆'));
-    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('no_entry'));
-    expect(screen.getByRole('status')).toHaveTextContent('合法结论');
+    await waitFor(() => expect(screen.getAllByRole('status').find(node => node.textContent?.includes('no_entry') || node.textContent?.includes('检疫'))!).toHaveTextContent('no_entry'));
+    expect(screen.getAllByRole('status').find(node => node.textContent?.includes('no_entry') || node.textContent?.includes('检疫'))!).toHaveTextContent('合法结论');
     expect(calls.some((c) => c.method === 'POST' && c.url === '/api/rsi/memories')).toBe(true);
   });
 
@@ -146,8 +169,8 @@ describe('记忆 tab', () => {
       ...GOV,
     });
     render(<Memory />);
-    await waitFor(() => expect(screen.getByText(/还没有记忆/)).toBeInTheDocument());
-    fireEvent.click(screen.getAllByText('写入记忆')[0]);
+    await waitFor(() => expect(screen.getByText(/当前筛选下暂无记忆条目/)).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: '+ 写入记忆' }));
     const form = screen.getByRole('region', { name: '写入记忆' });
     fireEvent.click(within(form).getByText('写入记忆'));
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('因果前缀冲突'));
@@ -163,7 +186,7 @@ describe('记忆 tab', () => {
       ...GOV,
     });
     render(<Memory />);
-    await waitFor(() => expect(screen.getByText('构建失败时先看 tsc')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getAllByText('构建失败时先看 tsc')[0]).toBeInTheDocument());
     fireEvent.click(screen.getByText('看评审'));
     await waitFor(() => expect(screen.getByText('helped')).toBeInTheDocument());
     expect(screen.getByText('字段完整 ✓')).toBeInTheDocument();
@@ -181,7 +204,7 @@ describe('记忆 tab', () => {
     await waitFor(() => expect(screen.getByText(/旧经验/)).toBeInTheDocument());
     fireEvent.change(screen.getByLabelText('source_ref'), { target: { value: 'sess-1' } });
     fireEvent.click(screen.getByText('检疫'));
-    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('已检疫'));
+    await waitFor(() => expect(screen.getAllByRole('status').find(node => node.textContent?.includes('no_entry') || node.textContent?.includes('检疫'))!).toHaveTextContent('已检疫'));
     expect(calls.some((c) => c.method === 'POST' && c.url === '/api/rsi/memories/quarantine')).toBe(true);
   });
 
@@ -197,15 +220,15 @@ describe('记忆 tab', () => {
     await waitFor(() => expect(screen.getByText(/自动化治理/)).toBeInTheDocument());
     expect(screen.getByText(/已暂停 1 · 熔断 1/)).toBeInTheDocument();
     fireEvent.click(screen.getByText(/自动化治理/));
-    await waitFor(() => expect(screen.getByText('memory：')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole('button', { name: /自动体运行中：运行中/ })).toBeInTheDocument());
 
     // D11：停用是必须人批的动作 → 前端 prompt 收因；先证「取消（空原因）= 不提交」
     const promptSpy = vi.spyOn(window, 'prompt').mockReturnValue('');
-    fireEvent.click(screen.getByText('memory：'));
+    fireEvent.click(screen.getByRole('button', { name: /自动体运行中：运行中/ }));
     expect(promptSpy).toHaveBeenCalled();
     expect(calls.some((c) => c.method === 'POST' && c.url === '/api/rsi/switches/memory')).toBe(false);
     promptSpy.mockReturnValue('演练暂停');
-    fireEvent.click(screen.getByText('memory：'));
+    fireEvent.click(screen.getByRole('button', { name: /自动体运行中：运行中/ }));
     await waitFor(() => expect(calls.some((c) => c.method === 'POST' && c.url === '/api/rsi/switches/memory')).toBe(true));
     // 提交体必须携带原因（服务端 400 是第二道，前端不许漏发）
     const swPost = calls.find((c) => c.method === 'POST' && c.url === '/api/rsi/switches/memory');
@@ -250,12 +273,12 @@ describe('遗留小项', () => {
       ...GOV,
     });
     render(<Memory />);
-    const memTab = screen.getByRole('tab', { name: '记忆' });
-    const propTab = screen.getByRole('tab', { name: '提案' });
+    const memTab = screen.getByRole('tab', { name: /^记忆（/ });
+    const propTab = screen.getByRole('tab', { name: /^提案（/ });
     expect(memTab).toHaveAttribute('tabindex', '0');
     expect(propTab).toHaveAttribute('tabindex', '-1');
     fireEvent.keyDown(memTab, { key: 'ArrowRight' });
-    await waitFor(() => expect(screen.getByRole('tab', { name: '提案' })).toHaveAttribute('aria-selected', 'true'));
+    await waitFor(() => expect(screen.getByRole('tab', { name: /^提案（/ })).toHaveAttribute('aria-selected', 'true'));
   });
 
   it('可改面可编辑（PUT）与删除（DELETE），仅管理员可见列表', async () => {
@@ -272,8 +295,8 @@ describe('遗留小项', () => {
       ...GOV,
     });
     render(<Memory />);
-    fireEvent.click(screen.getByRole('tab', { name: '提案' }));
-    await waitFor(() => expect(screen.getByText('已有可改面')).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('tab', { name: /^提案（/ }));
+    await waitFor(() => expect(screen.getByText('已有可改面（Editable Surfaces）')).toBeInTheDocument());
     fireEvent.click(screen.getByLabelText('编辑可改面 agent-config'));
     fireEvent.change(screen.getByLabelText('允许修改的路径（编辑）'), { target: { value: 'prompts/, docs/' } });
     fireEvent.click(screen.getByText('保存'));
@@ -295,12 +318,12 @@ describe('遗留小项', () => {
       ...GOV,
     });
     render(<Memory />);
-    fireEvent.click(screen.getByRole('tab', { name: '提案' }));
+    fireEvent.click(screen.getByRole('tab', { name: /^提案（/ }));
     await waitFor(() => expect(screen.getByText('新建可改面')).toBeInTheDocument());
     fireEvent.click(screen.getByText('新建可改面'));
     fireEvent.change(screen.getByLabelText('surface 名称'), { target: { value: 'agent-config' } });
     fireEvent.change(screen.getByLabelText('允许修改的路径'), { target: { value: 'prompts/, skills/' } });
-    fireEvent.click(screen.getByText('创建'));
+    fireEvent.click(screen.getByText('创建可改面'));
     await waitFor(() => {
       const post = calls.find((c) => c.method === 'POST' && c.url === '/api/rsi/surfaces');
       expect(post?.body).toMatchObject({ name: 'agent-config', allow_edit: ['prompts/', 'skills/'] });
@@ -311,7 +334,7 @@ describe('遗留小项', () => {
 describe('提案 tab', () => {
   const openProposals = async () => {
     render(<Memory />);
-    fireEvent.click(screen.getByRole('tab', { name: '提案' }));
+    fireEvent.click(screen.getByRole('tab', { name: /^提案（/ }));
   };
 
   it('空态文案', async () => {
@@ -336,7 +359,7 @@ describe('提案 tab', () => {
     });
     await openProposals();
     await waitFor(() => expect(screen.getByText('收紧 persona')).toBeInTheDocument());
-    expect(screen.getByText('记录探针')).toBeInTheDocument();
+    expect(screen.getByText('记录探针（弱证据）')).toBeInTheDocument();
     expect(screen.queryByText('人批发布')).not.toBeInTheDocument();
   });
 
@@ -399,7 +422,7 @@ describe('提案 tab', () => {
     });
     await openProposals();
     await waitFor(() => expect(screen.getByText(/还没有提案/)).toBeInTheDocument());
-    fireEvent.click(screen.getByText('新建提案'));
+    fireEvent.click(screen.getByRole('button', { name: '+ 新建提案' }));
     fireEvent.change(screen.getByLabelText('提案标题'), { target: { value: '收紧 persona' } });
     expect(screen.getByText('创建提案')).toBeDisabled();
     fireEvent.change(screen.getByLabelText('可改面'), { target: { value: 'agent-config' } });
@@ -418,7 +441,7 @@ describe('提案 tab', () => {
 describe('v25 R25 接线（记忆新列 + 金标集选择）', () => {
   const openProps = async () => {
     render(<Memory />);
-    fireEvent.click(screen.getByRole('tab', { name: '提案' }));
+    fireEvent.click(screen.getByRole('tab', { name: /^提案（/ }));
   };
 
   // ── R25-1：写入表单带上 domain / content / confidence ──
@@ -430,8 +453,8 @@ describe('v25 R25 接线（记忆新列 + 金标集选择）', () => {
       ...GOV,
     });
     render(<Memory />);
-    await waitFor(() => expect(screen.getByText(/还没有记忆/)).toBeInTheDocument());
-    fireEvent.click(screen.getAllByText('写入记忆')[0]);
+    await waitFor(() => expect(screen.getByText(/当前筛选下暂无记忆条目/)).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: '+ 写入记忆' }));
     const form = screen.getByRole('region', { name: '写入记忆' });
     fireEvent.change(within(form).getByLabelText('内容域'), { target: { value: 'procedural' } });
     fireEvent.change(within(form).getByLabelText('内容摘要'), { target: { value: '内容摘要文本' } });
@@ -468,10 +491,10 @@ describe('v25 R25 接线（记忆新列 + 金标集选择）', () => {
       ...GOV,
     });
     render(<Memory />);
-    await waitFor(() => expect(screen.getByText('构建失败时先看 tsc')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getAllByText('构建失败时先看 tsc')[0]).toBeInTheDocument());
     // 用 title 选中行内 chip（裸文本会撞筛选 select 的同值 option）
-    expect(screen.getByTitle('内容域（与层正交）')).toHaveTextContent('rule');   // 内容域 chip
-    expect(screen.getByTitle('生命周期：失效=标记非删除')).toHaveTextContent('stale-flagged'); // 生命周期 chip
+    expect(screen.getByTitle('内容域（与层正交）')).toHaveTextContent('规则');   // 内容域 chip
+    expect(screen.getByTitle('生命周期：失效=标记非删除')).toHaveTextContent('待复验'); // 生命周期 chip
     expect(screen.getByText(/置信/)).toBeInTheDocument();
     expect(screen.getByText(/· 一句话/)).toBeInTheDocument();      // 内容摘要 = lesson 尾串（带 · 前缀）
   });
@@ -501,7 +524,7 @@ describe('v25 R25 接线（记忆新列 + 金标集选择）', () => {
     const sel = screen.getByLabelText('金标集');
     fireEvent.change(sel, { target: { value: '7' } });
     // 选了金标集 → 两个自报勾选置灰
-    expect(screen.getByText('金标已冻结（自报）').closest('label')).toHaveStyle({ opacity: 0.45 });
+    expect(screen.queryByText('金标已冻结（自报）')).not.toBeInTheDocument();
     fireEvent.click(screen.getByText('记录影子重放'));
     await waitFor(() => expect(calls.some((c) => c.method === 'POST' && c.url === '/api/rsi/proposals/1/shadow')).toBe(true));
     const post = calls.find((c) => c.method === 'POST' && c.url === '/api/rsi/proposals/1/shadow');

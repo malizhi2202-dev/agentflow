@@ -39,6 +39,58 @@ class RuntimeLocalSkillsTests(AuthHarness, unittest.TestCase):
         self.route_patch.stop()
         super().tearDown()
 
+    def test_automatic_discovery_snapshot_and_executor_authorization(self):
+        from models.runtime_local_skill import RuntimeLocalSkillRequest
+        base = f"/api/runtimes/{self.runtime.id}/local-skills"
+        owner = self.client("alice")
+        self.assertEqual(owner.get(base).json()["status"], "never_scanned")
+        self.assertEqual(self.client("bob").get(base).status_code, 404)
+        self.assertEqual(self.client("root").get(base).status_code, 404)
+        before = self.db.query(Tool).count()
+        claim = owner.post(base.replace('/api/runtimes/', '/api/executor/runtimes/') + '/claim',
+                           headers=self.executor_headers)
+        self.assertEqual(claim.status_code, 200, claim.text)
+        request = claim.json()["request"]
+        self.assertEqual(request["kind"], "discover")
+        result_base = base.replace('/api/runtimes/', '/api/executor/runtimes/')
+        self.assertIsNone(owner.post(result_base + '/claim', headers=self.executor_headers).json()["request"])
+        self.assertEqual(self.db.query(RuntimeLocalSkillRequest).count(), 1)
+        report = owner.post(result_base + f"/{request['id']}/result", headers=self.executor_headers,
+                            json={"status": "completed", "supported": True, "skills": []})
+        self.assertEqual(report.status_code, 200, report.text)
+        self.assertEqual(owner.get(base).json()["status"], "completed")
+        self.assertEqual(owner.get(base).json()["skills"], [])
+        self.assertEqual(self.db.query(Tool).count(), before)
+        self.assertIsNone(owner.post(result_base + '/claim', headers=self.executor_headers).json()["request"])
+        created = self.client("bob").post('/api/runtimes/executors', json={"name": "other"}).json()
+        wrong = {"X-Executor-ID": created["executor"]["id"], "X-Executor-Token": created["token"]}
+        self.assertEqual(self.client("bob").post(result_base + '/claim', headers=wrong).status_code, 404)
+
+    def test_concurrent_first_contact_coalesces_under_runtime_lock(self):
+        from services import runtime_local_skills
+        from models.runtime_local_skill import RuntimeLocalSkillRequest
+        barrier = threading.Barrier(2)
+        results, errors = [], []
+        def worker():
+            session = self.Session()
+            try:
+                barrier.wait(timeout=5)
+                results.append(runtime_local_skills.claim(session, self.runtime.id, self.executor["id"]))
+            except Exception as exc:
+                session.rollback()
+                errors.append(type(exc).__name__)
+            finally:
+                session.close()
+        workers = [threading.Thread(target=worker) for _ in range(2)]
+        for worker_thread in workers:
+            worker_thread.start()
+        for worker_thread in workers:
+            worker_thread.join(timeout=10)
+        self.assertFalse(any(worker_thread.is_alive() for worker_thread in workers))
+        self.assertEqual(errors, [])
+        self.assertEqual(sum(result is not None for result in results), 1)
+        self.assertEqual(self.db.query(RuntimeLocalSkillRequest).count(), 1)
+
     def test_only_runtime_owner_can_discover_or_poll_even_when_runtime_is_public(self):
         owner, bob, admin = self.client("alice"), self.client("bob"), self.client("root")
         base = f"/api/runtimes/{self.runtime.id}/local-skills"
@@ -202,16 +254,11 @@ class RuntimeLocalSkillsTests(AuthHarness, unittest.TestCase):
                 self.assertEqual(client.get("/api/executor/runtimes", headers=self.executor_headers).status_code,
                                  200)
                 base = f"/api/runtimes/{self.runtime.id}/local-skills"
-                claim_url = f"/api/executor/runtimes/{self.runtime.id}/local-skills/claim"
-                self.assertEqual(client.post(claim_url, headers=self.executor_headers).status_code, 200)
-                initiated = client.post(base)
-                self.assertEqual(initiated.status_code, 200, initiated.text)
                 with patch.dict(os.environ, {"CODEX_HOME": tmp}):
                     self.assertTrue(daemon.execute_local_skill_requests(
                         f"http://127.0.0.1:{port}", self.executor["id"],
                         self.executor_headers["X-Executor-Token"]))
-                request_id = initiated.json()["id"]
-                discovered = client.get(f"{base}/{request_id}")
+                discovered = client.get(base)
                 self.assertEqual(discovered.status_code, 200, discovered.text)
                 self.assertEqual(discovered.json()["skills"][0]["name"], "Review")
                 imported = client.post(f"{base}/import", json={

@@ -251,6 +251,9 @@ class GroupMessagesApiTests(AuthHarness, unittest.TestCase):
             model_provider='openai', model_name='test', api_key_encrypted='', visibility='public'))
         self.db.commit()
         member = self.alice.post(self.base + '/members', json={'member_kind': 'agent', 'agent_id': 15}).json()
+        # Adding one's own Agent now includes the explicit chat-only grant.
+        # Revoke that grant to exercise the unavailable-target gate.
+        self.alice.delete(self.base+'/agent-grants/15')
         self.assertEqual(self.send(key='no-grant', mentions=[member['id']]).status_code, 404)
         all_ungranted = self.send(key='all-ungranted', mention_all=True)
         self.assertEqual(all_ungranted.status_code, 201, all_ungranted.text)

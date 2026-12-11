@@ -1,303 +1,228 @@
 import { useEffect, useState, useRef } from 'react';
-import { RefreshCw } from 'lucide-react';
+import { RefreshCw, Database, Box, Wrench, CircleAlert, Info } from 'lucide-react';
+import { ResponsiveContainer, AreaChart, Area, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip } from 'recharts';
+import MonitorFilters, { type MonitorFilterValue } from '../components/monitor/MonitorFilters';
 import { safeFetch } from '../utils/requestDedup';
+import TraceExplorer from '../components/TraceExplorer';
+import TokenBudgetPanel from '../components/monitor/TokenBudgetPanel';
+import DecisionMonitorPanel from '../components/monitor/DecisionMonitorPanel';
+import { modelSourceLabel } from '../utils/modelSourceLabel';
 
-interface EntityItem { name: string; tokens: number; calls: number; total_ms: number; }
+interface EntityItem { name: string; tokens: number | null; total_tokens?: number | null; input_tokens?: number | null; output_tokens?: number | null; cache_read_tokens?: number | null; cache_write_tokens?: number | null; calls: number; total_ms: number; sample_count?: number; run_aggregates?: number; unknown_usage?: number; unconfirmed_run_usage?: number; }
 
-// 历史数据的命名空间前缀（如 "角色:xxx" / "模板:xxx" / "参考:xxx"）→ 展示名
 const nameMap = (n: string) => {
   const m = n.match(/^[a-z0-9-]+:(角色|模板|参考):(.+)$/i);
   if (m) return `${m[1]}·${m[2]}`;
-  return n.replace(/^[a-z0-9-]+:/i, '');
+  return n;
 };
 
-const th: React.CSSProperties = { padding: '6px 8px', textAlign: 'left', color: 'var(--text-dim)', fontWeight: 500, fontSize: 10, whiteSpace: 'nowrap' };
-const td: React.CSSProperties = { padding: '4px 8px', fontSize: 11, color: 'var(--color-text)', whiteSpace: 'nowrap' };
-
-function EntityTable({ title, items, color }: { title: string; items?: EntityItem[]; color: string }) {
+export function EntityTable({
+  title,
+  items,
+  color,
+  col2 = 'Token 消耗',
+  col3 = '调用次数',
+  col4 = '平均耗时',
+  isHitTable = false,
+  serverTotal,
+  serverPage,
+  onPageChange,
+  overallTokens,
+  usageColumns = false,
+  compact = false,
+}: {
+  title: string;
+  items?: EntityItem[];
+  color: string;
+  col2?: string;
+  col3?: string;
+  col4?: string;
+  isHitTable?: boolean;
+  serverTotal?: number;
+  serverPage?: number;
+  onPageChange?: (page: number) => void;
+  overallTokens?: number | null;
+  usageColumns?: boolean;
+  compact?: boolean;
+}) {
   const list = items || [];
-  const totalTokens = list.reduce((s, i) => s + i.tokens, 0);
+  const [page, setPage] = useState(0);
+  const itemCount = serverTotal ?? list.length;
+  const pageCount = Math.max(1, Math.ceil(itemCount / 10));
+  const currentPage = Math.min(serverPage ?? page, pageCount - 1);
+  const totalTokens = overallTokens === undefined ? (list.some(i => i.tokens != null) ? list.reduce((s, i) => s + (i.tokens || 0), 0) : null) : overallTokens;
+  const changePage = onPageChange || setPage;
   return (
-    <div style={{ background: 'var(--bg-card)', borderRadius: 8, padding: 16, border: '1px solid var(--border)', marginBottom: 16 }}>
-      <h3 style={{ fontSize: 14, fontWeight: 600, margin: '0 0 12px 0', color }}>
-        {title}（{list.length} 个，{totalTokens.toLocaleString()} tokens）
-      </h3>
-      <div style={{ overflowX: 'auto' }}>
-        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 11 }}>
-          <thead><tr style={{ borderBottom: '1px solid var(--border)' }}>
-            <th style={th}>名称</th>
-            <th style={{ ...th, textAlign: 'right' }}>Token 消耗</th>
-            <th style={{ ...th, textAlign: 'right' }}>调用次数</th>
-            <th style={{ ...th, textAlign: 'right' }}>平均耗时</th>
-          </tr></thead>
+    <div className="card card-pad">
+      <div className="section-header" style={{ marginBottom: 8 }}>
+        <span className="section-title" style={{ color }}>{title}</span>
+        <span className="pill pill-neutral mono">{itemCount} 项 · {amount(totalTokens)}</span>
+      </div>
+      <div className="table-wrap">
+        <table className="clean-table">
+          <thead>
+            <tr>
+              <th style={{ minWidth: 150 }}>名称</th>
+              {usageColumns && <><th style={{ textAlign: 'right' }}>输入 Token</th><th style={{ textAlign: 'right' }}>输出 Token</th>{!compact && <th style={{ textAlign: 'right' }}>缓存读 / 写 Token</th>}</>}
+              <th style={{ textAlign: 'right' }}>{col2}</th>
+              {!compact && <><th style={{ textAlign: 'right' }}>{col3}</th><th style={{ textAlign: 'right' }}>{col4}</th></>}
+            </tr>
+          </thead>
           <tbody>
-            {list.length === 0 && <tr><td colSpan={4} style={{ padding: 20, textAlign: 'center', color: 'var(--text-dim)' }}>暂无数据</td></tr>}
-            {list.map(function(item, i) {
-              const pct = Math.min(100, item.tokens / Math.max(1, totalTokens) * 100);
-              const avgMs = (item.total_ms / Math.max(1, item.calls) / 1000).toFixed(2);
+            {list.length === 0 && (
+              <tr><td colSpan={usageColumns ? 7 : 4} className="muted" style={{ textAlign: 'center', padding: 18 }}>暂无数据</td></tr>
+            )}
+            {(onPageChange ? list : list.slice(currentPage * 10, currentPage * 10 + 10)).map((item, i) => {
+              const pct = Math.min(100, Math.round(((item.tokens || 0) / Math.max(1, totalTokens ?? 0)) * 100));
+              const col4Val = isHitTable
+                ? `${Math.round((item.calls / Math.max(1, item.tokens || 0)) * 1000) / 10}%`
+                : `${(item.total_ms / Math.max(1, item.sample_count ?? item.calls) / 1000).toFixed(2)}s`;
               return (
-                <tr key={i} style={{ borderBottom: '1px solid var(--border)' }}>
-                  <td style={td}>{nameMap(item.name)}</td>
-                  <td style={{ ...td, fontFamily: 'var(--font-mono)', textAlign: 'right' }}>
-                    <div style={{ height: 4, background: 'var(--bg-input)', borderRadius: 2, marginBottom: 3 }}>
-                      <div style={{ height: '100%', width: pct + '%', background: color, borderRadius: 2 }} />
-                    </div>
-                    {item.tokens.toLocaleString()}
+                <tr key={`${item.name}-${i}`}>
+                  <td style={{ fontWeight: 500, minWidth: 150 }}>{nameMap(item.name)}
+                    {!compact && !!item.run_aggregates && <div className="muted" style={{ fontSize: 11 }}>含 {item.run_aggregates} 次运行汇总</div>}
+                    {!compact && !!item.unknown_usage && <div className="muted" style={{ fontSize: 11 }}>{item.unknown_usage} 条用量未上报</div>}
+                    {!compact && !!item.unconfirmed_run_usage && <div className="muted" style={{ fontSize: 11 }}>{item.unconfirmed_run_usage} 条历史运行上报范围未确认</div>}
                   </td>
-                  <td style={{ ...td, fontFamily: 'var(--font-mono)', textAlign: 'right' }}>{item.calls}</td>
-                  <td style={{ ...td, fontFamily: 'var(--font-mono)', textAlign: 'right' }}>{avgMs}s</td>
+                  {usageColumns && <><td className="mono" style={{ textAlign: 'right' }}>{amount(item.input_tokens)}</td><td className="mono" style={{ textAlign: 'right' }}>{amount(item.output_tokens)}</td>{!compact && <td className="mono" style={{ textAlign: 'right' }}>{amount(item.cache_read_tokens)} / {amount(item.cache_write_tokens)}</td>}</>}
+                  <td className="mono" style={{ textAlign: 'right', minWidth: 120 }}>
+                    <div className="progress-track" style={{ height: 4, marginBottom: 3 }}>
+                      <div className="progress-fill" style={{ width: `${pct}%`, background: color }} />
+                    </div>
+                    {amount(item.tokens)}
+                  </td>
+                  {!compact && <><td className="mono" style={{ textAlign: 'right' }}>{item.calls}</td><td className="mono muted" style={{ textAlign: 'right' }}>{col4Val}</td></>}
                 </tr>
               );
             })}
           </tbody>
         </table>
       </div>
+      <div className="monitor-pagination">
+        <button aria-label={`${title} 上一页`} disabled={currentPage === 0} onClick={() => changePage(currentPage - 1)}>上一页</button>
+        <span>共 {itemCount} 项 · {currentPage + 1} / {pageCount}</span>
+        <button aria-label={`${title} 下一页`} disabled={currentPage + 1 >= pageCount} onClick={() => changePage(currentPage + 1)}>下一页</button>
+      </div>
     </div>
   );
 }
 
-// ── 延迟百分位卡片 ──
-function LatencyCard({ latency }: { latency: any }) {
-  if (!latency) return null;
-  var items = [
-    { label: 'P50', value: latency.p50_ms ? (latency.p50_ms / 1000).toFixed(2) + 's' : '-', color: '#5cb878' },
-    { label: 'P95', value: latency.p95_ms ? (latency.p95_ms / 1000).toFixed(2) + 's' : '-', color: '#e8a450' },
-    { label: 'P99', value: latency.p99_ms ? (latency.p99_ms / 1000).toFixed(2) + 's' : '-', color: '#e05555' },
-    { label: '平均', value: latency.avg_ms ? (latency.avg_ms / 1000).toFixed(2) + 's' : '-', color: '#548cf0' },
+export function ServerRanking(props: { dimension: string; title: string; color: string; filters?: string; refresh?: number; hits?: boolean; compact?: boolean }) {
+  return <ScopedServerRanking key={`${props.dimension}:${props.filters || ''}`} {...props} />;
+}
+
+function ScopedServerRanking({ dimension, title, color, filters = '', refresh = 0, hits = false, compact = false }:
+  { dimension: string; title: string; color: string; filters?: string; refresh?: number; hits?: boolean; compact?: boolean }) {
+  const [page, setPage] = useState(0);
+  const [data, setData] = useState<any>(null);
+  const [error, setError] = useState('');
+  useEffect(() => { setPage(0); }, [filters, dimension]);
+  useEffect(() => {
+    let active = true; setError(''); setData(null);
+    safeFetch(`/api/observability/rankings?dimension=${dimension}&limit=10&offset=${page * 10}${filters}`).then(result => {
+      if (!active) return;
+      if (!result.ok) throw new Error(result.error || '读取排行失败');
+      setData(result.data);
+    }).catch(reason => { if (active) setError(reason.message); });
+    return () => { active = false; };
+  }, [dimension, page, filters, refresh]);
+  const items = (data?.items || []).map((item: any) => dimension !== 'tools' ? { ...item, tokens: 'total_tokens' in item ? item.total_tokens : item.tokens } : {
+    ...item, sample_count: item.calls, tokens: item.calls, calls: hits ? item.successes : item.errors,
+  });
+  return <div>{error && <div role="alert">{error}</div>}<EntityTable title={title} color={color} items={items}
+    serverTotal={data?.total || 0} serverPage={page} onPageChange={setPage}
+    overallTokens={dimension === 'tools' ? data?.total_calls || 0 : data?.total_tokens ?? null}
+    usageColumns={dimension !== 'tools'}
+    compact={compact}
+    col2={dimension === 'tools' ? '调用次数' : compact ? '总 Token' : 'Token 消耗'} col3={dimension === 'tools' ? hits ? '成功数' : '失败数' : '计量记录'}
+    col4={hits ? '成功率' : '平均耗时'} isHitTable={hits} />
+    {dimension === 'tools' && !hits && <p className="muted" style={{ fontSize: 12 }}>工具 Token 未单独计量；此处按真实调用次数和失败次数统计。</p>}
+    {dimension === 'models' && <p className="muted" style={{ fontSize: 12 }}>模型来源区分请求配置与运行时上报；请求值不代表运行时确认，可在审计和调用链中核对。</p>}</div>;
+}
+
+type MonitorTab = 'overview' | 'usage' | 'traces' | 'audit' | 'budgets' | 'decisions';
+const amount = (value: number | null | undefined) => value == null ? '未上报' : value.toLocaleString();
+const shortTime = (value: string) => new Date(value).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
+const entityLabels: Record<string, string> = { agent: 'Agent', project: '项目', task: '任务', conversation: '会话', group: '群聊', runtime: '运行时', system: '系统' };
+
+export default function MonitoringDashboard({ onOpenTask, onOpenConversation }:
+  { onOpenTask?: (id: number) => void; onOpenConversation?: (id: number) => void } = {}) {
+  const [tab, setTab] = useState<MonitorTab>('overview');
+  const [dimension, setDimension] = useState('agents');
+  const [filters, setFilters] = useState<MonitorFilterValue>({ minutes: 1440 });
+  const [rawLive, setLive] = useState<any>(null); const [rawSessions, setSessions] = useState<any[]>([]);
+  const [sessionPage, setSessionPage] = useState(0); const [rawSessionTotal, setSessionTotal] = useState(0);
+  const [status, setStatus] = useState('all'); const [error, setError] = useState('');
+  const [loading, setLoading] = useState(true); const [refresh, setRefresh] = useState(0);
+  const [selectedTrace, setSelectedTrace] = useState<string | null>(null);
+  const requestGeneration = useRef(0);
+  const query = `&minutes=${filters.minutes}${filters.projectId ? `&project_id=${filters.projectId}` : ''}${filters.agentId ? `&agent_id=${filters.agentId}` : ''}${filters.taskId ? `&task_id=${filters.taskId}` : ''}`;
+  const scope = query + ':' + status + ':' + sessionPage;
+  const [loadedScope, setLoadedScope] = useState('');
+  const live = loadedScope === scope ? rawLive : null;
+  const sessions = loadedScope === scope ? rawSessions : [];
+  const sessionTotal = loadedScope === scope ? rawSessionTotal : 0;
+  useEffect(() => { setSessionPage(0); }, [query, status]);
+  useEffect(() => {
+    let active = true;
+    const load = () => {
+      const generation = ++requestGeneration.current;
+      setLoading(true);
+      Promise.all([safeFetch(`/api/observability/summary?${query.slice(1)}`),
+        safeFetch(`/api/observability/sessions?limit=20&offset=${sessionPage * 20}${query}${status !== 'all' ? `&status=${status}` : ''}`)])
+        .then(([summary, audit]) => {
+          if (!active || generation !== requestGeneration.current) return;
+          if (!summary.ok || !audit.ok) throw new Error(summary.error || audit.error || '读取监控失败');
+          setLoadedScope(scope); setLive(summary.data); setSessions(audit.data?.sessions || []); setSessionTotal(audit.data?.total || 0); setError('');
+        }).catch(reason => { if (active && generation === requestGeneration.current) { setLoadedScope(scope); setError(reason.message); setLive(null); setSessions([]); setSessionTotal(0); } })
+        .finally(() => { if (active && generation === requestGeneration.current) setLoading(false); });
+    }; load(); const timer = setInterval(load, 30000);
+    return () => { active = false; clearInterval(timer); };
+  }, [query, sessionPage, status, refresh]);
+  const series = (live?.series || []).map((row: any) => ({ ...row, time: shortTime(row.timestamp), success_rate: row.records ? +(row.successes / row.records * 100).toFixed(1) : null }));
+  const tools = live?.tools || [];
+  const toolCalls = live ? tools.reduce((sum: number, item: any) => sum + item.calls, 0) : null;
+  const failureRate = live?.failure_rate == null ? '—' : `${(live.failure_rate * 100).toFixed(1)}`;
+  const metrics = [
+    { label: '已记录 Token', value: amount(live?.total_tokens), unit: 'tokens', icon: Database, sub: `${live?.unknown_usage ?? '—'} 条记录未上报总用量` },
+    { label: '模型调用', value: amount(live?.model_calls), unit: '次', icon: Box, sub: `另有 ${live?.run_aggregates ?? '—'} 条运行汇总` },
+    { label: '工具调用', value: amount(toolCalls), unit: '次', icon: Wrench, sub: '按真实工具调用记录统计' },
+    { label: '失败率', value: failureRate, unit: '%', icon: CircleAlert, sub: `模型 / 运行计量记录 · ${live?.failure_count ?? '—'} 次失败` },
   ];
-  return (
-    <div style={{ background: 'var(--bg-card)', borderRadius: 8, padding: 20, border: '1px solid var(--border)', marginBottom: 16 }}>
-      <h3 style={{ fontSize: 14, fontWeight: 600, margin: '0 0 12px 0', color: 'var(--blue)' }}>⏱ 延迟分析（{latency.sample_count || 0} 样本）</h3>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12 }}>
-        {items.map(function(item) {
-          return (
-            <div key={item.label} style={{ background: 'var(--bg-input)', borderRadius: 6, padding: '12px 10px', textAlign: 'center' }}>
-              <div style={{ fontSize: 10, color: 'var(--text-dim)', marginBottom: 4 }}>{item.label}</div>
-              <div style={{ fontFamily: 'var(--font-mono)', fontSize: 18, fontWeight: 700, color: item.color }}>{item.value}</div>
-            </div>
-          );
-        })}
-      </div>
-      {/* 延迟分布条 */}
-      {latency.p50_ms > 0 && (
-        <div style={{ marginTop: 12, display: 'flex', alignItems: 'center', gap: 8 }}>
-          <span style={{ fontSize: 10, color: 'var(--text-dim)', whiteSpace: 'nowrap' }}>最小 {latency.min_ms ? (latency.min_ms / 1000).toFixed(2) + 's' : '-'}</span>
-          <div style={{ flex: 1, height: 8, background: 'var(--bg-input)', borderRadius: 4, overflow: 'hidden', position: 'relative' }}>
-            {latency.max_ms > 0 && (
-              <>
-                <div style={{ position: 'absolute', left: '50%', height: '100%', width: 2, background: '#5cb878', borderRadius: 1 }} title="P50" />
-                <div style={{ position: 'absolute', left: '95%', height: '100%', width: 2, background: '#e8a450', borderRadius: 1 }} title="P95" />
-                <div style={{ position: 'absolute', left: '99%', height: '100%', width: 2, background: '#e05555', borderRadius: 1 }} title="P99" />
-              </>
-            )}
-          </div>
-          <span style={{ fontSize: 10, color: 'var(--text-dim)', whiteSpace: 'nowrap' }}>最大 {latency.max_ms ? (latency.max_ms / 1000).toFixed(2) + 's' : '-'}</span>
-        </div>
-      )}
-    </div>
-  );
+  const openTrace = (id: string) => { setSelectedTrace(id); setTab('traces'); };
+  const auditTable = (compact = false) => <div className="table-wrap"><table className="clean-table"><thead><tr>
+    <th>发生时间</th><th>{compact ? '项目 / 任务' : '模型 / 记录类型'}</th><th>{compact ? '异常原因' : '归属对象'}</th>
+    {!compact && <><th>原会话 / 链路</th><th style={{ textAlign: 'right' }}>总 Token</th><th style={{ textAlign: 'right' }}>耗时 (ms)</th></>}<th>状态</th>
+  </tr></thead><tbody>{sessions.filter(item => !compact || item.status === 'error' || item.attempt > 0).slice(0, compact ? 5 : 20).map(item => <tr key={item.id}>
+    <td className="mono muted">{item.timestamp ? shortTime(item.timestamp) : '未上报'}</td>
+    <td>{compact ? (item.task_id ? <button className="btn btn-ghost btn-sm" onClick={() => onOpenTask?.(item.task_id)}>任务 #{item.task_id}</button> : item.project_id ? `项目 #${item.project_id}` : '未关联项目') : <>{item.model_name || '未上报模型'}<div className="muted">{item.event_kind === 'run' ? '运行汇总' : '模型调用'}{item.model_name ? ' · ' + modelSourceLabel(item.model_source) : ''}</div></>}</td>
+    <td>{compact ? item.error_code || (item.attempt ? `第 ${item.attempt + 1} 次尝试` : '未上报错误分类') : `${entityLabels[item.entity_type] || item.entity_type || '未关联'} ${item.entity_id != null ? `#${item.entity_id}` : ''}`}</td>
+    {!compact && <><td><div className="monitor-audit-links">{item.conversation_id && <button className="btn btn-ghost btn-sm" onClick={() => onOpenConversation?.(item.conversation_id)}>会话 #{item.conversation_id}</button>}{item.task_id && <button className="btn btn-ghost btn-sm" onClick={() => onOpenTask?.(item.task_id)}>任务 #{item.task_id}</button>}{item.trace_id && <button className="btn btn-ghost btn-sm" onClick={() => openTrace(item.trace_id)}>查看调用链</button>}</div></td>
+      <td className="mono" style={{ textAlign: 'right' }}>{amount(item.total_tokens)}</td><td className="mono" style={{ textAlign: 'right' }}>{amount(item.duration_ms)}</td></>}
+    <td><span className={`pill ${item.status === 'success' ? 'pill-success' : item.status === 'error' ? 'pill-danger' : 'pill-neutral'}`}>{({ success: '成功', error: '失败', cancelled: '已取消' } as Record<string, string>)[item.status] || item.status}</span></td>
+  </tr>)}{!sessions.some(item => !compact || item.status === 'error' || item.attempt > 0) && <tr><td colSpan={compact ? 4 : 7} className="muted" style={{ padding: 28, textAlign: 'center' }}>{loading ? '正在读取…' : compact ? '最近20条记录中暂无异常或重试' : '当前筛选范围暂无会话计量'}</td></tr>}</tbody></table></div>;
+  return <div className="monitor-workspace">
+    <div className="section-header"><div className="monitor-tabs" role="tablist" aria-label="监控页面">
+      {([['overview', '总览'], ['usage', '用量分析'], ['traces', '调用链'], ['decisions', '决策模型'], ['audit', '会话审计'], ['budgets', '执行预算']] as const).map(([key, title]) => <button key={key} role="tab" aria-selected={tab === key} onClick={() => setTab(key)}>{title}</button>)}
+    </div><button className="btn btn-ghost btn-sm" onClick={() => setRefresh(value => value + 1)}><RefreshCw size={14}/>刷新指标</button></div>
+    {tab !== 'budgets' && <MonitorFilters value={filters} onChange={next => { setFilters(next); setSelectedTrace(null); }}/>}
+    {tab === 'budgets' && <TokenBudgetPanel refresh={refresh}/>}
+    {tab === 'decisions' && <DecisionMonitorPanel filters={query} refresh={refresh} onOpenTrace={openTrace} onOpenTask={onOpenTask} onOpenConversation={onOpenConversation}/>}
+    {error && <div role="alert">{error}</div>}
+    {tab === 'overview' && <>
+      <div className="monitor-metrics">{metrics.map(({ icon: Icon, ...metric }) => <div className="monitor-metric" key={metric.label}><span>{metric.label}</span><Icon size={32}/><strong>{metric.value}<small>{metric.unit}</small></strong><p>{metric.sub}</p></div>)}</div>
+      <div className="monitor-chart-grid"><section className="monitor-panel"><h3>Token 用量（tokens）</h3><div className="monitor-legend"><span><i/>输入 Token</span><span><i className="light"/>输出 Token</span></div>
+        {series.length ? <ResponsiveContainer width="100%" height={190}><AreaChart data={series} margin={{ left: 0, right: 12, top: 8, bottom: 0 }}><CartesianGrid strokeDasharray="3 3" vertical={false}/><XAxis dataKey="time" tick={{ fontSize: 12 }} minTickGap={40}/><YAxis tick={{ fontSize: 12 }}/><Tooltip formatter={(value: any, name: any) => [`${amount(value)} tokens`, name === 'input_tokens' ? '输入 Token' : '输出 Token']}/><Area type="monotone" dataKey="input_tokens" stroke="#315cfd" fill="#315cfd" fillOpacity={.09} connectNulls={false}/><Area type="monotone" dataKey="output_tokens" stroke="#8faaff" fill="#8faaff" fillOpacity={.04} connectNulls={false}/></AreaChart></ResponsiveContainer> : <div className="monitor-empty">{loading ? '正在读取趋势…' : '当前范围暂无可绘制的真实用量'}</div>}
+        <p className="muted" style={{ fontSize: 11 }}>按 {live?.bucket_minutes ?? '—'} 分钟聚合；缺失上报不填零，缓存不重复累加。</p></section>
+        <section className="monitor-panel"><h3>调用成功率（%）</h3>{series.length ? <ResponsiveContainer width="100%" height={190}><LineChart data={series} margin={{ left: 0, right: 15, top: 8, bottom: 0 }}><CartesianGrid strokeDasharray="3 3" vertical={false}/><XAxis dataKey="time" tick={{ fontSize: 12 }} minTickGap={55}/><YAxis domain={[0, 100]} tick={{ fontSize: 12 }}/><Tooltip formatter={(value: any) => [`${value}%`, '成功率']}/><Line type="monotone" dataKey="success_rate" stroke="#315cfd" dot={{ r: 2 }} connectNulls={false}/></LineChart></ResponsiveContainer> : <div className="monitor-empty">暂无可绘制记录</div>}<p className="muted" style={{ fontSize: 11 }}>模型调用与运行汇总记录；取消不计作成功。</p></section></div>
+      <div className="monitor-bottom-grid"><section className="monitor-panel"><ServerRanking dimension="projects" title="按项目用量" compact color="#315cfd" filters={query} refresh={refresh}/></section>
+        <section className="monitor-panel"><div className="section-header"><h3>异常与重试</h3><button className="btn btn-ghost btn-sm" onClick={() => { setStatus('error'); setTab('audit'); }}>查看失败记录</button></div>{auditTable(true)}</section></div>
+    </>}
+    {tab === 'usage' && <><div className="monitor-usage-tabs" role="tablist" aria-label="用量维度">{[['agents', 'Agent 消耗排行'], ['projects', '项目消耗排行'], ['models', '模型消耗统计'], ['tools', '工具调用统计']].map(([key, title]) => <button key={key} role="tab" aria-selected={dimension === key} onClick={() => setDimension(key)}>{title}</button>)}</div><section className="monitor-panel"><ServerRanking dimension={dimension} title={{ agents: 'Agent 消耗排行', projects: '项目消耗排行', models: '模型消耗统计', tools: '工具调用统计' }[dimension] || ''} color="#315cfd" filters={query} refresh={refresh}/></section></>}
+    {tab === 'traces' && <TraceExplorer {...filters} hideFilters initialTraceId={selectedTrace} onOpenTask={onOpenTask} onOpenConversation={onOpenConversation}/>}
+    {tab === 'audit' && <section className="monitor-panel"><div className="section-header"><h3>最近会话审计日志 · {sessionTotal} 条</h3><select className="input" aria-label="会话状态筛选" value={status} onChange={event => setStatus(event.target.value)}><option value="all">全部状态</option><option value="success">成功</option><option value="error">失败</option><option value="cancelled">已取消</option></select></div>{auditTable()}<div className="monitor-pagination"><span>共 {sessionTotal} 条 · 第 {sessionPage + 1} / {Math.max(1, Math.ceil(sessionTotal / 20))} 页</span><div><button disabled={!sessionPage} onClick={() => setSessionPage(page => page - 1)}>上一页</button> <button disabled={(sessionPage + 1) * 20 >= sessionTotal} onClick={() => setSessionPage(page => page + 1)}>下一页</button></div></div></section>}
+    <div className="monitor-coverage"><Info size={15}/><span>仅统计当前有权访问的真实回执。Token、调用次数、耗时分别计量；{live?.unknown_usage ?? '—'} 条总用量未上报，{live?.unconfirmed_run_usage ?? '—'} 条历史运行上报范围未确认，不能据此认定完整消耗；缓存不重复累加。每30秒刷新。</span></div>
+  </div>;
 }
 
-export default function MonitoringDashboard() {
-  const [breakdown, setBreakdown] = useState<{ tools: EntityItem[]; agents: EntityItem[]; projects: EntityItem[] } | null>(null);
-  const [sessions, setSessions] = useState<any[]>([]);
-  const [live, setLive] = useState<any>({});
-  const [rankings, setRankings] = useState<any[]>([]);
-  const [rankDim, setRankDim] = useState('agent');
-  const [statusFilter, setStatusFilter] = useState<string>('all');
-  const [latency, setLatency] = useState<any>(null);
 
-  const fetchAll = function() {
-    var sessionUrl = statusFilter && statusFilter !== 'all'
-      ? '/api/metrics/sessions?limit=200&status=' + statusFilter
-      : '/api/metrics/sessions?limit=200';
-    Promise.all([
-      safeFetch('/api/metrics/entity-breakdown?minutes=1440').then(function(r) { return r.data; }),
-      safeFetch(sessionUrl).then(function(r) { return r.data; }),
-      safeFetch('/api/metrics/live?minutes=1440').then(function(r) { return r.data; }),
-      safeFetch('/api/metrics/rankings?dimension=' + rankDim + '&top=10&minutes=1440').then(function(r) { return r.data; }),
-      safeFetch('/api/runtime/stats?days=7').then(function(r) { return r.data; }).catch(function() { return null; }),
-    ]).then(function(results) {
-      setBreakdown(results[0]);
-      setSessions((results[1] && results[1].sessions) || []);
-      setLive(results[2] || {});
-      setRankings(Array.isArray(results[3]) ? results[3] : []);
-      setLatency((results[4] && results[4].latency) || null);
-    }).catch(function() {});
-  };
-
-  const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  useEffect(function() {
-    fetchAll();
-    intervalRef.current = setInterval(fetchAll, 30000);
-    return function() {
-      if (intervalRef.current) clearInterval(intervalRef.current);
-    };
-  }, [statusFilter]);  // rankDim 变化不重新 fetchAll（tab 切换 0 次调用）
-
-  // 汇总计算
-  var allItems = (breakdown?.tools || []).concat(breakdown?.agents || []).concat(breakdown?.projects || []);
-  var totalTokens = allItems.reduce(function(s, i) { return s + i.tokens; }, 0);
-  var totalCalls = allItems.reduce(function(s, i) { return s + i.calls; }, 0);
-  var totalMs = allItems.reduce(function(s, i) { return s + i.total_ms; }, 0);
-  var avgMs = totalCalls > 0 ? Math.round(totalMs / totalCalls) : 0;
-
-  // 模型消耗统计（从 live.by_model）
-  var modelItems: EntityItem[] = [];
-  if (live.by_model) {
-    var modelKeys = Object.keys(live.by_model);
-    for (var mk = 0; mk < modelKeys.length; mk++) {
-      var mn = modelKeys[mk];
-      modelItems.push({ name: mn, tokens: live.by_model[mn], calls: 0, total_ms: 0 });
-    }
-  }
-  for (var mi = 0; mi < modelItems.length; mi++) {
-    var mc = 0; var mm = 0;
-    for (var si = 0; si < sessions.length; si++) {
-      if (sessions[si].model_name === modelItems[mi].name) { mc++; mm += sessions[si].duration_ms || 0; }
-    }
-    modelItems[mi].calls = mc;
-    modelItems[mi].total_ms = mm;
-  }
-
-  // 命中率统计
-  var hitItems: EntityItem[] = [];
-  var toolHitMap: Record<string, { hits: number; total: number; ms: number }> = {};
-  for (var si2 = 0; si2 < sessions.length; si2++) {
-    var s = sessions[si2];
-    var tn = s.tool_name || 'unknown';
-    if (!toolHitMap[tn]) toolHitMap[tn] = { hits: 0, total: 0, ms: 0 };
-    toolHitMap[tn].total++;
-    toolHitMap[tn].ms += s.duration_ms || 0;
-    if (s.status === 'success') toolHitMap[tn].hits++;
-  }
-  var hitKeys = Object.keys(toolHitMap);
-  for (var hi = 0; hi < hitKeys.length; hi++) {
-    var hk = hitKeys[hi];
-    var hd = toolHitMap[hk];
-    hitItems.push({ name: hk, tokens: hd.total, calls: hd.hits, total_ms: hd.ms });
-  }
-  hitItems.sort(function(a, b) { return b.tokens - a.tokens; });
-
-  return (
-    <div style={{ padding: 24, height: '100%', overflow: 'auto' }}>
-      <div className="toolbar" style={{ justifyContent: 'flex-end', marginBottom: 16 }}>
-        <button onClick={fetchAll} style={{ padding: '6px 12px', background: 'var(--bg-card)', border: '1px solid var(--border)', borderRadius: 4, cursor: 'pointer', color: 'var(--text-secondary)', fontSize: 12, display: 'flex', alignItems: 'center', gap: 4 }}>
-          <RefreshCw size={13} /> 刷新
-        </button>
-      </div>
-
-      {/* 顶部看板卡片 */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 12, marginBottom: 20 }}>
-        <div style={{ background: 'var(--bg-card)', borderRadius: 8, padding: 20, border: '1px solid var(--border)', textAlign: 'center' }}>
-          <div style={{ fontSize: 11, color: 'var(--text-dim)', marginBottom: 4 }}>📊 总 Token 消耗</div>
-          <div style={{ fontFamily: 'var(--font-mono)', fontSize: 28, fontWeight: 700, color: '#548cf0' }}>{totalTokens.toLocaleString()}</div>
-          <div style={{ fontSize: 10, color: 'var(--text-dim)', marginTop: 4 }}>{allItems.length} 个实体</div>
-        </div>
-        <div style={{ background: 'var(--bg-card)', borderRadius: 8, padding: 20, border: '1px solid var(--border)', textAlign: 'center' }}>
-          <div style={{ fontSize: 11, color: 'var(--text-dim)', marginBottom: 4 }}>⏱ 平均执行时间</div>
-          <div style={{ fontFamily: 'var(--font-mono)', fontSize: 28, fontWeight: 700, color: '#5cb878' }}>{(avgMs / 1000).toFixed(2)}s</div>
-          <div style={{ fontSize: 10, color: 'var(--text-dim)', marginTop: 4 }}>总 {totalCalls.toLocaleString()} 次调用</div>
-        </div>
-        <div style={{ background: 'var(--bg-card)', borderRadius: 8, padding: 20, border: '1px solid var(--border)', textAlign: 'center' }}>
-          <div style={{ fontSize: 11, color: 'var(--text-dim)', marginBottom: 4 }}>🎯 工具命中数</div>
-          <div style={{ fontFamily: 'var(--font-mono)', fontSize: 28, fontWeight: 700, color: '#e8a450' }}>{totalCalls.toLocaleString()}</div>
-          <div style={{ fontSize: 10, color: 'var(--text-dim)', marginTop: 4 }}>{hitItems.length} 种工具</div>
-        </div>
-        <div style={{ background: 'var(--bg-card)', borderRadius: 8, padding: 20, border: '1px solid var(--border)', textAlign: 'center' }}>
-          <div style={{ fontSize: 11, color: 'var(--text-dim)', marginBottom: 4 }}>🤖 活跃模型</div>
-          <div style={{ fontFamily: 'var(--font-mono)', fontSize: 28, fontWeight: 700, color: '#b47cd8' }}>{modelItems.length}</div>
-          <div style={{ fontSize: 10, color: 'var(--text-dim)', marginTop: 4 }}>{sessions.length} 条会话</div>
-        </div>
-      </div>
-
-      {/* 延迟百分位卡片 */}
-      <LatencyCard latency={latency} />
-
-      <EntityTable title="🔧 工具消耗排行" items={breakdown?.tools} color="#548cf0" />
-      <EntityTable title="🤖 Agent 消耗排行" items={breakdown?.agents} color="#e8a450" />
-      <EntityTable title="🎯 模型消耗统计" items={modelItems} color="#b47cd8" />
-      <EntityTable title="📈 命中率统计（成功次数/总调用）" items={hitItems} color="#5dade2" />
-      <EntityTable title="📁 项目消耗排行" items={breakdown?.projects} color="#e05555" />
-
-      <div style={{ background: 'var(--bg-card)', borderRadius: 8, padding: 16, border: '1px solid var(--border)' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-          <h3 style={{ fontSize: 14, fontWeight: 600, margin: 0 }}>📜 最近会话审计日志（{sessions.length} 条）</h3>
-          <select
-            value={statusFilter}
-            onChange={function(e: React.ChangeEvent<HTMLSelectElement>) { setStatusFilter(e.target.value); }}
-            style={{
-              padding: '4px 8px', fontSize: 11, borderRadius: 4,
-              border: '1px solid var(--border)', background: 'var(--bg-input)',
-              color: 'var(--text)', cursor: 'pointer',
-            }}
-          >
-            <option value="all">全部状态</option>
-            <option value="success">✅ 成功</option>
-            <option value="error">❌ 失败</option>
-          </select>
-        </div>
-        <div style={{ overflowX: 'auto' }}>
-          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 11 }}>
-            <thead><tr style={{ borderBottom: '1px solid var(--border)' }}>
-              <th style={th}>时间</th><th style={th}>模型</th><th style={th}>实体</th><th style={th}>工具</th><th style={{ ...th, textAlign: 'right' }}>Token</th><th style={{ ...th, textAlign: 'right' }}>耗时(ms)</th><th style={th}>状态</th>
-            </tr></thead>
-            <tbody>
-              {sessions.length === 0 && <tr><td colSpan={7} style={{ padding: 30, textAlign: 'center', color: 'var(--text-dim)' }}>暂无会话</td></tr>}
-              {sessions.map(function(s, i) {
-                return (
-                  <tr key={i} style={{ borderBottom: '1px solid var(--border)' }}>
-                    <td style={td}>{s.timestamp ? s.timestamp.slice(11, 19) : '-'}</td>
-                    <td style={{ ...td, fontFamily: 'var(--font-mono)' }}>{s.model_name}</td>
-                    <td style={td}>{s.entity_type}</td>
-                    <td style={{ ...td, maxWidth: 120, overflow: 'hidden', textOverflow: 'ellipsis' }}>{nameMap(s.tool_name || '-')}</td>
-                    <td style={{ ...td, fontFamily: 'var(--font-mono)', textAlign: 'right' }}>{s.total_tokens ? s.total_tokens.toLocaleString() : '0'}</td>
-                    <td style={{ ...td, fontFamily: 'var(--font-mono)', textAlign: 'right', color: s.duration_ms > 5000 ? 'var(--red)' : 'var(--text)' }}>{s.duration_ms || 0}ms</td>
-                    <td style={td}><span style={{ padding: '2px 6px', borderRadius: 2, fontSize: 9, background: s.status === 'success' ? 'var(--green-bg)' : 'var(--red-bg)', color: s.status === 'success' ? 'var(--green)' : 'var(--red)' }}>{s.status === 'success' ? 'OK' : 'ERR'}</span></td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      {/* 排行榜 */}
-      <div style={{ marginTop: 8 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
-          <h2 style={{ fontSize: 16, fontWeight: 600, margin: 0 }}>🔥 消耗排行榜（24h）</h2>
-          <div style={{ display: 'flex', gap: 2, background: 'var(--bg-input)', borderRadius: 4, padding: 2 }}>
-            {['agent','tool','project'].map(d => (
-              <button key={d} onClick={() => setRankDim(d)} style={{
-                padding: '3px 10px', fontSize: 11, border: 'none', borderRadius: 3, cursor: 'pointer',
-                background: rankDim === d ? 'var(--color-primary)' : 'transparent',
-                color: rankDim === d ? '#fff' : 'var(--text-secondary)',
-              }}>{d === 'agent' ? '🤖 Agent' : d === 'tool' ? '🔧 工具' : '📁 项目'}</button>
-            ))}
-          </div>
-        </div>
-        <div style={{ background: 'var(--bg-card)', borderRadius: 8, border: '1px solid var(--border)', overflow: 'hidden' }}>
-          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
-            <thead><tr style={{ borderBottom: '1px solid var(--border)', background: 'var(--bg-input)' }}>
-              <th style={{ ...th, width: 40, textAlign: 'center' }}>#</th>
-              <th style={th}>名称</th>
-              <th style={{ ...th, textAlign: 'right' }}>Token</th>
-              <th style={{ ...th, textAlign: 'right' }}>调用次数</th>
-            </tr></thead>
-            <tbody>
-              {rankings.map((item, i) => (
-                <tr key={i} style={{ borderBottom: '1px solid var(--border)' }}>
-                  <td style={{ ...td, textAlign: 'center', fontWeight: 600, color: i < 3 ? '#f59e0b' : 'var(--text-dim)' }}>{i + 1}</td>
-                  <td style={{ ...td, fontFamily: 'var(--font-mono)' }}>{item.name}</td>
-                  <td style={{ ...td, fontFamily: 'var(--font-mono)', textAlign: 'right', color: '#5cb878' }}>{item.tokens?.toLocaleString()}</td>
-                  <td style={{ ...td, textAlign: 'right' }}>{item.calls}</td>
-                </tr>
-              ))}
-              {rankings.length === 0 && <tr><td colSpan={4} style={{ padding: 20, textAlign: 'center', color: 'var(--text-dim)' }}>暂无排行数据</td></tr>}
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </div>
-  );
-}

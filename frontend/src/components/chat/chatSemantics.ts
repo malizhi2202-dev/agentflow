@@ -48,7 +48,7 @@ export function runStateOf(status?: string | null): RunState {
 }
 
 export const RUN_STATE_LABEL: Record<RunState, string> = {
-  queued: '等待上线',
+  queued: '等待执行',
   running: '运行中',
   done: '已完成',
   // 沿用旧实现的口径（原 ChatWindow 失败徽标文案就是「发送失败」），既有回归用例打的是这个字符串；

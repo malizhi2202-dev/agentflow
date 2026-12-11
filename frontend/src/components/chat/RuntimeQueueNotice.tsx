@@ -31,7 +31,7 @@ export default function RuntimeQueueNotice({
         <span className="chip">{offline ? reachability.label : '有消息在排队'}</span>
         {queuedCount > 0 && <span className="chip mono">排队 {queuedCount} 条</span>}
       </div>
-      <p className="page-note">{offline ? QUEUED_NOTE : '已有消息等待原运行时恢复。'}</p>
+      <p className="page-note">{offline ? QUEUED_NOTE : '消息已排队，等待执行。'}</p>
     </div>
   );
 }

@@ -88,7 +88,7 @@ def _update_user_fields(user_id: str, **fields) -> dict | None:
 # ── 公开接口（登录页用）──────────────────────────────────
 
 @router.get("/api/auth/list")
-async def list_users_public(request: Request):
+def list_users_public(request: Request):
     """返回活跃用户列表（仅 id + name + role），供登录页使用。
 
     P0-1 AC-2.5：非 localhost 模式默认关闭——登录页改为手输 user_id，
@@ -106,7 +106,7 @@ async def list_users_public(request: Request):
 
 
 @router.get("/api/auth/me")
-async def me(request: Request):
+def me(request: Request):
     """返回当前登录用户信息（含有效权限 + must_change 标记）。"""
     user = get_current_user(request)
     perm_info = get_user_permissions(user)
@@ -316,7 +316,7 @@ def open_mika_onboarding(request: Request, payload: dict, db: Session = Depends(
 
 
 @router.patch("/api/auth/me")
-async def update_me(request: Request, payload: dict):
+def update_me(request: Request, payload: dict):
     """Update only the authenticated user's editable profile preferences."""
     user = get_current_user(request)
     fields: dict = {}
@@ -359,7 +359,7 @@ async def update_me(request: Request, payload: dict):
 # ── 登录 / 登出 / 会话 ────────────────────────────────────
 
 @router.post("/api/auth/login")
-async def login(request: Request, response: Response, payload: dict):
+def login(request: Request, response: Response, payload: dict):
     """口令登录 → 服务端会话（cookie）。"""
     user_id = (payload.get("user_id") or "").strip()
     password = payload.get("password") or ""
@@ -405,7 +405,7 @@ async def login(request: Request, response: Response, payload: dict):
 
 
 @router.post("/api/auth/logout")
-async def logout(request: Request, response: Response):
+def logout(request: Request, response: Response):
     """吊销当前会话并清 cookie。"""
     user = get_current_user(request)
     session_info = getattr(request.state, "session", None) or {}
@@ -417,7 +417,7 @@ async def logout(request: Request, response: Response):
 
 
 @router.post("/api/auth/refresh")
-async def refresh_session(request: Request, response: Response):
+def refresh_session(request: Request, response: Response):
     """Renew a live interactive cookie session without exposing it in JSON."""
     user = get_current_user(request)
     if getattr(request.state, "auth_source", None) != "session":
@@ -438,7 +438,7 @@ async def refresh_session(request: Request, response: Response):
 
 
 @router.get("/api/auth/sessions")
-async def my_sessions(request: Request):
+def my_sessions(request: Request):
     """我的活跃会话（可列可撤）。"""
     user = get_current_user(request)
     current = (getattr(request.state, "session", None) or {}).get("id")
@@ -449,7 +449,7 @@ async def my_sessions(request: Request):
 
 
 @router.delete("/api/auth/sessions/{session_id}")
-async def revoke_my_session(session_id: int, request: Request):
+def revoke_my_session(session_id: int, request: Request):
     user = get_current_user(request)
     rows = {r["id"] for r in session_service.list_sessions(user["id"])}
     # 越权与会话不存在统一 404（不能用状态码探测别人的会话 id）
@@ -462,7 +462,7 @@ async def revoke_my_session(session_id: int, request: Request):
 
 
 @router.post("/api/auth/password")
-async def change_password(request: Request, response: Response, payload: dict):
+def change_password(request: Request, response: Response, payload: dict):
     """自助改密（首登强制改密走这里）：改完即旋转会话。"""
     user = get_current_user(request)
     old_password = payload.get("old_password") or ""
@@ -496,7 +496,7 @@ async def change_password(request: Request, response: Response, payload: dict):
 # ── PAT 令牌（脚本/Agent 用）──────────────────────────────
 
 @router.post("/api/auth/cli-grants")
-async def issue_cli_grant(request: Request, response: Response, payload: dict):
+def issue_cli_grant(request: Request, response: Response, payload: dict):
     """Explicit browser approval produces a short, one-use code for the CLI callback."""
     user = get_current_user(request)
     if getattr(request.state, "auth_source", None) != "session":
@@ -519,7 +519,7 @@ async def issue_cli_grant(request: Request, response: Response, payload: dict):
 
 
 @router.post("/api/auth/cli-grants/redeem")
-async def redeem_cli_grant(request: Request, response: Response, payload: dict):
+def redeem_cli_grant(request: Request, response: Response, payload: dict):
     """Redeem once; PAT and consumed marker commit in the same MySQL transaction."""
     db = database.SessionLocal()
     try:
@@ -536,14 +536,14 @@ async def redeem_cli_grant(request: Request, response: Response, payload: dict):
 
 
 @router.get("/api/auth/tokens")
-async def list_tokens(request: Request):
+def list_tokens(request: Request):
     user = get_current_user(request)
     rows = session_service.list_pats(user["id"])
     return {"tokens": rows, "total": len(rows)}
 
 
 @router.post("/api/auth/tokens/current/renew")
-async def renew_current_token(request: Request):
+def renew_current_token(request: Request):
     """Renew only the live PAT that authenticated this request."""
     user = get_current_user(request)
     if getattr(request.state, "auth_source", None) != "pat":
@@ -565,7 +565,7 @@ async def renew_current_token(request: Request):
 
 
 @router.post("/api/auth/tokens")
-async def create_token(request: Request, payload: dict):
+def create_token(request: Request, payload: dict):
     user = get_current_user(request)
     name = (payload.get("name") or "").strip()
     scopes = payload.get("scopes")
@@ -589,7 +589,7 @@ async def create_token(request: Request, payload: dict):
 
 
 @router.delete("/api/auth/tokens/{token_id}")
-async def revoke_token(token_id: int, request: Request):
+def revoke_token(token_id: int, request: Request):
     user = get_current_user(request)
     if not session_service.revoke_pat(user["id"], token_id):
         raise HTTPException(status_code=404, detail="令牌不存在")
@@ -600,7 +600,7 @@ async def revoke_token(token_id: int, request: Request):
 # ── 部署生效值（p16 部署安全卡只读呈现）────────────────────
 
 @router.get("/api/auth/deploy-info")
-async def deploy_info(request: Request):
+def deploy_info(request: Request):
     user = get_current_user(request)
     if not has_permission(user, "user:manage"):
         raise HTTPException(status_code=403, detail="需要权限: user:manage")
@@ -610,7 +610,7 @@ async def deploy_info(request: Request):
 # ── 用户管理 ──────────────────────────────────────────────
 
 @router.get("/api/auth/users")
-async def list_users(request: Request):
+def list_users(request: Request):
     """用户列表（admin 专属）。"""
     user = get_current_user(request)
     if not has_permission(user, "user:manage"):
@@ -620,7 +620,7 @@ async def list_users(request: Request):
 
 
 @router.post("/api/auth/users")
-async def create_user(request: Request, payload: dict):
+def create_user(request: Request, payload: dict):
     """创建用户（admin 专属）+ 审计。"""
     current = get_current_user(request)
     if not has_permission(current, "user:manage"):
@@ -674,7 +674,7 @@ async def create_user(request: Request, payload: dict):
 
 
 @router.put("/api/auth/users/{user_id}")
-async def update_user(user_id: str, request: Request, response: Response, payload: dict):
+def update_user(user_id: str, request: Request, response: Response, payload: dict):
     """更新用户（admin 专属）+ 审计；权限/口令变更必须旋转会话。"""
     current = get_current_user(request)
     if not has_permission(current, "user:manage"):
@@ -769,7 +769,7 @@ async def update_user(user_id: str, request: Request, response: Response, payloa
 
 
 @router.delete("/api/auth/users/{user_id}")
-async def delete_user(user_id: str, request: Request):
+def delete_user(user_id: str, request: Request):
     """删除用户（admin 专属）+ 审计。"""
     current = get_current_user(request)
     if not has_permission(current, "user:manage"):
@@ -802,7 +802,7 @@ async def delete_user(user_id: str, request: Request):
 
 
 @router.get("/api/auth/users/{user_id}/projects")
-async def get_user_projects(user_id: str, request: Request):
+def get_user_projects(user_id: str, request: Request):
     """获取用户可见的项目列表。"""
     current = get_current_user(request)
     if not has_permission(current, "user:manage"):
@@ -823,7 +823,7 @@ async def get_user_projects(user_id: str, request: Request):
 
 
 @router.get("/api/auth/users/{user_id}/permissions")
-async def get_user_permissions_detail(user_id: str, request: Request):
+def get_user_permissions_detail(user_id: str, request: Request):
     """获取用户的完整权限信息（admin 专属）。"""
     current = get_current_user(request)
     if not has_permission(current, "user:manage"):
@@ -839,7 +839,7 @@ async def get_user_permissions_detail(user_id: str, request: Request):
 # ── 权限定义（公开，前端渲染用）──────────────────────────
 
 @router.get("/api/auth/permissions")
-async def list_permission_defs():
+def list_permission_defs():
     """返回权限定义表（公开）。"""
     return {
         "permissions": PERMISSION_DEFS,

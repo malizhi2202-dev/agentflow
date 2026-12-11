@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { RuntimeRegistryRow } from '../../stores/runtimes';
 import '../../styles/runtime-local-skills.css';
 
@@ -7,7 +7,7 @@ type LocalSkill = {
   provider: string; file_count: number;
 };
 type RequestState = {
-  id: string; status: 'pending' | 'running' | 'completed' | 'failed' | 'timeout' | 'conflict';
+  id: string; status: 'never_scanned' | 'pending' | 'running' | 'completed' | 'failed' | 'timeout' | 'conflict';
   skills?: LocalSkill[]; supported?: boolean; error?: string; tool_id?: number;
   existing_tool_id?: number;
 };
@@ -41,6 +41,31 @@ export default function RuntimeLocalSkillsPanel({ runtime, onClose }: {
     }
     return current;
   }
+
+  useEffect(() => {
+    const task = ++generation.current;
+    let active = true;
+    const base = `/api/runtimes/${runtime.id}/local-skills`;
+    void (async () => {
+      try {
+        let result = await readJson(await fetch(base)) as RequestState;
+        if (result.status === 'pending' || result.status === 'running') {
+          if (active && task === generation.current) setScanState('loading');
+          result = await poll(base, result);
+        }
+        if (!active || task !== generation.current) return;
+        if (result.status === 'never_scanned') { setScanState('idle'); return; }
+        if (result.status !== 'completed') throw new Error(result.error || '本机技能扫描失败');
+        setSkills(Array.isArray(result.skills) ? result.skills : []);
+        setScanState(result.supported ? 'ready' : 'unsupported');
+      } catch (cause) {
+        if (active && task === generation.current) {
+          setScanState('failed'); setError(cause instanceof Error ? cause.message : '读取技能目录失败');
+        }
+      }
+    })();
+    return () => { active = false; };
+  }, [runtime.id]);
 
   async function discover() {
     const task = ++generation.current;
@@ -95,12 +120,13 @@ export default function RuntimeLocalSkillsPanel({ runtime, onClose }: {
         <div style={{ flex: 1 }} />
         <button type="button" className="btn btn-ghost btn-sm" onClick={onClose}>关闭</button>
       </header>
-      <p className="text-muted">扫描只读取技能清单；选择导入后，技能文件会复制到你的私有技能库。不会把运行时凭据上传。</p>
+      <p className="text-muted">本机执行器首次接入后扫描，并每 15 分钟刷新目录；不会自动导入或授予执行权限。扫描只读取技能清单；选择导入后，技能文件会复制到你的私有技能库。不会把运行时凭据上传。</p>
       <div className="toolbar">
         <button type="button" className="btn btn-primary btn-sm" disabled={scanState === 'loading'}
           onClick={() => void discover()}>{scanState === 'loading' ? '正在扫描…' : '扫描本机技能'}</button>
         {scanState === 'ready' && <span>{skills.length} 个技能</span>}
       </div>
+      {scanState === 'idle' && <p role="status">尚未扫描，等待本机执行器上报或手动扫描。</p>}
       {error && <p role="status" aria-live="polite" className="runtime-local-skills-message">{error}</p>}
       {scanState === 'unsupported' && <p role="status">此运行时暂不支持本机技能扫描。</p>}
       {scanState === 'ready' && skills.length === 0 && <p>此运行时没有发现可导入的技能。</p>}

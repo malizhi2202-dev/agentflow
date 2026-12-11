@@ -54,6 +54,11 @@ class GroupHandoffTests(AuthHarness, unittest.TestCase):
             self.assertTrue(consume_one_queued_group(self.Session))
 
     def test_agent_help_creates_child_then_answer_resumes_root_caller(self):
+        from services.observability import chat_context, record_call
+        context=chat_context(self.Session,run_id=self.parent_id)
+        root=record_call(self.db,context=context,source_key=f'chat-run-v2:{self.parent_id}:attempt:0:agent',
+            kind='agent',name='parent',status='success',duration_ms=1)
+        self.db.commit()
         action = json.dumps({'agentflow_action': 'request_agent_help', 'action_id': 'help-1',
             'target_agent_id': 93, 'question': 'Check the risks'}, separators=(',', ':'))
         self._consume(action)
@@ -66,11 +71,18 @@ class GroupHandoffTests(AuthHarness, unittest.TestCase):
         self.assertEqual(child.caller_user_id, 'bob')
         self.assertEqual(child.agent_id, 93)
         self.assertEqual(child.status, 'queued')
+        from models.orchestration import TraceSpan
+        self.assertIsNotNone(child.trace_context_json)
+        dispatch = self.db.get(TraceSpan, child.trace_context_json['parent_span_id'])
+        self.assertEqual(dispatch.span_type, 'dispatch')
+        self.assertEqual(dispatch.name, 'agent_help')
         self.assertEqual(self.db.get(ChatRun, self.parent_id).status, 'waiting_help')
         self.db.rollback()
         self._consume('Risks are low')
         self.db.expire_all()
         self.assertEqual(self.db.get(ChatRun, self.parent_id).status, 'queued')
+        returned=self.db.query(TraceSpan).filter_by(source_key=f'handoff:{handoff.id}:return').one()
+        self.assertEqual(json.loads(returned.links_json),[{'trace_id':context.trace_id,'span_id':root['span_id']}])
         child_answer = self.db.get(Message, self.db.get(ChatRun, handoff.child_run_id).agent_message_id)
         self.assertEqual(child_answer.reply_to_message_id, handoff.question_message_id)
         from services.group_openai_responses import _snapshot

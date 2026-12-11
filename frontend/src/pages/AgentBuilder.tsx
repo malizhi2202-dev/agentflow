@@ -62,38 +62,95 @@ export default function AgentBuilder({ onSelect }: Props) {
         </div>
       ) : (
         <>
-          <div className="resource-list agent-resource-list">
+          <div className="agent-card-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(290px, 1fr))', gap: 12 }}>
             {pagination.items.map((agent) => {
               const capabilities = agent.model_config_json?.capabilities || [];
               const memories = loadedMemories[agent.id] || [];
+              const abbr = (agent.name || 'AG').trim().slice(0, 2);
               return (
-                <div key={agent.id}>
-                  <div className="resource-row agent-resource-row">
-                    <div className="resource-row-main">
-                      <div className="agent-name-line">
-                        <Bot size={16} aria-hidden="true" />
-                        <button type="button" className="resource-row-title-button" onClick={() => onSelect?.(agent)}>{agent.name}</button>
-                        <span className={`chip ${statusTone(agent.status)}`}>{statusLabel(agent.status)}</span>
+                <article
+                  key={agent.id}
+                  className="card card-pad"
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => onSelect?.(agent)}
+                  onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelect?.(agent); } }}
+                  style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: 16, cursor: 'pointer' }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+                      <span
+                        aria-hidden="true"
+                        style={{
+                          width: 36, height: 36, borderRadius: 10, flexShrink: 0, position: 'relative',
+                          background: 'var(--ai-soft)', color: 'var(--ai-accent)', border: '1px solid var(--ai-border)',
+                          display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: 13, fontWeight: 600,
+                        }}
+                      >
+                        {abbr}
+                        <span style={{
+                          position: 'absolute', right: -2, bottom: -2, width: 8, height: 8, borderRadius: '50%',
+                          background: agent.status === 'error' ? 'var(--danger)' : 'var(--success)', border: '1.5px solid #ffffff',
+                        }} />
+                      </span>
+                      <div style={{ minWidth: 0 }}>
+                        <button
+                          type="button"
+                          className="resource-row-title-button line-clamp-1"
+                          style={{ background: 'transparent', border: 'none', padding: 0, fontWeight: 600, fontSize: 14, color: 'var(--text-primary)', cursor: 'pointer', textAlign: 'left' }}
+                          onClick={(e) => { e.stopPropagation(); onSelect?.(agent); }}
+                        >
+                          {agent.name}
+                        </button>
+                        <div className="mono line-clamp-1" style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+                          {agent.model_name || '使用运行时默认模型'}
+                        </div>
                       </div>
-                      {capabilities.length > 0 && <div className="resource-row-detail">{capabilities.slice(0, 4).join(' · ')}{capabilities.length > 4 ? ` · +${capabilities.length - 4}` : ''}</div>}
                     </div>
-                    <div className="resource-row-secondary agent-resource-runtime">
-                      <span>{agent.runtime || '未配置运行时'}</span>
-                      <span className="resource-row-detail">{agent.model_name || '使用运行时默认模型'}</span>
+                    <span className={`chip ${statusTone(agent.status)}`}>{statusLabel(agent.status)}</span>
+                  </div>
+
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                    <span className="chip ai">{agent.runtime || '未配置运行时'}</span>
+                    <span className="chip">{agent.project_count ?? 0} 个项目</span>
+                    <span className="chip mono">已用 {agent.total_tokens_used?.toLocaleString() || 0} tokens</span>
+                  </div>
+
+                  {capabilities.length > 0 && (
+                    <div className="line-clamp-1" style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+                      {capabilities.slice(0, 4).join(' · ')}{capabilities.length > 4 ? ` · +${capabilities.length - 4}` : ''}
                     </div>
-                    <div className="resource-row-secondary agent-resource-usage">
-                      <span>{agent.project_count} 个项目</span>
-                      <span className="resource-row-detail">已用 {agent.total_tokens_used?.toLocaleString() || 0} tokens</span>
+                  )}
+
+                  {memories.length > 0 && (
+                    <div className="agent-memory-preview" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                      <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>最近记忆</span>
+                      {memories.slice(0, 3).map((memory: any, index: number) => <span className="chip" key={`${memory.key}-${index}`}>{memory.key}</span>)}
                     </div>
-                    <div className="resource-row-actions">
+                  )}
+
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, paddingTop: 8, marginTop: 'auto', borderTop: '1px solid var(--border-subtle)' }}>
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      style={{ color: 'var(--accent)', padding: '0 4px' }}
+                      onClick={(e) => { e.stopPropagation(); onSelect?.(agent); }}
+                    >
+                      6 栏详情 →
+                    </button>
+                    <div
+                      className="resource-row-actions"
+                      style={{ display: 'flex', gap: 4, alignItems: 'center' }}
+                      onClick={(e) => e.stopPropagation()}
+                      onKeyDown={(e) => e.stopPropagation()}
+                    >
                       {capabilities.length > 0 && <button type="button" className="btn btn-ghost btn-sm" onClick={() => loadMemories(agent.id)} disabled={memoryLoading[agent.id]} title="加载近 7 天记忆"><Brain size={14} />{memoryLoading[agent.id] ? '读取中' : memories.length ? `${memories.length} 条记忆` : '记忆'}</button>}
-                      {agent.status === 'standby' && <button type="button" className="btn btn-ghost btn-sm" aria-label={`运行 ${agent.name}`} title="运行" onClick={() => runAgent(agent.id)}><Play size={14} /></button>}
-                      {agent.status === 'running' && <button type="button" className="btn btn-ghost btn-sm" aria-label={`停止 ${agent.name}`} title="停止" onClick={() => stopAgent(agent.id)}><Square size={14} /></button>}
-                      {agent.status !== 'running' && <button type="button" className="btn btn-ghost btn-sm danger-action" aria-label={`删除 ${agent.name}`} title="删除" onClick={() => { setDeleteError(''); setDeleteId(agent.id); }}><Trash2 size={14} /></button>}
+                      {agent.status === 'standby' && <button type="button" className="btn btn-soft btn-sm" aria-label={`运行 ${agent.name}`} title="运行" onClick={() => runAgent(agent.id)}><Play size={13} /> 运行</button>}
+                      {agent.status === 'running' && <button type="button" className="btn btn-ghost btn-sm" aria-label={`停止 ${agent.name}`} title="停止" onClick={() => stopAgent(agent.id)}><Square size={13} /> 停止</button>}
+                      {agent.status !== 'running' && <button type="button" className="btn btn-danger-soft btn-sm danger-action" aria-label={`删除 ${agent.name}`} title="删除" onClick={() => { setDeleteError(''); setDeleteId(agent.id); }}><Trash2 size={13} /></button>}
                     </div>
                   </div>
-                  {memories.length > 0 && <div className="agent-memory-preview"><span>最近记忆</span>{memories.slice(0, 3).map((memory: any, index: number) => <span className="chip" key={`${memory.key}-${index}`}>{memory.key}</span>)}</div>}
-                </div>
+                </article>
               );
             })}
           </div>

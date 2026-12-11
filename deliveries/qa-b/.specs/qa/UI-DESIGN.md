@@ -1,0 +1,1 @@
+# UI: labelled question textarea, submit button, loading state, disabled duplicate submit, role names and analysis, final answer, real errors and retry. Responsive, keyboard accessible and readable. Same-origin /api via Vite proxy. No mock answers.

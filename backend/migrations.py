@@ -4787,6 +4787,271 @@ def _down_m210_sync_server_and_shared_runtimes(conn, dialect):
     drop_column_if_exists(conn, dialect, "runtime_registry", "host_kind")
 
 
+def m211_decision_orchestrator_and_audit(conn, dialect):
+    _require_mysql(dialect)
+    add_column_if_missing(conn, dialect, "decision_models", "purpose", "TEXT NULL")
+    add_column_if_missing(conn, dialect, "decision_models", "scene_tags", "JSON NULL")
+    add_column_if_missing(conn, dialect, "decision_models", "auto_selectable", "TINYINT(1) NOT NULL DEFAULT 0")
+    create_table_if_missing(
+        conn, dialect, "decision_audit_logs",
+        "id INT AUTO_INCREMENT PRIMARY KEY, "
+        "owner_id VARCHAR(64) NOT NULL DEFAULT '', "
+        "model_id INT NULL, "
+        "model_name VARCHAR(128) NOT NULL DEFAULT '', "
+        "binding VARCHAR(32) NOT NULL DEFAULT 'route', "
+        "outcome VARCHAR(32) NOT NULL DEFAULT 'selected', "
+        "fallback_reason VARCHAR(160) NOT NULL DEFAULT '', "
+        "selected_id VARCHAR(64) NULL, "
+        "confidence DOUBLE NULL, "
+        "latency_ms INT NULL, "
+        "escalated TINYINT(1) NOT NULL DEFAULT 0, "
+        "candidate_count INT NOT NULL DEFAULT 0, "
+        "probabilities_json JSON NULL, "
+        "input_sha256 VARCHAR(64) NOT NULL DEFAULT '', "
+        "created_at DATETIME NOT NULL, "
+        "KEY ix_decision_audit_owner (owner_id), "
+        "KEY ix_decision_audit_binding (binding), "
+        "KEY ix_decision_audit_created (created_at)",
+    )
+
+
+def _down_m211_decision_orchestrator_and_audit(conn, dialect):
+    _require_mysql(dialect)
+    drop_table_if_exists(conn, dialect, "decision_audit_logs")
+    drop_column_if_exists(conn, dialect, "decision_models", "auto_selectable")
+    drop_column_if_exists(conn, dialect, "decision_models", "scene_tags")
+    drop_column_if_exists(conn, dialect, "decision_models", "purpose")
+
+
+def m212_finetune_three_source_recipe(conn, dialect):
+    _require_mysql(dialect)
+    add_column_if_missing(conn, dialect, "finetune_batches", "train_method", "VARCHAR(24) NOT NULL DEFAULT 'lora'")
+    add_column_if_missing(conn, dialect, "finetune_batches", "recipe_json", "JSON NULL")
+    add_column_if_missing(conn, dialect, "finetune_batches", "data_capabilities", "INT NOT NULL DEFAULT 0")
+    add_column_if_missing(conn, dialect, "finetune_batches", "data_knowledge", "INT NOT NULL DEFAULT 0")
+
+
+def _down_m212_finetune_three_source_recipe(conn, dialect):
+    _require_mysql(dialect)
+    drop_column_if_exists(conn, dialect, "finetune_batches", "data_knowledge")
+    drop_column_if_exists(conn, dialect, "finetune_batches", "data_capabilities")
+    drop_column_if_exists(conn, dialect, "finetune_batches", "recipe_json")
+    drop_column_if_exists(conn, dialect, "finetune_batches", "train_method")
+
+
+def m213_four_entity_acl_and_kb_decouple(conn, dialect):
+    _require_mysql(dialect)
+    add_column_if_missing(conn, dialect, "knowledge_sources", "workspace_id", "INT NULL")
+    add_column_if_missing(conn, dialect, "knowledge_sources", "project_id", "INT NULL")
+    if _table_exists(conn, dialect, "knowledge_sources") and "agent_id" in _columns(conn, dialect, "knowledge_sources"):
+        conn.cursor().execute("ALTER TABLE knowledge_sources MODIFY COLUMN agent_id INT NULL")
+    create_table_if_missing(
+        conn, dialect, "resource_acl_grants",
+        "id INT AUTO_INCREMENT PRIMARY KEY, "
+        "workspace_id INT NOT NULL DEFAULT 1, "
+        "resource_type VARCHAR(32) NOT NULL, "
+        "resource_id INT NOT NULL, "
+        "subject_type VARCHAR(16) NOT NULL, "
+        "subject_id VARCHAR(64) NOT NULL, "
+        "permission VARCHAR(16) NOT NULL DEFAULT 'read', "
+        "granted_by VARCHAR(64) NOT NULL, "
+        "created_at DATETIME NOT NULL, "
+        "UNIQUE KEY ux_resource_acl_grant_identity (workspace_id, resource_type, resource_id, subject_type, subject_id), "
+        "KEY ix_resource_acl_resource (workspace_id, resource_type, resource_id), "
+        "KEY ix_resource_acl_subject (workspace_id, subject_type, subject_id)",
+    )
+
+
+def _down_m213_four_entity_acl_and_kb_decouple(conn, dialect):
+    _require_mysql(dialect)
+    drop_table_if_exists(conn, dialect, "resource_acl_grants")
+    drop_column_if_exists(conn, dialect, "knowledge_sources", "project_id")
+    drop_column_if_exists(conn, dialect, "knowledge_sources", "workspace_id")
+
+
+def m214_task_pr_resolve_pins(conn, dialect):
+    _require_mysql(dialect)
+    add_column_if_missing(
+        conn, dialect, "work_item_comments", "resolved_at",
+        "DATETIME NULL",
+    )
+    add_column_if_missing(
+        conn, dialect, "work_item_comments", "resolved_by",
+        "VARCHAR(64) NULL",
+    )
+    create_table_if_missing(
+        conn, dialect, "work_item_pins",
+        "id INT AUTO_INCREMENT PRIMARY KEY, "
+        "workspace_id INT NOT NULL DEFAULT 1, "
+        "user_id VARCHAR(64) NOT NULL, "
+        "work_item_id INT NOT NULL, "
+        "created_at DATETIME NOT NULL, "
+        "UNIQUE KEY ux_work_item_pins_user_item (workspace_id, user_id, work_item_id), "
+        "KEY ix_work_item_pins_user_created (workspace_id, user_id, created_at), "
+        "CONSTRAINT fk_work_item_pins_item FOREIGN KEY (work_item_id) REFERENCES work_items(id) ON DELETE CASCADE",
+    )
+    create_table_if_missing(
+        conn, dialect, "work_item_pull_requests",
+        "id INT AUTO_INCREMENT PRIMARY KEY, "
+        "workspace_id INT NOT NULL DEFAULT 1, "
+        "work_item_id INT NOT NULL, "
+        "provider VARCHAR(32) NOT NULL DEFAULT 'github', "
+        "repo VARCHAR(160) NOT NULL DEFAULT '', "
+        "pr_number INT NULL, "
+        "title VARCHAR(255) NOT NULL, "
+        "url VARCHAR(512) NOT NULL, "
+        "branch VARCHAR(160) NOT NULL DEFAULT '', "
+        "state VARCHAR(24) NOT NULL DEFAULT 'open', "
+        "author VARCHAR(80) NOT NULL DEFAULT '', "
+        "created_by VARCHAR(64) NOT NULL DEFAULT '', "
+        "created_at DATETIME NOT NULL, "
+        "updated_at DATETIME NOT NULL, "
+        "KEY ix_work_item_prs_work_item_id (work_item_id), "
+        "KEY ix_work_item_prs_workspace_id (workspace_id), "
+        "CONSTRAINT fk_work_item_prs_item FOREIGN KEY (work_item_id) REFERENCES work_items(id) ON DELETE CASCADE",
+    )
+
+
+def _down_m214_task_pr_resolve_pins(conn, dialect):
+    _require_mysql(dialect)
+    drop_table_if_exists(conn, dialect, "work_item_pull_requests")
+    drop_table_if_exists(conn, dialect, "work_item_pins")
+    drop_column_if_exists(conn, dialect, "work_item_comments", "resolved_by")
+    drop_column_if_exists(conn, dialect, "work_item_comments", "resolved_at")
+
+
+def m215_requirement_specs(conn, dialect):
+    _require_mysql(dialect)
+    create_table_if_missing(
+        conn, dialect, "requirement_specs",
+        "id INT AUTO_INCREMENT PRIMARY KEY, "
+        "workspace_id INT NOT NULL, "
+        "project_id INT NULL, "
+        "team_id VARCHAR(64) NULL, "
+        "creator_id VARCHAR(64) NOT NULL, "
+        "title VARCHAR(255) NOT NULL, "
+        "raw_input TEXT NOT NULL, "
+        "summary TEXT NOT NULL, "
+        "subtasks_json TEXT NOT NULL, "
+        "status VARCHAR(24) NOT NULL DEFAULT 'draft', "
+        "root_work_item_id INT NULL, "
+        "dispatched_at DATETIME NULL, "
+        "created_at DATETIME NOT NULL, "
+        "updated_at DATETIME NOT NULL, "
+        "KEY ix_requirement_specs_workspace_created (workspace_id, created_at), "
+        "KEY ix_requirement_specs_project_id (project_id), "
+        "KEY ix_requirement_specs_creator_id (creator_id), "
+        "KEY ix_requirement_specs_status (status)",
+    )
+
+
+def _down_m215_requirement_specs(conn, dialect):
+    _require_mysql(dialect)
+    drop_table_if_exists(conn, dialect, "requirement_specs")
+
+
+def m216_l0_extraction_checkpoints(conn, dialect):
+    conn.cursor().execute("""CREATE TABLE IF NOT EXISTS l0_extraction_checkpoints (
+        conversation_id INTEGER NOT NULL PRIMARY KEY,
+        last_message_id INTEGER NOT NULL DEFAULT 0,
+        FOREIGN KEY (conversation_id) REFERENCES conversations(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB""")
+
+
+def m217_observability_context(conn, dialect):
+    """Expand telemetry with explicit business context; preserve legacy rows."""
+    _require_mysql(dialect)
+    add_column_if_missing(conn, dialect, "chat_runs", "trace_context_json", "JSON NULL")
+    add_column_if_missing(conn, dialect, "work_item_runs", "trace_context_json", "TEXT NULL")
+    common = {"workspace_id": "INTEGER NULL", "project_id": "INTEGER NULL",
+              "task_id": "INTEGER NULL", "run_id": "VARCHAR(80) NULL",
+              "conversation_id": "INTEGER NULL", "group_id": "INTEGER NULL",
+              "agent_id": "INTEGER NULL", "runtime_registry_id": "INTEGER NULL",
+              "source_key": "VARCHAR(191) COLLATE utf8mb4_bin NULL"}
+    extra = {
+        "session_metrics": {"event_kind": "VARCHAR(24) NOT NULL DEFAULT 'legacy'",
+            "trace_id": "VARCHAR(32) NULL", "span_id": "INTEGER NULL",
+            "usage_source": "VARCHAR(32) NULL", "cache_read_tokens": "BIGINT NULL",
+            "cache_write_tokens": "BIGINT NULL", "cost_usd_ticks": "BIGINT NULL"},
+        "trace_spans": {"context_fingerprint": "VARCHAR(64) NULL",
+            "started_at": "DATETIME NULL", "finished_at": "DATETIME NULL",
+            "error_code": "VARCHAR(64) NULL", "links_json": "TEXT NULL"},
+    }
+    for table, columns in extra.items():
+        if not _table_exists(conn, dialect, table):
+            continue
+        for name, ddl in {**common, **columns}.items():
+            add_column_if_missing(conn, dialect, table, name, ddl)
+        _create_unique_index_if_missing(conn, table, f"ux_{table}_source_key", ("source_key",))
+        for name in ("workspace_id", "project_id", "task_id", "run_id", "conversation_id", "agent_id"):
+            create_index_if_missing(conn, dialect, f"ix_{table}_{name}", table, name)
+    if _table_exists(conn, dialect, "session_metrics"):
+        for column in ("prompt_tokens", "completion_tokens", "total_tokens"):
+            conn.cursor().execute(f"ALTER TABLE session_metrics MODIFY COLUMN {column} BIGINT NULL")
+    if _table_exists(conn, dialect, "trace_spans"):
+        conn.cursor().execute("ALTER TABLE trace_spans MODIFY COLUMN tokens BIGINT NOT NULL")
+
+
+def m220_observability_attempt(conn, dialect):
+    add_column_if_missing(conn, dialect, "trace_spans", "attempt", "INT NOT NULL DEFAULT 0")
+
+
+def m221_observability_chat_attempt_base(conn, dialect):
+    # Initial deployment copied ChatRun's one-based attempts. All new producers
+    # now use the zero-based TraceContext convention, including task retries.
+    conn.cursor().execute("UPDATE trace_spans SET attempt=attempt-1 WHERE run_id LIKE 'chat:%' AND attempt>0 AND (source_key LIKE 'message:%%' OR source_key LIKE 'chat-run:%%') AND source_key LIKE CONCAT('%%:attempt:',attempt,':%%')")
+
+
+def m222_automatic_memory_offsets(conn, dialect):
+    add_column_if_missing(conn, dialect, "l0_extraction_checkpoints", "next_message_offset", "INT NOT NULL DEFAULT 0")
+
+
+def m223_automatic_memory_sources(conn, dialect):
+    from sqlalchemy.schema import CreateTable
+    from sqlalchemy.dialects import mysql
+    from models.memory_pipeline import MemoryRunCheckpoint
+    conn.cursor().execute(str(CreateTable(MemoryRunCheckpoint.__table__, if_not_exists=True).compile(dialect=mysql.dialect())))
+    for name, ddl in {'workspace_id':'INT NULL', 'project_id':'INT NULL', 'agent_id':'INT NULL',
+                      'source_context_json':'JSON NULL'}.items():
+        add_column_if_missing(conn, dialect, 'memories', name, ddl)
+    for name in ('workspace_id', 'project_id', 'agent_id'):
+        create_index_if_missing(conn, dialect, f'ix_memories_{name}', 'memories', name)
+
+
+def m224_memory_lineage(conn, dialect):
+    from sqlalchemy.schema import CreateTable
+    from sqlalchemy.dialects import mysql
+    from models.memory_pipeline import MemoryLineage, MaterializationCursor
+    for model in (MemoryLineage, MaterializationCursor):
+        conn.cursor().execute(str(CreateTable(model.__table__, if_not_exists=True).compile(dialect=mysql.dialect())))
+    add_column_if_missing(conn, dialect, 'memories', 'derivation_key', 'VARCHAR(64) NULL')
+    _create_unique_index_if_missing(conn, 'memories', 'ux_memories_derivation_key', ('derivation_key',))
+
+
+def m225_public_skill_drafts(conn, dialect):
+    from sqlalchemy.schema import CreateTable
+    from sqlalchemy.dialects import mysql
+    from models.skill_draft import SkillDraft
+    conn.cursor().execute(str(CreateTable(SkillDraft.__table__, if_not_exists=True).compile(dialect=mysql.dialect())))
+
+
+def m226_skill_draft_progress(conn, dialect):
+    add_column_if_missing(conn, dialect, 'skill_drafts', 'next_offset', 'INT NOT NULL DEFAULT 0')
+    add_column_if_missing(conn, dialect, 'skill_drafts', 'progress_json', 'JSON NULL')
+
+
+def m218_observability_model_source(conn, dialect):
+    add_column_if_missing(conn, dialect, "session_metrics", "model_source", "VARCHAR(16) NULL")
+    add_column_if_missing(conn, dialect, "work_item_runs", "usage_model_source", "VARCHAR(16) NULL")
+
+
+def m219_l0_retry_progress(conn, dialect):
+    _require_mysql(dialect)
+    add_column_if_missing(conn, dialect, "l0_extraction_checkpoints", "last_attempt_at", "DATETIME(6) NULL")
+    add_column_if_missing(conn, dialect, "l0_extraction_checkpoints", "next_attempt_at", "DATETIME(6) NULL")
+    add_column_if_missing(conn, dialect, "l0_extraction_checkpoints", "last_error_code", "VARCHAR(40) NULL")
+
+
 MIGRATIONS: list[Migration] = [
     ("001_agent_memories_domain_id", "agent_memories 增加 domain_id（域归属）", m001_agent_memories_domain_id),
     ("002_knowledge_sources_status_file_path", "knowledge_sources 增加 status/file_path", m002_knowledge_sources_status_file_path),
@@ -5003,6 +5268,22 @@ MIGRATIONS: list[Migration] = [
     ("208_group_run_handoffs", "Agent明确协作与真人回复持久交接", m208_group_run_handoffs),
     ("209_task_group_bindings", "任务级群共享与成员范围", m209_task_group_bindings),
     ("210_sync_server_and_shared_runtimes", "独立同步服务端共享运行时与接单控制", m210_sync_server_and_shared_runtimes),
+    ("211_decision_orchestrator_and_audit", "内置决策调度 Agent 用途元数据与审计表", m211_decision_orchestrator_and_audit),
+    ("212_finetune_three_source_recipe", "微调工厂三源配方与训练方式列", m212_finetune_three_source_recipe),
+    ("213_four_entity_acl_and_kb_decouple", "四主体权限授权表与工作区知识源解耦", m213_four_entity_acl_and_kb_decouple),
+    ("214_task_pr_resolve_pins", "任务置顶、评论解决状态与关联 PR 表", m214_task_pr_resolve_pins),
+    ("215_requirement_specs", "工作台需求解析规格持久化与派发表", m215_requirement_specs),
+    ("216_l0_extraction_checkpoints", "对话记忆抽取持久增量进度", m216_l0_extraction_checkpoints),
+    ("217_observability_context", "真实调用用量与业务链路上下文", m217_observability_context),
+    ("218_observability_model_source", "区分响应模型与运行时自报模型来源", m218_observability_model_source),
+    ("219_l0_retry_progress", "记忆抽取逐会话失败退避与公平尝试进度", m219_l0_retry_progress),
+    ("220_observability_attempt", "调用链持久化尝试序号", m220_observability_attempt),
+    ("221_observability_chat_attempt_base", "统一首次对话调用链尝试序号", m221_observability_chat_attempt_base),
+    ("222_automatic_memory_offsets", "超长对话自动记忆增量偏移", m222_automatic_memory_offsets),
+    ("223_automatic_memory_sources", "任务自动记忆与归属来源", m223_automatic_memory_sources),
+    ("224_memory_lineage", "分层记忆来源谱系与资料游标", m224_memory_lineage),
+    ("225_public_skill_drafts", "公共文档自动技能草稿", m225_public_skill_drafts),
+    ("226_skill_draft_progress", "公共长文档技能抽取分段进度", m226_skill_draft_progress),
 ]
 
 
@@ -5362,6 +5643,11 @@ DOWN: dict[str, Callable[[object, str], None]] = {
     "200_group_request_nodes": _down_200_group_request_nodes,
     "199_group_message_mention_all": _down_199_group_message_mention_all,
     "210_sync_server_and_shared_runtimes": _down_m210_sync_server_and_shared_runtimes,
+    "211_decision_orchestrator_and_audit": _down_m211_decision_orchestrator_and_audit,
+    "212_finetune_three_source_recipe": _down_m212_finetune_three_source_recipe,
+    "213_four_entity_acl_and_kb_decouple": _down_m213_four_entity_acl_and_kb_decouple,
+    "214_task_pr_resolve_pins": _down_m214_task_pr_resolve_pins,
+    "215_requirement_specs": _down_m215_requirement_specs,
     "198_group_access_grants": _down_198_group_access_grants,
     "197_group_message_identity": _down_197_group_message_identity,
     "196_plugin_installation_lifecycle": _down_m196_plugin_installation_lifecycle,

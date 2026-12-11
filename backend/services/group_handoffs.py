@@ -146,6 +146,8 @@ def apply_collaboration_action(db, conversation, run, scope, action):
         if not group_runtime_available(child.runtime_name, child.execution_scope_json.get('model')):
             raise HTTPException(409, '协作目标Agent没有可用的群聊模型连接')
         child.status = 'queued'
+    from services.observability_handoffs import link_handoff
+    link_handoff(db, conversation, run, handoff, child if kind == 'agent_help' else None)
     conversation.updated_at = utcnow()
     db.flush()
     record_chat_event(db, conversation.id, 'message.created', {
@@ -180,6 +182,8 @@ def complete_agent_help(db, conversation, child, answer_message):
         expires_at=parent.execution_scope_json['expires_at'])
     parent.scope_hash = scope_hash(parent.execution_scope_json)
     parent.status = 'queued'
+    from services.observability_handoffs import link_handoff
+    link_handoff(db, conversation, parent, handoff, child, returning=True)
     event = record_chat_event(db, conversation.id, 'request.handoff.answered', {
         'request_id': request.id, 'handoff_id': handoff.id,
         'answer_message_id': answer_message.id, 'parent_run_id': parent.id})
@@ -272,6 +276,8 @@ def resume_member_reply(db, conversation, actor, reply_to_message_id, answer_mes
     parent.scope_hash = scope_hash(parent.execution_scope_json)
     parent.status = 'queued'
     from services.group_run_worker import _request_status
+    from services.observability_handoffs import link_handoff
+    link_handoff(db, conversation, parent, handoff, returning=True)
     _request_status(db, request.id)
     event = record_chat_event(db, conversation.id, 'request.handoff.answered', {
         'request_id': request.id, 'handoff_id': handoff.id,

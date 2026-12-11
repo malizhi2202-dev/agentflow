@@ -67,9 +67,9 @@ export default function Isolation() {
       <div className="panel">
         <div className="toolbar" style={{ marginBottom: 8 }}>
           <span className="section-title">当前默认档</span>
-          <span className="chip info mono">{c ? (TIER_LABEL[c.defaults.tier] || c.defaults.tier) : '—'}</span>
-          {c && <span className="chip mono">TTL {c.defaults.ttl_seconds}s</span>}
-          {c && <span className="chip mono">egress {c.defaults.egress_allowlist.length} 条</span>}
+          <span className="chip info mono">{c?.defaults?.tier ? (TIER_LABEL[c.defaults.tier] || c.defaults.tier) : '—'}</span>
+          {c?.defaults && <span className="chip mono">TTL {c.defaults.ttl_seconds ?? 0}s</span>}
+          {c?.defaults && <span className="chip mono">egress {c.defaults.egress_allowlist?.length ?? 0} 条</span>}
           <span className="grow" />
           <button className="btn btn-ghost btn-sm" onClick={load} disabled={loading}>
             <RefreshCw size={13} /> 重探契约

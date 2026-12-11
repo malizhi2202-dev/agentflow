@@ -1,6 +1,6 @@
 /** 对话中心：会话列表与消息窗口。 */
 import { useEffect, useRef, useState } from 'react';
-import { MessageSquare, Plus, Bot, Pin, Users } from 'lucide-react';
+import { MessageSquare, Plus, Bot, Pin } from 'lucide-react';
 import ChatWindow from '../components/ChatWindow';
 import ConversationList from '../components/chat/ConversationList';
 import GroupChat from '../components/chat/GroupChat';
@@ -51,6 +51,7 @@ export default function ConversationCenter({ initialConversationId, onInitialCon
   const [appForeground, setAppForeground] = useState(() => document.visibilityState !== 'hidden');
   const [queueRefresh, setQueueRefresh] = useState(0);
   const [showGroupCreate, setShowGroupCreate] = useState(false);
+  const [chatScopeFilter, setChatScopeFilter] = useState<'all' | 'direct' | 'group'>('all');
   const [groupTitle, setGroupTitle] = useState('');
   const [groupCreateBusy, setGroupCreateBusy] = useState(false);
   const [groupCreateError, setGroupCreateError] = useState<string | null>(null);
@@ -223,33 +224,47 @@ export default function ConversationCenter({ initialConversationId, onInitialCon
       !currentGroup && (showGroupCreate || (!currentConversationId && !currentAgentId)) ? ' group-browsing' : ''}`}>
       {/* 消息列表独立滚动，输入区固定在窗口底部。 */}
       <div className="conversation-layout">
-        {/* ── 左栏：会话列表 ───────────────────────────────── */}
+        {/* ── 左栏：会话与协作群（对齐冻结原型 .chat-list-col） ── */}
         <aside
           aria-label="会话列表"
           className="panel conversation-sidebar"
           style={{ padding: 0 }}
         >
-          <div className="toolbar" style={{ padding: '10px 12px', borderBottom: '1px solid var(--border)' }}>
-            <span className="section-title" style={{ fontSize: 13, color: 'var(--text)' }}>💬 对话中心</span>
-            <span className="chip">{currentGroup ? '群成员可见' : PRIVACY_CHIP}</span>
-            <span className="grow" />
-            <button
-              type="button"
-              className="btn btn-primary btn-sm"
-              onClick={() => setShowAgentPicker((v) => !v)}
-              aria-expanded={showAgentPicker}
-            >
-              <Plus size={13} /> 新对话
-            </button>
+          <div style={{ padding: '10px 12px', borderBottom: '1px solid var(--border-subtle)', display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+              <span className="pill pill-neutral" style={{ fontSize: 10.5, padding: '1px 7px' }}>{currentGroup ? '群成员可见' : PRIVACY_CHIP}</span>
+              <div style={{ display: 'flex', gap: 4, flexShrink: 0 }}>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => setShowAgentPicker((v) => !v)}
+                  aria-expanded={showAgentPicker}
+                  style={{ height: 26, minHeight: 26, padding: '0 8px', fontSize: 11.5 }}
+                >
+                  <Plus size={12} /> 新对话
+                </button>
+                <button type="button" className="btn btn-sm btn-primary" ref={createGroupButton}
+                  aria-expanded={showGroupCreate} onClick={() => setShowGroupCreate(value => !value)}
+                  style={{ height: 26, minHeight: 26, padding: '0 8px', fontSize: 11.5 }}>
+                  <Plus size={12} /> 建群
+                </button>
+              </div>
+            </div>
+            <div className="tabs" style={{ width: '100%' }}>
+              {([['all', '全部'], ['direct', '按 Agent'], ['group', '协作群']] as const).map(([k, label]) => (
+                <button
+                  key={k}
+                  type="button"
+                  className={`tab-btn${chatScopeFilter === k ? ' active' : ''}`}
+                  style={{ flex: 1, justifyContent: 'center', fontSize: 12 }}
+                  onClick={() => setChatScopeFilter(k)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
           </div>
 
-          <div className="group-list-heading">
-            <strong>协作群</strong>
-            <button type="button" className="btn btn-primary btn-sm" ref={createGroupButton}
-              aria-expanded={showGroupCreate} onClick={() => setShowGroupCreate(value => !value)}>
-              <Plus size={13} /> 创建群
-            </button>
-          </div>
           {showGroupCreate && <form className="group-create" onSubmit={async event => {
             event.preventDefault();
             if (groupCreateBusy || !groupTitle.trim()) return;
@@ -275,35 +290,17 @@ export default function ConversationCenter({ initialConversationId, onInitialCon
                 {groupCreateBusy ? '创建中…' : '确认创建'}</button>
             </div>
           </form>}
-          {groupsError && <div role="alert" className="group-error">{groupsError}
-            <button type="button" className="btn btn-ghost btn-sm" onClick={() => void loadGroups()}>重试群列表</button>
-          </div>}
-          {groupsLoading && visibleGroups.length === 0 && <p role="status" className="group-muted">正在加载群…</p>}
-          {!groupsLoading && !groupsError && visibleGroups.length === 0 && <p className="group-muted group-list">还没有加入协作群</p>}
-          <nav className="group-list" aria-label="协作群" hidden={visibleGroups.length === 0}>
-            {visibleGroups.map(group => <button type="button" key={group.id} className="group-list-item"
-              aria-label={group.title}
-              aria-current={group.id === currentGroupId ? 'true' : undefined} onClick={() => selectGroup(group.id)}>
-              <Users size={18} /><span>{group.title}</span>
-              {groupUnread[group.id]?.unread_count > 0 && <span className="group-unread-badge"
-                aria-label={`${groupUnread[group.id].unread_count} 条未读`}>{groupUnread[group.id].unread_count}</span>}
-            </button>)}
-          </nav>
-          <div className="group-list-heading"><strong>单独对话</strong></div>
 
           {showAgentPicker && (
-            <div style={{ padding: '8px 12px', borderBottom: '1px solid var(--border)' }}>
+            <div style={{ padding: '8px 12px', borderBottom: '1px solid var(--border-subtle)', background: 'var(--bg-surface)' }}>
               <input
                 value={agentSearch}
                 onChange={(e) => setAgentSearch(e.target.value)}
                 placeholder="搜索 Agent..."
                 aria-label="搜索 Agent"
-                style={{
-                  width: '100%', padding: '6px 10px', background: 'var(--bg-input)', color: 'var(--color-text)',
-                  border: '1px solid var(--border)', borderRadius: 4, fontSize: 11, boxSizing: 'border-box',
-                }}
+                style={{ width: '100%', height: 30, fontSize: 12, boxSizing: 'border-box' }}
               />
-              {pinError && <div role="alert" style={{ color: 'var(--color-danger)', fontSize: 11, padding: '4px 0' }}>{pinError}</div>}
+              {pinError && <div role="alert" style={{ color: 'var(--danger)', fontSize: 11, padding: '4px 0' }}>{pinError}</div>}
               <div style={{ maxHeight: 220, overflowY: 'auto', marginTop: 6 }}>
                 {pinnedAgents.length > 0 && <div role="group" aria-label="固定 Agent" style={{ marginBottom: 6 }}>
                   <div style={{ padding: '4px 8px', color: 'var(--text-muted)', fontSize: 10 }}>固定 Agent</div>
@@ -314,7 +311,7 @@ export default function ConversationCenter({ initialConversationId, onInitialCon
                   {unpinnedAgents.map(renderAgentOption)}
                 </div>}
                 {filteredAgents.length === 0 && (
-                  <div style={{ padding: 8, fontSize: 11, color: 'var(--text-dim)', textAlign: 'center' }}>
+                  <div style={{ padding: 8, fontSize: 11, color: 'var(--text-muted)', textAlign: 'center' }}>
                     没有匹配的 Agent
                   </div>
                 )}
@@ -322,50 +319,81 @@ export default function ConversationCenter({ initialConversationId, onInitialCon
             </div>
           )}
 
-          <details style={{ margin: '8px 10px' }}>
-            <summary style={{ cursor: 'pointer', color: 'var(--text-secondary)', fontSize: 12, padding: '5px 2px' }}>
-              工作区待处理运行
-            </summary>
-            <ChatPendingRuns scopeKey={conversationListScope} refreshKey={queueRefresh} />
-          </details>
+          <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '6px 8px' }}>
+            {chatScopeFilter !== 'group' && (
+              <>
+                <div className="app-nav-heading" style={{ padding: '6px 8px 4px' }}>单独对话</div>
+                <ConversationList
+                  key={conversationListScope}
+                  conversations={conversationPagination.items}
+                  agents={agents}
+                  currentConversationId={currentConversationId}
+                  onSelect={selectConversation}
+                  preferenceScope={conversationListScope}
+                />
+                <Pagination {...conversationPagination} pageSize={20} onPageChange={conversationPagination.setPage} />
+                {conversations.length === 0 && (
+                  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', padding: '10px 12px', color: 'var(--text-muted)', gap: 4 }}>
+                    <span style={{ fontSize: 12 }}>{visibleGroups.length ? '暂无单独对话' : '暂无对话'}</span>
+                    <span style={{ fontSize: 11 }}>点击「新对话」选择 Agent 开始</span>
+                  </div>
+                )}
+              </>
+            )}
 
-          <ConversationList
-            key={conversationListScope}
-            conversations={conversationPagination.items}
-            agents={agents}
-            currentConversationId={currentConversationId}
-            onSelect={selectConversation}
-            preferenceScope={conversationListScope}
-          />
-          <Pagination {...conversationPagination} pageSize={20} onPageChange={conversationPagination.setPage} />
-          {conversations.length === 0 && (
-            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', padding: '0 16px 16px', color: 'var(--text-dim)', gap: 6 }}>
-              <MessageSquare size={28} style={{ opacity: 0.3 }} />
-              <span style={{ fontSize: 12 }}>{visibleGroups.length ? '暂无单独对话' : '暂无对话'}</span>
-              <span style={{ fontSize: 10, opacity: 0.6 }}>点击「新对话」选择 Agent 开始</span>
-            </div>
-          )}
+            {chatScopeFilter !== 'direct' && (
+              <>
+                <div className="app-nav-heading" style={{ padding: '10px 8px 4px' }}>多人多 Agent 协作群</div>
+                {groupsError && <div role="alert" className="group-error">{groupsError}
+                  <button type="button" className="btn btn-ghost btn-sm" onClick={() => void loadGroups()}>重试群列表</button>
+                </div>}
+                {groupsLoading && visibleGroups.length === 0 && <p role="status" className="group-muted">正在加载群…</p>}
+                {!groupsLoading && !groupsError && visibleGroups.length === 0 && <p className="group-muted group-list">还没有加入协作群</p>}
+                <nav className="group-list" aria-label="协作群" hidden={visibleGroups.length === 0}>
+                  {visibleGroups.map(group => (
+                    <button type="button" key={group.id} className="group-list-item"
+                      aria-label={group.title}
+                      aria-current={group.id === currentGroupId ? 'true' : undefined} onClick={() => selectGroup(group.id)}>
+                      <span className="avatar avatar-sm avatar-squad">群</span>
+                      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flex: 1, textAlign: 'left', fontWeight: 600, fontSize: 12.5 }}>{group.title}</span>
+                      {groupUnread[group.id]?.unread_count > 0 && <span className="group-unread-badge"
+                        aria-label={`${groupUnread[group.id].unread_count} 条未读`}>{groupUnread[group.id].unread_count}</span>}
+                    </button>
+                  ))}
+                </nav>
+              </>
+            )}
+
+            <details style={{ margin: '10px 4px 4px' }}>
+              <summary style={{ cursor: 'pointer', color: 'var(--text-muted)', fontSize: 11.5, padding: '5px 4px' }}>
+                工作区待处理运行
+              </summary>
+              <ChatPendingRuns scopeKey={conversationListScope} refreshKey={queueRefresh} />
+            </details>
+          </div>
         </aside>
 
-        {/* ── 右栏：会话详情 ───────────────────────────────── */}
+        {/* ── 右栏：会话详情（对齐冻结原型 .chat-thread-col） ── */}
         <div className="conversation-pane">
           {currentGroup && userId ? <GroupChat key={`${conversationListScope}:${currentGroup.id}`}
             group={currentGroup} userId={userId} agents={agents}
             onBack={() => { selectGroup(null); requestAnimationFrame(() => createGroupButton.current?.focus()); }} /> : <>
-          <div className="panel" style={{ padding: 'var(--s2) var(--s3)' }}>
-            <div className="toolbar">
-              <span className="chip">{currentAgent ? currentAgent.name : '未选会话'}</span>
+          <div className="chat-thread-header-bar">
+            <div className="toolbar" style={{ width: '100%', margin: 0 }}>
+              <span className="avatar avatar-agent">{currentAgent ? currentAgent.name.slice(0, 2) : 'AI'}</span>
+              <span style={{ fontWeight: 600, fontSize: 13.5, color: 'var(--text-primary)' }}>{currentAgent ? currentAgent.name : '未选会话'}</span>
               {currentConv?.channel_type === 'web' && currentConversationId && (
-                <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12 }}>
+                <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, color: 'var(--text-secondary)' }}>
                   <span>本轮由</span>
                   <select aria-label="选择本轮对话 Agent" className="input" value={currentAgentId || ''}
                     disabled={conversationReadOnly || loading}
+                    style={{ height: 27, fontSize: 12 }}
                     onChange={(event) => { setHandoffError(null); setCurrentAgent(Number(event.target.value)); }}>
                     {agents.filter((agent) => agent.status !== 'archived' && agent.status !== 'disabled')
                       .map((agent) => <option key={agent.id} value={agent.id}>{agent.name}</option>)}
                   </select>
                   {currentAgentId && currentAgentId !== currentConv.agent_id && (
-                    <button type="button" className="btn btn-ghost btn-sm" disabled={defaultAgentBusy}
+                    <button type="button" className="btn btn-soft btn-sm" disabled={defaultAgentBusy}
                       onClick={async () => {
                         setDefaultAgentBusy(true);
                         try {
@@ -378,12 +406,12 @@ export default function ConversationCenter({ initialConversationId, onInitialCon
                   )}
                 </label>
               )}
-              {handoffError && <span role="alert" className="chip warn">{handoffError}</span>}
-              <span className={`chip ${reachability.state === 'offline' ? 'warn' : reachability.state === 'online' ? 'ok' : ''}`}>
+              {handoffError && <span role="alert" className="pill pill-warning">{handoffError}</span>}
+              <span className={`pill ${reachability.state === 'offline' ? 'pill-warning' : reachability.state === 'online' ? 'pill-success' : 'pill-neutral'}`}>
                 {reachability.label}
               </span>
-              {archived && <span className="chip warn">已归档 · 只读</span>}
-              {channelReadOnly && <span className="chip warn">
+              {archived && <span className="pill pill-warning">已归档 · 只读</span>}
+              {channelReadOnly && <span className="pill pill-warning">
                 {externalChannelConversation ? '外部渠道会话 · 只读' : '系统会话 · 只读'}
               </span>}
               <span className="grow" />
@@ -396,7 +424,7 @@ export default function ConversationCenter({ initialConversationId, onInitialCon
                 }}>
                 {archived ? '恢复会话' : '归档会话'}
               </button>}
-              {canDeleteConversation && <button type="button" className="btn btn-danger btn-sm"
+              {canDeleteConversation && <button type="button" className="btn btn-danger-soft btn-sm"
                 disabled={deleteBusy}
                 onClick={() => setDeleteConfirmOpen(true)}>
                 删除会话
@@ -441,13 +469,13 @@ export default function ConversationCenter({ initialConversationId, onInitialCon
               </div>
             ) : (
               <div style={{
-                display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
-                height: '100%', minHeight: 320, color: 'var(--text-dim)', gap: 12,
-                background: 'var(--bg-card)', borderRadius: 8, border: '1px solid var(--border)',
+                display: 'flex', flex: 1, width: '100%', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
+                height: '100%', minHeight: 320, color: 'var(--text-muted)', gap: 12,
+                background: '#FCFCFA',
               }}>
                 <MessageSquare size={40} style={{ opacity: 0.2 }} />
-                <span style={{ fontSize: 14 }}>选择一个 Agent 开始对话</span>
-                <span style={{ fontSize: 11, opacity: 0.5 }}>左侧选择已有对话，或点击「新对话」</span>
+                <span style={{ fontSize: 14, fontWeight: 500, color: 'var(--text-secondary)' }}>选择一个 Agent 开始对话</span>
+                <span style={{ fontSize: 12 }}>在左侧选择已有会话 / 协作群，或点击「新对话」发起会话</span>
                 <button
                   type="button"
                   onClick={() => setShowAgentPicker(true)}

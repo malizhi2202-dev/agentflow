@@ -32,8 +32,9 @@ import hashlib
 import json
 import os
 import platform
+from pathlib import Path
 import re
-import select
+import queue
 import signal
 import shutil
 import socket
@@ -147,13 +148,57 @@ def _run(argv: list[str]) -> tuple[str, str]:
     return proc.stdout, ""
 
 
+class _PipeReader:
+    """One bounded reader per process; callers share it across RPC exchanges."""
+    def __init__(self, stream):
+        self.stream = stream
+        self.chunks = queue.Queue(maxsize=16)
+        self.stopped = threading.Event()
+        self.thread = threading.Thread(target=self._read, daemon=True)
+        self.thread.start()
+
+    def _put(self, value):
+        while not self.stopped.is_set():
+            try:
+                self.chunks.put(value, timeout=0.1)
+                return
+            except queue.Full:
+                pass
+
+    def _read(self):
+        try:
+            while not self.stopped.is_set():
+                chunk = os.read(self.stream.fileno(), 65536)
+                self._put(chunk)
+                if not chunk:
+                    return
+        except OSError as exc:
+            self._put(exc)
+
+    def read(self, timeout):
+        try:
+            chunk = self.chunks.get(timeout=max(0, timeout))
+        except queue.Empty:
+            return None
+        if isinstance(chunk, OSError):
+            raise chunk
+        return chunk
+
+    def close(self):
+        # The process must be terminated/waited before joining its pipe reader.
+        self.stopped.set()
+        self.thread.join(timeout=3)
+
+
 def _codex_app_server_models(argv: list[str]) -> dict:
     """Ask the installed Codex app-server for its current, caller-scoped catalog."""
     process = None
+    reader = None
     try:
         process = subprocess.Popen(argv + ["app-server"], stdin=subprocess.PIPE,
                                    stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                                    env=_probe_env())
+        reader = _PipeReader(process.stdout)
         pending = b""
         deadline = time.monotonic() + 45
 
@@ -165,13 +210,9 @@ def _codex_app_server_models(argv: list[str]) -> dict:
                 return {}
             while time.monotonic() < deadline:
                 if b"\n" not in pending:
-                    ready, _, _ = select.select([process.stdout], [], [],
-                                                min(1, max(0, deadline - time.monotonic())))
-                    if not ready:
-                        if process.poll() is not None:
-                            raise ValueError("Codex app-server 提前退出")
+                    chunk = reader.read(min(1, max(0, deadline - time.monotonic())))
+                    if chunk is None:
                         continue
-                    chunk = os.read(process.stdout.fileno(), 65536)
                     if not chunk:
                         raise ValueError("Codex app-server 已关闭")
                     pending += chunk
@@ -249,6 +290,8 @@ def _codex_app_server_models(argv: list[str]) -> dict:
             except subprocess.TimeoutExpired:
                 process.kill()
                 process.wait(timeout=3)
+            if reader is not None:
+                reader.close()
             process.stdin.close()
             process.stdout.close()
 
@@ -419,12 +462,26 @@ def _fallback_models(cli: str, argv: list[str]) -> tuple[list[str], str]:
     return [], f"{cli} 不支持 --list-models，且没有已知的模型来源"
 
 
+def _budget_capabilities(cli,argv):
+    import importlib.util
+    spec=importlib.util.spec_from_file_location('af_daemon_budget_contract',Path(__file__).with_name('runtime_budget_contract.py'))
+    module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
+    runtime='claude_code' if cli=='claude' else cli
+    entries=('exec','app-server') if runtime=='codex' else ('print',) if runtime=='claude_code' else ('exec',)
+    result=['budget_contract_v1','platform_context_handoff']
+    for entry in entries:
+        result += ['budget.'+entry+'.'+cap for cap in module.probe_capabilities(argv,runtime,entry,env=_probe_env())]
+    return result
+
+
 def probe_one(cli: str, state: dict, refresh_models: bool) -> dict | None:
     protocol, known = PROBES[cli]
     argv, source = resolve(cli, known)
     if not argv:
         return None
     version_out, version_err = _run(argv + ["--version"])
+    if version_err:
+        return None
     version = (version_out.strip().splitlines() or [""])[0][:64] if version_out else ""
 
     cache = state.setdefault("models_cache", {}).get(cli) or {}
@@ -444,6 +501,9 @@ def probe_one(cli: str, state: dict, refresh_models: bool) -> dict | None:
         state["models_cache"][cli] = {"at": time.time(), "models": models,
                                       "error": models_error, "caps": capabilities}
 
+    if 'budget_contract_v1' not in capabilities:
+        capabilities=list(capabilities)+_budget_capabilities(cli,argv)
+        state['models_cache'][cli]['caps']=capabilities
     _save_state(state)   # 每轮都落：machine_id / 模型缓存都要在重启后复用
     item = {
         "cli": cli,
@@ -520,6 +580,9 @@ def probe_profile(profile: dict, state: dict, refresh_models: bool = False) -> d
         state["models_cache"][cache_key] = {
             "at": time.time(), "models": models, "error": models_error, "caps": capabilities,
         }
+    if 'budget_contract_v1' not in capabilities:
+        capabilities=list(capabilities)+_budget_capabilities(runtime_type,argv)
+        state['models_cache'][cache_key]['caps']=capabilities
     _save_state(state)
     return {
         "cli": runtime_type,
@@ -680,6 +743,7 @@ def _dsh_model_catalog(argv: list[str], *, use_profile: bool) -> dict:
 def _hermes_acp_models(argv: list[str]) -> dict:
     """Use Hermes ACP session/new, which advertises the runtime's real catalog."""
     process = None
+    reader = None
     cwd = tempfile.mkdtemp(prefix="agentflow-hermes-models-")
     try:
         env = _probe_env()
@@ -688,6 +752,7 @@ def _hermes_acp_models(argv: list[str]) -> dict:
             list(argv) + ["acp"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL, cwd=cwd, env=env, start_new_session=True,
         )
+        reader = _PipeReader(process.stdout)
         pending = b""
         deadline = time.monotonic() + HERMES_MODEL_DISCOVERY_TIMEOUT
 
@@ -698,13 +763,9 @@ def _hermes_acp_models(argv: list[str]) -> dict:
             process.stdin.flush()
             while time.monotonic() < deadline:
                 if b"\n" not in pending:
-                    ready, _, _ = select.select(
-                        [process.stdout], [], [], min(1, max(0, deadline - time.monotonic())))
-                    if not ready:
-                        if process.poll() is not None:
-                            raise ValueError("Hermes ACP 提前退出")
+                    chunk = reader.read(min(1, max(0, deadline - time.monotonic())))
+                    if chunk is None:
                         continue
-                    chunk = os.read(process.stdout.fileno(), 65536)
                     if not chunk:
                         raise ValueError("Hermes ACP 已关闭输出")
                     pending += chunk
@@ -783,7 +844,11 @@ def _hermes_acp_models(argv: list[str]) -> dict:
     finally:
         if process is not None:
             try:
-                os.killpg(process.pid, signal.SIGTERM)
+                if os.name == "nt":
+                    if process.poll() is None:
+                        process.terminate()
+                else:
+                    os.killpg(process.pid, signal.SIGTERM)
             except ProcessLookupError:
                 pass
             try:
@@ -791,11 +856,17 @@ def _hermes_acp_models(argv: list[str]) -> dict:
             except subprocess.TimeoutExpired:
                 pass
             try:
-                os.killpg(process.pid, signal.SIGKILL)
+                if os.name == "nt":
+                    if process.poll() is None:
+                        process.kill()
+                else:
+                    os.killpg(process.pid, signal.SIGKILL)
             except ProcessLookupError:
                 pass
             if process.poll() is None:
                 process.wait(timeout=3)
+            if reader is not None:
+                reader.close()
             for stream in (process.stdin, process.stdout):
                 if stream is not None:
                     stream.close()
@@ -958,6 +1029,19 @@ def report(api: str, token: str, machine: dict, runtimes: list[dict], dry_run: b
                     capabilities.append("local_directory_v1")
                 if "local_directory_worktree_v1" not in capabilities:
                     capabilities.append("local_directory_worktree_v1")
+                verified=False
+                proof_path=os.environ.get('AF_RUNTIME_BOUNDED_WRITES_PROOF')
+                if proof_path:
+                    try:
+                        proof=json.loads(Path(proof_path).read_text(encoding='utf-8'))
+                        verified=(proof.get('platform')==platform.system() and
+                            0<=time.time()-float(proof.get('created_epoch',0))<=86400 and
+                            proof.get('profiles',{}).get(str(runtime.get('profile_id') or 'default'))==runtime.get('version'))
+                    except (OSError,ValueError,TypeError):
+                        pass
+                if (verified and runtime.get('cli')=='codex'
+                        and os.environ.get('AF_RUNTIME_CODEX_EXECUTION_MODE','app-server')=='app-server'):
+                    capabilities.append('bounded_directory_write_v1')
                 runtime["capabilities"] = capabilities
     body = ({"runtimes": reported_runtimes} if executor_auth else
             {"machine": machine, "runtimes": runtimes})
@@ -1082,6 +1166,8 @@ def main() -> int:
         for signum in (signal.SIGTERM, signal.SIGINT)
     }
     pat_renewal_thread = None
+    execution_workers = None
+    execution_shutdown_ok = True
     if pat_token:
         pat_renewal_thread = threading.Thread(
             target=_pat_renewal_loop,
@@ -1120,6 +1206,24 @@ def main() -> int:
                         _log(f"工作区清理失败：{type(exc).__name__}")
                 if shutdown_event.is_set():
                     break
+                if has_executor_id and execution_workers is None:
+                    from runtime_dispatch import ExecutionWorkers
+                    from runtime_executor import execute_one_claim
+                    try:
+                        capacity = int(os.environ.get('AF_EXECUTOR_CONCURRENCY', '2'))
+                    except ValueError:
+                        capacity = 2
+                    capacity = min(8, max(1, capacity))
+
+                    def execute_slot():
+                        return execute_one_claim(
+                            args.api, args.executor_id, args.executor_token,
+                            shutdown_requested=shutdown_event.is_set, long_poll=True)
+
+                    execution_workers = ExecutionWorkers(execute_slot, shutdown_event,
+                        capacity=capacity, on_error=lambda name: _log('任务执行循环异常：'+name))
+                    execution_workers.start()
+                    _log(f'独立任务执行槽已启动：{capacity}')
                 if has_executor_id:
                     try:
                         if execute_local_skill_requests(
@@ -1140,11 +1244,9 @@ def main() -> int:
                                        executor_id=args.executor_id, executor_token=args.executor_token)
                                 last_refresh = time.monotonic()
 
-                        claimed = execute_one_claim(
-                            args.api, args.executor_id, args.executor_token,
-                            on_heartbeat=refresh_runtime_registry,
-                            shutdown_requested=shutdown_event.is_set,
-                        )
+                        # Task execution belongs to independent slots. Metadata
+                        # heartbeats and control operations stay responsive.
+                        claimed = False
                         if not claimed and not shutdown_event.is_set():
                             claimed = execute_one_file_operation(args.api, args.executor_id,
                                                                  args.executor_token,
@@ -1162,11 +1264,15 @@ def main() -> int:
             shutdown_event.wait(backoff if rc else args.interval)
     finally:
         shutdown_event.set()
+        if execution_workers is not None:
+            execution_shutdown_ok = execution_workers.join(30)
+            if not execution_shutdown_ok:
+                _log('执行槽尚未确认全部停止；退出码2，保留服务端租约和检查点以供核对。')
         if pat_renewal_thread is not None and pat_renewal_thread.is_alive():
             pat_renewal_thread.join(timeout=PAT_RENEW_TIMEOUT_SECONDS + 1)
         for signum, previous in previous_handlers.items():
             signal.signal(signum, previous)
-    return 0
+    return 0 if execution_shutdown_ok else 2
 
 
 if __name__ == "__main__":

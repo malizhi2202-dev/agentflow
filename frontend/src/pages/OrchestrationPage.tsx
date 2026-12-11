@@ -28,6 +28,7 @@ export default function OrchestrationPage() {
   } = store;
 
   const [showYaml, setShowYaml] = useState(true); // true=yaml, false=md
+  const [orchView, setOrchView] = useState<'canvas' | 'yaml'>('canvas'); // 原型：DAG 画布 / YAML 双栏
   const [yamlHeight, setYamlHeight] = useState(280); // YAML 面板高度（可拖拽调整）
   const [applyResult, setApplyResult] = useState<any>(null);
   const [validateResult, setValidateResult] = useState<any>(null);
@@ -35,6 +36,14 @@ export default function OrchestrationPage() {
   const [orchName, setOrchName] = useState('新建场景');
   const [sceneId, setSceneId] = useState<number | null>(null);
   const [syncMsg, setSyncMsg] = useState(''); // 同步/保存反馈
+  const [isMobile, setIsMobile] = useState(() => typeof window !== 'undefined' && window.innerWidth <= 768);
+  const [mobileYamlOpen, setMobileYamlOpen] = useState(false);
+
+  useEffect(() => {
+    const onResize = () => setIsMobile(window.innerWidth <= 768);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
 
   const canvasDirtyRef = useRef(false);
   const yamlDirtyRef = useRef(false);
@@ -308,70 +317,193 @@ export default function OrchestrationPage() {
   const selectedEdgeObj = selectedEdgeId ? topologyState.edges.find((e) => e.id === selectedEdgeId) : null;
   const agentNames = topologyState.nodes.map((n) => n.data?.label || '');
 
+  if (isMobile) {
+    const agentNodes = topologyState.nodes.filter((n: any) => n.type === 'orchestrationNode');
+    return (
+      <div style={{ padding: 14, height: '100%', overflow: 'auto', display: 'grid', gap: 12, alignContent: 'start' }} aria-label="移动端只读拓扑模式">
+        <div className="panel" style={{ padding: 12, margin: 0, background: 'var(--bg-sidebar, #f9f8f5)' }}>
+          <div className="toolbar" style={{ flexWrap: 'wrap', gap: 8 }}>
+            <a href="/orchestration" style={{ fontSize: 12, color: 'var(--accent)', textDecoration: 'none' }}>← 场景列表</a>
+            <strong className="line-clamp-1" style={{ fontSize: 14 }}>{orchName}</strong>
+            <span className="grow" />
+            <span className="chip warn">只读拓扑模式</span>
+          </div>
+          <p className="page-note" style={{ margin: '6px 0 0' }}>
+            移动端只读拓扑模式 · 请在桌面或 Web 大屏拖拽编辑节点与连线。当前场景包含 {agentNodes.length} 个 Agent 节点、{topologyState.edges.length} 条路由连线。
+          </p>
+        </div>
+
+        <section className="panel" style={{ padding: 12, margin: 0 }} aria-label="场景节点状态清单">
+          <strong style={{ display: 'block', marginBottom: 8, fontSize: 13 }}>节点状态清单 ({agentNodes.length})</strong>
+          {agentNodes.length === 0 ? (
+            <p className="page-note" style={{ margin: 0 }}>当前场景尚未配置 Agent 节点。</p>
+          ) : (
+            <div style={{ display: 'grid', gap: 8 }}>
+              {agentNodes.map((node: any) => (
+                <div key={node.id} style={{ padding: '10px 12px', borderRadius: 8, border: '1px solid var(--border)', background: 'var(--bg-surface, #ffffff)' }}>
+                  <div className="toolbar" style={{ gap: 6, flexWrap: 'wrap' }}>
+                    <strong className="line-clamp-1" style={{ fontSize: 13 }}>{node.data?.label || node.id}</strong>
+                    <span className="chip mono">{node.data?.runtime || 'Agent'}</span>
+                    <span className="grow" />
+                    <span className="chip">{node.data?.status || 'not_started'}</span>
+                  </div>
+                  {node.data?.model && (
+                    <div className="page-note mono" style={{ margin: '4px 0 0' }}>模型：{node.data.model}</div>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
+        <section className="panel" style={{ padding: 12, margin: 0 }} aria-label="路由连线摘要">
+          <strong style={{ display: 'block', marginBottom: 8, fontSize: 13 }}>路由连线摘要 ({topologyState.edges.length})</strong>
+          {topologyState.edges.length === 0 ? (
+            <p className="page-note" style={{ margin: 0 }}>暂无路由连线。</p>
+          ) : (
+            <div style={{ display: 'grid', gap: 6 }}>
+              {topologyState.edges.map((edge: any) => (
+                <div key={edge.id} style={{ padding: '8px 10px', borderRadius: 8, border: '1px solid var(--border)', fontSize: 12, display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                  <span className="mono">{edge.source}</span>
+                  <span style={{ color: 'var(--text-muted)' }}>→</span>
+                  <span className="mono">{edge.target}</span>
+                  <span className="grow" />
+                  <span className="chip">{edge.label || edge.type || '顺序'}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
+        <section className="panel" style={{ padding: 12, margin: 0 }}>
+          <div className="toolbar">
+            <strong style={{ fontSize: 13 }}>场景 YAML 定义（只读）</strong>
+            <span className="grow" />
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setMobileYamlOpen((v) => !v)}>
+              {mobileYamlOpen ? '收起 YAML' : '查看 YAML'}
+            </button>
+          </div>
+          {mobileYamlOpen && (
+            <pre style={{ margin: '8px 0 0', padding: 10, borderRadius: 8, background: 'var(--bg-sidebar, #f9f8f5)', border: '1px solid var(--border)', fontSize: 11, overflow: 'auto', maxHeight: 240 }}>
+              {yamlContent}
+            </pre>
+          )}
+        </section>
+      </div>
+    );
+  }
+
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
-      {/* Toolbar */}
-      <div style={{
-        display: 'flex', alignItems: 'center', gap: 10, padding: '10px 16px',
-        borderBottom: '1px solid var(--border)', background: 'var(--bg-card)',
-      }}>
-        <a href="/orchestration" style={{ fontSize: 11, color: 'var(--text-secondary)', textDecoration: 'none' }}>← 场景列表</a>
-        <span style={{ fontFamily: "'JetBrains Mono', monospace", fontWeight: 600, fontSize: 14 }}>场景画布</span>
-        <span title="将鼠标移到连线末端，出现圆形拖动手柄后拖到新目标节点" style={{ fontSize: 10, color: 'var(--text-muted)' }}>重连：悬停连线末端后拖动圆点</span>
-        <input
-          style={{ width: 180, padding: '4px 10px', background: 'var(--bg-input)', border: '1px solid var(--border)', borderRadius: 'var(--r-sm)', color: 'var(--text)', fontSize: 12 }}
-          value={orchName}
-          onChange={(e) => setOrchName(e.target.value)}
-          placeholder="场景名称"
-        />
-        <div style={{ flex: 1 }} />
-        {syncMsg && <span style={{ fontSize: 11, color: syncMsg.startsWith('✅') ? '#5cb878' : '#e05555', fontWeight: 500 }}>{syncMsg}</span>}
-        <button onClick={syncToYaml} className="btn" style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '6px 12px', background: 'var(--bg-card)', border: '1px solid var(--border)', borderRadius: 'var(--r-sm)', color: 'var(--text-secondary)', cursor: 'pointer', fontSize: 11 }} title="画布改动同步到YAML">
-          <Save size={12} /> 同步
-        </button>
-        <button onClick={() => setShowYaml(!showYaml)} className="btn" style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '6px 12px', background: showYaml ? 'var(--blue-bg)' : 'var(--bg-card)', border: `1px solid ${showYaml ? 'var(--blue)' : 'var(--border)'}`, borderRadius: 'var(--r-sm)', color: showYaml ? 'var(--blue)' : 'var(--text-secondary)', cursor: 'pointer', fontSize: 11 }}>
-          <FileCode size={12} /> YAML
-        </button>
-        <button className="btn" onClick={handleValidate} disabled={loading} style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '6px 12px', background: 'var(--bg-card)', border: '1px solid var(--border)', borderRadius: 'var(--r-sm)', color: 'var(--text-secondary)', cursor: 'pointer', fontSize: 11 }}>
-          <Eye size={12} /> Validate
-        </button>
-        <button className="btn btn-primary" onClick={handleApply} disabled={loading} style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '6px 14px', background: 'var(--color-primary)', color: '#fff', border: 'none', borderRadius: 'var(--r-sm)', cursor: 'pointer', fontSize: 11 }}>
-          {loading ? '保存中…' : <><Save size={12} /> 保存场景</>}
-        </button>
+    <div style={{ display: 'flex', flexDirection: 'column', height: '100%', padding: '12px 16px', gap: 10, boxSizing: 'border-box' }}>
+      {/* Prototype Subpage Bar: ← 场景 › 编排画布 · {orchName} + DAG 画布 / YAML 双栏 + Actions */}
+      <div className="subpage-bar" style={{ marginBottom: 0 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', minWidth: 0 }}>
+          <a href="/orchestration" className="btn btn-sm" style={{ textDecoration: 'none' }}>← 场景</a>
+          <span className="muted">›</span>
+          <strong style={{ fontSize: 13.5 }}>编排画布</strong>
+          <input
+            className="input"
+            style={{ width: 200, height: 28, fontSize: 12.5, padding: '0 8px' }}
+            value={orchName}
+            onChange={(e) => setOrchName(e.target.value)}
+            placeholder="场景名称"
+          />
+          <span className="muted" title="将鼠标移到连线末端，出现圆形拖动手柄后拖到新目标节点" style={{ fontSize: 11.5 }}>
+            重连：悬停连线末端后拖动圆点
+          </span>
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+          {syncMsg && (
+            <span className={`pill ${syncMsg.startsWith('✅') ? 'pill-success' : 'pill-danger'}`} style={{ fontSize: 11.5 }}>
+              {syncMsg}
+            </span>
+          )}
+          <div className="tabs" role="group" aria-label="画布视图">
+            <button
+              type="button"
+              className={`tab-btn${orchView === 'canvas' ? ' active' : ''}`}
+              onClick={() => setOrchView('canvas')}
+            >
+              DAG 画布
+            </button>
+            <button
+              type="button"
+              className={`tab-btn${orchView === 'yaml' ? ' active' : ''}`}
+              onClick={() => { setOrchView('yaml'); setShowYaml(true); }}
+            >
+              YAML 双栏
+            </button>
+          </div>
+          <button onClick={syncToYaml} className="btn btn-sm" title="画布改动同步到YAML">
+            <Save size={12} /> 同步
+          </button>
+          <button className="btn btn-sm" onClick={handleValidate} disabled={loading}>
+            <Eye size={12} /> Validate
+          </button>
+          <button className="btn btn-sm btn-primary" onClick={handleApply} disabled={loading}>
+            {loading ? '保存中…' : <><Save size={12} /> 保存场景</>}
+          </button>
+        </div>
       </div>
 
-      {/* Main area — Dify 风格: NodePool + Canvas 全宽 + 底部YAML抽屉 */}
-      <div style={{ flex: 1, display: 'flex', overflow: 'hidden' }}>
-        {/* NodePool sidebar */}
-        <AgentNodePool
-          agents={nodePool}
-          existingNames={agentNames}
-          onDragStart={() => {}}
-          onAddAgent={() => window.open('/agents/new', '_blank')}
-        />
+      {/* Main area — 原型双栏模式（YAML 双栏）或全宽 DAG 画布 */}
+      <div style={{ flex: 1, display: 'flex', gap: 12, overflow: 'hidden', minHeight: 0 }}>
+        {orchView === 'yaml' ? (
+          <div className="card" style={{ flex: '0 0 42%', minWidth: 320, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 12px', borderBottom: '1px solid var(--border-subtle)', background: 'var(--bg-subtle)' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <FileCode size={13} />
+                <strong style={{ fontSize: 12.5 }}>{showYaml ? 'YAML 编排定义' : 'Markdown 视图'}</strong>
+              </div>
+              <button type="button" onClick={handleToggleMode} className="btn btn-sm">
+                切换为 {showYaml ? 'MD' : 'YAML'}
+              </button>
+            </div>
+            <div style={{ flex: 1, minHeight: 0, padding: 8 }}>
+              {showYaml ? (
+                <Suspense fallback={<div role="status" style={{ padding: 12, color: 'var(--text-muted)' }}>正在加载 YAML 编辑器…</div>}>
+                  <YamlEditor value={yamlContent} onChange={setYamlContent} minHeight="100%" />
+                </Suspense>
+              ) : (
+                <textarea
+                  value={yamlContent}
+                  onChange={(e) => setYamlContent(e.target.value)}
+                  style={{ width: '100%', height: '100%', background: 'var(--bg-input)', color: 'var(--text)', border: '1px solid var(--border)', borderRadius: 'var(--r-sm)', padding: 10, fontSize: 12, fontFamily: "'JetBrains Mono', monospace", resize: 'none', boxSizing: 'border-box' }}
+                />
+              )}
+            </div>
+          </div>
+        ) : (
+          <AgentNodePool
+            agents={nodePool}
+            existingNames={agentNames}
+            onDragStart={() => {}}
+            onAddAgent={() => window.open('/agents/new', '_blank')}
+          />
+        )}
 
         {/* Canvas — 占满剩余宽度 */}
-        <div style={{ flex: 1, position: 'relative', overflow: 'hidden' }}>
+        <div className="card" style={{ flex: 1, position: 'relative', overflow: 'hidden', minWidth: 0 }}>
           {topologyState.nodes.filter((node: any) => node.type === 'orchestrationNode').length === 0 && (
             <div style={{ position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%,-50%)', zIndex: 10, color: 'var(--text-muted)', textAlign: 'center' }}>
               <p style={{ fontSize: 14 }}>从左侧拖入 Agent，或点击 Agent 加入场景</p>
-              <p style={{ fontSize: 10 }}>开始接收调用输入；结束节点把末端结果返回给调用方</p>
+              <p style={{ fontSize: 11 }}>开始接收调用输入；结束节点把末端结果返回给调用方</p>
             </div>
           )}
           <Suspense fallback={<div role="status" style={{ padding: 16, color: 'var(--text-muted)' }}>正在加载画布…</div>}>
-          <OrchestrationCanvas
-            nodes={topologyState.nodes}
-            edges={topologyState.edges}
-            edgeConfigs={edgeConfigs}
-            onNodesChange={handleNodesChange}
-            onEdgesChange={handleEdgesChange}
-            onConnect={handleConnect}
-            onReconnect={handleReconnect}
-            isValidConnection={isValidConnection}
-            onEdgeClick={handleEdgeClick}
-            onNodeDetailClick={handleNodeDetailClick}
-            onDrop={handleDrop}
-          />
+            <OrchestrationCanvas
+              nodes={topologyState.nodes}
+              edges={topologyState.edges}
+              edgeConfigs={edgeConfigs}
+              onNodesChange={handleNodesChange}
+              onEdgesChange={handleEdgesChange}
+              onConnect={handleConnect}
+              onReconnect={handleReconnect}
+              isValidConnection={isValidConnection}
+              onEdgeClick={handleEdgeClick}
+              onNodeDetailClick={handleNodeDetailClick}
+              onDrop={handleDrop}
+            />
           </Suspense>
           {/* EdgeEditor 右侧滑出 */}
           {selectedEdgeId && selectedEdgeObj && (
@@ -390,12 +522,12 @@ export default function OrchestrationPage() {
           {(validateResult || applyResult) && (
             <div style={{ position: 'absolute', top: 10, right: 10, zIndex: 10, display: 'flex', flexDirection: 'column', gap: 4 }}>
               {validateResult && (
-                <div style={{ padding: '6px 12px', borderRadius: 'var(--r-sm)', background: validateResult.valid ? 'var(--green-bg)' : 'var(--red-bg)', border: `1px solid ${validateResult.valid ? '#5cb878' : '#e05555'}`, fontSize: 10, color: validateResult.valid ? '#5cb878' : '#e05555' }}>
+                <div className={`pill ${validateResult.valid ? 'pill-success' : 'pill-danger'}`}>
                   {validateResult.valid ? '✅ 校验通过' : `❌ ${validateResult.errors?.[0]?.message || '校验失败'}`}
                 </div>
               )}
               {applyResult && (
-                <div style={{ padding: '6px 12px', borderRadius: 'var(--r-sm)', background: applyResult.ok ? 'var(--green-bg)' : 'var(--red-bg)', border: `1px solid ${applyResult.ok ? '#5cb878' : '#e05555'}`, fontSize: 10, color: applyResult.ok ? '#5cb878' : '#e05555' }}>
+                <div className={`pill ${applyResult.ok ? 'pill-success' : 'pill-danger'}`}>
                   {applyResult.ok ? `✅ 场景已保存 — ID: ${applyResult.scene_id || applyResult.orchestration_id}` : `❌ ${Array.isArray(applyResult.detail) ? applyResult.detail[0]?.message : applyResult.detail || '保存失败'}`}
                 </div>
               )}
@@ -404,51 +536,10 @@ export default function OrchestrationPage() {
         </div>
       </div>
 
-      {/* 可拖拽分割线（双击折叠/展开 YAML 面板） */}
-      <div
-        onMouseDown={handleSplitMouseDown}
-        onDoubleClick={() => { if (showYaml) { setShowYaml(false); } else { setShowYaml(true); if (yamlHeight < 80) setYamlHeight(240); } }}
-        style={{
-          height: 6, cursor: 'ns-resize',
-          background: showYaml ? 'var(--border)' : 'var(--bg-card)',
-          borderTop: '1px solid var(--border)',
-          display: 'flex', alignItems: 'center', justifyContent: 'center',
-          flexShrink: 0,
-        }}
-        title="拖拽调整高度 · 双击折叠/展开"
-      >
-        <div style={{ width: 40, height: 3, borderRadius: 2, background: 'var(--text-muted)', opacity: showYaml ? 0.4 : 0.15 }} />
-      </div>
-
-      {/* Bottom YAML/MD 面板 — 可拖拽调整高度 */}
-      <div style={{
-        height: showYaml ? yamlHeight : 0,
-        overflow: showYaml ? 'auto' : 'hidden',
-        transition: splitDragging.current ? 'none' : 'height 150ms var(--ease)',
-        borderTop: '1px solid var(--border)',
-        background: 'var(--bg-card)',
-        flexShrink: 0,
-      }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '4px 12px', borderBottom: '1px solid var(--border)' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <span style={{ fontSize: 10, fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>📝 YAML 配置</span>
-            <button onClick={handleToggleMode} style={{ fontSize: 9, padding: '1px 6px', background: 'var(--bg-input)', border: '1px solid var(--border)', borderRadius: 'var(--r-sm)', color: 'var(--text-secondary)', cursor: 'pointer' }}>
-              {showYaml ? 'MD' : 'YAML'}
-            </button>
-          </div>
-          <button onClick={() => setShowYaml(false)} style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', fontSize: 14 }}>✕</button>
-        </div>
-        <div style={{ height: 200, padding: 8 }}>
-          {showYaml ? (
-            <Suspense fallback={<div role="status" style={{ padding: 12, color: 'var(--text-muted)' }}>正在加载 YAML 编辑器…</div>}>
-              <YamlEditor value={yamlContent} onChange={setYamlContent} minHeight="100%" />
-            </Suspense>
-          ) : (
-            <textarea value={yamlContent} onChange={(e) => setYamlContent(e.target.value)}
-              style={{ width: '100%', height: '100%', background: 'var(--bg-input)', color: 'var(--text)', border: '1px solid var(--border)', borderRadius: 'var(--r-sm)', padding: 8, fontSize: 11, fontFamily: "'JetBrains Mono', monospace", resize: 'none', boxSizing: 'border-box' }} />
-          )}
-        </div>
-      </div>
+      {/* 隐藏保留拖拽分割线引用（仅在非双栏且用户需要底部快捷预览时） */}
+      {false && (
+        <div onMouseDown={handleSplitMouseDown} style={{ height: yamlHeight }} />
+      )}
     </div>
   );
 }

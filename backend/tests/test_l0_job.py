@@ -23,6 +23,9 @@ class TestL0Job(unittest.TestCase):
         Base.metadata.create_all(self.engine)
         self.Session = sessionmaker(bind=self.engine, autocommit=False, autoflush=False)
         self.db = self.Session()
+        from models.workspace import WorkspaceMember
+        self.db.add(WorkspaceMember(workspace_id=1, user_id="alice", role="member"))
+        self.db.commit()
         agent = Agent(owner_id="alice", name="a", model_provider="deepseek",
                       model_name="m", api_key_encrypted="x")
         self.db.add(agent)
@@ -56,6 +59,84 @@ class TestL0Job(unittest.TestCase):
         self.assertFalse(out["dry_run"])
         self.assertEqual(out["created"], 2)          # 每个会话一条
         self.assertEqual(self.db.query(Memory).count(), 2)
+
+    def test_incremental_batches_do_not_starve_or_repeat(self):
+        seen = []
+        def extractor(messages):
+            seen.extend(messages)
+            return []
+        for _ in range(4):
+            l0_job.run_once(self.db, extractor=extractor, max_conversations=1)
+        self.assertEqual(len(seen), 3)
+        self.assertEqual(len(set(seen)), 3)
+        conv = self.db.query(Conversation).first()
+        self.db.add(Message(conversation_id=conv.id, role="user", content="new only"))
+        self.db.commit()
+        l0_job.run_once(self.db, extractor=extractor, max_conversations=1)
+        self.assertEqual(seen[-1], "new only")
+        self.assertEqual(len(seen), 4)
+
+    def test_failure_does_not_advance_or_partially_store(self):
+        def invalid(messages):
+            return [{"cue": "c", "lesson": "l", "evidence": ["quote"]}, 42]
+        out = l0_job.run_once(self.db, extractor=invalid, max_conversations=1)
+        self.assertEqual(out["failed"], 1)
+        self.db.rollback()
+        self.assertEqual(self.db.query(Memory).count(), 0)
+        seen=[]
+        l0_job.run_once(self.db, extractor=lambda m: seen.extend(m) or [], max_conversations=1)
+        self.assertEqual(len(seen), 1)
+
+    def test_dry_run_never_consumes_progress(self):
+        from models.l0_checkpoint import L0Checkpoint
+        l0_job.run_once(self.db)
+        self.assertEqual(self.db.query(L0Checkpoint).count(), 0)
+
+    def test_existing_lock_skips_extraction(self):
+        from sqlalchemy import text
+        with self.engine.connect() as connection:
+            self.assertEqual(connection.execute(text("SELECT GET_LOCK(CONCAT('af:l0:', LEFT(SHA2(DATABASE(),256),40)),0)")).scalar(), 1)
+            try:
+                out = l0_job.run_once(self.db, extractor=lambda m: self.fail("locked worker ran"))
+                self.assertEqual(out["conversations"], 0)
+            finally:
+                connection.execute(text("SELECT RELEASE_LOCK(CONCAT('af:l0:', LEFT(SHA2(DATABASE(),256),40)))"))
+
+    def test_checkpoint_migration_is_idempotent(self):
+        from migrations import m216_l0_extraction_checkpoints
+        connection = self.engine.raw_connection()
+        try:
+            m216_l0_extraction_checkpoints(connection, "mysql")
+            m216_l0_extraction_checkpoints(connection, "mysql")
+            connection.commit()
+        finally:
+            connection.close()
+
+    def test_content_budget_does_not_consume_unsubmitted_messages(self):
+        self.db.query(Message).delete()
+        conv = self.db.query(Conversation).first()
+        for content in ["a" * 5000, "b" * 4000, "tail"]:
+            self.db.add(Message(conversation_id=conv.id, role="user", content=content))
+        self.db.commit()
+        seen = []
+        def extractor(messages):
+            self.assertLessEqual(len("\n".join(messages)), 8000)
+            seen.extend(messages)
+            return []
+        for _ in range(3):
+            l0_job.run_once(self.db, extractor=extractor)
+        self.assertEqual([len(m) for m in seen], [5000, 4000, 4])
+
+    def test_oversized_message_keeps_offset_until_complete(self):
+        from models.l0_checkpoint import L0Checkpoint
+        self.db.query(Message).delete()
+        conv = self.db.query(Conversation).first()
+        self.db.add(Message(conversation_id=conv.id, role="user", content="x" * 8001))
+        self.db.commit()
+        out = l0_job.run_once(self.db, extractor=lambda m: [])
+        self.assertIsNone(out["details"][0]["error_code"])
+        self.assertEqual(self.db.get(L0Checkpoint, conv.id).last_message_id, 0)
+        self.assertEqual(self.db.get(L0Checkpoint, conv.id).next_message_offset, 8000)
 
 
 if __name__ == "__main__":

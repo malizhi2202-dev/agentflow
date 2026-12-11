@@ -21,6 +21,9 @@ def _router_eligible(db, conversation, actor, agent_id, budget):
         agent_id=agent_id, revoked_at=None).populate_existing().with_for_update().first()
     grant = db.query(GroupAgentModelGrant).filter_by(conversation_id=conversation.id,
         agent_id=agent_id, revoked_at=None).populate_existing().with_for_update().first()
+    from services.group_execution_scope import group_runtime_available
+    if grant is None and agent and chat and agent.runtime == 'codex' and group_runtime_available('codex'):
+        return 1 <= budget <= 1024
     connection = (db.query(GroupModelConnection).filter_by(id=grant.connection_id,
         owner_id=agent.owner_id, workspace_id=conversation.workspace_id,
         status='catalog_verified', revoked_at=None).populate_existing().with_for_update().first()

@@ -226,11 +226,11 @@ def list_agent_mounted_memories(agent_id: int, request: Request,
     for mount in mounts:
         memory = db.query(Memory).filter(Memory.id == mount.memory_id).first()
         available = bool(memory and memory_is_usable_by(
-            memory, owner_id, agent_owner_id=owner_id))
+            memory, owner_id, agent_owner_id=owner_id, db=db))
         result.append({
             "id": mount.id, "agent_id": agent_id, "memory_id": mount.memory_id,
             "available": available,
-            "memory": memory_dict_for_user(memory, owner_id) if available else None,
+            "memory": memory_dict_for_user(memory, owner_id, db=db) if available else None,
             "created_at": mount.created_at.isoformat() if mount.created_at else None,
         })
     return result
@@ -248,7 +248,7 @@ def mount_agent_rsi_memory(agent_id: int, payload: dict, request: Request,
     memory = db.query(Memory).filter(Memory.id == memory_id).first()
     from services.rsi_service import memory_dict_for_user, memory_is_usable_by
     if not memory or not memory_is_usable_by(
-            memory, owner_id, agent_owner_id=owner_id):
+            memory, owner_id, agent_owner_id=owner_id, db=db):
         raise HTTPException(status_code=404, detail="记忆不存在或当前不可挂载")
     mount = db.query(AgentRsiMemoryMount).filter_by(
         agent_id=agent_id, memory_id=memory.id,
@@ -261,7 +261,7 @@ def mount_agent_rsi_memory(agent_id: int, payload: dict, request: Request,
         db.refresh(mount)
     return {
         "id": mount.id, "agent_id": agent_id, "memory_id": memory.id,
-        "available": True, "memory": memory_dict_for_user(memory, owner_id),
+        "available": True, "memory": memory_dict_for_user(memory, owner_id, db=db),
         "created_at": mount.created_at.isoformat() if mount.created_at else None,
     }
 

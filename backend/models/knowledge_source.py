@@ -13,7 +13,9 @@ class KnowledgeSource(Base):
     __tablename__ = "knowledge_sources"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    agent_id: Mapped[int] = mapped_column(Integer, ForeignKey("agents.id"), nullable=False, index=True)
+    agent_id: Mapped[int | None] = mapped_column(Integer, ForeignKey("agents.id"), nullable=True, index=True)
+    workspace_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
+    project_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
     owner_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
     # R5-3：归属（personal|team|platform）。存量行默认 personal，team_id 为空——零回填
     team_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
@@ -40,7 +42,9 @@ class KnowledgeSource(Base):
             # 自定义配置可携带任意名称或嵌套的凭据；接口只返回是否配置。
             cfg = {key: "***" for key in cfg}
         result = {
-            "id": self.id, "agent_id": self.agent_id, "owner_id": self.owner_id,
+            "id": self.id, "agent_id": self.agent_id,
+            "workspace_id": self.workspace_id, "project_id": self.project_id, "team_id": self.team_id,
+            "owner_id": self.owner_id,
             "name": self.name, "source_type": self.source_type, "url": self.url,
             "config_json": cfg, "enabled": self.enabled, "description": self.description,
             "visibility": self.visibility,

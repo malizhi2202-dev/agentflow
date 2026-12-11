@@ -31,6 +31,20 @@ lcov.info
 .specs/web-delivery-acceptance/evidence/T01/local-runtime/
 .specs/web-delivery-acceptance/.venv-t01/
 backend/.venv/
+backend/.env
+
+# Private uploads and browser test runtime state
+backend/uploads/
+deliveries/**/.browser-profile*/
+deliveries/**/.browser-test-profile/
+deliveries/**/.tmp-browser-profile/
+deliveries/**/.acl-backup-*/
+*.dmp
+deliveries/**/.npm-cache/
+deliveries/**/.venv/
+deliveries/**/.python/
+deliveries/**/*.log
+deliveries/.local-directory-locks/
 .specs/web-delivery-acceptance/evidence/T02-1/raw/
 .specs/web-delivery-acceptance/evidence/T02/raw/
 .specs/web-delivery-acceptance/evidence/T0[3-9]/raw/

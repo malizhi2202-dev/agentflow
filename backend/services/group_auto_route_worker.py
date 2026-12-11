@@ -21,7 +21,7 @@ from services.group_requests import create_request_for_message
 from services.workspaces import lock_workspace_for_admission
 from time_utils import utcnow
 
-ROUTE_LEASE_SECONDS = 90
+ROUTE_LEASE_SECONDS = 180
 
 
 def _lock_group(db, conversation_id):
@@ -97,16 +97,25 @@ def consume_one_auto_route(session_factory=None, *, inference=None):
             db.commit()
             claimed = (job.id, conversation.id, conversation.workspace_id,
                 job.source_message_id, job.requester_user_id,
-                job.routing_agent_id, job.max_route_tokens, job.policy_revision)
+                job.routing_agent_id, job.max_route_tokens, job.policy_revision, conversation.project_id)
             break
     if claimed is None:
         return False
-    job_id, conversation_id, workspace_id, source_id, requester_id, router_id, budget, revision = claimed
+    job_id, conversation_id, workspace_id, source_id, requester_id, router_id, budget, revision, project_id = claimed
     from services.group_dispatch import route_group_message
-    try:
-        result = route_group_message(session_factory, conversation_id, source_id,
+    from services.observability import TraceContext, current_context, observe_call
+    route_context = TraceContext(trace_id=uuid.uuid5(uuid.NAMESPACE_URL, f'agentflow:group-route-job:{job_id}').hex,
+        owner_id=requester_id, workspace_id=workspace_id, conversation_id=conversation_id,
+        project_id=project_id, group_id=conversation_id, agent_id=router_id, run_id=f'route:{job_id}')
+    captured = {}
+    def decide():
+        captured['context'] = current_context()
+        return route_group_message(session_factory, conversation_id, source_id,
             {'id': requester_id, 'workspace_id': workspace_id},
             routing_agent_id=router_id, routing_budget_tokens=budget, inference=inference)
+    try:
+        result = observe_call(session_factory, context=route_context,
+            source_key=f'group-route-job:{job_id}', kind='dispatch', name='group_route', call=decide)
     except HTTPException:
         result = {'status': 'authorization_changed', 'candidate_ids': [], 'executable': False}
     except Exception:
@@ -151,6 +160,11 @@ def consume_one_auto_route(session_factory=None, *, inference=None):
             request_result, request_event = create_request_for_message(db, conversation, actor,
                 source, [member])
             request = db.query(GroupRequest).filter_by(id=request_result['id']).one()
+            if captured.get('context'):
+                from dataclasses import replace
+                for child in db.query(ChatRun).filter_by(group_request_id=request.id):
+                    context = replace(captured['context'], agent_id=child.agent_id, run_id=f'chat:{child.id}')
+                    child.trace_context_json = context.to_dict()
             request.route_json = {'job_id': job.id, 'intent': result.get('intent'),
                 'rule_id': result.get('rule_id'), 'candidate_ids': selected}
             if any(row.status != 'queued' for row in db.query(ChatRun).filter_by(group_request_id=request.id).all()):

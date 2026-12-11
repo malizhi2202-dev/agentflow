@@ -47,6 +47,7 @@ function mockApi(role: 'admin' | 'member', extraPermissions: string[] = [], unre
       : path.endsWith('/api/admin/workflow') ? { stages: [] }
       : path.endsWith('/api/projects') ? { projects: [] }
       : path.endsWith('/api/agents') ? { agents: [] }
+      : path.endsWith('/api/rsi/automatic-status') ? { running: false, paused_reasons: ['extractor_unconfigured'], interval_seconds: 60, memory_counts: {}, recent_conversations: [] }
       : {};
     const res: any = {
       ok: true, status: 200, headers: new Map(),
@@ -62,7 +63,7 @@ async function renderApp(role: 'admin' | 'member', extraPermissions: string[] = 
   mockApi(role, extraPermissions, unreadSummary, workspaceCreationDisabled);
   invalidateCache();
   const utils = render(<App />);
-  await waitFor(() => expect(screen.getAllByRole('group').length).toBe(6));
+  await waitFor(() => expect(within(screen.getByRole('complementary', { name: '主导航侧栏' })).getAllByRole('group').length).toBe(6));
   return utils;
 }
 
@@ -72,6 +73,18 @@ afterEach(() => {
 });
 
 describe('侧栏分组', () => {
+  it('切换监控、记忆和知识库时保留同一套分组且页面主题不包裹侧栏', async () => {
+    await renderApp('admin');
+    const sidebar = screen.getByRole('complementary', { name: '主导航侧栏' });
+    const groupNames = () => within(sidebar).getAllByRole('group').map(group => group.getAttribute('aria-label'));
+    const original = groupNames();
+    for (const page of ['监控', '记忆中心', '知识库', '工作台']) {
+      fireEvent.click(within(sidebar).getByRole('button', { name: page }));
+      expect(groupNames()).toEqual(original);
+      expect(sidebar.closest('.approved-design-shell')).toBeNull();
+      expect(within(sidebar).queryByText('更多功能')).toBeNull();
+    }
+  });
   it('工作区切换器只展示当前用户有成员资格的工作区', async () => {
     await renderApp('admin');
     const selector = screen.getByRole('combobox', { name: '当前工作区' });
@@ -103,7 +116,7 @@ describe('侧栏分组', () => {
 
   it('6 个父级分组按冻结 v1.1 顺序出现', async () => {
     await renderApp('admin');
-    const labels = screen.getAllByRole('group').map(g => g.getAttribute('aria-label'));
+    const labels = within(screen.getByRole('complementary', { name: '主导航侧栏' })).getAllByRole('group').map(g => g.getAttribute('aria-label'));
     expect(labels).toEqual(['协同交付', '项目与任务', '智能体与能力', '编排与执行', '模型与微调', '观测与系统治理']);
   });
 

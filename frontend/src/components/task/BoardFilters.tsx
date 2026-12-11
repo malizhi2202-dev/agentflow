@@ -179,6 +179,7 @@ export default function BoardFilters({
   const [viewError, setViewError] = useState('');
   const [savingView, setSavingView] = useState(false);
   const [facets, setFacets] = useState<Record<string, any>>({});
+  const [showAdvanced, setShowAdvanced] = useState(false);
 
   useEffect(() => {
     let current = true;
@@ -558,8 +559,90 @@ export default function BoardFilters({
   ];
 
   return (
-    <div className="panel" aria-label="任务筛选" style={{ padding: 10, marginBottom: 10 }}>
-      <div className="toolbar" aria-label="任务视图栏" style={{ marginBottom: 8 }}>
+    <div aria-label="任务筛选" style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 10 }}>
+      {/* 原型单行快捷筛选条 */}
+      <div className="toolbar" aria-label="快捷视图过滤" style={{ gap: 6, flexWrap: 'wrap' }}>
+        {FILTER_DEFS.map((f) => (
+          <button
+            key={f.key}
+            type="button"
+            className={`btn btn-sm${value[f.key] ? ' btn-soft' : ''}`}
+            aria-pressed={Boolean(value[f.key])}
+            title={f.title}
+            onClick={() => onChange(toggleFilter(value, f.key))}
+          >
+            {f.label}
+          </button>
+        ))}
+        <button
+          type="button"
+          className={`btn btn-sm${value.scheduled ? ' btn-soft' : ''}`}
+          aria-pressed={Boolean(value.scheduled)}
+          onClick={() => onChange({ ...value, scheduled: !value.scheduled })}
+        >
+          已排期
+        </button>
+        <input
+          className="input"
+          aria-label="搜索任务"
+          placeholder="搜索标题、描述或负责人…"
+          value={value.search}
+          onChange={(e) => onChange({ ...value, search: e.target.value })}
+          style={{ width: 210, height: 30, fontSize: 12 }}
+        />
+        <button
+          type="button"
+          className={`btn btn-sm${showAdvanced ? ' btn-soft' : ''}`}
+          aria-expanded={showAdvanced}
+          onClick={() => setShowAdvanced((v) => !v)}
+        >
+          ★ 视图与高级筛选 {showAdvanced ? '▴' : '▾'}
+        </button>
+        <span className="pill pill-neutral mono" title="当前返回条数（受生效过滤影响）" style={{ marginLeft: 'auto' }}>
+          共 {total} 条
+        </span>
+
+        {activeFilterCount > 0 && (
+          <>
+            <span className="pill pill-warning" title="生效中的过滤（逐条可清）">
+              已筛 {activeFilterCount} 项
+            </span>
+            {active.map((f) => (
+              <span key={f.key} className="pill pill-accent" title={f.hint}>
+                {f.label}
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  style={{ marginLeft: 2, padding: '0 4px', height: 18 }}
+                  aria-label={`清除过滤：${f.label}`}
+                  onClick={() => onChange(clearFilter(value, f.key))}
+                >
+                  ✕
+                </button>
+              </span>
+            ))}
+            {selectedFacetChips.map((chip) => (
+              <span key={chip.key} className="pill pill-accent">
+                {chip.text}
+                <button type="button" className="btn btn-ghost btn-sm" style={{ marginLeft: 2, padding: '0 4px', height: 18 }}
+                  aria-label={chip.ariaLabel} onClick={chip.remove}>✕</button>
+              </span>
+            ))}
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              onClick={() => onChange({ ...EMPTY_FILTERS })}
+            >
+              清除全部过滤
+            </button>
+          </>
+        )}
+      </div>
+
+      {/* 展开后的高级筛选与保存视图面板 */}
+      {showAdvanced && (
+        <div className="card card-pad" style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
+      <div className="toolbar" aria-label="任务视图栏">
         {orderedViewBarItems.filter((item) => !viewBarPrefs.hidden.includes(item.id)).map((item) =>
           <button key={item.id} type="button" className={`btn btn-sm ${item.id === `view:${selectedViewId}` || (item.id === 'builtin:all' && !selectedViewId) ? 'btn-primary' : 'btn-ghost'}`}
             onClick={() => {
@@ -591,7 +674,7 @@ export default function BoardFilters({
         </details>
         {viewBarError && <span className="chip warn" role="alert">{viewBarError}</span>}
       </div>
-      <div className="toolbar" aria-label="任务保存视图" style={{ marginBottom: 8 }}>
+      <div className="toolbar" aria-label="任务保存视图">
         <strong style={{ fontSize: 12, color: 'var(--text-secondary)' }}>我的保存视图</strong>
         <select className="input" aria-label="已保存视图" value={selectedViewId}
           onChange={(event) => setSelectedViewId(event.target.value)}>
@@ -610,7 +693,7 @@ export default function BoardFilters({
           onClick={() => void saveCurrentView()}>{savingView ? '保存中…' : '保存当前视图'}</button>
         {viewError && <span className="chip warn" role="alert">{viewError}</span>}
       </div>
-      {view !== 'swimlane' && <div className="toolbar" aria-label={view === 'board' ? '看板分组设置' : '列表分组设置'} style={{ marginBottom: 8 }}>
+      {view !== 'swimlane' && <div className="toolbar" aria-label={view === 'board' ? '看板分组设置' : '列表分组设置'}>
         <strong style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{view === 'board' ? '看板列' : '列表分组'}</strong>
         <select className="input" aria-label={view === 'board' ? '按列分组' : '按列表分组'} value={groupBy}
           onChange={(event) => onChange(view === 'board'
@@ -630,10 +713,8 @@ export default function BoardFilters({
         </select>
         <span className="dim">状态、优先级、项目、负责人、标签或单选属性</span>
       </div>}
-      <div className="toolbar" style={{ marginBottom: 8 }}>
+      <div className="toolbar">
         <strong style={{ fontSize: 12, color: 'var(--text-secondary)' }}>筛选任务</strong>
-        <input className="input" aria-label="搜索任务" placeholder="搜索标题、描述或负责人" value={value.search}
-          onChange={(e) => onChange({ ...value, search: e.target.value })} style={{ width: 240 }} />
         <details className="task-date-filter" style={{ position: 'relative', display: 'inline-block' }}>
           <summary className="btn btn-ghost btn-sm" style={{ cursor: 'pointer' }} aria-label="按日期筛选">
             日期范围{taskDateFilterToApi(value.dateFilter) ? ' · 已启用' : ''}
@@ -790,66 +871,17 @@ export default function BoardFilters({
           </span>;
         })}
       </div>
-      <div className="toolbar" aria-label="快捷视图过滤">
-      {FILTER_DEFS.map((f) => (
-        <button
-          key={f.key}
-          type="button"
-          className={`chip${value[f.key] ? ' info' : ''}`}
-          style={{ cursor: 'pointer' }}
-          aria-pressed={Boolean(value[f.key])}
-          title={f.title}
-          onClick={() => onChange(toggleFilter(value, f.key))}
-        >
-          {f.label}
-        </button>
-      ))}
-
-      <span className="chip mono" title="当前返回条数（受生效过滤影响）">共 {total} 条</span>
-
-      {activeFilterCount > 0 && (
-        <>
-          <span className="chip warn" title="生效中的过滤（逐条可清）">
-            视图已收窄 · {activeFilterCount} 项
-          </span>
-          {active.map((f) => (
-            <span key={f.key} className="chip info" title={f.hint}>
-              {f.label}
-              <button
-                type="button"
-                className="btn btn-ghost btn-sm"
-                style={{ marginLeft: 4, padding: '0 4px' }}
-                aria-label={`清除过滤：${f.label}`}
-                onClick={() => onChange(clearFilter(value, f.key))}
-              >
-                ✕
-              </button>
-            </span>
-          ))}
-          {selectedFacetChips.map((chip) => (
-            <span key={chip.key} className="chip info">
-              {chip.text}
-              <button type="button" className="btn btn-ghost btn-sm" style={{ marginLeft: 4, padding: '0 4px' }}
-                aria-label={chip.ariaLabel} onClick={chip.remove}>✕</button>
-            </span>
-          ))}
-          <button
-            type="button"
-            className="btn btn-ghost btn-sm"
-            onClick={() => onChange({ ...EMPTY_FILTERS })}
-          >
-            清除全部过滤
-          </button>
-        </>
-      )}
       {(value.search || value.status || value.statuses.length || value.priority || value.priorityLevel || value.priorities.length
         || value.triage || value.scheduled || value.due || value.assigneeKind || value.assigneeId || value.assignees.length
         || value.creatorId || value.creators.length || value.projectId || value.projects.length || value.includeNoProject
         || value.includeNoAssignee || value.labelId || value.labels.length || activePropertyFilters.length > 0 || value.includeArchived
         || value.dateFilter || value.runningOnly) && (
-        <button type="button" className="btn btn-ghost btn-sm" onClick={() => onChange({ ...EMPTY_FILTERS })}>清除条件</button>
+        <div className="toolbar" style={{ justifyContent: 'flex-end' }}>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => onChange({ ...EMPTY_FILTERS })}>清除条件</button>
+        </div>
       )}
-      </div>
+        </div>
+      )}
     </div>
   );
 }

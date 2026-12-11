@@ -158,6 +158,7 @@ class WorkItemRun(Base):
     """任务 ↔ 运行连接（一次 Agent/人运行一条）."""
 
     __tablename__ = "work_item_runs"
+    trace_context_json: Mapped[str | None] = mapped_column(Text, nullable=True)
     __table_args__ = (
         UniqueConstraint("run_id", name="ux_work_item_runs_run_id"),
         Index("ix_work_item_runs_started_at", "started_at"),
@@ -214,6 +215,7 @@ class WorkItemRun(Base):
     usage_cost_usd_ticks: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     usage_provider: Mapped[str | None] = mapped_column(String(64), nullable=True)
     usage_model: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    usage_model_source: Mapped[str | None] = mapped_column(String(16), nullable=True)
     lease_generation: Mapped[int] = mapped_column(Integer, default=0)
     executor_token_digest: Mapped[str | None] = mapped_column(String(64), nullable=True)
     created_at: Mapped[datetime.datetime] = mapped_column(
@@ -240,8 +242,17 @@ class WorkItemRun(Base):
             "started_at": self.started_at.isoformat() if self.started_at else None,
             "finished_at": self.finished_at.isoformat() if self.finished_at else None,
             "cancel_requested_at": self.cancel_requested_at.isoformat() if self.cancel_requested_at else None,
+            "pause_reason": self.cancel_reason if self.cancel_reason=='budget_checkpoint' else None,
             "heartbeat_at": self.heartbeat_at.isoformat() if self.heartbeat_at else None,
+            "executor_id": self.executor_id,
             "runtime_registry_id": self.runtime_registry_id,
+            "usage_input_tokens": int(self.usage_input_tokens) if self.usage_input_tokens is not None else None,
+            "usage_output_tokens": int(self.usage_output_tokens) if self.usage_output_tokens is not None else None,
+            "usage_cache_read_tokens": int(self.usage_cache_read_tokens) if self.usage_cache_read_tokens is not None else None,
+            "usage_cache_write_tokens": int(self.usage_cache_write_tokens) if self.usage_cache_write_tokens is not None else None,
+            "usage_cost_usd_ticks": int(self.usage_cost_usd_ticks) if self.usage_cost_usd_ticks is not None else None,
+            "usage_provider": self.usage_provider,
+            "usage_model": self.usage_model,
             "created_at": self.created_at.isoformat() if self.created_at else None,
         }
 
@@ -304,6 +315,8 @@ class WorkItemComment(Base):
     created_at: Mapped[datetime.datetime] = mapped_column(DateTime, default=utcnow)
     updated_at: Mapped[datetime.datetime] = mapped_column(DateTime, default=utcnow)
     deleted_at: Mapped[datetime.datetime | None] = mapped_column(DateTime, nullable=True)
+    resolved_at: Mapped[datetime.datetime | None] = mapped_column(DateTime, nullable=True)
+    resolved_by: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
     def to_dict(self) -> dict:
         import json
@@ -322,9 +335,83 @@ class WorkItemComment(Base):
             "quick_action_id": self.quick_action_id,
             "revision": self.revision or 1,
             "agent_mentions": agent_mentions,
+            "resolved": self.resolved_at is not None,
+            "resolved_at": self.resolved_at.isoformat() if self.resolved_at else None,
+            "resolved_by": self.resolved_by,
             "created_at": self.created_at.isoformat() if self.created_at else None,
             "updated_at": self.updated_at.isoformat() if self.updated_at else None,
             "deleted_at": self.deleted_at.isoformat() if self.deleted_at else None,
+        }
+
+
+class WorkItemPin(Base):
+    """用户级任务置顶（按工作区 × 用户独立维护）."""
+
+    __tablename__ = "work_item_pins"
+    __table_args__ = (
+        UniqueConstraint("workspace_id", "user_id", "work_item_id", name="ux_work_item_pins_user_item"),
+        Index("ix_work_item_pins_user_created", "workspace_id", "user_id", "created_at"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    workspace_id: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    user_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    work_item_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("work_items.id", ondelete="CASCADE"), nullable=False,
+    )
+    created_at: Mapped[datetime.datetime] = mapped_column(DateTime, default=utcnow, nullable=False)
+
+    def to_dict(self) -> dict:
+        return {
+            "id": self.id,
+            "workspace_id": self.workspace_id,
+            "user_id": self.user_id,
+            "work_item_id": self.work_item_id,
+            "created_at": self.created_at.isoformat() if self.created_at else None,
+        }
+
+
+class WorkItemPullRequest(Base):
+    """任务关联的代码合并请求（PR / MR）记录."""
+
+    __tablename__ = "work_item_pull_requests"
+    __table_args__ = (
+        Index("ix_work_item_prs_work_item_id", "work_item_id"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    workspace_id: Mapped[int] = mapped_column(Integer, nullable=False, default=1, index=True)
+    work_item_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("work_items.id", ondelete="CASCADE"), nullable=False,
+    )
+    provider: Mapped[str] = mapped_column(String(32), nullable=False, default="github")
+    repo: Mapped[str] = mapped_column(String(160), nullable=False, default="")
+    pr_number: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    title: Mapped[str] = mapped_column(String(255), nullable=False)
+    url: Mapped[str] = mapped_column(String(512), nullable=False)
+    branch: Mapped[str] = mapped_column(String(160), nullable=False, default="")
+    state: Mapped[str] = mapped_column(String(24), nullable=False, default="open")
+    author: Mapped[str] = mapped_column(String(80), nullable=False, default="")
+    created_by: Mapped[str] = mapped_column(String(64), nullable=False, default="")
+    created_at: Mapped[datetime.datetime] = mapped_column(DateTime, default=utcnow, nullable=False)
+    updated_at: Mapped[datetime.datetime] = mapped_column(DateTime, default=utcnow, nullable=False)
+
+    def to_dict(self) -> dict:
+        return {
+            "id": self.id,
+            "workspace_id": self.workspace_id,
+            "work_item_id": self.work_item_id,
+            "provider": self.provider,
+            "repo": self.repo,
+            "pr_number": self.pr_number,
+            "title": self.title,
+            "url": self.url,
+            "branch": self.branch,
+            "state": self.state,
+            "author": self.author,
+            "created_by": self.created_by,
+            "created_at": self.created_at.isoformat() if self.created_at else None,
+            "updated_at": self.updated_at.isoformat() if self.updated_at else None,
         }
 
 

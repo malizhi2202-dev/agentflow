@@ -20,6 +20,20 @@ from tests._mysql_harness import reset_mysql_test_engine
 
 
 class DecisionInferenceTests(unittest.TestCase):
+    def test_specialist_probe_uses_actual_route_protocol(self):
+        self.model.kind='ollama_arch_router';self.model.bindings=[];self.db.commit()
+        def handler(request):
+            self.assertIn('<routes>',json.loads(request.content)['messages'][0]['content'])
+            return httpx.Response(200,json={'message':{'content':'{"route":"agent_1"}'}})
+        result=inference.probe_model(self.db,self.model,client_factory=self._client_factory(handler))
+        self.assertEqual(result['health'],'healthy')
+
+    def test_specialist_cannot_use_legacy_probability_or_text_bindings(self):
+        from services.decision_models import set_binding,DecisionError
+        self.model.kind='ollama_arch_router';self.model.bindings=[];self.db.commit()
+        for purpose in ('route','chat_triage','simple_task'):
+            with self.assertRaises(DecisionError):set_binding(self.db,self.model,purpose,True)
+
     def setUp(self):
         self.engine = reset_mysql_test_engine()
         self.db = sessionmaker(bind=self.engine)()

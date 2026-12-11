@@ -71,6 +71,11 @@ class Memory(Base):
     confidence: Mapped[float | None] = mapped_column(Float, nullable=True)
     evidence_json: Mapped[str] = mapped_column(Text, default="[]")
     source_ref: Mapped[str] = mapped_column(String(256), default="", index=True)
+    workspace_id: Mapped[int | None] = mapped_column(Integer, ForeignKey('workspaces.id'), nullable=True, index=True)
+    project_id: Mapped[int | None] = mapped_column(Integer, ForeignKey('projects.id'), nullable=True, index=True)
+    agent_id: Mapped[int | None] = mapped_column(Integer, ForeignKey('agents.id'), nullable=True, index=True)
+    source_context_json: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    derivation_key: Mapped[str | None] = mapped_column(String(64), nullable=True, unique=True)
     # 来源链**真外键**（设计 §3.3「day-1 真外键，支撑沿链成批撤回」）：
     # 两个来源各一列，NULL = 无来源；source_ref 保留作兼容（旧行 / 外部引用）。
     source_run_id: Mapped[int | None] = mapped_column(
@@ -103,6 +108,8 @@ class Memory(Base):
 
         return {
             "id": self.id, "layer": self.layer, "kind": self.kind, "scope": self.scope,
+            "workspace_id": self.workspace_id, "project_id": self.project_id,
+            "agent_id": self.agent_id, "source_context": self.source_context_json,
             "domain": self.domain,
             "owner_id": self.owner_id, "cue": self.cue, "lesson": self.lesson,
             "visibility": self.visibility,

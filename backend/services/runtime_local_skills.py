@@ -120,6 +120,7 @@ def initiate(db, runtime_id: int, requester_id: str, kind: str, skill_key: str =
     now = utcnow()
     db.query(RuntimeLocalSkillRequest).filter(
         RuntimeLocalSkillRequest.runtime_id == runtime_id,
+        RuntimeLocalSkillRequest.kind != "discover",
         RuntimeLocalSkillRequest.created_at < now - datetime.timedelta(seconds=REQUEST_RETENTION_SECONDS),
     ).delete(synchronize_session=False)
     active = db.query(RuntimeLocalSkillRequest).filter(
@@ -157,8 +158,40 @@ def get_request(db, runtime_id: int, requester_id: str, request_id: str) -> dict
     return result
 
 
+def _latest_discovery(db, runtime_id: int):
+    return db.query(RuntimeLocalSkillRequest).filter_by(
+        runtime_id=runtime_id, kind="discover").order_by(
+            RuntimeLocalSkillRequest.created_at.desc(), RuntimeLocalSkillRequest.id.desc()).first()
+
+
+def _discovery_due(row, now) -> bool:
+    if row is None:
+        return True
+    if row.status in {"pending", "running"}:
+        return False
+    interval = 900
+    if row.status != "completed":
+        interval = 120
+    elif not json.loads(row.result_json or "{}").get("supported", False):
+        interval = 3600
+    return (now - row.updated_at).total_seconds() >= interval
+
+
+def snapshot(db, runtime_id: int, requester_id: str) -> dict:
+    _runtime(db, runtime_id, owner_id=requester_id, require_online=False)
+    row = _latest_discovery(db, runtime_id)
+    if row is None:
+        db.commit()
+        return {"runtime_id": runtime_id, "status": "never_scanned", "supported": None,
+                "skills": [], "updated_at": None, "error": ""}
+    _expire(row, utcnow())
+    result = _payload(row)
+    db.commit()
+    return result
+
+
 def claim(db, runtime_id: int, executor_id: str) -> dict | None:
-    _runtime(db, runtime_id, executor_id=executor_id)
+    runtime = _runtime(db, runtime_id, executor_id=executor_id)
     now = utcnow()
     rows = db.query(RuntimeLocalSkillRequest).filter_by(
         runtime_id=runtime_id, status="pending").order_by(
@@ -168,6 +201,17 @@ def claim(db, runtime_id: int, executor_id: str) -> dict | None:
         _expire(row, now)
         if row.status != "pending":
             continue
+        row.status, row.run_started_at, row.updated_at = "running", now, now
+        result = _payload(row)
+        db.commit()
+        return result
+    # _runtime holds this runtime row lock through commit: concurrent daemon
+    # polls and manual discovery cannot create duplicate active requests.
+    latest = _latest_discovery(db, runtime_id)
+    if latest is not None:
+        _expire(latest, now)
+    if _discovery_due(latest, now):
+        row = _new(db, runtime_id, runtime.owner_id, "discover")
         row.status, row.run_started_at, row.updated_at = "running", now, now
         result = _payload(row)
         db.commit()

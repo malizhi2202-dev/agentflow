@@ -22,6 +22,7 @@ export const MEMORY_LIFE_STATUSES = ['active', 'revoked', 'stale-flagged'] as co
 
 export interface Memory {
   id: number; layer: string; kind: string; scope: string; owner_id: string;
+  project_id?: number | null; agent_id?: number | null; source_conversation_id?: number | null; source_run_id?: number | null; source_context?: Record<string, unknown> | null;
   visibility?: 'private' | 'public';
   cue: string; lesson: string; evidence: unknown[]; source_ref: string;
   status: string; confounded: boolean;
@@ -70,7 +71,7 @@ async function writeJson(url: string, body?: unknown, method: 'POST' | 'PUT' | '
 }
 
 interface RsiState {
-  memories: Memory[]; memoriesError: string | null; memoriesLoading: boolean;
+  memories: Memory[]; memoriesTotal?: number; memoriesError: string | null; memoriesLoading: boolean;
   reviews: Review[]; reviewsMemoryId: number | null; reviewsError: string | null;
   switches: Switch[]; breakers: Breaker[]; noiseFloor: number; govError: string | null;
   candidates: Memory[]; decayDays: number;
@@ -79,7 +80,7 @@ interface RsiState {
   goldenSets: GoldenSet[]; goldenSetsError: string | null;
 
   fetchMemories: (opts?: { layer?: string; status?: string;
-                           domain?: string; life_status?: string }) => Promise<void>;
+                           domain?: string; life_status?: string; limit?: number; offset?: number; project_id?: number; agent_id?: number }) => Promise<void>;
   setMemoryVisibility: (id: number, visibility: 'private' | 'public') => Promise<WriteResult>;
   proposeMemory: (payload: Record<string, unknown>) => Promise<WriteResult>;
   fetchReviews: (memoryId: number) => Promise<void>;
@@ -104,6 +105,8 @@ interface RsiState {
   publish: (id: number) => Promise<WriteResult>;
 }
 
+let memoryRequest = 0;
+let reviewRequest = 0;
 export const useRsi = create<RsiState>((set, get) => ({
   memories: [], memoriesError: null, memoriesLoading: false,
   reviews: [], reviewsMemoryId: null, reviewsError: null,
@@ -114,17 +117,23 @@ export const useRsi = create<RsiState>((set, get) => ({
   goldenSets: [], goldenSetsError: null,
 
   fetchMemories: async (opts) => {
-    set({ memoriesLoading: true, memoriesError: null });
+    const request = ++memoryRequest;
+    set({ memories: [], memoriesTotal: 0, memoriesLoading: true, memoriesError: null });
     const qs = new URLSearchParams();
     if (opts?.layer) qs.set('layer', opts.layer);
     if (opts?.status) qs.set('status', opts.status);
     // v25 R25-1：内容域 / 生命周期两正交维筛选（后端 rsi_api.py 已接受这两 query）
     if (opts?.domain) qs.set('domain', opts.domain);
     if (opts?.life_status) qs.set('life_status', opts.life_status);
+    if (opts?.project_id) qs.set('project_id', String(opts.project_id));
+    if (opts?.agent_id) qs.set('agent_id', String(opts.agent_id));
+    if (opts?.limit) qs.set('limit', String(opts.limit));
+    if (opts?.offset) qs.set('offset', String(opts.offset));
     const suffix = qs.toString() ? `?${qs}` : '';
     const result = await safeFetch(`/api/rsi/memories${suffix}`);
+    if (request !== memoryRequest) return;
     if (!result.ok) { set({ memoriesLoading: false, memoriesError: result.error || '记忆读取失败' }); return; }
-    set({ memories: result.data?.memories || [], memoriesLoading: false });
+    set({ memories: result.data?.memories || [], memoriesTotal: result.data?.total ?? result.data?.memories?.length ?? 0, memoriesLoading: false });
   },
 
   setMemoryVisibility: async (id, visibility) => {
@@ -183,8 +192,10 @@ export const useRsi = create<RsiState>((set, get) => ({
   },
 
   fetchReviews: async (memoryId) => {
-    set({ reviewsMemoryId: memoryId, reviewsError: null });
+    const request = ++reviewRequest;
+    set({ reviewsMemoryId: memoryId, reviews: [], reviewsError: null });
     const result = await safeFetch(`/api/rsi/reviews?memory_id=${memoryId}`);
+    if (request !== reviewRequest) return;
     if (!result.ok) { set({ reviewsError: result.error || '评审账读取失败' }); return; }
     set({ reviews: result.data?.reviews || [] });
   },
@@ -284,3 +295,5 @@ export const useRsi = create<RsiState>((set, get) => ({
     return out;
   },
 }));
+
+

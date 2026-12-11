@@ -5,6 +5,7 @@ import unittest
 from unittest.mock import patch
 from fastapi import HTTPException
 from models.agent import Agent
+from models.decision import DecisionModel
 from tests._auth_harness import AuthHarness
 
 
@@ -14,6 +15,10 @@ class GroupDispatchTests(AuthHarness,unittest.TestCase):
     def setUp(self):
         super().setUp()
         p=patch.dict(os.environ,{'ENCRYPTION_KEY':'routing-test-master-key-at-least-32-bytes'});p.start();self.addCleanup(p.stop)
+        # This suite exercises explicit API model grants. The independently
+        # authorized shared-CLI route must not make its ungranted fixtures live.
+        p=patch('config.SERVER_SHARED_RUNTIMES_ENABLED',False)
+        p.start();self.addCleanup(p.stop)
         self.alice=self.client('alice');self.bob=self.client('bob')
         self.db.add_all(Agent(id=i,owner_id='alice',name=f'Agent {i}',description='Reviews designs' if i==81 else 'Writes proposals',
             runtime='codex',model_provider='cli',model_name='gpt-6-luna',api_key_encrypted='PRIVATE-CREDENTIAL',
@@ -50,6 +55,200 @@ class GroupDispatchTests(AuthHarness,unittest.TestCase):
         return {'intent':'task','candidate_ids':[82],'rule_intent':None,'request_id':None,
             'reason':'Proposal writer matches the request','required_resources':[],**changes}
 
+    def decision_binding(self):
+        from models.decision import DecisionModel
+        row=DecisionModel(owner_id='alice',name='gemma4:12b',kind='ollama',track='local',
+            base_url='http://127.0.0.1:11434',health='healthy',enabled=True,bindings=[])
+        self.db.add(row);self.db.commit();self.db.refresh(row)
+        policy=self.alice.get(self.base+'/policy').json()
+        response=self.alice.put(self.base+'/routing-config',json={
+            'policy_revision':policy['revision'],'routing_agent_id':81,'max_route_tokens':512})
+        self.assertEqual(response.status_code,200,response.text)
+        self.binding_url=f'/api/decision-models/groups/{self.gid}/route-binding'
+        response=self.alice.put(self.binding_url,json={'revision':0,'model_id':row.id,'pair_limit':10})
+        self.assertEqual(response.status_code,200,response.text)
+        return row,response.json()
+
+    def test_explicit_group_decision_binding_does_not_borrow_private_bindings(self):
+        row,binding=self.decision_binding()
+        self.assertEqual(binding['model_id'],row.id)
+        self.assertEqual(binding['pair_limit'],10)
+        self.assertNotIn('base_url',binding)
+        self.assertNotIn('api_key',json.dumps(binding))
+        denied=self.bob.put(self.binding_url,json={'revision':binding['revision'],'model_id':None,'pair_limit':0})
+        self.assertIn(denied.status_code,(403,404))
+        seen=[]
+        def inference(credential,model,payload):
+            seen.append(model)
+            self.assertEqual(model['decision_binding']['model_id'],row.id)
+            self.assertNotIn('decision_binding',payload)
+            return self.decision()
+        self.assertEqual(self.route(self.source(),infer=inference)['status'],'selected')
+        self.assertEqual(len(seen),1)
+        self.assertEqual(self.db.get(DecisionModel,row.id).bindings,[])
+
+    def test_group_decision_revocation_during_inference_rejects_result(self):
+        row,binding=self.decision_binding()
+        def inference(*args):
+            response=self.alice.put(self.binding_url,json={
+                'revision':binding['revision'],'model_id':None,'pair_limit':10})
+            self.assertEqual(response.status_code,200,response.text)
+            return self.decision()
+        self.assertEqual(self.route(self.source(),infer=inference)['status'],'authorization_changed')
+
+    def test_group_decision_can_be_revoked_when_router_is_unavailable(self):
+        row,binding=self.decision_binding()
+        self.db.get(Agent,81).status='disabled';self.db.commit()
+        response=self.alice.put(self.binding_url,json={
+            'revision':binding['revision'],'model_id':None,'pair_limit':0})
+        self.assertEqual(response.status_code,200,response.text)
+        self.assertIsNone(response.json()['model_id'])
+
+    def test_group_decision_configuration_change_invalidates_snapshot(self):
+        row,binding=self.decision_binding()
+        def inference(*args):
+            self.db.get(DecisionModel,row.id).base_url='http://127.0.0.1:9999'
+            self.db.commit()
+            return self.decision()
+        self.assertEqual(self.route(self.source(),infer=inference)['status'],'authorization_changed')
+        denied=self.alice.get(self.binding_url,headers={'X-Workspace-ID':'99999'})
+        self.assertEqual(denied.status_code,404)
+
+    def test_group_decision_pair_admission_is_atomic_bounded_and_not_reset(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from services.decision_pairs import claim_pair
+        from models.decision_runtime import GroupDecisionBinding,DecisionPair
+        row,binding=self.decision_binding()
+        actor={'id':'bob','workspace_id':self.wid}
+        sources=[self.source(content=f'Pure route comparison {i}') for i in range(12)]
+        args={'conversation_id':self.gid,'revision':binding['revision'],'model_id':row.id}
+        def claim(source):return claim_pair(self.Session,args,actor,source,'a'*64,'b'*64)
+        with ThreadPoolExecutor(max_workers=4) as workers:
+            results=list(workers.map(claim,sources))
+        self.assertTrue(all(authorized for authorized,_ in results))
+        self.assertEqual(sum(pair_id is not None for _,pair_id in results),10)
+        self.assertEqual(claim(sources[0]),(True,None))
+        self.db.expire_all()
+        self.assertEqual(self.db.get(GroupDecisionBinding,self.gid).pairs_used,10)
+        self.assertEqual(self.db.query(DecisionPair).count(),10)
+        changed=self.alice.put(self.binding_url,json={
+            'revision':binding['revision'],'model_id':row.id,'pair_limit':10})
+        self.assertEqual(changed.status_code,200,changed.text)
+        self.assertEqual(changed.json()['pairs_used'],10)
+
+    def test_bound_local_route_pairs_only_decisions_and_records_real_provider_usage(self):
+        import httpx
+        from models.metrics import SessionMetric
+        from models.decision_runtime import DecisionInvocation,DecisionPair
+        from models.group_request import GroupRequest
+        self.decision_binding();source=self.source();calls=[]
+        original=httpx.Client
+        def handler(request):
+            calls.append(request)
+            if request.url.port==11434:
+                return httpx.Response(200,json={'model':'gemma4:12b','message':{'content':json.dumps(self.decision())},
+                    'prompt_eval_count':17,'eval_count':5,'load_duration':4000000})
+            return httpx.Response(200,json={'status':'completed','model':'test-model',
+                'usage':{'input_tokens':10,'output_tokens':6},'output':[{'type':'message','role':'assistant',
+                'content':[{'type':'output_text','text':json.dumps(self.decision())}]}]})
+        with patch('services.decision_runtime.httpx.Client',side_effect=lambda *a,**kw:
+                original(*a,**{**kw,'transport':httpx.MockTransport(handler)})):
+            result=self.route(source)
+        self.assertEqual(result['status'],'selected')
+        self.assertEqual([r.url.path for r in calls],['/api/chat','/v1/responses'])
+        self.db.expire_all()
+        metrics=self.db.query(SessionMetric).filter_by(event_kind='model').all()
+        self.assertEqual(len(metrics),2)
+        self.assertEqual(sorted(m.total_tokens for m in metrics),[16,22])
+        self.assertEqual(self.db.query(DecisionInvocation).count(),2)
+        self.assertEqual(sorted(d.status for d in self.db.query(DecisionInvocation)),
+            ['comparison_valid','selected'])
+        pair=self.db.query(DecisionPair).one()
+        self.assertTrue(pair.agreement)
+        self.assertEqual(pair.status,'complete')
+        self.assertEqual(self.db.query(GroupRequest).count(),0)
+
+    def test_group_decision_metadata_commit_failure_preserves_valid_route(self):
+        import httpx
+        from sqlalchemy.orm import Session
+        from models.decision_runtime import DecisionPair
+        self.decision_binding();source=self.source();original=httpx.Client
+        commit=Session.commit;faults=[]
+        def fail_metadata(db):
+            if any(isinstance(obj,DecisionPair) and obj.status=='complete' for obj in db.dirty):
+                faults.append(True);raise RuntimeError('private metadata failure')
+            return commit(db)
+        def handler(request):
+            if request.url.port==11434:
+                return httpx.Response(200,json={'model':'gemma4:12b','message':{'content':json.dumps(self.decision())}})
+            return httpx.Response(200,json={'status':'completed','output':[{'type':'message','role':'assistant',
+                'content':[{'type':'output_text','text':json.dumps(self.decision())}]}]})
+        with patch('services.decision_runtime.httpx.Client',side_effect=lambda *a,**kw:
+                original(*a,**{**kw,'transport':httpx.MockTransport(handler)})),patch.object(Session,'commit',fail_metadata):
+            result=self.route(source)
+        self.assertTrue(faults)
+        self.assertEqual(result['status'],'selected')
+
+    def test_specialist_router_and_baseline_receive_identical_closed_label_request(self):
+        import httpx
+        row,_=self.decision_binding();row.kind='ollama_arch_router';self.db.commit()
+        source=self.source();original=httpx.Client;prompts=[]
+        def handler(request):
+            body=json.loads(request.content)
+            if request.url.port==11434:
+                prompts.append(body['messages'][0]['content'])
+                return httpx.Response(200,json={'message':{'content':'{"route":"agent_82"}'},
+                    'prompt_eval_count':30,'eval_count':8})
+            prompts.append(body['input'][0]['content'][0]['text'])
+            return httpx.Response(200,json={'status':'completed','output':[{'type':'message','role':'assistant',
+                'content':[{'type':'output_text','text':'{"route":"agent_82"}'}]}]})
+        with patch('services.decision_runtime.httpx.Client',side_effect=lambda *a,**kw:
+                original(*a,**{**kw,'transport':httpx.MockTransport(handler)})):
+            result=self.route(source)
+        self.assertEqual(result['status'],'selected')
+        self.assertEqual(result['candidate_ids'],[82])
+        self.assertEqual(len(prompts),2);self.assertEqual(prompts[0],prompts[1])
+        self.assertIn('<routes>',prompts[0])
+
+    def test_group_decision_claim_refusal_is_authorization_change_and_zero_call(self):
+        self.decision_binding();source=self.source()
+        with patch('services.decision_pairs.claim_pair',return_value=(False,None)), patch(
+                'services.decision_runtime.complete_decision') as provider:
+            result=self.route(source)
+        self.assertEqual(result['status'],'authorization_changed')
+        provider.assert_not_called()
+
+    def test_revocation_between_pair_calls_prevents_second_provider_call(self):
+        import httpx
+        row,binding=self.decision_binding();source=self.source();original=httpx.Client;calls=[]
+        def handler(request):
+            calls.append(request)
+            if request.url.port==11434:
+                response=self.alice.put(self.binding_url,json={
+                    'revision':binding['revision'],'model_id':None,'pair_limit':10})
+                self.assertEqual(response.status_code,200,response.text)
+                return httpx.Response(200,json={'message':{'content':json.dumps(self.decision())}})
+            return httpx.Response(200,json={'status':'completed','output':[{'type':'message','role':'assistant',
+                'content':[{'type':'output_text','text':json.dumps(self.decision())}]}]})
+        with patch('services.decision_runtime.httpx.Client',side_effect=lambda *a,**kw:
+                original(*a,**{**kw,'transport':httpx.MockTransport(handler)})):
+            result=self.route(source)
+        self.assertEqual(result['status'],'authorization_changed')
+        self.assertEqual(len(calls),1)
+        from models.decision_runtime import DecisionPair,DecisionInvocation
+        self.db.expire_all()
+        self.assertEqual(self.db.query(DecisionPair).one().status,'authorization_changed')
+        self.assertEqual(self.db.query(DecisionInvocation).one().status,'authorization_changed')
+
+    def test_budget_admission_failure_is_not_reported_as_inference_failure(self):
+        from services.token_budgets import BudgetDenied
+        def denied(*args):
+            raise BudgetDenied('private quota detail')
+        result=self.route(self.source(),infer=denied)
+        self.assertEqual(result['status'],'routing_unavailable')
+        self.assertEqual(result['reason_code'],'budget_cumulative')
+        self.assertNotIn('private quota detail',json.dumps(result))
+
     def test_current_candidates_structured_once_and_no_side_effects(self):
         from models.group_request import GroupRequest
         from models.chat_run import ChatRun
@@ -77,7 +276,7 @@ class GroupDispatchTests(AuthHarness,unittest.TestCase):
         self.db.add(row);self.db.commit()
         self.assertEqual(self.route(row.id,infer=no)['reason_code'],'non_human_source')
 
-    def test_mention_all_with_callable_agents_does_not_dispatch_or_infer(self):
+    def test_mention_all_uses_explicit_authorized_nodes_without_router_inference(self):
         from models.message_mention import MessageMention
         from models.group_request import GroupRequest
         with patch('services.group_model_connections.model_available',return_value=True):
@@ -94,7 +293,10 @@ class GroupDispatchTests(AuthHarness,unittest.TestCase):
             self.assertEqual(result['reason_code'],'all_mention_pending')
             self.assertEqual(result['candidate_ids'],[])
             self.assertFalse(result['executable'])
-            self.assertIsNone(self.db.query(GroupRequest).filter_by(source_message_id=source).first())
+            request=self.db.query(GroupRequest).filter_by(source_message_id=source).one()
+            from models.chat_run import ChatRun
+            self.assertEqual({r.agent_id for r in self.db.query(ChatRun).filter_by(group_request_id=request.id)},
+                {81,82,83})
 
     def test_other_owner_private_metadata_never_reaches_routing_http(self):
         import httpx
@@ -232,18 +434,29 @@ class GroupDispatchTests(AuthHarness,unittest.TestCase):
 
 
 class GroupRoutingInferenceTests(unittest.TestCase):
+    def test_group_cli_baseline_disables_native_tools(self):
+        from services.decision_inference import infer_group_route
+        value={'intent':'no_action','candidate_ids':[],'rule_intent':None,'request_id':None,
+            'reason':'Ordinary chat','required_resources':[]}
+        with patch('services.cli_provider.CliProvider') as provider:
+            provider.return_value.chat.return_value=(json.dumps(value),{})
+            self.assertEqual(infer_group_route(None,{'runtime':'codex','model_slug':'fixed',
+                'budget_tokens':256},{'source':{'content':'hello'}}),value)
+            self.assertTrue(provider.call_args.kwargs.get('inference_only'))
+
     def test_group_inference_uses_fixed_tool_free_transport_and_strict_schema(self):
         from services.decision_inference import infer_group_route
         result={'intent':'no_action','candidate_ids':[],'rule_intent':None,'request_id':None,
             'reason':'Ordinary chat','required_resources':[]}
-        with patch('services.group_openai_responses._invoke',return_value=json.dumps(result)) as invoke:
+        with patch('services.group_openai_responses._invoke',return_value=(json.dumps(result),{})) as invoke:
             self.assertEqual(infer_group_route('credential',{'model_slug':'fixed','budget_tokens':9000},{'source':{'content':'Hi'}}),result)
             key,model,prompt=invoke.call_args.args
             self.assertEqual(model['budget_tokens'],1024);self.assertEqual(model['model_slug'],'fixed')
             self.assertNotIn('credential',prompt)
+            self.assertIn('Project IDs and task IDs are not request IDs', prompt)
             self.assertEqual(json.loads(prompt)['schema']['additionalProperties'],False)
         from jsonschema import ValidationError
-        with patch('services.group_openai_responses._invoke',return_value=json.dumps({**result,'command':'shell'})):
+        with patch('services.group_openai_responses._invoke',return_value=(json.dumps({**result,'command':'shell'}),{})):
             with self.assertRaises(ValidationError):infer_group_route('credential',{'model_slug':'fixed','budget_tokens':10},{})
 
     def test_group_prompt_size_refuses_before_any_model_call(self):

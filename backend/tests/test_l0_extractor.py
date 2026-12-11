@@ -25,6 +25,9 @@ class _Base(unittest.TestCase):
         Base.metadata.create_all(self.engine)
         self.Session = sessionmaker(bind=self.engine, autocommit=False, autoflush=False)
         self.db = self.Session()
+        from models.workspace import WorkspaceMember
+        self.db.add(WorkspaceMember(workspace_id=1, user_id="alice", role="member"))
+        self.db.commit()
         agent = Agent(owner_id="alice", name="a", model_provider="deepseek",
                       model_name="m", api_key_encrypted="x")
         self.db.add(agent)

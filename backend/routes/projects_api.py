@@ -1186,16 +1186,75 @@ def api_delete_memory_entry(project_id: int, entry_id: int, request: Request,
     return {"ok": True}
 
 
+def _generated_document_readable(db, document, project, user):
+    from services.project_knowledge_pipeline import PREFIX, source_is_current
+    from services.project_access import can_read_project
+    return (not document.file_path.startswith(PREFIX) or
+            (can_read_project(db, project, user) and
+             source_is_current(db, document, project, user['id'])))
+
+
+def _authorized_document_query(db, space, user):
+    """Apply source authorization before API counting and pagination."""
+    from sqlalchemy import or_
+    from services.project_knowledge_pipeline import PREFIX
+    project = db.get(Project, space.project_id)
+    query = db.query(MemorySpaceDocument).filter(MemorySpaceDocument.memory_space_id == space.id)
+    allowed = []
+    # Stream only generated metadata; uploaded document ACL remains space-owned.
+    after_id = 0
+    while True:
+        page = query.filter(MemorySpaceDocument.file_path.startswith(PREFIX),
+            MemorySpaceDocument.id > after_id).order_by(MemorySpaceDocument.id).limit(100).all()
+        if not page:
+            break
+        for document in page:
+            if project and _generated_document_readable(db, document, project, user):
+                allowed.append(document.id)
+        after_id = page[-1].id
+    return query.filter(or_(~MemorySpaceDocument.file_path.startswith(PREFIX),
+                            MemorySpaceDocument.id.in_(allowed)))
+
 @router.get("/{project_id}/memory-space/documents")
 def api_list_memory_documents(project_id: int, request: Request,
+                              include_entries: bool = Query(default=False),
+                              material_type: str | None = Query(default=None, pattern="^(text|file)$"),
+                              category: str | None = Query(default=None, pattern="^(summary|code|external)$"),
+                              q: str | None = Query(default=None, max_length=200),
+                              status: str | None = Query(default=None, max_length=40),
+                              source: str | None = Query(default=None, pattern="^(project|run|file|upload)$"),
                               db: Session = Depends(get_db),
                               limit: int = Query(default=20, ge=1, le=100),
                               offset: int = Query(default=0, ge=0)):
     space = _get_memory_space(db, project_id, _workspace_user(request))
-    query = db.query(MemorySpaceDocument).filter(MemorySpaceDocument.memory_space_id == space.id)
+    query = _authorized_document_query(db, space, _workspace_user(request))
+    from services.project_document_presentation import document_metadata
+    if q and q.strip():
+        keyword = q.strip()
+        query = query.filter(MemorySpaceDocument.name.contains(keyword, autoescape=True) | MemorySpaceDocument.filename.contains(keyword, autoescape=True))
+    if status:
+        query = query.filter(MemorySpaceDocument.status == status)
+    if category or source:
+        matching_ids = [row.id for row in query if (not category or document_metadata(row)["category"] == category) and (not source or document_metadata(row)["source_kind"] == source)]
+        query = query.filter(MemorySpaceDocument.id.in_(matching_ids))
+    if include_entries:
+        entries = db.query(MemorySpaceEntry).filter(MemorySpaceEntry.memory_space_id == space.id)
+        if q and q.strip():
+            entries = entries.filter(MemorySpaceEntry.title.contains(q.strip(), autoescape=True) | MemorySpaceEntry.content.contains(q.strip(), autoescape=True))
+        if category and category != 'summary' or source and source != 'project' or status and status != 'available' or material_type == 'file':
+            entries = entries.filter(False)
+        if material_type == 'text':
+            query = query.filter(False)
+        total = query.count() + entries.count()
+        # Only the first offset+limit of each ordered source can occur in the merged page.
+        window = offset + limit
+        rows = [dict(row.to_dict(), **document_metadata(row), material_type='file') for row in query.order_by(MemorySpaceDocument.updated_at.desc(), MemorySpaceDocument.id.desc()).limit(window)]
+        rows += [dict(id=-row.id, entry_id=row.id, name=row.title, filename='', extension='', size_bytes=len(row.content.encode('utf-8')), status='available', chunk_count=0, content=row.content, category='summary', source_kind='project', material_type='text', updated_at=row.updated_at.isoformat() if row.updated_at else '') for row in entries.order_by(MemorySpaceEntry.updated_at.desc(), MemorySpaceEntry.id.desc()).limit(window)]
+        rows.sort(key=lambda row: (row.get('updated_at') or '', row['material_type'], abs(row['id'])), reverse=True)
+        return {'documents': rows[offset:offset + limit], 'total': total, 'limit': limit, 'offset': offset}
     total = query.count()
     rows = query.order_by(MemorySpaceDocument.created_at.desc(), MemorySpaceDocument.id.desc()).offset(offset).limit(limit).all()
-    return {"documents": [row.to_dict() for row in rows], "total": total, "limit": limit, "offset": offset}
+    return {"documents": [dict(row.to_dict(), **document_metadata(row)) for row in rows], "total": total, "limit": limit, "offset": offset}
 
 
 @router.post("/{project_id}/memory-space/documents/upload")
@@ -1263,7 +1322,7 @@ def api_list_memory_document_chunks(project_id: int, document_id: int, request: 
                                     offset: int = Query(default=0, ge=0)):
     space = _get_memory_space(db, project_id, _workspace_user(request))
     document = db.query(MemorySpaceDocument).filter_by(id=document_id, memory_space_id=space.id).first()
-    if not document:
+    if not document or not _generated_document_readable(db, document, db.get(Project, project_id), _workspace_user(request)):
         raise HTTPException(status_code=404, detail="文件资料不存在")
     query = db.query(MemorySpaceDocumentChunk).filter_by(document_id=document.id)
     total = query.count()
@@ -1391,3 +1450,4 @@ def api_upload_legacy(payload: dict, request: Request = None, db: Session = Depe
     db.refresh(project)
     log_audit(user["id"], user.get("name", user["id"]), "project.legacy_upload", git_url, "project", "legacy project created", request.client.host if request.client else "127.0.0.1")
     return project.to_dict()
+

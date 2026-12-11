@@ -289,7 +289,7 @@ function TeamDetail({ onBack, users, agents, onCreateAgent, onOpenTask }: {
       </section>}
       {section === 'members' && <>
       <section aria-label="团队成员" className="teams-section-card">
-        <div className="teams-section-heading"><div><span className="teams-eyebrow">人员与角色</span><h3>团队成员</h3></div><span className="teams-count">{members.length} / {team.quota.max_members}</span></div>
+        <div className="teams-section-heading"><div><span className="teams-eyebrow">人员与角色</span><h3>团队成员</h3></div><span className="teams-count">{members.length} / {team.quota?.max_members ?? 20}</span></div>
         <div className="team-roster-layout">
           {ownerMember && <div className="team-owner-feature"><span className="team-owner-orbit"><Crown size={17} /></span><div><span className="teams-eyebrow">团队拥有者</span><strong>{userLabel(users, ownerMember.user_id)}</strong><small>管理团队、成员与任务</small></div><span className="member-role owner">拥有者</span></div>}
           <div className="team-role-groups">
@@ -365,7 +365,7 @@ function TeamDetail({ onBack, users, agents, onCreateAgent, onOpenTask }: {
             <span key={k} style={chip}>{ASSET_LABEL[k]} {(assets?.[k] || []).length}</span>
           ))}
           <div style={{ marginTop: 4 }}>
-            配额：Agent {team.quota.max_agents} · 成员 {team.quota.max_members}
+            配额：Agent {team.quota?.max_agents ?? 10} · 成员 {team.quota?.max_members ?? 20}
           </div>
         </div>
         {assetRows.length > 0 && (
@@ -383,7 +383,7 @@ function TeamDetail({ onBack, users, agents, onCreateAgent, onOpenTask }: {
             ))}
           </ul>
         )}
-        <div style={{ display: 'flex', gap: 6, alignItems: 'flex-end' }}>
+        <div style={{ display: 'flex', gap: 6, alignItems: 'flex-end', flexWrap: 'wrap' }}>
           <div style={{ width: 140 }}>
             <label htmlFor="asset-kind" style={labelStyle}>资产类型</label>
             <select id="asset-kind" aria-label="资产类型" style={inputStyle} value={kind}
@@ -391,7 +391,24 @@ function TeamDetail({ onBack, users, agents, onCreateAgent, onOpenTask }: {
               {ASSET_KINDS.map((k) => <option key={k} value={k}>{ASSET_LABEL[k]}</option>)}
             </select>
           </div>
-          <div style={{ flex: 1 }}>
+          {kind === 'agents' && agents.length > 0 && (
+            <div style={{ minWidth: 160 }}>
+              <label htmlFor="asset-quick-agent" style={labelStyle}>按名称选择</label>
+              <select
+                id="asset-quick-agent"
+                aria-label="按名称选择 Agent 资产"
+                style={inputStyle}
+                value={assetId}
+                onChange={(e) => setAssetId(e.target.value)}
+              >
+                <option value="">选择已有 Agent…</option>
+                {agents.map((ag) => (
+                  <option key={ag.id} value={String(ag.id)}>{ag.name}（#{ag.id}）</option>
+                ))}
+              </select>
+            </div>
+          )}
+          <div style={{ flex: 1, minWidth: 110 }}>
             <label htmlFor="asset-id" style={labelStyle}>资产 ID</label>
             <input id="asset-id" aria-label="资产 ID" type="number" style={inputStyle} value={assetId}
                    onChange={(e) => setAssetId(e.target.value)} />

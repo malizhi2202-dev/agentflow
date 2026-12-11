@@ -453,8 +453,13 @@ class TestPat(_AuthTestBase):
                 env={**os.environ, "AGENTFLOW_CLI_CONFIG": str(config_path)},
                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
             )
-            self.assertTrue(select.select([process.stderr], [], [], 10)[0], "CLI 没有输出登录地址")
-            login_line = process.stderr.readline()
+            # Windows select() accepts sockets, not subprocess pipes.
+            import queue
+            login_lines = queue.Queue()
+            reader = threading.Thread(target=lambda: login_lines.put(process.stderr.readline()), daemon=True)
+            reader.start()
+            login_line = login_lines.get(timeout=10)
+            self.assertTrue(login_line, "CLI 没有输出登录地址")
             self.assertIn("/auth/cli?", login_line)
             params = parse_qs(urlsplit(login_line.split("：", 1)[1].strip()).query)
             callback = params["callback_url"][0]
@@ -468,7 +473,19 @@ class TestPat(_AuthTestBase):
             stdout, stderr = process.communicate(timeout=20)
             self.assertEqual(0, process.returncode, stderr)
             self.assertIn("已登录为 admin", stdout)
-            self.assertEqual(0o600, config_path.stat().st_mode & 0o777)
+            if os.name == 'nt':
+                # NTFS access is represented by the DACL, not POSIX mode bits.
+                acl_script = ('$acl=Get-Acl -LiteralPath $env:AF_TEST_PROFILE_PATH; '
+                    '$acl.Access | Where-Object AccessControlType -eq Allow | '
+                    'ForEach-Object { $_.IdentityReference.Translate('
+                    '[System.Security.Principal.SecurityIdentifier]).Value } | ConvertTo-Json -Compress')
+                acl = subprocess.check_output(['powershell','-NoProfile','-NonInteractive','-Command',acl_script],
+                    env={**os.environ,'AF_TEST_PROFILE_PATH':str(config_path)},text=True)
+                identities = json.loads(acl)
+                identities = [identities] if isinstance(identities,str) else identities
+                self.assertFalse(set(identities or []) & {'S-1-1-0','S-1-5-11','S-1-5-32-545'})
+            else:
+                self.assertEqual(0o600, config_path.stat().st_mode & 0o777)
             saved = json.loads(config_path.read_text(encoding="utf-8"))
             self.assertEqual("admin", saved["user_id"])
             self.assertEqual(address, saved["api_url"])

@@ -7,7 +7,10 @@ users.json 和 audit.jsonl 独立于项目切换。
 import os
 import json
 import time
-import fcntl
+try:
+    import fcntl
+except ImportError:
+    fcntl = None  # Windows 无 fcntl，文件锁回退为原子 replace + 直接读取
 import tempfile
 from datetime import datetime
 from fastapi import Request, HTTPException
@@ -73,7 +76,9 @@ def _locked_read(path: str, mode: str = "r"):
     """带共享锁的安全读取。"""
     if not os.path.exists(path):
         return None
-    with open(path, mode, encoding="utf-8") as f:
+    with open(path, mode, **({} if 'b' in mode else {'encoding': 'utf-8'})) as f:
+        if fcntl is None:
+            return f.read()
         try:
             fcntl.flock(f.fileno(), fcntl.LOCK_SH)
             content = f.read()
@@ -356,10 +361,19 @@ def _read_file_audit(limit: int, user_id: str | None, action: str | None,
     def _read_file(filepath: str):
         if not os.path.exists(filepath):
             return
-        content = _locked_read(filepath)
+        content = _locked_read(filepath, 'rb')
         if not content:
             return
-        for line in content.split("\n"):
+        for raw_line in content.splitlines():
+            try:
+                line = raw_line.decode('utf-8')
+            except UnicodeDecodeError:
+                # Legacy Windows audit writers used the system code page.
+                # Decode per record so valid UTF-8 records remain intact.
+                try:
+                    line = raw_line.decode('gb18030')
+                except UnicodeDecodeError:
+                    continue
             line = line.strip()
             if not line:
                 continue

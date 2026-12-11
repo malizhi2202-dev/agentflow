@@ -108,7 +108,7 @@ export default function AgentConfigEditor({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-      <div className="tab-bar sub" aria-label={group === 'cap' ? '能力子栏' : '设置子栏'}>
+      <div className="tab-bar sub" aria-label={group === 'cap' ? '能力子栏' : '设置子栏'} style={{ marginBottom: 0, flexShrink: 0 }}>
         {panes.map(function (p) {
           return (
             <button key={p.id} type="button" aria-current={paneId === p.id ? 'page' : undefined}
@@ -131,8 +131,11 @@ export default function AgentConfigEditor({
 
       {/* sticky 保存条：覆盖能力⇄设置两栏（草稿字段只在这两栏；概览/工作/记忆/对话不显示） */}
       <div className="panel" style={{
-        display: 'flex', flexDirection: 'column', gap: 8,
+        display: 'flex', flexDirection: 'column', gap: 6,
         position: 'sticky', bottom: 0, zIndex: 2,
+        background: 'var(--bg-card, #FFFFFF)',
+        boxShadow: '0 -6px 18px rgba(15, 23, 42, 0.08)',
+        flexShrink: 0,
       }}>
         {err ? (
           <div role="alert" style={{ padding: '8px 12px', background: 'var(--red-bg)', border: '1px solid var(--red)', borderRadius: 4, color: 'var(--red)', fontSize: 12 }}>

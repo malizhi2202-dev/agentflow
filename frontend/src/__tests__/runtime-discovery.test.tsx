@@ -277,3 +277,20 @@ describe('运行时发现区块', () => {
     await waitFor(() => expect(screen.getAllByRole('alert').some(e => e.textContent?.includes('运行时不存在'))).toBe(true));
   });
 });
+
+it('区分注册环境与导入日志，不把日志running当作实时执行', async () => {
+  mockApi({ ...BASE,
+    'GET /api/runtimes': {body:{runtimes:[ROW({cli:'claude'}),ROW({id:2,cli:'claude_code'})]}},
+    'GET /api/runtimes/executors': {body:{executors:[]}},
+    'GET /api/runtime/summary': {body:{sessions:2,total_output_tokens:12,has_instrumented:false}},
+    'GET /api/runtime/sessions': {body:{sessions:[{session_id:'unknown',status:'running',runtime:'unknown'}]}},
+  });
+  render(<Runtimes />);
+  expect(await screen.findByText('已注册环境 2 个 · 在线 2 个 · CLI 类型 1 种')).toBeTruthy();
+  expect(screen.getByText('每条环境按机器 × CLI × 协议 × profile 注册；在线表示接入可用，不代表正在执行。')).toBeTruthy();
+  expect(screen.getByText('日志标记：进行中（实时状态未知）')).toBeTruthy();
+  expect(screen.getByText('导入日志 Token 合计')).toBeTruthy();
+  expect(screen.queryByText('total_output_tokens')).toBeNull();
+  expect(screen.queryByText('has_instrumented')).toBeNull();
+  expect(screen.queryByText(/^running$/)).toBeNull();
+});

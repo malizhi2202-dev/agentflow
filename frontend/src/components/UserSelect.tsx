@@ -9,53 +9,72 @@ interface Props {
 export default function UserArea({ collapsed, onNavigateProfile }: Props) {
   const { currentUser, isAdmin, logout } = useAuth();
   const curName = currentUser?.name || '...';
+  const initial = curName.trim().slice(0, 1).toUpperCase() || 'U';
+
+  if (collapsed) {
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4, width: '100%' }}>
+        <button
+          type="button"
+          onClick={onNavigateProfile}
+          className="btn btn-ghost btn-icon"
+          aria-label="用户中心"
+          title={`${curName} · 用户中心`}
+        >
+          <span className="avatar-human" style={{ width: 24, height: 24, fontSize: 11 }}>{initial}</span>
+        </button>
+        <button
+          type="button"
+          onClick={logout}
+          className="btn btn-ghost btn-icon"
+          style={{ color: 'var(--text-muted)' }}
+          aria-label="登出"
+          title="登出"
+        >
+          <LogOut size={14} />
+        </button>
+      </div>
+    );
+  }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-      {/* 用户信息：点击进入用户中心 */}
+    <div style={{ display: 'flex', alignItems: 'center', gap: 6, width: '100%', minWidth: 0 }}>
       <button
+        type="button"
         onClick={onNavigateProfile}
-        className="btn btn-ghost btn-sm"
+        className="btn btn-ghost"
         style={{
-          width: '100%', justifyContent: collapsed ? 'center' : 'flex-start', gap: 6,
+          flex: 1,
+          minWidth: 0,
+          height: 36,
+          padding: '0 6px',
+          justifyContent: 'flex-start',
+          gap: 8,
         }}
         aria-label="用户中心"
         title="用户中心"
       >
-        {isAdmin ? <Shield size={13} style={{ color: 'var(--blue)', flexShrink: 0 }} /> : <User size={13} style={{ color: 'var(--text-muted)', flexShrink: 0 }} />}
-        {!collapsed && (
-          <>
-            <span style={{
-              fontSize: 11, fontFamily: 'var(--font-mono)',
-              overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flex: 1, textAlign: 'left',
-            }}>
-              {curName}
-            </span>
-            <span style={{
-              fontSize: 9, fontWeight: 600, padding: '1px 5px', borderRadius: 'var(--r-sm)',
-              background: isAdmin ? 'var(--blue)' : 'var(--bg-selected)',
-              color: isAdmin ? '#fff' : 'var(--text-muted)',
-              flexShrink: 0,
-            }}>
-              {isAdmin ? '管理员' : '用户'}
-            </span>
-          </>
-        )}
+        <span className="avatar-human">{initial}</span>
+        <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', minWidth: 0, flex: 1, lineHeight: 1.25 }}>
+          <span style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', width: '100%', textAlign: 'left' }}>
+            {curName}
+          </span>
+          <span style={{ fontSize: 10.5, color: isAdmin ? 'var(--accent)' : 'var(--text-muted)', display: 'inline-flex', alignItems: 'center', gap: 3 }}>
+            {isAdmin ? <Shield size={10} /> : <User size={10} />}
+            {isAdmin ? '管理员' : '成员'}
+          </span>
+        </span>
       </button>
 
-      {/* 登出按钮 */}
       <button
+        type="button"
         onClick={logout}
-        className="btn btn-ghost btn-sm"
-        style={{
-          width: '100%', justifyContent: collapsed ? 'center' : 'flex-start', gap: 6,
-          color: 'var(--text-muted)',
-        }}
+        className="btn btn-ghost btn-icon"
+        style={{ color: 'var(--text-muted)', flexShrink: 0 }}
         aria-label="登出"
         title="登出"
       >
-        <LogOut size={12} style={{ flexShrink: 0 }} />
-        {!collapsed && <span style={{ fontSize: 11 }}>登出</span>}
+        <LogOut size={14} />
       </button>
     </div>
   );

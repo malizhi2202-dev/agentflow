@@ -290,7 +290,7 @@ class TaskHumanWaitTests(AuthHarness, unittest.TestCase):
         def observe_second_lock(connection, cursor, statement, parameters, context, executemany):
             if (threading.current_thread().name == "human-wait-worker-b"
                     and "FOR UPDATE" in statement.upper()
-                    and "WORK_ITEMS" in statement.upper()):
+                    and ("WORK_ITEMS" in statement.upper() or "WORKSPACES" in statement.upper())):
                 second_waiting_for_lock.set()
 
         def run_sweep(name):

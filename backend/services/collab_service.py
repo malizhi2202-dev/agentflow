@@ -167,14 +167,14 @@ def create_item(db: Session, creator: str, title: str, description: str = "",
                 start_date: datetime.date | None = None,
                 priority_level: str | None = None,
                 workspace_id: int | None = None,
-                *, commit: bool = True) -> WorkItem:
+                *, commit: bool = True, execution_policy: dict | None = None) -> WorkItem:
     if status not in _serialized_task_order_statuses.get():
         with serialize_task_order(db, [status]):
             return create_item(
                 db, creator, title, description, assignee_kind, assignee_id, priority,
                 due_date, parent_id, team_id, accountable_id, project_id, status,
                 triage_state, automation_run_id, stage, start_date, priority_level, workspace_id,
-                commit=commit,
+                commit=commit, execution_policy=execution_policy,
             )
     if not title.strip():
         raise ValueError("title 不能为空")
@@ -220,6 +220,9 @@ def create_item(db: Session, creator: str, title: str, description: str = "",
     )
     db.add(item)
     db.flush()
+    if execution_policy is not None:
+        from services.task_execution_policy import save_policy
+        save_policy(db, item, execution_policy)
     from services import declarative
     declarative.append_change(db, "task", str(item.id), creator, "create",
                               payload={"id": item.id})
@@ -416,6 +419,8 @@ def finalize_run_and_task_review(db: Session, run: WorkItemRun, item: WorkItem,
     its terminal event; other outcomes commit the terminal run directly.
     """
     db.flush()
+    from services.execution_progress_outbox import enqueue
+    enqueue(db,run)
     from services import declarative
     declarative.append_change(db, "run", str(run.id), f"agent:{agent_id}", "update",
                               payload={"id": run.id})
@@ -435,6 +440,13 @@ def finalize_run_and_task_review(db: Session, run: WorkItemRun, item: WorkItem,
         change_status(db, item, f"agent:{agent_id}", "in_review")
     else:
         db.commit()
+    try:
+        from services.execution_progress_outbox import try_deliver
+        try_deliver(db, run.run_id)
+    except Exception as exc:
+        db.rollback()
+        import logging
+        logging.getLogger(__name__).warning('Task group progress publication failed: %s', type(exc).__name__)
 
 
 def assign(db: Session, item: WorkItem, actor: str, kind: str, assignee_id: str) -> WorkItem:
@@ -910,6 +922,44 @@ def queue_child_barrier_wakeup(db: Session, parent: WorkItem) -> WorkItemRun | N
     return run
 
 
+def reconcile_cancelled_queued_runs(db: Session, *, limit: int = 100) -> int:
+    """Retract unstarted work for cancelled tasks; running work keeps its stop protocol."""
+    from services.workspaces import lock_workspace_for_admission
+    from services.execution_progress_outbox import enqueue
+    from models.execution_event import ExecutionEvent
+    from services import declarative
+    candidates=(db.query(WorkItemRun.id,WorkItem.workspace_id,WorkItem.id)
+        .join(WorkItem,WorkItem.id==WorkItemRun.work_item_id)
+        .filter(WorkItem.status=='cancelled',WorkItemRun.status=='queued',
+            WorkItemRun.started_at.is_(None),WorkItemRun.executor_id.is_(None))
+        .order_by(WorkItemRun.id).limit(max(0,min(limit,100))).all())
+    changed=0
+    for run_id,workspace_id,task_id in candidates:
+        lock_workspace_for_admission(db,workspace_id)
+        item=db.query(WorkItem).filter_by(id=task_id).with_for_update().populate_existing().one()
+        run=db.query(WorkItemRun).filter_by(id=run_id).with_for_update().populate_existing().one()
+        if (item.status!='cancelled' or run.status!='queued' or run.started_at is not None
+                or run.executor_id is not None):
+            db.commit()
+            continue  # Never acquire a running worker's lease after locking its run.
+        leased=db.query(WorkItemRunLease.id).filter_by(run_id=run.run_id).with_for_update().first()
+        if (item.status=='cancelled' and run.status=='queued' and run.started_at is None
+                and run.executor_id is None and not leased):
+            now=_now()
+            run.status='cancelled'
+            run.cancel_reason='task_cancelled_before_start'
+            run.cancel_requested_at=run.finished_at=now
+            sequence=db.query(ExecutionEvent.sequence).filter_by(run_id=run.run_id).order_by(ExecutionEvent.sequence.desc()).first()
+            db.add(ExecutionEvent(run_id=run.run_id,sequence=(sequence[0] if sequence else 0)+1,
+                event_type='cancelled',payload_json=json.dumps({'status':'cancelled',
+                    'reason':'task_cancelled_before_start'}),created_at=now))
+            enqueue(db,run)
+            declarative.append_change(db,'run',str(run.id),'system:cancelled-task', 'update',payload={'id':run.id})
+            changed+=1
+        db.commit()  # Release the workspace fence before touching another workspace.
+    return changed
+
+
 def cancel_task_run(db: Session, run: WorkItemRun) -> WorkItemRun:
     from services.team_activity import serialize_run_actions
 
@@ -939,8 +989,17 @@ def retry_task_run(db: Session, item: WorkItem, previous: WorkItemRun, actor: st
                                    WorkItemRun.status.in_(("queued", "running"))).first():
         raise ValueError("任务已有排队或执行中的运行")
     import uuid
-    run = record_run(db, item, f"retry-{uuid.uuid4().hex}", agent_id=previous.agent_id,
-                     summary=f"重试运行 #{previous.id}")
+    from contextlib import nullcontext
+    from dataclasses import replace
+    from services.observability import TraceContext, bind_context
+    previous_context = (TraceContext.from_dict(json.loads(previous.trace_context_json))
+                        if previous.trace_context_json else None)
+    scope = (bind_context(replace(previous_context, attempt=previous_context.attempt + 1))
+             if previous_context and previous_context.owner_id == actor
+             and previous_context.workspace_id == item.workspace_id else nullcontext())
+    with scope:
+        run = record_run(db, item, f"retry-{uuid.uuid4().hex}", agent_id=previous.agent_id,
+                         summary=f"重试运行 #{previous.id}", originator_id=actor)
     run.action_scope_id = previous.action_scope_id or previous.run_id
     run.originator_id = actor
     db.commit()
@@ -976,6 +1035,13 @@ def _cancel_run_for_revoked_context(db: Session, run: WorkItemRun,
 
 def _publish_run_update(db: Session, run: WorkItemRun, actor: str) -> None:
     """Publish an ID-only hint in the same transaction as a run state change."""
+    from services.execution_progress_outbox import enqueue
+    enqueue(db, run)
+    if run.status in ('succeeded', 'failed', 'cancelled'):
+        from services.observability import record_run_usage
+        item = db.get(WorkItem, run.work_item_id)
+        if item:
+            record_run_usage(db, run, item)
     from services import declarative
     declarative.append_change(db, "run", str(run.id), actor, "update",
                               payload={"id": run.id})
@@ -1069,6 +1135,21 @@ def execute_queued_task_run(run_id: str, task_id: int, agent_id: int) -> None:
         except ValueError:
             db.rollback()
             return
+        from services.task_execution_policy import admission_reason
+        policy_wait = admission_reason(db, item, run.run_id)
+        if policy_wait:
+            marker = '[' + policy_wait[0] + ']'
+            if marker not in (run.summary or ''):
+                run.summary = ((run.summary or '')+'\n'+marker+' '+policy_wait[1])[-20_000:]
+                _publish_run_update(db, run, run.originator_id or 'system')
+                db.commit()
+                from services.execution_progress_outbox import try_deliver
+                try_deliver(db, run.run_id)
+            else:
+                db.rollback()
+            return
+        run.summary = '\n'.join(line for line in (run.summary or '').splitlines()
+            if not line.startswith(('[dependency_wait]', '[resource_effect_wait]')))
         claimed = db.query(WorkItemRun).filter(
             WorkItemRun.id == run.id, WorkItemRun.status == "queued",
             WorkItemRun.cancel_requested_at.is_(None),
@@ -1084,6 +1165,8 @@ def execute_queued_task_run(run_id: str, task_id: int, agent_id: int) -> None:
             from services import declarative
             declarative.append_change(db, "run", str(run.id), f"agent:{agent_id}", "update",
                                       payload={"id": run.id})
+            from services.execution_progress_outbox import enqueue
+            enqueue(db, run)
             db.commit()
             lease_owned = True
         except IntegrityError:
@@ -1091,6 +1174,8 @@ def execute_queued_task_run(run_id: str, task_id: int, agent_id: int) -> None:
             # Roll the status transition back and let the durable queue retry it.
             db.rollback()
             return
+        from services.execution_progress_outbox import try_deliver
+        try_deliver(db, run.run_id)
         def heartbeat():
             while not monitor_stop.wait(2):
                 with SessionLocal() as pulse:
@@ -1248,9 +1333,11 @@ def execute_queued_task_run(run_id: str, task_id: int, agent_id: int) -> None:
         run.conversation_id = conversation.id
         run.project_id_snapshot = item.project_id
         run.project_snapshot_recorded = True
+        from services.observability import start_run_span, bind_context
+        trace_context = start_run_span(db, run, item)
         db.commit()
         from services.execution_control import execution_scope
-        with execution_scope(execution_cancel, task_run_id=run.run_id):
+        with execution_scope(execution_cancel, task_run_id=run.run_id), bind_context(trace_context):
             response = ChatService().send_message(
                 agent_id=agent.id, content=prompt, owner_id=actor_id,
                 db=db, conversation_id=conversation.id, channel_type="task",
@@ -1292,7 +1379,7 @@ def execute_queued_task_run(run_id: str, task_id: int, agent_id: int) -> None:
                 return
             # 评估必须在输出评论前持久化，no_action 只写活动，不产生评论。
             from services.team_activity import record_reply_evaluation, has_no_action_evaluation
-            with execution_scope(execution_cancel, task_run_id=run.run_id):
+            with execution_scope(execution_cancel, task_run_id=run.run_id), bind_context(trace_context):
                 record_reply_evaluation(db, actor, agent, run.summary)
             no_action = has_no_action_evaluation(db, run)
             # Persist output while still running: downstream actions are part of this
@@ -1315,7 +1402,7 @@ def execute_queued_task_run(run_id: str, task_id: int, agent_id: int) -> None:
                     raise RuntimeError("任务发起用户已无权执行此 Agent 的后续动作")
                 _visible(db, current_actor, item.id)
                 _project_context(db, item.project_id, actor_id, actor=current_actor)
-                with execution_scope(execution_cancel, task_run_id=run.run_id):
+                with execution_scope(execution_cancel, task_run_id=run.run_id), bind_context(trace_context):
                     apply_run_actions(db, run.run_id, item, agent, run.summary)
             db.refresh(run)
             if run.worker_id != worker_id or run.status != "running":
@@ -1357,6 +1444,11 @@ def execute_queued_task_run(run_id: str, task_id: int, agent_id: int) -> None:
         # Recheck after this run has reached a terminal state.
         try:
             db.rollback()
+            from services.observability import finish_run_span
+            terminal_run = db.query(WorkItemRun).filter_by(run_id=run_id).first()
+            if terminal_run and terminal_run.status in ('succeeded', 'failed', 'cancelled'):
+                finish_run_span(db, terminal_run)
+                db.commit()
             parent = db.get(WorkItem, task_id)
             if parent:
                 queue_child_barrier_wakeup(db, parent)
@@ -1434,8 +1526,17 @@ def recover_expired_runs(db: Session, *, timeout_seconds: int = 60) -> int:
     stale = or_(WorkItemRun.heartbeat_at < cutoff,
                 and_(WorkItemRun.heartbeat_at.is_(None),
                      or_(WorkItemRun.started_at < cutoff, WorkItemRun.started_at.is_(None))))
+    # Remote startup leases deliberately outlive the local heartbeat timeout.
+    # Only the fenced remote lease expiry may stop a still-owned remote run.
+    live_remote_lease = db.query(WorkItemRunLease.id).filter(
+        WorkItemRunLease.run_id == WorkItemRun.run_id,
+        WorkItemRunLease.executor_id == WorkItemRun.executor_id,
+        WorkItemRunLease.worker_id == WorkItemRun.worker_id,
+        WorkItemRunLease.generation == WorkItemRun.lease_generation,
+        WorkItemRunLease.lease_expires_at > _now(),
+    ).exists()
     rows = (db.query(WorkItemRun)
-            .filter(WorkItemRun.status == "running", stale)
+            .filter(WorkItemRun.status == "running", stale, ~live_remote_lease)
             .with_for_update(skip_locked=True).all())
     recovered_run_ids = []
     for row in rows:
@@ -1470,6 +1571,8 @@ def recover_expired_runs(db: Session, *, timeout_seconds: int = 60) -> int:
         ).delete(synchronize_session=False)
     db.commit()
     db.expire_all()
+    from services.token_budgets import reconcile_finished_native
+    reconcile_finished_native(db)
     return recovered
 
 
@@ -1794,6 +1897,7 @@ def record_run(db: Session, item: WorkItem, run_id: str, status: str = "queued",
         leader_snapshot = {"leader_team_id": leader_team_id_override, "is_leader_run": 1}
     run = WorkItemRun(
         work_item_id=item.id, run_id=run_id, agent_id=agent_id, status=status,
+        project_id_snapshot=item.project_id, project_snapshot_recorded=True,
         **leader_snapshot,
         summary=summary, evidence_json=json.dumps(evidence or [], ensure_ascii=False),
         trigger_comment_ids_json=json.dumps(trigger_comment_ids or [], separators=(",", ":")),
@@ -1805,11 +1909,21 @@ def record_run(db: Session, item: WorkItem, run_id: str, status: str = "queued",
     )
     db.add(run)
     db.flush()
+    from services.observability import run_context, record_call
+    trace_context = run_context(db, run, item)
+    dispatch = record_call(db, context=trace_context, source_key='dispatch:'+run_id,
+        kind='dispatch', name='task_admitted', status='success', duration_ms=0)
+    run.trace_context_json = json.dumps(trace_context.child(dispatch['span_id']).to_dict())
     from services import declarative
     declarative.append_change(db, "run", str(run.id), run.originator_id, "create",
                               payload={"id": run.id})
+    from services.execution_progress_outbox import enqueue
+    enqueue(db, run)
     db.commit()
     db.refresh(run)
+    if status == 'queued':
+        from services.execution_progress_outbox import try_deliver
+        try_deliver(db, run_id)
     if status == "failed":
         # task_failed：重试打满/不自动重试的运行失败升格为需决策
         notify(db, item, "task_failed", actor=agent_id and f"agent:{agent_id}" or "system",
@@ -1870,16 +1984,19 @@ def notify(db: Session, item: WorkItem, event_type: str, actor: str,
     return touched
 
 
-def _human_wait_owner_can_read_task(db: Session, item: WorkItem, owner_id: str) -> bool:
+def _human_wait_owner_can_read_task(db: Session, item: WorkItem, owner_id: str, *, lock=True) -> bool:
     """Do not disclose a private task to the workspace creator by implication."""
     from models.project import Project
     from models.teams import Team, TeamMember
     from models.workspace import WorkspaceMember
     from auth import is_admin
 
-    membership = db.query(WorkspaceMember).filter_by(
+    def current(query):
+        return (query.with_for_update() if lock else query).populate_existing()
+
+    membership = current(db.query(WorkspaceMember).filter_by(
         workspace_id=item.workspace_id, user_id=owner_id,
-    ).with_for_update().populate_existing().first()
+    )).first()
     if membership is None:
         return False
     user = {"id": owner_id, "workspace_id": item.workspace_id, "role": membership.role}
@@ -1889,17 +2006,17 @@ def _human_wait_owner_can_read_task(db: Session, item: WorkItem, owner_id: str) 
         return True
 
     if item.project_id:
-        project = db.query(Project).filter_by(
+        project = current(db.query(Project).filter_by(
             id=item.project_id, workspace_id=item.workspace_id,
-        ).with_for_update().populate_existing().first()
+        )).first()
         if project is None:
             return False
         if is_admin(user) or project.owner_id == owner_id:
             return True
         from models.project import ProjectMember
-        return db.query(ProjectMember.id).filter_by(
+        return current(db.query(ProjectMember.id).filter_by(
             project_id=project.id, user_id=owner_id,
-        ).with_for_update().first() is not None
+        )).first() is not None
 
     team_ids: set[int] = set()
     if item.assignee_kind == "team" and str(item.assignee_id or "").isdigit():
@@ -1912,10 +2029,10 @@ def _human_wait_owner_can_read_task(db: Session, item: WorkItem, owner_id: str) 
     if item.team_id and str(item.team_id).isdigit():
         team_ids.add(int(item.team_id))
     for team_id in team_ids:
-        team = db.query(Team).filter_by(id=team_id).with_for_update().populate_existing().first()
-        if team and (team.owner_user_id == owner_id or db.query(TeamMember.id).filter_by(
+        team = current(db.query(Team).filter_by(id=team_id)).first()
+        if team and (team.owner_user_id == owner_id or current(db.query(TeamMember.id).filter_by(
             team_id=team_id, user_id=owner_id,
-        ).with_for_update().first() is not None):
+        )).first() is not None):
             return True
     return False
 
@@ -1960,6 +2077,11 @@ def sweep_unanswered_human_requests(db: Session, *, now=None,
         _HUMAN_WAIT_SCAN_CURSOR = task_ids[-1]
     sent = 0
     for task_id in task_ids:
+        from services.workspaces import lock_workspace_for_admission
+        candidate_workspace = db.query(WorkItem.workspace_id).filter_by(id=task_id).scalar()
+        if candidate_workspace is None:
+            continue
+        lock_workspace_for_admission(db, candidate_workspace)
         item = db.query(WorkItem).filter_by(id=task_id).with_for_update().populate_existing().first()
         if item is None or item.status not in ("in_progress", "blocked", "in_review"):
             continue
@@ -2069,6 +2191,11 @@ def sweep_environment_default_rulings(db: Session, *, now=None,
     ruled = 0
     for task_id in task_ids:
         try:
+            from services.workspaces import lock_workspace_for_admission
+            candidate_workspace = db.query(WorkItem.workspace_id).filter_by(id=task_id).scalar()
+            if candidate_workspace is None:
+                continue
+            lock_workspace_for_admission(db, candidate_workspace)
             item = db.query(WorkItem).filter_by(id=task_id).with_for_update().\
                 populate_existing().first()
             if item is None or item.status not in ("in_progress", "blocked"):

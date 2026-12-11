@@ -28,6 +28,44 @@ class TeamActivityTests(AuthHarness, unittest.TestCase):
             assignee_kind="agent", assignee_id=str(self.agent.id), status="in_progress", triage_state="triaged")
         self.task.is_leader_task = 1; self.db.commit()
         self.run = collab_service.record_run(self.db, self.task, "leader-active", status="running", agent_id=self.agent.id)
+    def test_structured_status_defaults_only_missing_target_to_current_task(self):
+        from services.team_agent_actions import apply_run_actions, ActionRejected
+        with execution_scope(threading.Event(), task_run_id=self.run.run_id):
+            result = apply_run_actions(self.db, self.run.run_id, self.task, self.agent,
+                '<team_actions>{"actions":[{"type":"set_status","status":"in_review"}]}</team_actions>')
+        self.db.refresh(self.task)
+        self.assertEqual(self.task.status, 'in_review')
+        self.assertEqual(result[0]['type'], 'set_status')
+        invalid_run = collab_service.record_run(self.db, self.task, self.run.run_id + '-invalid',
+            status='running', agent_id=self.agent.id)
+        with execution_scope(threading.Event(), task_run_id=invalid_run.run_id):
+            with self.assertRaises(ActionRejected):
+                apply_run_actions(self.db, invalid_run.run_id, self.task, self.agent,
+                    '<team_actions>{"actions":[{"type":"set_status","task_id":0,"status":"done"}]}</team_actions>')
+
+    def test_failed_execution_wakes_leader_once_without_replaying_worker(self):
+        worker=Agent(owner_id='alice',name='Worker',runtime='codex',status='standby',
+            visibility='public',model_provider='cli',model_name='test',api_key_encrypted='')
+        self.db.add(worker);self.db.commit()
+        team_service.add_agent_member(self.db,self.team,worker.id,'alice')
+        task=collab_service.create_item(self.db,creator='alice',title='Failed business execution',
+            team_id=str(self.team.id),assignee_kind='agent',assignee_id=str(worker.id),
+            status='in_progress',triage_state='triaged')
+        run=collab_service.record_run(self.db,task,'failed-business-run',status='failed',
+            agent_id=worker.id,originator_id='alice',summary='Execution result requires verification')
+        for _ in range(2):
+            collab_service.finalize_run_and_task_review(self.db,run,task,worker.id)
+        queued=self.db.query(WorkItemRun).filter_by(work_item_id=task.id,status='queued').all()
+        from models.execution_progress_outbox import ExecutionProgressOutbox
+        pending=self.db.get(ExecutionProgressOutbox,run.run_id)
+        self.assertEqual(len(queued),1,{'source_leader':run.is_leader_run,'team_leader':self.team.leader_agent_id,
+            'pending':(pending.attempts,str(pending.next_attempt_at)) if pending else None})
+        self.assertEqual(queued[0].agent_id,self.agent.id)
+        self.assertTrue(queued[0].is_leader_run)
+        self.assertEqual(queued[0].originator_id,'alice')
+        self.assertIn(run.run_id,queued[0].summary)
+        self.assertEqual(task.status,'in_progress')
+
     def status(self):
         response = self.bob.get(f"/api/teams/{self.team.slug}/members/status")
         self.assertEqual(response.status_code, 200, response.text)

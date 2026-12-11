@@ -133,7 +133,8 @@ def detect_content_type(head,claimed):
 def store_upload_stream(workspace_id,conversation_id,attachment_id,source,content_type):
     path=attachment_path(workspace_id,conversation_id,attachment_id,create=True)
     temporary=path+'.part'
-    flags=os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW
+    if os.path.islink(temporary):raise ValueError('invalid temporary attachment path')
+    flags=os.O_WRONLY|os.O_CREAT|os.O_EXCL|getattr(os,'O_NOFOLLOW',0)|getattr(os,'O_BINARY',0)
     size=0;digest=hashlib.sha256();detected=None
     try:
         with os.fdopen(os.open(temporary,flags,0o600),'wb') as output:
@@ -229,7 +230,8 @@ def open_download(db,conversation_id,attachment_id,actor,range_header=None):
     fd=None
     try:
         path=attachment_path(conversation.workspace_id,conversation.id,row.id)
-        fd=os.open(path,os.O_RDONLY|os.O_NOFOLLOW)
+        if os.path.islink(path):raise OSError('symlink not allowed')
+        fd=os.open(path,os.O_RDONLY|getattr(os,'O_NOFOLLOW',0)|getattr(os,'O_BINARY',0))
         info=os.fstat(fd)
         if not stat.S_ISREG(info.st_mode) or info.st_size!=row.size_bytes:raise OSError()
     except (OSError,ValueError):

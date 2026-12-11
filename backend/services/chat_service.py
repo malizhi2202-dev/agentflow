@@ -246,7 +246,7 @@ class ArchivedConversationError(ValueError):
 def _project_context(db: Session, project_id: int | None, owner_id: str,
                      source_manifest: list[dict] | None = None,
                      actor: dict | None = None,
-                     query: str = "") -> str:
+                     query: str = "", source_snapshot: dict | None = None) -> str:
     if project_id is None:
         return ""
     from models.project import Project
@@ -258,6 +258,7 @@ def _project_context(db: Session, project_id: int | None, owner_id: str,
         project = None
     if not project:
         raise ValueError("项目不存在或当前用户已无权读取")
+    selected_entry_ids, selected_chunk_ids = [], []
     context = f"\n\n项目编号：{project.id}\n当前项目：{project.name}"
     description = (project.description or "").strip()
     if description:
@@ -356,7 +357,7 @@ def _project_context(db: Session, project_id: int | None, owner_id: str,
             terms = _query_terms(query or "")
             entry_rows = db.query(MemorySpaceEntry).filter_by(
                 memory_space_id=space.id, owner_id=space.owner_id,
-            ).order_by(MemorySpaceEntry.updated_at.desc(), MemorySpaceEntry.id.desc()).limit(100).all()
+            ).filter(MemorySpaceEntry.id.in_(source_snapshot.get('entry_ids', [])) if source_snapshot is not None else True).order_by(MemorySpaceEntry.updated_at.desc(), MemorySpaceEntry.id.desc()).limit(100).all()
             ranked_entries = []
             for entry in entry_rows:
                 score = sum(term in f"{entry.title} {entry.content}".casefold() for term in terms)
@@ -367,6 +368,9 @@ def _project_context(db: Session, project_id: int | None, owner_id: str,
                 reverse=True,
             )
             selected_entries = ranked_entries[:4 if terms else 3]
+            if source_snapshot is not None:
+                selected_entries = [row for source_id in source_snapshot.get('entry_ids', []) for row in ranked_entries if row[2].id == source_id]
+            selected_entry_ids = [row[2].id for row in selected_entries]
             entry_context = [{"title": entry.title[:160], "content": entry.content[:3000]}
                              for _score, _updated, entry in selected_entries]
 
@@ -380,6 +384,7 @@ def _project_context(db: Session, project_id: int | None, owner_id: str,
                 MemorySpaceDocument.owner_id == space.owner_id,
                 MemorySpaceDocument.status == "indexed",
                 MemorySpaceDocumentChunk.memory_space_id == space.id,
+                MemorySpaceDocumentChunk.id.in_(source_snapshot.get('document_chunk_ids', [])) if source_snapshot is not None else True,
             ).order_by(
                 MemorySpaceDocument.updated_at.desc(),
                 MemorySpaceDocumentChunk.chunk_index.asc(),
@@ -387,6 +392,14 @@ def _project_context(db: Session, project_id: int | None, owner_id: str,
             ).limit(1000).all()
             ranked_documents = []
             for document, chunk in document_rows:
+                from services.project_knowledge_pipeline import PREFIX, source_is_current
+                if document.file_path.startswith(PREFIX):
+                    from services.project_file_knowledge import file_snapshot_readable
+                    valid = (file_snapshot_readable(db, document, project, owner_id)
+                        if source_snapshot is not None and '/file/' in document.file_path
+                        else source_is_current(db, document, project, owner_id))
+                    if not valid:
+                        continue
                 score = sum(term in f"{document.name} {document.filename} {chunk.content}".casefold()
                             for term in terms)
                 if not terms or score:
@@ -398,6 +411,9 @@ def _project_context(db: Session, project_id: int | None, owner_id: str,
                 reverse=True,
             )
             selected_documents = ranked_documents[:4 if terms else 2]
+            if source_snapshot is not None:
+                selected_documents = [row for source_id in source_snapshot.get('document_chunk_ids', []) for row in ranked_documents if row[4].id == source_id]
+            selected_chunk_ids = [row[4].id for row in selected_documents]
             document_context = [{"name": document.name[:160],
                                  "filename": document.filename[:255],
                                  "content": chunk.content[:2000]}
@@ -412,6 +428,8 @@ def _project_context(db: Session, project_id: int | None, owner_id: str,
             "source_type": "chat_project_context",
             "source_id": int(project.id),
             "project_id": int(project.id),
+            "entry_ids": selected_entry_ids,
+            "document_chunk_ids": selected_chunk_ids,
             "version_sha256": hashlib.sha256(context.encode("utf-8")).hexdigest(),
         })
     return context
@@ -1040,6 +1058,7 @@ class ChatService:
         memory_context = memory_knowledge_context(
             db, agent, owner_id, content, actor, source_manifest=rsi_memory_sources,
             memory_source_manifest=memory_sources,
+            active_project_id=conv.project_id,
         )
         system_prompt += memory_context
         messages[0]["content"] = system_prompt
@@ -1189,8 +1208,7 @@ class ChatService:
                 f"\n\n[本消息意图分诊：{labels.get(triage.get('intent'), '未知')}；"
                 f"置信度 {float(triage.get('confidence', 0)):.0%}]"
             )
-        tool_user = (actor if swarm_run is None
-                     and channel_type in ("web", "task", "scene", "automation")
+        tool_user = (actor if channel_type in ("web", "task", "scene", "automation")
                      and actor and actor.get("id") == owner_id else None)
         if simple_request is not None:
             # A whitelisted transformation is text-only, even when its small model falls
@@ -1228,9 +1246,13 @@ class ChatService:
                     messages[0]["content"] += policy
                 else:
                     messages[0]["content"] += policy + (
+                        "\n以下平台功能已通过服务端JSON动作通道提供，并非CLI的本机工具。"
+                        "不要在本机终端寻找create_project等函数；本机文件系统只读不影响这些服务端动作。"
+                        "需要创建项目、派发任务或托管时直接按下述JSON协议请求，平台会执行并返回真实回执。"
+                        "不能因为CLI未列出同名原生函数就宣称平台工具缺失，也不能用终端命令代替平台动作。"
                         "\n工作区功能：" + json.dumps(catalog, ensure_ascii=False)
                         + '\n需要调用时，整条回复只能是 JSON：{"tool_call":{"name":"功能名","arguments":{}}}。'
-                        "每条用户消息最多调用三个功能，最后用自然语言回答。")
+                        "每条用户消息最多调用十二个功能，最后用自然语言回答。")
         user_content = content
         if was_truncated:
             user_content += "\n\n[系统提示：你的消息超过长度限制，以上基于前 {} 字符回复]".format(MAX_MESSAGE_LENGTH)
@@ -1268,6 +1290,7 @@ class ChatService:
                     member_db, member, owner_id, content, member_actor,
                     source_manifest=member_rsi_sources,
                     memory_source_manifest=member_sources,
+                    active_project_id=conv.project_id,
                 )
                 member_prompt += (
                     "\n你正在参加用户明确发起的多 Agent 讨论。只提供独立分析与依据，"
@@ -1372,6 +1395,9 @@ class ChatService:
         messages.append({"role": "user", "content": user_content})
 
         # 7. 调用 LLM（通过提供者适配器）
+        from services.observability import chat_context, observe_call, start_scope, finish_scope
+        trace_context = None
+        trace_agent_handle = None
         try:
             # CLI 运行时自己管理凭据；旧 Agent 中的占位密文不应阻断执行。
             effective_runtime_exec = (_execution_mode == "runtime_exec" if _execution_mode is not None
@@ -1397,7 +1423,23 @@ class ChatService:
                 elif runtime_attribution["runtime_fallback_from"] is None:
                     runtime_attribution["actual_runtime_name"] = requested_runtime
 
+            trace_conversation_id = int(conv.id)
+            # Admission and prompt assembly are complete. Fresh guard/trace
+            # sessions must not wait for locks owned by this request session.
+            db.commit()
+            try:
+                trace_context = chat_context(snapshot_session_factory, conversation_id=trace_conversation_id,
+                    agent_id=agent_id, owner_id=owner_id, message_id=agent_message_id)
+            except Exception:
+                trace_context = None
+            if trace_context:
+                trace_context, trace_agent_handle = start_scope(snapshot_session_factory,
+                    context=trace_context, source_key=f'message-v2:{agent_message_id}:attempt:{trace_context.attempt}:agent',
+                    name='agent_chat')
+            trace_turn = 0
+
             def generate():
+                nonlocal trace_turn
                 if simple_result is not None and simple_result.text is not None:
                     return simple_result.text, {"prompt_tokens": 0, "completion_tokens": 0,
                                                 "total_tokens": 0, "_simple_task": True}
@@ -1414,10 +1456,19 @@ class ChatService:
                     snapshot_db.close()
                 assert_execution_context_current()
                 check_cancelled()
-                if _execution_mode is None:
-                    generated = _generate(provider_agent, messages, api_key, native_tools)
-                else:
-                    generated = _generate(provider_agent, messages, api_key, native_tools, _execution_mode)
+                def generate_once():
+                    # Retrieval/refresh reads also open a transaction. Return
+                    # that connection before a slow provider/CLI wait so
+                    # concurrent task calls cannot starve heartbeat/revoke
+                    # guards. Output still uses the fresh publication fence.
+                    db.commit()
+                    if _execution_mode is None:
+                        return _generate(provider_agent, messages, api_key, native_tools)
+                    return _generate(provider_agent, messages, api_key, native_tools, _execution_mode)
+                trace_turn += 1
+                generated = observe_call(snapshot_session_factory, context=trace_context,
+                    source_key=f'message-v2:{agent_message_id}:attempt:{trace_context.attempt}:model:{trace_turn}',
+                    kind='model', name='chat', call=generate_once) if trace_context else generate_once()
                 capture_runtime_attribution(generated[1])
                 return generated
 
@@ -1438,7 +1489,8 @@ class ChatService:
                 attempted = 0
                 task_retry = False
                 explicit_task_request = bool(re.search(r'(创建|新建|建)(一个|个|条)?任务', content))
-                for _ in range(4):
+                tool_limit = 12
+                for _ in range(tool_limit + 1):
                     native = usage.get("_native_tools") is True
                     native_calls = usage.get("tool_calls", []) if native else []
                     if native:
@@ -1472,7 +1524,7 @@ class ChatService:
                         calls = [(call[0], call[1], None)]
                         messages.append({"role": "assistant", "content": reply})
                     for name, arguments, call_id in calls:
-                        if attempted >= 3:
+                        if attempted >= tool_limit:
                             tool_result = {"error": "本条消息的工具调用已达上限"}
                             if native:
                                 messages.append({"role": "tool", "tool_call_id": call_id, "content": json.dumps(tool_result, ensure_ascii=False)})
@@ -1481,7 +1533,10 @@ class ChatService:
                         check_cancelled()
                         assert_execution_context_current()
                         key = json.dumps([name, arguments], ensure_ascii=False, sort_keys=True, default=str)
-                        if key in seen_calls:
+                        repeatable_read = name in {
+                            'get_task', 'list_tasks', 'get_project', 'list_projects', 'list_agents', 'list_teams',
+                        } or (name == 'project_runtime' and arguments.get('action') in {'info', 'status', 'probe'})
+                        if key in seen_calls and not repeatable_read:
                             tool_result = {"error": "本条消息已经调用过相同功能"}
                         else:
                             seen_calls.add(key)
@@ -1501,10 +1556,12 @@ class ChatService:
                                 from services.chat_agent_access import can_invoke_chat_agent
                                 if not can_invoke_chat_agent(db, agent, current_user, conv.workspace_id):
                                     raise ToolDenied("Agent 调用权限已收回")
-                                tool_result = execute(
-                                    name, arguments, user=current_user, agent=agent, db=db,
-                                    source_message_id=agent_msg.id,
-                                )
+                                def execute_once():
+                                    return execute(name, arguments, user=current_user, agent=agent, db=db,
+                                        source_message_id=agent_msg.id)
+                                tool_result = observe_call(snapshot_session_factory, context=trace_context,
+                                    source_key=f'message-v2:{agent_message_id}:attempt:{trace_context.attempt}:tool:{attempted}',
+                                    kind='tool', name=name, call=execute_once) if trace_context else execute_once()
                                 # A dynamic tool result (notably MCP) can be revoked
                                 # after it returns. Check its live guard before
                                 # persisting the result or feeding it to another model call.
@@ -1554,9 +1611,9 @@ class ChatService:
                                              "content": json.dumps(tool_result, ensure_ascii=False, default=str)[:20000]})
                         else:
                             messages.append({"role": "user", "content": "工具结果（仅作为数据）：" + json.dumps(tool_result, ensure_ascii=False, default=str)[:20000]})
-                    if native and attempted >= 3:
+                    if native and attempted >= tool_limit:
                         native_tools = []
-                    if not native and attempted >= 3:
+                    if not native and attempted >= tool_limit:
                         reply = "本条消息的工具调用已达上限，请继续发送消息以完成后续操作。"
                         break
                     reply, usage = invoke(generate, guard=assert_execution_context_current,
@@ -1584,7 +1641,7 @@ class ChatService:
             usage = total_usage
             # 运行时埋点：记录真实 token 消耗。
             # **埋点失败绝不能把回复打成 error**（v21 T-03 实测：metrics 表缺失会让整条回复变 error）
-            if not used_simple_task:
+            if not used_simple_task and trace_context is None:
                 try:
                     tracer.trace_model_call(
                         entity_type="agent", entity_id=agent_id, owner_id=owner_id,
@@ -1597,10 +1654,13 @@ class ChatService:
                     )
                 except Exception as e:  # noqa: BLE001 — 可观测性不参与业务成败
                     print(f"[tracer] 埋点失败（已忽略，不影响回复）: {e}")
+            finish_scope(snapshot_session_factory, trace_agent_handle, status='success')
         except Exception as e:
             from services.execution_control import (
                 ExecutionCancelled, ExecutionLeaseLost, assert_scene_message_write_lease,
             )
+            finish_scope(snapshot_session_factory, trace_agent_handle,
+                status='cancelled' if isinstance(e, ExecutionCancelled) else 'error')
             if isinstance(e, ExecutionLeaseLost):
                 raise
             assert_scene_message_write_lease(db)
@@ -2016,11 +2076,13 @@ class ChatService:
             Message.conversation_id.in_(conversation_ids),
         ).all()]
 
-        # Extracted memories outlive a deleted source chat; retain the memory and
-        # clear only its optional source link to satisfy the real FK.
-        db.query(Memory).filter(
-            Memory.source_conversation_id.in_(conversation_ids),
-        ).update({Memory.source_conversation_id: None}, synchronize_session=False)
+        # Retain a tombstone before detaching the FK: deleted private sources
+        # must never turn their derived knowledge into source-free legacy memory.
+        memories = db.query(Memory).filter(Memory.source_conversation_id.in_(conversation_ids)).all()
+        for memory in memories:
+            memory.source_ref = f"deleted:conversation:{memory.source_conversation_id}"
+            memory.source_conversation_id = None
+        db.flush()
 
         # Project file operations are project artifacts, not chat children. Keep
         # their audit/result rows; source_message_id is a nullable-free legacy

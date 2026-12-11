@@ -102,13 +102,30 @@ def record_evaluation(db: Session, *, owner_id: str, batch_id: int,
 
 def create_batch(db: Session, owner_id: str, payload: dict) -> FinetuneBatch:
     """Register a draft only. Client data cannot claim preflight, provenance or evaluation."""
-    allowed = {"task_name", "domain_id", "base_model"}
+    allowed = {"task_name", "domain_id", "base_model", "train_method", "recipe"}
     forged_fields = set(payload) - allowed
     if forged_fields:
         raise ValueError("数据来源、硬件预检和评测结果只能由服务端流程生成")
     name = (payload.get("task_name") or "").strip()
     if not name:
         raise ValueError("task_name 不能为空")
+    train_method = str(payload.get("train_method") or "lora").strip().lower()
+    if train_method not in ("lora", "qlora", "sft", "dpo"):
+        raise ValueError("train_method 必须是 lora / qlora / sft / dpo 之一")
+    raw_recipe = payload.get("recipe")
+    recipe: dict | None = None
+    cap_count = 0
+    kb_count = 0
+    if raw_recipe is not None:
+        if not isinstance(raw_recipe, dict):
+            raise ValueError("recipe 必须是对象")
+        caps = [int(x) for x in (raw_recipe.get("capability_ids") or []) if str(x).isdigit()]
+        kbs = [int(x) for x in (raw_recipe.get("knowledge_source_ids") or []) if str(x).isdigit()]
+        mems = [int(x) for x in (raw_recipe.get("memory_ids") or []) if str(x).isdigit()]
+        weights = raw_recipe.get("weights") if isinstance(raw_recipe.get("weights"), dict) else {"capabilities": 30, "knowledge": 35, "memories": 35}
+        recipe = {"capability_ids": caps, "knowledge_source_ids": kbs, "memory_ids": mems, "weights": weights}
+        cap_count = len(caps)
+        kb_count = len(kbs)
     try:
         domain_id = int(payload.get("domain_id"))
     except (TypeError, ValueError):
@@ -124,7 +141,10 @@ def create_batch(db: Session, owner_id: str, payload: dict) -> FinetuneBatch:
     row = FinetuneBatch(
         owner_id=owner_id, domain_id=domain_id, task_name=name,
         base_model=(payload.get("base_model") or "").strip(),
+        train_method=train_method,
+        recipe_json=recipe,
         data_sessions=0, data_memories=0,
+        data_capabilities=cap_count, data_knowledge=kb_count,
         fingerprint="", engine="", hw_ok=False, status="registered",
         acc=None, ece=None, agree=None,
         gate_verdict=verdict, gate_reason=reason,

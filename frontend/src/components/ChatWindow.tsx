@@ -464,8 +464,8 @@ export default function ChatWindow({
                 )}
                 {state === 'queued' && (
                   <span style={{ ...META, color: 'var(--orange, #c80)' }}
-                        aria-label="运行时离线，消息等待上线">
-                    运行时离线，等待处理
+                        aria-label={reachability?.state === 'offline' ? '运行时离线，消息等待上线' : '消息排队等待执行'}>
+                    {reachability?.state === 'offline' ? '运行时离线，等待处理' : '消息已排队，等待执行'}
                   </span>
                 )}
                 {msg.role === 'agent' && msg.runtime_trace && (() => {

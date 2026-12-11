@@ -1,5 +1,6 @@
 """Versioned group policy and explicitly saved local routing rules."""
 import re
+import json
 
 from fastapi import HTTPException
 from models.group_routing import GroupPolicy, GroupRoutingRule
@@ -244,6 +245,7 @@ def _routing_snapshot(db, gid, message_id, actor, router_id, routing_budget_toke
     if len(members) > 100:
         return _route_result('routing_limit', 'too_many_group_agents'), None
     candidates, fences, models = [], [], {}
+    router = db.get(Agent, router_id) if router_id is not None else None
     for member in members:
         if not can_invoke_group_agent(db, gid, member.agent_id, actor, lock=True):
             continue
@@ -254,6 +256,27 @@ def _routing_snapshot(db, gid, message_id, actor, router_id, routing_budget_toke
             revoked_at=None).populate_existing().with_for_update().one()
         grant = db.query(GroupAgentModelGrant).filter_by(conversation_id=gid, agent_id=agent.id,
             revoked_at=None).populate_existing().with_for_update().first()
+        from services.group_execution_scope import group_runtime_available
+        if grant is None and agent.runtime == 'codex' and group_runtime_available('codex'):
+            models[agent.id] = (None, {'model_slug': agent.model_name or '',
+                                      'budget_tokens': 1024, 'runtime': 'codex'})
+            candidates.append({'agent_id': agent.id, 'input_modalities': ['text'],
+                'output_types': ['text'], 'tools': [], 'resources': [],
+                'qualification': 'server_shared_codex'})
+            if router is not None and router.owner_id == agent.owner_id == actor['id']:
+                from services.agent_chat_tools import capabilities
+                from services.group_action_tools import SUPPORTED
+                allowlist = (agent.model_config_json or {}).get('group_tool_allowlist')
+                candidates[-1].update(name=agent.name,
+                    role=str(agent.role_def or agent.description or '')[:1000])
+                if allowlist is None or (isinstance(allowlist, list)
+                        and all(isinstance(name, str) for name in allowlist)):
+                    candidates[-1]['tools'] = [row['name'] for row in capabilities(actor)
+                        if row['name'] in SUPPORTED
+                        and (allowlist is None or row['name'] in allowlist)]
+            fences.append([agent.id, member.id, member.membership_version, chat.id,
+                           chat.version, 'server_shared_codex', agent.model_name])
+            continue
         if not grant:
             continue
         connection = db.query(GroupModelConnection).filter_by(id=grant.connection_id,
@@ -295,16 +318,41 @@ def _routing_snapshot(db, gid, message_id, actor, router_id, routing_budget_toke
         user_id=actor['id']).with_for_update().scalar()
     payload = {'source': {'message_id': source.id, 'content': source.content, 'mime_type': 'text/plain'},
         'candidates': candidates, 'rules': usable_rules, 'request_ids': [linked.id] if linked else []}
+    # Follow-ups such as "continue the previous goal" need the actual same-group
+    # evidence, not guessed files. This bounded context is part of the fence, so
+    # a changed/deleted source invalidates the inference before dispatch.
+    history = []
+    remaining = min(6000, max(0, 24000 - len(json.dumps(payload, ensure_ascii=False).encode('utf-8'))))
+    for previous in db.query(Message).filter(Message.conversation_id == gid,
+            Message.id < source.id, Message.status == 'done',
+            Message.role.in_(['user', 'agent', 'assistant'])).order_by(Message.id.desc()).limit(6):
+        if remaining <= 0:
+            break
+        content = previous.content.encode('utf-8')[:min(remaining, 4500)].decode('utf-8', 'ignore')
+        history.append({'message_id': previous.id, 'role': previous.role, 'content': content})
+        remaining -= len(content.encode('utf-8'))
+    payload['recent_group_messages'] = list(reversed(history))
     fence = {'policy': policy, 'caller': [caller.id, caller.membership_version, workspace_member_id],
         'candidates': fences, 'payload': payload, 'router_id': router_id,
         'routing_budget_tokens': routing_budget_tokens,
         'reply_to_message_id': source.reply_to_message_id,
         'mentions': sorted(member.id for member in targets)}
     connection, model = models[router_id]
+    from services.group_decision_binding import routing_binding_snapshot
+    decision_binding,decision_fence=routing_binding_snapshot(db,conversation,actor,router_id)
+    if decision_fence is not None:
+        fence['decision_binding']=decision_fence
+    if decision_binding is not None:
+        model={**model,'decision_binding':decision_binding}
+    import hashlib
+    model={**model,'candidate_version':hashlib.sha256(json.dumps(
+        {'candidates':fences,'rules':usable_rules},sort_keys=True,ensure_ascii=False).encode()).hexdigest()}
     if routing_budget_tokens is not None:
         model = {**model, 'budget_tokens': min(model['budget_tokens'], routing_budget_tokens)}
     return None, {'payload': payload, 'fence': fence, 'connection': connection, 'model': model,
-                  'needs_confirmation': trigger.needs_confirmation}
+                  'needs_confirmation': trigger.needs_confirmation,
+                  'context':{'owner_id':actor['id'],'workspace_id':conversation.workspace_id,
+                    'project_id':conversation.project_id,'conversation_id':gid,'group_id':gid,'agent_id':router_id}}
 
 
 def _resolve_group_decision(value, snapshot):
@@ -350,6 +398,7 @@ def route_group_message(session_factory, conversation_id, message_id, actor, *, 
                         routing_budget_tokens=None, inference=None):
     """只读判定服务。routing_agent_id须由未来显式群配置提供，绝不默认选代理。"""
     from services.decision_inference import infer_group_route
+    from services.token_budgets import BudgetDenied
     from jsonschema import ValidationError
     from services.group_model_connections import _decrypt
     with session_factory() as db:
@@ -358,23 +407,49 @@ def route_group_message(session_factory, conversation_id, message_id, actor, *, 
         if result is not None:
             return result
         try:
-            credential = _decrypt(snapshot['connection'])
+            credential = (_decrypt(snapshot['connection'])
+                          if snapshot['connection'] is not None else None)
         except HTTPException:
             return _route_result('routing_unavailable', 'credential_unavailable')
         # 不把ORM对象或锁带到推断阶段，也不把凭据写进候选/结果。
         snapshot.pop('connection')
     try:
-        value = (inference or infer_group_route)(credential, snapshot['model'], snapshot['payload'])
+        from services.observability import current_context,bind_context,TraceContext
+        import uuid
+        context=current_context() or TraceContext(trace_id=uuid.uuid4().hex,**snapshot['context'])
+        def verify_before_call():
+            with session_factory() as check_db:
+                stopped,fresh=_routing_snapshot(check_db,conversation_id,message_id,actor,
+                    routing_agent_id,routing_budget_tokens)
+                if stopped is not None or fresh['fence']!=snapshot['fence']:
+                    raise HTTPException(409,'群决策授权已变化')
+        with bind_context(context):
+            value = (inference(credential,snapshot['model'],snapshot['payload']) if inference
+                else infer_group_route(credential,snapshot['model'],snapshot['payload'],verify=verify_before_call))
     except (ValueError, ValidationError):
         return _route_result('invalid_decision')
+    except BudgetDenied as exc:
+        reason = exc.reason if exc.reason in ('cumulative', 'concurrency', 'window') else 'unavailable'
+        return _route_result('routing_unavailable', 'budget_' + reason)
+    except HTTPException as exc:
+        if exc.status_code in (403,404,409):
+            return _route_result('authorization_changed')
+        return _route_result('routing_unavailable','inference_failed')
     except Exception:
         return _route_result('routing_unavailable', 'inference_failed')
     with session_factory() as db:
         result, current = _routing_snapshot(db, conversation_id, message_id, actor, routing_agent_id,
             routing_budget_tokens)
         if result is not None or current['fence'] != snapshot['fence']:
+            from services.decision_runtime import mark_route_outcome
+            mark_route_outcome(value,'authorization_changed',session_factory=session_factory)
             return _route_result('authorization_changed')
         try:
-            return _resolve_group_decision(value, snapshot)
+            resolved=_resolve_group_decision(value, snapshot)
+            from services.decision_runtime import mark_route_outcome
+            mark_route_outcome(value,resolved['status'],resolved.get('candidate_ids'),session_factory=session_factory)
+            return resolved
         except Exception:
+            from services.decision_runtime import mark_route_outcome
+            mark_route_outcome(value,'invalid_decision',session_factory=session_factory)
             return _route_result('invalid_decision')

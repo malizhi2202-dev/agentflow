@@ -1,0 +1,8 @@
+E2E stage 1/5: launch isolated Chrome
+D:\ai\agentflow\deliveries\autonomous\project-1386fa5b56ce447c\tests\browser_e2e.py:32: DeprecationWarning: connect() must be used as a context manager: with connect(...) as websocket: ...; alternatively, use websocket = connect(..., legacy=True) to connect directly
+  self.ws.send(json.dumps({"id": call_id, "method": method, "params": params or {}}))
+E2E stage 2/5: opened http://127.0.0.1:4208 in Chrome Chrome/158.0.8127.108
+E2E stage 3/5: submitted real question; waiting up to 600 seconds
+E2E stage 4/5: answer rendered; roles=['����ʦ', 'ʵ������']; non-empty analyses=2
+E2E stage 5/5: reload and history revisit passed
+BROWSER_E2E_PASS

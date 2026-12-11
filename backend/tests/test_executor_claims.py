@@ -58,6 +58,244 @@ class ExecutorClaimTests(AuthHarness, unittest.TestCase):
         return {"X-Executor-ID": result["executor"]["id"],
                 "X-Executor-Token": result["token"]}
 
+    def test_duplicate_task_claim_does_not_deadlock_running_heartbeat(self):
+        from sqlalchemy import event
+        from models.collab import WorkItemRun, WorkItemRunLease
+        from services.task_execution_policy import save_policy
+        from time_utils import utcnow
+        self.run.status='cancelled'
+        self.db.commit()
+        save_policy(self.db,self.item,{'effects':[{'kind':'cache','scope':['app','test'],'access':'read'}]})
+        from services.collab_service import record_run
+        record_run(self.db,self.item,'heartbeat-owner',agent_id=self.agent.id,originator_id='alice')
+        self.db.commit()
+        first=self.alice_client.post('/api/executor/claim',headers=self._auth(self.alice_executor)).json()['claim']
+        run_id=first['run_id']
+        self.db.add(WorkItemRun(work_item_id=self.item.id,run_id='duplicate-queued',
+            agent_id=self.agent.id,status='queued',originator_id='alice'))
+        self.db.commit()
+        lease_held, slot_requested=threading.Event(),threading.Event()
+        errors=[]
+        def observe(conn,cursor,statement,parameters,context,many):
+            if ('FROM work_item_run_leases' in statement and 'work_item_run_leases.work_item_id =' in statement
+                    and 'FOR UPDATE' in statement):
+                slot_requested.set()
+        def pulse():
+            db=self.Session()
+            try:
+                db.query(WorkItemRunLease).filter_by(run_id=run_id).with_for_update().one()
+                lease_held.set()
+                if not slot_requested.wait(15): raise RuntimeError('claim did not request slot')
+                db.query(WorkItemRun).filter_by(run_id=run_id).update({'heartbeat_at':utcnow()})
+                db.commit()
+            except Exception as exc: errors.append(exc)
+            finally: db.close()
+        worker=threading.Thread(target=pulse)
+        event.listen(self.engine,'before_cursor_execute',observe)
+        try:
+            worker.start()
+            self.assertTrue(lease_held.wait(10))
+            response=self.alice_client.post('/api/executor/claim',headers=self._auth(self.alice_executor))
+            worker.join(20)
+        finally:
+            event.remove(self.engine,'before_cursor_execute',observe)
+        self.assertFalse(worker.is_alive())
+        self.assertEqual(errors,[])
+        self.assertEqual(response.status_code,200,response.text)
+        self.assertIsNone(response.json()['claim'])
+
+    def test_transient_identity_database_failure_never_cancels_task(self):
+        from sqlalchemy.exc import TimeoutError
+        from services.executor_queue import _caller_and_task
+        with patch('services.memory_run_snapshots._current_actor',side_effect=TimeoutError('pool busy')):
+            with self.assertRaises(TimeoutError):
+                _caller_and_task(self.db,self.run,self.item,self.agent)
+        self.db.refresh(self.run)
+        self.assertEqual(self.run.status,'queued')
+
+    def test_same_project_disjoint_sandbox_directories_can_claim_concurrently(self):
+        from models.project import Project
+        from models.project_resource import ProjectResource
+        from services.collab_service import create_item, record_run
+        from services.task_execution_policy import save_policy
+        self.agent.runtime, self.runtime.cli = 'codex','codex'
+        self.runtime.capabilities_json = '["task_execute_v1","local_directory_v1","bounded_directory_write_v1"]'
+        project=Project(owner_id='alice',name='scoped parallel')
+        self.db.add(project);self.db.flush()
+        self.db.add(ProjectResource(project_id=project.id,type='local_directory',url='D:/scoped',
+            executor_id=self.alice_executor['executor']['id'],execution_mode='in_place',created_by='alice'))
+        self.item.project_id=project.id
+        self.run.status='cancelled';self.db.commit()
+        save_policy(self.db,self.item,{'effects':[{'kind':'file','scope':['backend/main.py'],'access':'write'}]})
+        self.db.commit()
+        record_run(self.db,self.item,'bounded-backend',agent_id=self.agent.id)
+        first=self.alice_client.post('/api/executor/claim',headers=self._auth(self.alice_executor)).json()['claim']
+        self.assertEqual(first['execution_write_scope'],{'subdirectory':'backend'})
+        for name,path in [('frontend','frontend/src/App.tsx'),('root','README.md')]:
+            task=create_item(self.db,creator='alice',title=name,project_id=project.id,
+                assignee_kind='agent',assignee_id=str(self.agent.id),status='todo',triage_state='triaged')
+            save_policy(self.db,task,{'effects':[{'kind':'file','scope':[path],'access':'write'}]})
+            self.db.commit()
+            record_run(self.db,task,'bounded-'+name,agent_id=self.agent.id)
+        second=self.alice_client.post('/api/executor/claim',headers=self._auth(self.alice_executor)).json()['claim']
+        self.assertEqual(second['run_id'],'bounded-frontend')
+        self.assertEqual(second['execution_write_scope'],{'subdirectory':'frontend'})
+        self.assertIsNone(self.alice_client.post('/api/executor/claim',headers=self._auth(self.alice_executor)).json()['claim'])
+
+    def test_progress_failure_never_loses_claim_credentials_and_remains_retryable(self):
+        from models.execution_progress_outbox import ExecutionProgressOutbox
+        from models.collab import WorkItemRunLease
+        with patch('services.task_group_progress.publish', side_effect=RuntimeError('notification unavailable')):
+            response = self.alice_client.post('/api/executor/claim',headers=self._auth(self.alice_executor))
+        self.assertEqual(response.status_code,200,response.text)
+        claim = response.json()['claim']
+        self.assertTrue(claim['run_token'])
+        self.assertEqual(claim['run_id'],self.run.run_id)
+        self.db.expire_all()
+        self.assertIsNotNone(self.db.query(WorkItemRunLease).filter_by(run_id=self.run.run_id).first())
+        pending = self.db.get(ExecutionProgressOutbox,self.run.run_id)
+        self.assertIsNotNone(pending)
+        self.assertEqual(pending.attempts,1)
+
+    def test_shared_directory_waits_without_blocking_another_project(self):
+        from models.project import Project
+        from models.project_resource import ProjectResource
+        from services.collab_service import create_item, record_run
+        self.runtime.capabilities_json = '["task_execute_v1","local_directory_v1"]'
+        executor_id = self.alice_executor['executor']['id']
+        projects = [Project(owner_id='alice', name=name) for name in ('shared', 'independent')]
+        self.db.add_all(projects)
+        self.db.flush()
+        for project, directory in zip(projects, ('D:/project-a', 'D:/project-b')):
+            self.db.add(ProjectResource(project_id=project.id, type='local_directory', url=directory,
+                executor_id=executor_id, execution_mode='in_place', created_by='alice'))
+        self.item.project_id = projects[0].id
+        self.db.commit()
+        first = self.alice_client.post('/api/executor/claim', headers=self._auth(self.alice_executor)).json()['claim']
+        self.assertEqual(first['run_id'], self.run.run_id)
+        for index, project in enumerate(projects):
+            item = create_item(self.db, creator='alice', title=f'Next{index}',
+                assignee_kind='agent', assignee_id=str(self.agent.id), status='todo', triage_state='triaged')
+            item.project_id = project.id
+            self.db.commit()
+            record_run(self.db, item, f'next-project-{index}', agent_id=self.agent.id)
+        second = self.alice_client.post('/api/executor/claim', headers=self._auth(self.alice_executor)).json()['claim']
+        self.assertEqual(second['run_id'], 'next-project-1')
+        from models.collab import WorkItemRun
+        blocked = self.db.query(WorkItemRun).filter_by(run_id='next-project-0').one()
+        self.db.refresh(blocked)
+        self.assertEqual(blocked.status, 'queued')
+        self.assertIn('[write_scope_wait]', blocked.summary)
+        from services.agent_chat_tools import _queue_feedback
+        self.assertEqual(_queue_feedback(self.db, blocked)['state'], 'waiting_write_scope')
+
+    def test_parallel_claims_use_current_read_for_shared_directory(self):
+        from models.project import Project
+        from models.project_resource import ProjectResource
+        from services.collab_service import create_item, record_run
+        from services import executor_queue
+        from sqlalchemy.orm import sessionmaker
+        from concurrent.futures import ThreadPoolExecutor
+        import routes.runtimes_api as api
+        self.runtime.capabilities_json = '["task_execute_v1","local_directory_v1"]'
+        project = Project(owner_id='alice', name='race')
+        self.db.add(project)
+        self.db.flush()
+        self.db.add(ProjectResource(project_id=project.id, type='local_directory', url='D:/race',
+            executor_id=self.alice_executor['executor']['id'], execution_mode='in_place', created_by='alice'))
+        self.item.project_id = project.id
+        self.db.commit()
+        item = create_item(self.db, creator='alice', title='Concurrent', assignee_kind='agent',
+            assignee_id=str(self.agent.id), status='todo', triage_state='triaged')
+        item.project_id = project.id
+        self.db.commit()
+        record_run(self.db, item, 'parallel-shared', agent_id=self.agent.id)
+        barrier, lock, calls = threading.Barrier(2), threading.Lock(), []
+        original = executor_queue._claim_prompt_is_current
+
+        def synchronized(*args, **kwargs):
+            result = original(*args, **kwargs)
+            with lock:
+                calls.append(1)
+                first_pair = len(calls) <= 2
+            if first_pair:
+                barrier.wait(10)
+            return result
+
+        rr_session = sessionmaker(bind=self.engine.execution_options(isolation_level='REPEATABLE READ'))
+        def claim():
+            response = self.alice_client.post('/api/executor/claim', headers=self._auth(self.alice_executor))
+            self.assertEqual(response.status_code, 200, response.text)
+            return response.json()['claim']
+        with patch.object(api, 'SessionLocal', rr_session), patch.object(executor_queue, '_claim_prompt_is_current', side_effect=synchronized):
+            with ThreadPoolExecutor(2) as pool:
+                results = list(pool.map(lambda _:claim(), range(2)))
+        self.assertEqual(sum(result is not None for result in results), 1)
+
+    def test_long_poll_is_woken_by_committed_dispatch_signal(self):
+        from services.dispatch_wakeup import signal
+        from services import executor_queue
+        from concurrent.futures import ThreadPoolExecutor
+        queried, available = threading.Event(), threading.Event()
+
+        def next_claim(*args):
+            queried.set()
+            return {'run_id':'committed-dispatch'} if available.is_set() else None
+
+        with patch.object(executor_queue, 'claim_next', side_effect=next_claim):
+            with ThreadPoolExecutor(1) as pool:
+                future = pool.submit(self.alice_client.post, '/api/executor/claim?wait_seconds=5',
+                                     headers=self._auth(self.alice_executor))
+                self.assertTrue(queried.wait(3))
+                available.set()
+                signal.notify()
+                response = future.result(timeout=3)
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json()['claim']['run_id'], 'committed-dispatch')
+
+    def test_exhausted_budget_is_visible_once_and_resumes_same_run_after_authorized_change(self):
+        from models.execution_event import ExecutionEvent
+        from services.agent_chat_tools import _queue_feedback
+        self.agent.token_hard_limit = self.agent.total_tokens_used = 10
+        self.db.commit()
+        for _ in range(2):
+            response = self.alice_client.post('/api/executor/claim', headers=self._auth(self.alice_executor))
+            self.assertEqual(response.status_code, 200, response.text)
+            self.assertIsNone(response.json()['claim'])
+        self.db.refresh(self.run)
+        self.assertIn('[agent_token_budget_exhausted]', self.run.summary)
+        self.assertEqual(_queue_feedback(self.db, self.run)['state'], 'agent_token_budget_exhausted')
+        self.assertEqual(self.db.query(ExecutionEvent).filter_by(run_id=self.run.run_id, event_type='warning').count(), 1)
+        self.agent.token_hard_limit = 20
+        self.db.commit()
+        resumed = self.alice_client.post('/api/executor/claim', headers=self._auth(self.alice_executor))
+        self.assertIsNone(resumed.json()['claim'])  # Positive balance still needs handoff headroom.
+        self.agent.token_hard_limit = 40000
+        self.db.commit()
+        resumed = self.alice_client.post('/api/executor/claim', headers=self._auth(self.alice_executor))
+        self.assertIsNone(resumed.json()['claim'])  # Still below useful native execution floor.
+        from services.token_budgets import NATIVE_MINIMUM
+        self.agent.token_hard_limit = self.agent.total_tokens_used + NATIVE_MINIMUM
+        self.db.commit()
+        resumed = self.alice_client.post('/api/executor/claim', headers=self._auth(self.alice_executor))
+        self.assertEqual(resumed.status_code, 200, resumed.text)
+        self.assertEqual(resumed.json()['claim']['run_id'], self.run.run_id)
+        self.db.refresh(self.run)
+        self.assertNotIn('[agent_token_budget_exhausted]', self.run.summary)
+
+    def test_admitted_checkpoint_does_not_replay_old_budget_wait_instruction(self):
+        self.run.summary='[budget_handoff]\n已有真实文件，须先核对\n[hierarchical_budget_wait] 429: old budget wait'
+        self.db.commit()
+        response=self.alice_client.post('/api/executor/claim',headers=self._auth(self.alice_executor))
+        self.assertEqual(response.status_code,200,response.text)
+        claim=response.json()['claim']
+        self.assertIsNotNone(claim)
+        self.assertEqual(claim['context_epoch'],self.run.run_id)
+        self.assertIn('已有真实文件，须先核对',claim['prompt'])
+        self.assertNotIn('old budget wait',claim['prompt'])
+        self.assertIn('上一轮的预算收尾或预算暂停指令不适用于本轮',claim['prompt'])
+        self.assertIn('仍须遵守当前人类暂停或取消以及权限限制',claim['prompt'])
+
     def test_only_bound_executor_claims_and_receives_short_scoped_run_token(self):
         from models.declarative import ChangeLog
         response = self.alice_client.post("/api/executor/claim",

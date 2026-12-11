@@ -1,28 +1,33 @@
 import { useEffect, useState } from 'react';
-import { Plus, Trash2, Edit3, X, Save, Shield, User } from 'lucide-react';
+import { Plus, Shield } from 'lucide-react';
 import { useAuth, UserInfo, authHeaders } from '../stores/auth';
+import { invalidateCache } from '../utils/requestDedup';
 import ConfirmDialog from '../components/ConfirmDialog';
 import Pagination from '../components/ui/Pagination';
 import { useClientPagination } from '../components/ui/useClientPagination';
 
-interface Project { name: string; root: string; has_specs: boolean; is_current: boolean; }
+interface Project { name: string; root?: string; has_specs?: boolean; is_current?: boolean; }
 
-// 全部可分配权限（admin 可对任意用户勾选/取消）
 const ALL_PERMISSIONS = [
-  { key: 'project:read', label: '查看项目', desc: '查看项目列表、变更、文档内容', icon: '👁️', dangerous: false },
-  { key: 'project:write', label: '编辑项目', desc: '修改配置、文件、门禁、工作流', icon: '✏️', dangerous: false },
-  { key: 'project:delete', label: '删除产物/角色', desc: '允许删除变更、产物文件和专家角色', icon: '🗑️', dangerous: true },
-  { key: 'workflow:stop', label: '停止流程', desc: '允许中断正在执行的工作流', icon: '⏹️', dangerous: true },
-  { key: 'user:manage', label: '管理用户', desc: '允许创建、编辑、删除其他用户', icon: '👥', dangerous: true },
-  { key: 'audit:view', label: '查看审计日志', desc: '允许查看所有操作的审计记录', icon: '📋', dangerous: true },
+  { key: 'project:read', label: '查看项目', desc: '查看项目列表、变更、文档内容', dangerous: false },
+  { key: 'project:write', label: '编辑项目', desc: '修改配置、文件、门禁、工作流', dangerous: false },
+  { key: 'project:delete', label: '删除产物/角色', desc: '允许删除变更、产物文件和专家角色', dangerous: true },
+  { key: 'workflow:stop', label: '停止流程', desc: '允许中断正在执行的工作流', dangerous: true },
+  { key: 'user:manage', label: '管理用户', desc: '允许创建、编辑、删除其他用户', dangerous: true },
+  { key: 'audit:view', label: '查看审计日志', desc: '允许查看所有操作的审计记录', dangerous: true },
 ];
 
 export default function UserManagement() {
   const { userList, fetchUsers, isAdmin } = useAuth();
   const [projects, setProjects] = useState<Project[]>([]);
-  const [editing, setEditing] = useState<string | null>(null);
+  const [editingUser, setEditingUser] = useState<UserInfo | null>(null);
   const [editForm, setEditForm] = useState<any>({});
+  const [editError, setEditError] = useState('');
+  const [savingEdit, setSavingEdit] = useState(false);
+
   const [showAdd, setShowAdd] = useState(false);
+  const [addError, setAddError] = useState('');
+  const [savingAdd, setSavingAdd] = useState(false);
   const [newUser, setNewUser] = useState({
     id: '', name: '', email: '', role: 'user', password: '123456',
     project_ids: [] as string[],
@@ -34,320 +39,413 @@ export default function UserManagement() {
   useEffect(() => {
     fetchUsers();
     fetch('/api/admin/projects', { headers: authHeaders() })
-      .then(r => r.json()).then(d => setProjects(d.projects || []));
+      .then((r) => r.json())
+      .then((d) => setProjects(d.projects || []))
+      .catch(() => {});
   }, []);
 
+  const jsonHeaders = () => ({ 'Content-Type': 'application/json', ...authHeaders() });
+
   const startEdit = (u: UserInfo) => {
-    setEditing(u.id);
+    setEditError('');
+    setEditingUser(u);
     setEditForm({
-      name: u.name, email: u.email || '', role: u.role,
+      name: u.name,
+      email: u.email || '',
+      role: u.role,
+      password: '',
       project_ids: [...(u.project_ids || [])],
       custom_permissions: [...((u as any).custom_permissions || [])],
-      active: u.active,
+      active: u.active !== false,
     });
   };
-  const cancelEdit = () => { setEditing(null); setEditForm({}); };
 
-  const saveEdit = async (id: string) => {
-    const h = authHeaders();
-    await fetch(`/api/auth/users/${id}`, { method: 'PUT', headers: h, body: JSON.stringify(editForm) });
+  const saveEdit = async () => {
+    if (!editingUser) return;
+    setEditError('');
+    setSavingEdit(true);
+    try {
+      const payload = { ...editForm };
+      if (!payload.password) delete payload.password;
+      const res = await fetch(`/api/auth/users/${editingUser.id}`, {
+        method: 'PUT',
+        headers: jsonHeaders(),
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.ok === false) {
+        setEditError(data.detail || '保存失败');
+        return;
+      }
+      invalidateCache('/api/auth/users');
+      await fetchUsers();
+      setEditingUser(null);
+    } catch (e: any) {
+      setEditError(e?.message || '保存失败');
+    } finally {
+      setSavingEdit(false);
+    }
+  };
+
+  const toggleActive = async (u: UserInfo) => {
+    const nextActive = u.active === false;
+    await fetch(`/api/auth/users/${u.id}`, {
+      method: 'PUT',
+      headers: jsonHeaders(),
+      body: JSON.stringify({
+        name: u.name,
+        email: u.email || '',
+        role: u.role,
+        project_ids: u.project_ids || [],
+        custom_permissions: (u as any).custom_permissions || [],
+        active: nextActive,
+      }),
+    });
+    invalidateCache('/api/auth/users');
     await fetchUsers();
-    setEditing(null);
   };
 
   const confirmDelete = async () => {
     if (!deleteTarget) return;
     await fetch(`/api/auth/users/${deleteTarget.id}`, { method: 'DELETE', headers: authHeaders() });
     setDeleteTarget(null);
+    invalidateCache('/api/auth/users');
     await fetchUsers();
   };
 
   const addUser = async () => {
-    if (!newUser.id || !newUser.name) return;
-    const h = authHeaders();
-    const res = await fetch('/api/auth/users', {
-      method: 'POST', headers: h,
-      body: JSON.stringify({ ...newUser, active: true }),
-    });
-    const data = await res.json();
-    if (data.ok) {
-      setShowAdd(false);
-      setNewUser({ id: '', name: '', email: '', role: 'user', password: '123456', project_ids: [], custom_permissions: [] });
-      await fetchUsers();
-    } else {
-      alert(data.detail || '创建失败');
+    setAddError('');
+    const trimmedId = newUser.id.trim();
+    const trimmedName = newUser.name.trim();
+    if (!trimmedId || !trimmedName) {
+      setAddError('请填写用户 ID 与显示名称');
+      return;
+    }
+    setSavingAdd(true);
+    try {
+      const res = await fetch('/api/auth/users', {
+        method: 'POST',
+        headers: jsonHeaders(),
+        body: JSON.stringify({ ...newUser, id: trimmedId, name: trimmedName, email: newUser.email.trim(), active: true }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.ok !== false) {
+        setShowAdd(false);
+        setNewUser({ id: '', name: '', email: '', role: 'user', password: '123456', project_ids: [], custom_permissions: [] });
+        invalidateCache('/api/auth/users');
+        await fetchUsers();
+      } else {
+        setAddError(data.detail || '创建失败');
+      }
+    } catch (e: any) {
+      setAddError(e?.message || '创建失败');
+    } finally {
+      setSavingAdd(false);
     }
   };
 
   const toggleProject = (ids: string[], name: string) =>
-    ids.includes(name) ? ids.filter(p => p !== name) : [...ids, name];
+    ids.includes(name) ? ids.filter((p) => p !== name) : [...ids, name];
 
   const togglePerm = (perms: string[], key: string) =>
-    perms.includes(key) ? perms.filter(p => p !== key) : [...perms, key];
+    perms.includes(key) ? perms.filter((p) => p !== key) : [...perms, key];
 
   if (!isAdmin) {
     return (
-      <div style={{ padding: 80, textAlign: 'center', color: 'var(--text-muted)' }}>
-        <Shield size={48} style={{ marginBottom: 16, opacity: 0.2 }} />
+      <div className="card card-pad muted" style={{ padding: 60, textAlign: 'center' }}>
+        <Shield size={40} style={{ marginBottom: 12, opacity: 0.2 }} />
         <p style={{ fontSize: 14 }}>需要管理员权限</p>
       </div>
     );
   }
 
   return (
-    <div style={{ padding: '20px 24px' }}>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 24 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-          <span className="chip mono">{userList.length} 个用户</span>
-        </div>
-        <button onClick={() => setShowAdd(true)} className="btn btn-primary btn-sm">
-          <Plus size={14} /> 新增用户
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+      {/* 顶部栏（对齐原型 renderUsersPage） */}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+        <span className="pill pill-neutral mono">
+          {userList.length} 个平台用户（含显式 6 项权限、归属项目与启停状态）
+        </span>
+        <button onClick={() => { setShowAdd(true); setAddError(''); }} className="btn btn-sm btn-primary">
+          <Plus size={13} /> 新增用户
         </button>
       </div>
 
-      {/* ── 新增用户表单 ── */}
-      {showAdd && (
-        <div className="card" style={{ marginBottom: 20, border: '1px solid var(--blue)', padding: 16 }}>
-          <h3 style={{ fontSize: 14, fontWeight: 600, marginBottom: 12 }}>新增用户</h3>
-          <div style={{ display: 'flex', gap: 12, marginBottom: 12, flexWrap: 'wrap' }}>
-            <input placeholder="用户ID (英文)" value={newUser.id}
-              onChange={e => setNewUser({ ...newUser, id: e.target.value })} style={{ minWidth: 140 }} />
-            <input placeholder="显示名称" value={newUser.name}
-              onChange={e => setNewUser({ ...newUser, name: e.target.value })} style={{ minWidth: 140, flex: 1 }} />
-            <input type="email" placeholder="账号邮箱（用于工作区邀请）" value={newUser.email}
-              onChange={e => setNewUser({ ...newUser, email: e.target.value })} style={{ minWidth: 220 }} />
-            <select value={newUser.role} onChange={e => setNewUser({ ...newUser, role: e.target.value })} style={{ minWidth: 100 }}>
-              <option value="user">普通用户</option>
-              <option value="admin">管理员</option>
-            </select>
-            <input type="password" placeholder="密码 (默认123456)" value={newUser.password}
-              onChange={e => setNewUser({ ...newUser, password: e.target.value })} style={{ minWidth: 140 }} />
-          </div>
-
-          {/* 项目分配 */}
-          <div style={{ marginBottom: 12 }}>
-            <div style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 600, marginBottom: 6 }}>归属项目</div>
-            {projects.map(p => (
-              <button key={p.name}
-                onClick={() => setNewUser({ ...newUser, project_ids: toggleProject(newUser.project_ids, p.name) })}
-                className={`btn btn-xs ${newUser.project_ids.includes(p.name) ? 'btn-primary' : ''}`}
-                style={{ margin: 2 }}>{p.name}</button>
-            ))}
-            {newUser.role === 'admin' && (
-              <span style={{ fontSize: 11, color: 'var(--text-muted)', marginLeft: 8 }}>admin 默认可见全部项目</span>
+      {/* 7 列用户表（对齐原型 clean-table） */}
+      <div className="card table-wrap">
+        <table className="clean-table" aria-label="平台用户清单">
+          <thead>
+            <tr>
+              <th>用户 ID / 名称</th>
+              <th>邮箱（工作区邀请）</th>
+              <th>角色</th>
+              <th>状态</th>
+              <th>归属项目</th>
+              <th>显式权限</th>
+              <th>操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            {userPagination.items.length === 0 && (
+              <tr><td colSpan={7} className="muted" style={{ textAlign: 'center', padding: 24 }}>暂无用户记录</td></tr>
             )}
-          </div>
-
-          {/* 权限分配（admin 豁免，其他角色显示全部权限勾选框） */}
-          {newUser.role !== 'admin' && (
-            <div style={{ marginBottom: 12, padding: 12, background: 'var(--bg-input)', borderRadius: 'var(--r-md)' }}>
-              <div style={{ fontSize: 11, color: 'var(--text-secondary)', fontWeight: 600, marginBottom: 8 }}>
-                权限分配（显式勾选，无默认权限）
-              </div>
-              {ALL_PERMISSIONS.map(perm => (
-                <label key={perm.key} style={{
-                  display: 'flex', alignItems: 'flex-start', gap: 8, padding: '6px 0',
-                  cursor: 'pointer', borderBottom: '1px solid var(--border)',
-                }}>
-                  <input type="checkbox"
-                    checked={newUser.custom_permissions.includes(perm.key)}
-                    onChange={() => setNewUser({
-                      ...newUser,
-                      custom_permissions: togglePerm(newUser.custom_permissions, perm.key),
-                    })}
-                    style={{ marginTop: 2, accentColor: perm.dangerous ? 'var(--red)' : 'var(--blue)' }} />
-                  <div>
-                    <div style={{ fontSize: 12, fontWeight: 600 }}>
-                      <span style={{ marginRight: 4 }}>{perm.icon}</span>
-                      {perm.label}
-                      <span style={{ fontSize: 10, color: 'var(--text-muted)', marginLeft: 6, fontFamily: 'var(--font-mono)' }}>
-                        {perm.key}
-                      </span>
-                      {perm.dangerous && <span style={{ fontSize: 9, color: 'var(--red)', marginLeft: 6 }}>⚠ 危险</span>}
+            {userPagination.items.map((u) => {
+              const customPerms: string[] = (u as any).custom_permissions || [];
+              const projIds: string[] = u.project_ids || [];
+              const isActive = u.active !== false;
+              return (
+                <tr key={u.id} style={{ opacity: isActive ? 1 : 0.65 }}>
+                  <td>
+                    <strong>{u.name}</strong> <span className="mono muted">{u.id}</span>
+                  </td>
+                  <td className="mono muted">{u.email || '—'}</td>
+                  <td>
+                    <span className={`pill ${u.role === 'admin' ? 'pill-accent' : 'pill-neutral'}`}>
+                      {u.role === 'admin' ? '管理员' : '普通用户'}
+                    </span>
+                  </td>
+                  <td>
+                    <span className={`pill ${isActive ? 'pill-success' : 'pill-neutral'}`}>
+                      {isActive ? '已启用' : '已禁用'}
+                    </span>
+                  </td>
+                  <td style={{ fontSize: 12 }}>
+                    {projIds.length > 0 ? projIds.join('、') : <span className="muted">未分配</span>}
+                  </td>
+                  <td style={{ fontSize: 11.5 }}>
+                    {u.role === 'admin' ? (
+                      <span className="pill pill-success">全权限豁免</span>
+                    ) : customPerms.length > 0 ? (
+                      <div style={{ display: 'flex', gap: 3, flexWrap: 'wrap' }}>
+                        {customPerms.map((pk) => (
+                          <span key={pk} className="pill pill-neutral mono" style={{ fontSize: 10.5 }}>{pk}</span>
+                        ))}
+                      </div>
+                    ) : (
+                      <span className="muted">无显式权限</span>
+                    )}
+                  </td>
+                  <td>
+                    <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+                      <button className="btn btn-sm" onClick={() => startEdit(u)}>编辑</button>
+                      {u.id !== 'admin' && (
+                        <>
+                          <button className="btn btn-sm" onClick={() => void toggleActive(u)}>
+                            {isActive ? '禁用' : '启用'}
+                          </button>
+                          <button className="btn btn-sm btn-danger-soft" onClick={() => setDeleteTarget(u)}>
+                            删除
+                          </button>
+                        </>
+                      )}
                     </div>
-                    <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{perm.desc}</div>
-                  </div>
-                </label>
-              ))}
-            </div>
-          )}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      <Pagination {...userPagination} pageSize={20} onPageChange={userPagination.setPage} />
 
-          <div style={{ display: 'flex', gap: 8 }}>
-            <button onClick={addUser} className="btn btn-primary btn-sm"><Save size={12} /> 创建用户</button>
-            <button onClick={() => setShowAdd(false)} className="btn btn-sm">取消</button>
+      {/* ── 新增用户模态框 ── */}
+      {showAdd && (
+        <div
+          className="modal-mask open"
+          style={{ position: 'fixed', inset: 0, zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(15,23,42,0.42)' }}
+          onClick={() => setShowAdd(false)}
+          role="dialog" aria-modal="true" aria-label="新增用户"
+        >
+          <div className="modal" style={{ maxWidth: 560, width: '92%' }} onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <span className="modal-title">新增用户</span>
+              <button className="icon-btn" onClick={() => setShowAdd(false)} aria-label="关闭">×</button>
+            </div>
+            <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 10, maxHeight: '72vh', overflowY: 'auto' }}>
+              <div className="grid-2">
+                <div className="field">
+                  <label className="field-label">用户 ID（英文） *</label>
+                  <input className="input mono" placeholder="例如：alice" value={newUser.id} onChange={(e) => setNewUser({ ...newUser, id: e.target.value })} />
+                </div>
+                <div className="field">
+                  <label className="field-label">显示名称 *</label>
+                  <input className="input" placeholder="例如：Alice" value={newUser.name} onChange={(e) => setNewUser({ ...newUser, name: e.target.value })} />
+                </div>
+                <div className="field">
+                  <label className="field-label">账号邮箱（工作区邀请）</label>
+                  <input className="input mono" type="email" placeholder="alice@example.com" value={newUser.email} onChange={(e) => setNewUser({ ...newUser, email: e.target.value })} />
+                </div>
+                <div className="field">
+                  <label className="field-label">角色</label>
+                  <select className="input" value={newUser.role} onChange={(e) => setNewUser({ ...newUser, role: e.target.value })}>
+                    <option value="user">普通用户</option>
+                    <option value="admin">管理员</option>
+                  </select>
+                </div>
+              </div>
+              <div className="field">
+                <label className="field-label">初始密码</label>
+                <input className="input" type="password" value={newUser.password} onChange={(e) => setNewUser({ ...newUser, password: e.target.value })} />
+              </div>
+
+              <div>
+                <div className="field-label" style={{ marginBottom: 6 }}>归属项目</div>
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                  {projects.map((p) => (
+                    <button
+                      key={p.name}
+                      type="button"
+                      onClick={() => setNewUser({ ...newUser, project_ids: toggleProject(newUser.project_ids, p.name) })}
+                      className={`btn btn-sm ${newUser.project_ids.includes(p.name) ? 'btn-primary' : ''}`}
+                    >
+                      {p.name}
+                    </button>
+                  ))}
+                  {projects.length === 0 && <span className="muted" style={{ fontSize: 12 }}>暂无可选项目</span>}
+                  {newUser.role === 'admin' && <span className="muted" style={{ fontSize: 11.5 }}>管理员默认可见全部项目</span>}
+                </div>
+              </div>
+
+              {newUser.role !== 'admin' && (
+                <div style={{ padding: 10, background: 'var(--bg-canvas)', borderRadius: 8, border: '1px solid var(--border-subtle)' }}>
+                  <div className="field-label" style={{ marginBottom: 6 }}>显式权限分配（无默认权限）</div>
+                  {ALL_PERMISSIONS.map((perm) => (
+                    <label
+                      key={perm.key}
+                      style={{ display: 'flex', alignItems: 'flex-start', gap: 8, padding: '6px 0', cursor: 'pointer', borderBottom: '1px solid var(--border-subtle)' }}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={newUser.custom_permissions.includes(perm.key)}
+                        onChange={() => setNewUser({ ...newUser, custom_permissions: togglePerm(newUser.custom_permissions, perm.key) })}
+                        style={{ marginTop: 2 }}
+                      />
+                      <div>
+                        <div style={{ fontSize: 12, fontWeight: 600 }}>
+                          {perm.label} <span className="mono muted" style={{ fontSize: 10.5 }}>{perm.key}</span>
+                          {perm.dangerous && <span className="pill pill-danger" style={{ marginLeft: 6, fontSize: 10 }}>高危</span>}
+                        </div>
+                        <div className="muted" style={{ fontSize: 11 }}>{perm.desc}</div>
+                      </div>
+                    </label>
+                  ))}
+                </div>
+              )}
+              {addError && <div role="alert" style={{ color: 'var(--danger)', fontSize: 12 }}>{addError}</div>}
+            </div>
+            <div className="modal-footer">
+              <button className="btn btn-sm" onClick={() => setShowAdd(false)}>取消</button>
+              <button className="btn btn-sm btn-primary" disabled={savingAdd} onClick={() => void addUser()}>
+                {savingAdd ? '创建中…' : '创建用户'}
+              </button>
+            </div>
           </div>
         </div>
       )}
 
-      {/* ── 用户列表 ── */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(380px, 1fr))', gap: 12 }}>
-        {userPagination.items.map(u => {
-          const isEditing = editing === u.id;
-          const customPerms = (u as any).custom_permissions || [];
-          return (
-            <div key={u.id} className="card" style={{
-              borderLeft: `3px solid ${u.role === 'admin' ? 'var(--blue)' : 'var(--green)'}`,
-              opacity: u.active ? 1 : 0.6,
-            }}>
-              {/* 头部 */}
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  {u.role === 'admin'
-                    ? <Shield size={18} style={{ color: 'var(--blue)' }} />
-                    : <User size={18} style={{ color: customPerms.length > 0 ? 'var(--orange)' : 'var(--green)' }} />}
-                  <span style={{ fontFamily: 'var(--font-mono)', fontSize: 15, fontWeight: 600 }}>{u.name}</span>
-                  <span style={{ fontSize: 10, color: 'var(--text-muted)', fontFamily: 'var(--font-mono)' }}>{u.id}</span>
-                  <span className={`badge ${u.role === 'admin' ? 'badge-blue' : 'badge-green'}`}>
-                    {u.role === 'admin' ? '管理员' : '用户'}
-                  </span>
-                  {!u.active && <span className="badge badge-red">已禁用</span>}
-                  {customPerms.length > 0 && u.role === 'user' && (
-                    <span className="badge badge-orange" title="拥有危险权限">
-                      {customPerms.length} 危险权限
-                    </span>
-                  )}
+      {/* ── 编辑用户模态框 ── */}
+      {editingUser && (
+        <div
+          className="modal-mask open"
+          style={{ position: 'fixed', inset: 0, zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(15,23,42,0.42)' }}
+          onClick={() => setEditingUser(null)}
+          role="dialog" aria-modal="true" aria-label={`编辑用户 ${editingUser.name}`}
+        >
+          <div className="modal" style={{ maxWidth: 560, width: '92%' }} onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <span className="modal-title">编辑用户 · {editingUser.name} <span className="mono muted">({editingUser.id})</span></span>
+              <button className="icon-btn" onClick={() => setEditingUser(null)} aria-label="关闭">×</button>
+            </div>
+            <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 10, maxHeight: '72vh', overflowY: 'auto' }}>
+              <div className="grid-2">
+                <div className="field">
+                  <label className="field-label">显示名称</label>
+                  <input className="input" value={editForm.name || ''} onChange={(e) => setEditForm({ ...editForm, name: e.target.value })} />
                 </div>
-                <div style={{ display: 'flex', gap: 4 }}>
-                  <button onClick={() => startEdit(u)} className="btn btn-ghost btn-xs"><Edit3 size={14} /></button>
-                  {u.id !== 'admin' && (
-                    <button onClick={() => setDeleteTarget(u)} className="btn btn-ghost btn-xs"
-                      style={{ color: 'var(--red)' }}><Trash2 size={14} /></button>
-                  )}
+                <div className="field">
+                  <label className="field-label">账号邮箱</label>
+                  <input className="input mono" type="email" value={editForm.email || ''} onChange={(e) => setEditForm({ ...editForm, email: e.target.value })} />
+                </div>
+                <div className="field">
+                  <label className="field-label">角色</label>
+                  <select className="input" value={editForm.role || 'user'} onChange={(e) => setEditForm({ ...editForm, role: e.target.value })}>
+                    <option value="user">普通用户</option>
+                    <option value="admin">管理员</option>
+                  </select>
+                </div>
+                <div className="field">
+                  <label className="field-label">重置密码（留空不修改）</label>
+                  <input className="input" type="password" value={editForm.password || ''} onChange={(e) => setEditForm({ ...editForm, password: e.target.value })} />
                 </div>
               </div>
 
-              {/* 编辑模式 */}
-              {isEditing && (
-                <div style={{ marginBottom: 8 }}>
-                  <div style={{ display: 'flex', gap: 12, marginBottom: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-                    <input value={editForm.name || ''}
-                      onChange={e => setEditForm({ ...editForm, name: e.target.value })}
-                      style={{ minWidth: 120, fontSize: 12 }} placeholder="名称" />
-                    <input type="email" value={editForm.email || ''}
-                      onChange={e => setEditForm({ ...editForm, email: e.target.value })}
-                      style={{ minWidth: 180, fontSize: 12 }} placeholder="账号邮箱" />
-                    <select value={editForm.role || 'user'}
-                      onChange={e => setEditForm({ ...editForm, role: e.target.value })}
-                      style={{ minWidth: 100, fontSize: 12 }}>
-                      <option value="user">普通用户</option>
-                      <option value="admin">管理员</option>
-                    </select>
-                    <input type="password" placeholder="新密码 (留空不修改)"
-                      value={editForm.password || ''}
-                      onChange={e => setEditForm({ ...editForm, password: e.target.value })}
-                      style={{ minWidth: 120, fontSize: 12 }} />
-                    <label style={{ fontSize: 11, color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: 4 }}>
-                      <input type="checkbox" checked={editForm.active !== false}
-                        onChange={e => setEditForm({ ...editForm, active: e.target.checked })} />
-                      活跃
-                    </label>
-                  </div>
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12 }}>
+                <input
+                  type="checkbox"
+                  checked={editForm.active !== false}
+                  disabled={editingUser.id === 'admin'}
+                  onChange={(e) => setEditForm({ ...editForm, active: e.target.checked })}
+                />
+                账号处于启用状态
+              </label>
 
-                  {/* 项目编辑 */}
-                  <div style={{ marginBottom: 8 }}>
-                    <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>归属项目: </span>
-                    <div style={{ marginTop: 4 }}>
-                      {projects.map(p => (
-                        <button key={p.name}
-                          onClick={() => setEditForm({
-                            ...editForm,
-                            project_ids: toggleProject(editForm.project_ids || [], p.name),
-                          })}
-                          className={`btn btn-xs ${(editForm.project_ids || []).includes(p.name) ? 'btn-primary' : ''}`}
-                          style={{ margin: 2 }}>{p.name}</button>
-                      ))}
-                    </div>
-                  </div>
+              <div>
+                <div className="field-label" style={{ marginBottom: 6 }}>归属项目</div>
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                  {projects.map((p) => (
+                    <button
+                      key={p.name}
+                      type="button"
+                      onClick={() => setEditForm({ ...editForm, project_ids: toggleProject(editForm.project_ids || [], p.name) })}
+                      className={`btn btn-sm ${(editForm.project_ids || []).includes(p.name) ? 'btn-primary' : ''}`}
+                    >
+                      {p.name}
+                    </button>
+                  ))}
+                </div>
+              </div>
 
-                  {/* 权限编辑（admin 豁免，其他角色显示全部权限） */}
-                  {editForm.role !== 'admin' && (
-                    <div style={{ padding: 10, background: 'var(--bg-input)', borderRadius: 'var(--r-md)', marginBottom: 8 }}>
-                      <div style={{ fontSize: 10, color: 'var(--text-secondary)', fontWeight: 600, marginBottom: 6 }}>
-                        权限分配（全部显式勾选，无默认权限）
+              {editForm.role !== 'admin' && (
+                <div style={{ padding: 10, background: 'var(--bg-canvas)', borderRadius: 8, border: '1px solid var(--border-subtle)' }}>
+                  <div className="field-label" style={{ marginBottom: 6 }}>显式权限分配</div>
+                  {ALL_PERMISSIONS.map((perm) => (
+                    <label
+                      key={perm.key}
+                      style={{ display: 'flex', alignItems: 'flex-start', gap: 8, padding: '6px 0', cursor: 'pointer', borderBottom: '1px solid var(--border-subtle)' }}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={(editForm.custom_permissions || []).includes(perm.key)}
+                        onChange={() => setEditForm({ ...editForm, custom_permissions: togglePerm(editForm.custom_permissions || [], perm.key) })}
+                        style={{ marginTop: 2 }}
+                      />
+                      <div>
+                        <div style={{ fontSize: 12, fontWeight: 600 }}>
+                          {perm.label} <span className="mono muted" style={{ fontSize: 10.5 }}>{perm.key}</span>
+                          {perm.dangerous && <span className="pill pill-danger" style={{ marginLeft: 6, fontSize: 10 }}>高危</span>}
+                        </div>
+                        <div className="muted" style={{ fontSize: 11 }}>{perm.desc}</div>
                       </div>
-                      {ALL_PERMISSIONS.map(perm => (
-                        <label key={perm.key} style={{
-                          display: 'flex', alignItems: 'center', gap: 6,
-                          padding: '3px 0', cursor: 'pointer', fontSize: 11,
-                        }}>
-                          <input type="checkbox"
-                            checked={(editForm.custom_permissions || []).includes(perm.key)}
-                            onChange={() => setEditForm({
-                              ...editForm,
-                              custom_permissions: togglePerm(editForm.custom_permissions || [], perm.key),
-                            })}
-                            style={{ accentColor: perm.dangerous ? 'var(--red)' : 'var(--blue)' }} />
-                          {perm.icon} {perm.label}
-                          <span style={{ color: 'var(--text-muted)', fontSize: 10, fontFamily: 'var(--font-mono)' }}>
-                            {perm.key}
-                          </span>
-                          {perm.dangerous && <span style={{ fontSize: 9, color: 'var(--red)', marginLeft: 4 }}>⚠</span>}
-                        </label>
-                      ))}
-                    </div>
-                  )}
-
-                  <div style={{ display: 'flex', gap: 6 }}>
-                    <button onClick={() => saveEdit(u.id)} className="btn btn-primary btn-xs"><Save size={12} /> 保存</button>
-                    <button onClick={cancelEdit} className="btn btn-xs"><X size={12} /> 取消</button>
-                  </div>
+                    </label>
+                  ))}
                 </div>
               )}
-
-              {/* 查看模式：项目标签 + 权限标签 */}
-              {!isEditing && (
-                <>
-                  <div style={{ marginBottom: 4 }}>
-                    <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>项目: </span>
-                    {u.role === 'admin' ? (
-                      <span className="badge badge-blue">全部</span>
-                    ) : (u.project_ids || []).length > 0 ? (
-                      u.project_ids.map(p => <span key={p} className="badge badge-purple" style={{ marginRight: 3 }}>{p}</span>)
-                    ) : (
-                      <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>未分配</span>
-                    )}
-                  </div>
-                  <div style={{ marginBottom: 4 }}>
-                    <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>邮箱: </span>
-                    <span style={{ fontSize: 11, color: u.email ? 'var(--text-secondary)' : 'var(--text-muted)' }}>
-                      {u.email || '未设置'}
-                    </span>
-                  </div>
-                  <div>
-                    <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>权限: </span>
-                    {u.role === 'admin' ? (
-                      <span className="badge badge-blue">全部权限</span>
-                    ) : customPerms.length > 0 ? (
-                      customPerms.map((p: string) => {
-                        const permDef = ALL_PERMISSIONS.find(ap => ap.key === p);
-                        return (
-                          <span key={p} className={`badge ${permDef?.dangerous ? 'badge-red' : 'badge-green'}`} style={{ marginRight: 3 }}>
-                            {permDef?.label || p}
-                          </span>
-                        );
-                      })
-                    ) : (
-                      <span style={{ fontSize: 10, color: 'var(--red)' }}>无权限</span>
-                    )}
-                  </div>
-                </>
-              )}
+              {editError && <div role="alert" style={{ color: 'var(--danger)', fontSize: 12 }}>{editError}</div>}
             </div>
-          );
-        })}
-      </div>
-      <Pagination {...userPagination} pageSize={20} onPageChange={userPagination.setPage} />
-
-      {userList.length === 0 && (
-        <div style={{ textAlign: 'center', paddingTop: 80, color: 'var(--text-muted)' }}>
-          暂无用户，点击「新增用户」创建
+            <div className="modal-footer">
+              <button className="btn btn-sm" onClick={() => setEditingUser(null)}>取消</button>
+              <button className="btn btn-sm btn-primary" disabled={savingEdit} onClick={() => void saveEdit()}>
+                {savingEdit ? '保存中…' : '保存变更'}
+              </button>
+            </div>
+          </div>
         </div>
       )}
 
       <ConfirmDialog
         open={!!deleteTarget}
         title="删除用户"
-        message={`确定要删除用户「${deleteTarget?.name}」吗？此操作不可撤销，已记录审计日志。`}
+        message={`确认删除用户「${deleteTarget?.name}」(${deleteTarget?.id})？删除后该用户将无法登录。`}
         danger
         onConfirm={confirmDelete}
         onCancel={() => setDeleteTarget(null)}

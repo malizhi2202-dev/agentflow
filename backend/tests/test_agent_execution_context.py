@@ -51,6 +51,32 @@ class TestAgentExecutionContext(AuthHarness, unittest.TestCase):
         self.db.refresh(row)
         return row
 
+    def test_model_wait_does_not_retain_the_chat_database_connection(self):
+        """A slow provider must not occupy one pooled connection per task."""
+        from services.memory_run_snapshots import assert_execution_memory_current
+        checked = []
+        first_guard_transaction = []
+
+        def guard(**kwargs):
+            if not first_guard_transaction:
+                first_guard_transaction.append(self.db.in_transaction())
+            return assert_execution_memory_current(**kwargs)
+
+        def provider(*_args, **_kwargs):
+            checked.append(self.db.in_transaction())
+            return "已完成分析", {}
+
+        with patch("services.chat_service._generate", side_effect=provider), \
+             patch("services.memory_run_snapshots.assert_execution_memory_current", side_effect=guard):
+            result = ChatService().send_message(
+                agent_id=self.agent.id, content="分析一下方案", owner_id="alice",
+                db=self.db, channel_type="task",
+                actor={"id": "alice", "role": "member", "active": True},
+            )
+        self.assertEqual(result["agent_message"]["status"], "done")
+        self.assertEqual(first_guard_transaction, [False])
+        self.assertEqual(checked, [False], "provider 等待期间仍占用聊天数据库事务")
+
     def _memory(self, key, value, *, memory_type="document", priority=5,
                 owner_id="alice", expires_at=None):
         row = AgentMemory(agent_id=self.agent.id, owner_id=owner_id, key=key,
@@ -587,6 +613,28 @@ class TestAgentExecutionContext(AuthHarness, unittest.TestCase):
         self.db.commit()
         revoked = memory_knowledge_context(self.db, self.agent, "bob", "安装密钥怎么用？")
         self.assertNotIn("blue-cabin-91", revoked)
+
+    def test_explicit_file_requests_beat_mentions_in_run_summaries(self):
+        project=Project(owner_id='alice',name='Exact files')
+        self.db.add(project);self.db.flush()
+        space=MemorySpace(project_id=project.id,owner_id='alice',name='Files')
+        self.db.add(space);self.db.flush()
+        self.db.add(AgentMemorySpaceMount(agent_id=self.agent.id,memory_space_id=space.id,mounted_by='alice'))
+        query='REQUIREMENTS.md tests/test_api.py actual project requirements acceptance regression'
+        targets=[]
+        for filename in ['REQUIREMENTS.md','tests/test_api.py']+[f'run-{i}.md' for i in range(4)]:
+            doc=MemorySpaceDocument(memory_space_id=space.id,owner_id='alice',name=filename,
+                filename=filename,extension='.md',file_path='/fixture/'+filename,status='indexed',size_bytes=100)
+            self.db.add(doc);self.db.flush()
+            if not filename.startswith('run-'):targets.append(doc.id)
+            for index in range(4 if filename in ('REQUIREMENTS.md','tests/test_api.py') else 1):
+                self.db.add(MemorySpaceDocumentChunk(document_id=doc.id,memory_space_id=space.id,
+                    chunk_index=index,content=query if filename.startswith('run-') else 'Actual file content '+str(index)))
+        self.db.commit()
+        manifest=[]
+        memory_knowledge_context(self.db,self.agent,'alice',query,memory_source_manifest=manifest)
+        found={row.get('document_id') for row in manifest}
+        self.assertTrue(set(targets).issubset(found),manifest)
 
     def test_chat_generation_receives_retrieved_memory_and_document_context(self):
         source = self._source("报销制度")

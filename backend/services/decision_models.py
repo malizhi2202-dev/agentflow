@@ -86,6 +86,10 @@ def register(db: Session, owner_id: str, payload: dict) -> DecisionModel:
     if db.query(DecisionModel).filter(DecisionModel.name == name,
                                       DecisionModel.owner_id == owner_id).first():
         raise DecisionError("同名模型已登记")
+    purpose = str(payload.get("purpose") or "").strip()[:500]
+    raw_tags = payload.get("scene_tags")
+    scene_tags = [str(t).strip()[:40] for t in raw_tags if str(t).strip()][:12] if isinstance(raw_tags, list) else []
+    auto_selectable = bool(payload.get("auto_selectable", False))
     row = DecisionModel(
         owner_id=owner_id, domain_id=domain_id, name=name, track=track,
         kind=(payload.get("kind") or "").strip(),
@@ -95,15 +99,37 @@ def register(db: Session, owner_id: str, payload: dict) -> DecisionModel:
         # 健康态默认 unprobed：登记不产生健康事实
         health="unprobed",
         bindings=[],           # 默认全关（未绑定 ⇒ 直通）
+        purpose=purpose,
+        scene_tags=scene_tags,
+        auto_selectable=auto_selectable,
         enabled=True,
     )
     db.add(row); db.commit(); db.refresh(row)
     return row
 
 
+def update_metadata(db: Session, row: DecisionModel, payload: dict) -> DecisionModel:
+    if "purpose" in payload:
+        row.purpose = str(payload.get("purpose") or "").strip()[:500]
+    if "scene_tags" in payload:
+        raw = payload.get("scene_tags")
+        if isinstance(raw, list):
+            row.scene_tags = [str(t).strip()[:40] for t in raw if str(t).strip()][:12]
+        elif isinstance(raw, str):
+            row.scene_tags = [t.strip()[:40] for t in raw.split(",") if t.strip()][:12]
+    if "auto_selectable" in payload:
+        row.auto_selectable = bool(payload.get("auto_selectable"))
+    row.updated_at = _now()
+    db.commit(); db.refresh(row)
+    return row
+
+
 def set_binding(db: Session, row: DecisionModel, binding: str, enabled: bool) -> DecisionModel:
     if binding not in BINDINGS:
         raise DecisionError(f"binding 必须是 {sorted(BINDINGS)} 之一")
+    from services.arch_router_adapter import is_arch_router
+    if enabled and is_arch_router(row):
+        raise DecisionError('专用路由标签模型须在群路由绑定中显式授权，不适用通用概率分诊或文本任务入口')
     if enabled and binding == "route":
         if not row.base_url:
             raise DecisionError("路由模型必须先配置调用地址并完成探测")

@@ -107,6 +107,122 @@ class FakeTaskWorkspaceLockGroup(FakeTaskWorkspaceLock):
 
 
 class RuntimeExecutorClientTests(unittest.TestCase):
+    def test_codex_protocol_rejects_oversized_complete_frame_before_decoding(self):
+        app=executor.CodexAppServer.__new__(executor.CodexAppServer)
+        app._buffer=b'x'*8000001+b'\n'
+        with self.assertRaisesRegex(RuntimeError,'protocol frame'):
+            app._read_message(1)
+
+    def test_codex_protocol_metadata_can_exceed_user_output_limit(self):
+        import subprocess
+        app=executor.CodexAppServer.__new__(executor.CodexAppServer)
+        app._buffer=b''
+        app.proc=subprocess.Popen([sys.executable,'-u','-c',
+            "import json; print(json.dumps({'id':1,'result':{'metadata':'x'*1500000}})); print(json.dumps({'id':2}))"],
+            stdout=subprocess.PIPE,stderr=subprocess.DEVNULL)
+        try:
+            self.assertEqual(len(app._read_message(10)['result']['metadata']),1500000)
+            self.assertEqual(app._read_message(10)['id'],2)
+            self.assertEqual(executor.MAX_OUTPUT_BYTES,1000000)
+        finally:
+            if app.proc.poll() is None:app.proc.terminate()
+            app.proc.wait(timeout=5)
+            app.proc.stdout.close()
+
+    def test_checkpoint_context_epoch_starts_fresh_without_erasing_previous_thread(self):
+        with tempfile.TemporaryDirectory() as directory:
+            env={'AF_RUNTIME_CODEX_SESSION_ROOT':directory}
+            base={'task':{'id':1},'caller':{'id':'alice'},'agent':{'id':7}}
+            old={**base,'run_id':'first','context_epoch':'first'}
+            new={**base,'run_id':'next','context_epoch':'next'}
+            first=executor.codex_session_path(old,env,'executor')
+            executor.save_codex_thread(first,'old-thread',usage_total={'input_tokens':10,'output_tokens':1})
+            second=executor.codex_session_path(new,env,'executor')
+            self.assertNotEqual(first,second)
+            self.assertEqual(executor.load_codex_thread(first),'old-thread')
+            self.assertIsNone(executor.load_codex_thread(second))
+            self.assertEqual(executor.codex_session_path({**base,'run_id':'a'},env,'executor'),
+                             executor.codex_session_path({**base,'run_id':'b'},env,'executor'))
+
+    def test_resumed_codex_thread_requires_counter_checkpoint_for_exact_usage(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'thread.json'
+            executor.save_codex_thread(path, 'thread-id', 'tools')
+            self.assertIsNone(executor.load_codex_thread(path, 'tools', require_usage_checkpoint=True))
+            totals = {'input_tokens':100, 'output_tokens':15, 'cache_read_tokens':40}
+            executor.save_codex_thread(path, 'thread-id', 'tools', usage_total=totals)
+            self.assertEqual(executor.load_codex_thread(path, 'tools', require_usage_checkpoint=True), 'thread-id')
+            self.assertEqual(executor.load_codex_usage(path, 'tools'), totals)
+            self.assertIsNone(executor.load_codex_usage(path, 'changed-tools'))
+    def test_codex_turn_usage_uses_cumulative_total_deltas_not_last_response(self):
+        app = executor.CodexAppServer.__new__(executor.CodexAppServer)
+        app.thread_id, app.cwd, app.thinking_level, app.service_tier = 'usage-thread', '.', '', ''
+        app._notifications = []
+        app.request = lambda *args: {'turn': {'id': 'usage-turn'}}
+        def execute(total, last):
+            data = {'last': last}
+            if total is not None:
+                data['total'] = total
+            messages = [
+                {'method': 'thread/tokenUsage/updated', 'params': {'tokenUsage': data}},
+                {'method': 'turn/completed', 'params': {'turn': {'id': 'usage-turn', 'status': 'completed'}}},
+            ]
+            app._read_message = lambda timeout: messages.pop(0)
+            return app.run_turn('goal', lambda text: None, lambda: False)[2]
+        self.assertEqual(execute({'inputTokens':100, 'outputTokens':15, 'cachedInputTokens':40}, {'inputTokens':10}),
+                         {'input_tokens':100, 'output_tokens':15, 'cache_read_tokens':40})
+        self.assertEqual(execute({'inputTokens':150, 'outputTokens':25, 'cachedInputTokens':60}, {'inputTokens':5}),
+                         {'input_tokens':50, 'output_tokens':10, 'cache_read_tokens':20})
+        self.assertEqual(execute(None, {'inputTokens':9, 'outputTokens':1}), {})
+        self.assertEqual(execute({'inputTokens':190, 'outputTokens':30}, {}), {})
+
+    def test_codex_startup_rpc_keeps_lease_tick_running(self):
+        import io
+        from types import SimpleNamespace
+        app = executor.CodexAppServer.__new__(executor.CodexAppServer)
+        app._next_id = 0
+        app._notifications = []
+        app.proc = SimpleNamespace(stdin=io.BytesIO())
+        ticks = []
+        app._on_tick = lambda: ticks.append(True) and False
+        with patch.object(app, '_read_message', side_effect=[None, {'id':1,'result':{}}]) as read:
+            self.assertEqual(app.request('initialize', {}), {})
+        self.assertEqual(len(ticks), 2)
+        self.assertTrue(all(call.args[0] <= 0.5 for call in read.call_args_list))
+
+    def test_budget_steers_only_supported_entry_and_preserves_real_usage(self):
+        import io
+        from types import SimpleNamespace
+        app=executor.CodexAppServer.__new__(executor.CodexAppServer)
+        app.thread_id,app.cwd,app.thinking_level,app.service_tier='budget-thread','.', '', ''
+        app._next_id=0;app._notifications=[]
+        app.proc=SimpleNamespace(stdin=io.BytesIO())
+        app.budget_capabilities=['steer_rpc']
+        app.request=lambda *args:{'turn':{'id':'budget-turn'}}
+        def report(usage):
+            app.budget_policy={'action':'checkpoint'}
+        app.on_usage=report
+        messages=[{'method':'thread/tokenUsage/updated','params':{'tokenUsage':{'total':{'inputTokens':80,'outputTokens':10}}}},
+            {'method':'turn/completed','params':{'turn':{'id':'budget-turn','status':'completed'}}}]
+        app._read_message=lambda timeout:messages.pop(0)
+        _,status,usage=app.run_turn('goal',lambda text:None,lambda:False)
+        self.assertEqual(status,'completed')
+        self.assertEqual(usage,{'input_tokens':80,'output_tokens':10})
+        sent=json.loads(app.proc.stdin.getvalue().decode().splitlines()[0])
+        self.assertEqual(sent['method'],'turn/steer')
+        self.assertEqual(sent['params']['expectedTurnId'],'budget-turn')
+        self.assertTrue(app.budget_paused)
+
+    def test_app_server_preserves_profile_wrapper_and_budget_argv(self):
+        import io
+        from types import SimpleNamespace
+        process=SimpleNamespace(stdin=io.BytesIO())
+        with patch.object(executor,'_spawn_runtime_process',return_value=process) as spawn, \
+                patch.object(executor.CodexAppServer,'request',side_effect=[{}, {'thread':{'id':'profile-thread'}}]):
+            executor.CodexAppServer('python','.',{},launch_prefix=['python','company-codex.py'],
+                budget_options=['--config','model_auto_compact_token_limit=45000'])
+        self.assertEqual(spawn.call_args.args[0],['python','company-codex.py','--config','model_auto_compact_token_limit=45000','app-server'])
+
     def _fake_scoped_process(self):
         class FakePopen:
             def __init__(self):
@@ -747,7 +863,7 @@ class RuntimeExecutorClientTests(unittest.TestCase):
                 "  assert m['params']['effort'] == 'high'\n"
                 "  assert m['params']['serviceTier'] == 'priority'\n"
                 "  send({'jsonrpc':'2.0','id':ident,'result':{'turn':{'id':'turn-1','status':'inProgress'}}})\n"
-                "  send({'jsonrpc':'2.0','method':'thread/tokenUsage/updated','params':{'tokenUsage':{'last':{'inputTokens':11,'outputTokens':7,'cachedInputTokens':4}}}})\n"
+                "  send({'jsonrpc':'2.0','method':'thread/tokenUsage/updated','params':{'tokenUsage':{'total':{'inputTokens':11,'outputTokens':7,'cachedInputTokens':4}}}})\n"
                 "  send({'jsonrpc':'2.0','method':'item/agentMessage/delta','params':{'delta':'本机 Codex 完成','threadId':'thread-safe-1','turnId':'turn-1','itemId':'item-1'}})\n"
                 "  send({'jsonrpc':'2.0','method':'turn/completed','params':{'threadId':'thread-safe-1','turn':{'id':'turn-1','status':'completed'}}})\n"
                 " elif method == 'turn/interrupt':\n"
@@ -776,10 +892,12 @@ class RuntimeExecutorClientTests(unittest.TestCase):
             completion = next(payload for path, payload in calls if path.endswith("/complete"))
             self.assertEqual(completion["summary"], "本机 Codex 完成")
             self.assertEqual(completion["usage"], {
-                "input_tokens": 11, "output_tokens": 7, "cache_read_tokens": 4})
+                "input_tokens": 11, "output_tokens": 7, "cache_read_tokens": 4,
+                "aggregation": "thread_total_delta"})
             session_files = list((root / "sessions").glob("*.json"))
             self.assertEqual(len(session_files), 1)
-            self.assertEqual(json.loads(session_files[0].read_text()), {"thread_id": "thread-safe-1"})
+            self.assertEqual(json.loads(session_files[0].read_text()), {"thread_id": "thread-safe-1",
+                "usage_total": {"input_tokens":11, "output_tokens":7, "cache_read_tokens":4}})
             self.assertEqual(session_files[0].stat().st_mode & 0o777, 0o600)
             resumed = executor.execute_claim("http://127.0.0.1", "exec-1", "secret", {
                 "run_id": "app-server-resumed-run", "run_token": "token-2", "fencing_token": 7,

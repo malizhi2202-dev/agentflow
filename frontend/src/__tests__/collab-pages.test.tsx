@@ -204,6 +204,30 @@ describe('收件箱（/api/inbox）', () => {
     });
   });
 
+  it('长正文默认摘要，可用键盘展开收起且不打开或标读通知', async () => {
+    const body = '项目验收结果：' + '需要检查的详细内容。'.repeat(45) + '正文末尾标记';
+    const calls = mockApi({
+      'GET /api/inbox': { body: { action_required: [INBOX({body, event_type: 'review_requested'})],
+        muted: [], total: 1, unread_count: 1, unarchived_count: 1 } },
+    });
+    const onOpenTask = vi.fn();
+    render(<Inbox onOpenTask={onOpenTask} />);
+    const expand = await screen.findByRole('button', {name: '展开全文'});
+    expect(expand).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByText(body)).not.toBeInTheDocument();
+    expect(screen.getByText('请求评审')).toBeInTheDocument();
+    fireEvent.keyDown(expand, {key: 'Enter'});
+    fireEvent.click(expand);
+    expect(screen.getByText(body)).toBeInTheDocument();
+    const collapse = screen.getByRole('button', {name: '收起全文'});
+    expect(collapse).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.click(collapse);
+    expect(screen.queryByText(body)).not.toBeInTheDocument();
+    expect(onOpenTask).not.toHaveBeenCalled();
+    expect(calls.some(c => c.method === 'POST')).toBe(false);
+    expect(screen.queryByText(/指针/)).not.toBeInTheDocument();
+  });
+
   it('分两组渲染并显示未读/需处理计数', async () => {
     mockApi({
       'GET /api/inbox': {
@@ -218,7 +242,7 @@ describe('收件箱（/api/inbox）', () => {
     await waitFor(() => expect(screen.getByText('修复构建')).toBeInTheDocument());
     expect(screen.getByText(/未读 1 · 需我处理 1/)).toBeInTheDocument();
     expect(screen.getByText('需我处理（1）')).toBeInTheDocument();
-    expect(screen.getByText('其余（1）')).toBeInTheDocument();
+    expect(screen.getByText('其余通知（1）')).toBeInTheDocument();
   });
 
   it('自动化熔断通知提供入口打开对应自动化', async () => {
@@ -247,8 +271,8 @@ describe('收件箱（/api/inbox）', () => {
       'POST /api/inbox/3/read': { body: { ok: true, item: INBOX({ id: 3, read: true }) } },
     });
     render(<Inbox />);
-    await waitFor(() => expect(screen.getByTitle('标为已读（只动指针）')).toBeInTheDocument());
-    fireEvent.click(screen.getByTitle('标为已读（只动指针）'));
+    await waitFor(() => expect(screen.getByTitle('标为已读')).toBeInTheDocument());
+    fireEvent.click(screen.getByTitle('标为已读'));
     await waitFor(() => {
       expect(calls.some((c) => c.method === 'POST' && c.url === '/api/inbox/3/read')).toBe(true);
     });

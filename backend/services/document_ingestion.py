@@ -258,7 +258,9 @@ def extract_document(file_path, ext, *, fd=None, limits=None, timeout=15):
     owned = fd is None
     try:
         if owned:
-            fd = os.open(file_path, os.O_RDONLY | os.O_NOFOLLOW)
+            if os.path.islink(file_path):
+                raise DocumentParseError('invalid_document')
+            fd = os.open(file_path, os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0) | getattr(os, 'O_BINARY', 0))
         info = os.fstat(fd)
         if not stat.S_ISREG(info.st_mode):
             raise DocumentParseError('invalid_document')
@@ -267,6 +269,20 @@ def extract_document(file_path, ext, *, fd=None, limits=None, timeout=15):
         if not _DOCUMENT_WORKERS.acquire(blocking=False):
             raise DocumentParseError('resource_limit')
         try:
+            if os.name == 'nt' and ext in ('.txt', '.md', '.py', '.js', '.json'):
+                # Windows cannot pass POSIX file descriptors to the resource-limited
+                # worker. Plain UTF-8 text needs no document parser: keep its read
+                # bounded before decoding and retain the shared segment/text limits.
+                import io
+                max_bytes = min(effective['input_bytes'], effective['text_chars'] * 4)
+                if info.st_size > max_bytes:
+                    raise DocumentParseError('limit_exceeded')
+                os.lseek(fd, 0, os.SEEK_SET)
+                with os.fdopen(os.dup(fd), 'rb') as stream:
+                    data = stream.read(max_bytes + 1)
+                if len(data) > max_bytes:
+                    raise DocumentParseError('limit_exceeded')
+                return _extract_document_stream(io.BytesIO(data), ext, effective)
             result = subprocess.run([sys.executable, '-I', os.path.abspath(__file__), '--document-worker', str(fd), ext,
                 json.dumps(effective)], pass_fds=(fd,), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                 stderr=subprocess.DEVNULL, timeout=min(15, timeout), env={'LANG': 'C.UTF-8', 'OPENBLAS_NUM_THREADS': '1'})
@@ -282,6 +298,8 @@ def extract_document(file_path, ext, *, fd=None, limits=None, timeout=15):
         return payload
     except subprocess.TimeoutExpired:
         raise DocumentParseError('parse_timeout')
+    except UnicodeError as exc:
+        raise DocumentParseError('invalid_encoding') from exc
     except (OSError, ValueError) as exc:
         raise DocumentParseError('invalid_document') from exc
     finally:

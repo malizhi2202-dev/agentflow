@@ -99,7 +99,7 @@ export default function EntityBreakdownPanel({ entityType, entityId, entityName,
                   <BarChart data={data.buckets.map((b: any) => ({ time: new Date(b.ts * 1000).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }), tokens: b.tokens }))}>
                     <XAxis dataKey="time" tick={{ fontSize: 10, fill: '#888' }} />
                     <YAxis tick={{ fontSize: 10, fill: '#888' }} />
-                    <Tooltip contentStyle={{ background: '#1f2937', border: '1px solid #374151', borderRadius: 6, fontSize: 12, color: '#f1f5f9' }} />
+                    <Tooltip contentStyle={{ background: '#ffffff', border: '1px solid #d2cec3', borderRadius: 8, fontSize: 12, color: '#141311' }} />
                     <Bar dataKey="tokens" fill={mainColor} radius={[3, 3, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
@@ -140,7 +140,7 @@ export default function EntityBreakdownPanel({ entityType, entityId, entityName,
                           <BarChart data={item.buckets.map((b: any) => ({ time: new Date(b.ts * 1000).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }), tokens: b.tokens }))}>
                             <XAxis dataKey="time" tick={{ fontSize: 9, fill: '#888' }} />
                             <YAxis tick={{ fontSize: 9, fill: '#888' }} />
-                            <Tooltip contentStyle={{ background: '#1f2937', border: '1px solid #374151', borderRadius: 6, fontSize: 11, color: '#f1f5f9' }} />
+                            <Tooltip contentStyle={{ background: '#ffffff', border: '1px solid #d2cec3', borderRadius: 8, fontSize: 11, color: '#141311' }} />
                             <Bar dataKey="tokens" fill={color} radius={[3, 3, 0, 0]} />
                           </BarChart>
                         </ResponsiveContainer>
@@ -156,7 +156,7 @@ export default function EntityBreakdownPanel({ entityType, entityId, entityName,
                               <BarChart data={item.tools.map((t: any) => ({ name: t.name, hits: t.hits }))} layout="vertical">
                                 <XAxis type="number" tick={{ fontSize: 9, fill: '#888' }} />
                                 <YAxis type="category" dataKey="name" tick={{ fontSize: 9, fill: '#aaa' }} width={80} />
-                                <Tooltip contentStyle={{ background: '#1f2937', border: '1px solid #374151', borderRadius: 6, fontSize: 11, color: '#f1f5f9' }} />
+                                <Tooltip contentStyle={{ background: '#ffffff', border: '1px solid #d2cec3', borderRadius: 8, fontSize: 11, color: '#141311' }} />
                                 <Bar dataKey="hits" fill="#a78bfa" radius={[0, 3, 3, 0]} />
                               </BarChart>
                             </ResponsiveContainer>
@@ -169,7 +169,7 @@ export default function EntityBreakdownPanel({ entityType, entityId, entityName,
                               <BarChart data={item.tools.map((t: any) => ({ name: t.name, tokens: t.tokens }))} layout="vertical">
                                 <XAxis type="number" tick={{ fontSize: 9, fill: '#888' }} />
                                 <YAxis type="category" dataKey="name" tick={{ fontSize: 9, fill: '#aaa' }} width={80} />
-                                <Tooltip contentStyle={{ background: '#1f2937', border: '1px solid #374151', borderRadius: 6, fontSize: 11, color: '#f1f5f9' }} formatter={(val: any) => [val.toLocaleString(), 'tokens']} />
+                                <Tooltip contentStyle={{ background: '#ffffff', border: '1px solid #d2cec3', borderRadius: 8, fontSize: 11, color: '#141311' }} formatter={(val: any) => [val.toLocaleString(), 'tokens']} />
                                 <Bar dataKey="tokens" fill="#f59e0b" radius={[0, 3, 3, 0]} />
                               </BarChart>
                             </ResponsiveContainer>
@@ -203,7 +203,7 @@ export default function EntityBreakdownPanel({ entityType, entityId, entityName,
                                       <BarChart data={wf.tools.map((t: any) => ({ name: t.name, hits: t.hits }))} layout="vertical">
                                         <XAxis type="number" tick={{ fontSize: 8, fill: '#888' }} hide />
                                         <YAxis type="category" dataKey="name" tick={{ fontSize: 8, fill: '#aaa' }} width={70} />
-                                        <Tooltip contentStyle={{ background: '#1f2937', border: '1px solid #374151', borderRadius: 4, fontSize: 10, color: '#f1f5f9' }} />
+                                        <Tooltip contentStyle={{ background: '#ffffff', border: '1px solid #d2cec3', borderRadius: 6, fontSize: 10, color: '#141311' }} />
                                         <Bar dataKey="hits" fill="#a78bfa" radius={[0, 2, 2, 0]} />
                                       </BarChart>
                                     </ResponsiveContainer>
@@ -214,7 +214,7 @@ export default function EntityBreakdownPanel({ entityType, entityId, entityName,
                                       <BarChart data={wf.tools.map((t: any) => ({ name: t.name, tokens: t.tokens }))} layout="vertical">
                                         <XAxis type="number" tick={{ fontSize: 8, fill: '#888' }} hide />
                                         <YAxis type="category" dataKey="name" tick={{ fontSize: 8, fill: '#aaa' }} width={70} />
-                                        <Tooltip contentStyle={{ background: '#1f2937', border: '1px solid #374151', borderRadius: 4, fontSize: 10, color: '#f1f5f9' }} formatter={(val: any) => [val.toLocaleString(), 'tokens']} />
+                                        <Tooltip contentStyle={{ background: '#ffffff', border: '1px solid #d2cec3', borderRadius: 6, fontSize: 10, color: '#141311' }} formatter={(val: any) => [val.toLocaleString(), 'tokens']} />
                                         <Bar dataKey="tokens" fill="#f59e0b" radius={[0, 2, 2, 0]} />
                                       </BarChart>
                                     </ResponsiveContainer>
@@ -261,7 +261,7 @@ export default function EntityBreakdownPanel({ entityType, entityId, entityName,
                   <BarChart data={data.tools} layout="vertical">
                     <XAxis type="number" tick={{ fontSize: 9, fill: '#888' }} />
                     <YAxis type="category" dataKey="name" tick={{ fontSize: 9, fill: '#aaa' }} width={80} />
-                    <Tooltip contentStyle={{ background: '#1f2937', border: '1px solid #374151', borderRadius: 6, fontSize: 11, color: '#f1f5f9' }} />
+                    <Tooltip contentStyle={{ background: '#ffffff', border: '1px solid #d2cec3', borderRadius: 8, fontSize: 11, color: '#141311' }} />
                     <Bar dataKey="hits" fill="#a78bfa" radius={[0, 3, 3, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
@@ -274,7 +274,7 @@ export default function EntityBreakdownPanel({ entityType, entityId, entityName,
                   <BarChart data={data.tools} layout="vertical">
                     <XAxis type="number" tick={{ fontSize: 9, fill: '#888' }} />
                     <YAxis type="category" dataKey="name" tick={{ fontSize: 9, fill: '#aaa' }} width={80} />
-                    <Tooltip contentStyle={{ background: '#1f2937', border: '1px solid #374151', borderRadius: 6, fontSize: 11, color: '#f1f5f9' }} formatter={(val: any) => [val.toLocaleString(), 'tokens']} />
+                    <Tooltip contentStyle={{ background: '#ffffff', border: '1px solid #d2cec3', borderRadius: 8, fontSize: 11, color: '#141311' }} formatter={(val: any) => [val.toLocaleString(), 'tokens']} />
                     <Bar dataKey="tokens" fill="#f59e0b" radius={[0, 3, 3, 0]} />
                   </BarChart>
                 </ResponsiveContainer>

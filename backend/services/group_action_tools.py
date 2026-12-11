@@ -10,15 +10,20 @@ from models.message import Message
 from services.agent_chat_tools import capabilities, execute, ToolDenied
 from services.group_execution_scope import validate_group_execution_scope, freeze_group_execution_scope, scope_hash
 
-SUPPORTED = {'start_task', 'get_task', 'get_project', 'list_projects', 'list_agents', 'list_teams',
-             'create_task', 'assign_task', 'set_task_status', 'comment_task'}
-WRITES = {'start_task', 'create_task', 'assign_task', 'set_task_status', 'comment_task'}
+SUPPORTED = {'start_task', 'get_task', 'get_project', 'list_tasks', 'list_projects', 'list_agents', 'list_teams', 'list_knowledge', 'search_project_memory',
+             'create_project', 'project_runtime', 'create_task', 'assign_task', 'set_task_status', 'comment_task', 'configure_project_collaboration'}
+WRITES = {'start_task', 'create_project', 'project_runtime', 'create_task', 'assign_task', 'set_task_status', 'comment_task', 'configure_project_collaboration'}
+SUPPORTED.add('set_project_status')
+SUPPORTED.add('inspect_project_evidence')
+WRITES.add('set_project_status')
+SUPPORTED.update({'stop_task_run','update_task_execution_policy'})
+WRITES.update({'stop_task_run','update_task_execution_policy'})
 
 
 def action_requested(content):
     if re.search(r'只是询问|仅询问|不要执行|不要启动|不执行|先别|如何|怎么|能否|可不可以|是否', content):
         return False
-    return bool(re.search(r'交给|安排.*执行|启动|开始执行|执行任务|运行任务|创建|新建|指派|分配|修改|更新|设置|追加|添加.*评论', content))
+    return bool(re.search(r'交给|安排.*执行|启动|开始执行|执行任务|运行任务|创建|新建|指派|分配|修改|更新|设置|追加|添加.*评论|继续.*(?:项目|任务)|(?:项目|任务).*(?:复核|验收|收尾)', content))
 
 
 def _context(db, run):
@@ -54,7 +59,7 @@ def _catalog(db, run, actor, agent, source, people):
     # For shared transcripts, only tasks already verified readable by every
     # human member may be accessed. Broad catalogs/new private tasks stay private.
     if len(people) > 1:
-        names = names - {'list_projects', 'list_agents', 'create_task'}
+        names = names - {'list_tasks', 'list_projects', 'list_agents', 'create_project', 'create_task', 'list_knowledge', 'search_project_memory', 'inspect_project_evidence'}
     return [row for row in capabilities(actor) if row['name'] in names]
 
 
@@ -72,6 +77,25 @@ def execute_for_run(session_factory, run_id, name, arguments):
         catalog = _catalog(db, run, actor, agent, source, people)
         if name not in {row['name'] for row in catalog}:
             return {'error': '当前用户、Agent配置或本条群指令不允许此动作'}
+        # A project-bound group must not let recalled old project identifiers
+        # silently redirect new delivery work into another project.
+        conversation = db.get(Conversation, run.conversation_id)
+        bound_project = conversation.project_id
+        arguments = dict(arguments)
+        if bound_project is not None:
+            if name in ('create_task', 'list_tasks') and arguments.get('project_id') is None:
+                arguments['project_id'] = bound_project
+            try:
+                if name in WRITES and arguments.get('project_id') is not None:
+                    if int(arguments['project_id']) != bound_project:
+                        return {'error': f'本群当前绑定项目 {bound_project}，不能修改其他项目；请在目标项目群发起。'}
+                if name in WRITES and arguments.get('task_id') is not None:
+                    from models.collab import WorkItem
+                    target = db.get(WorkItem, int(arguments['task_id']))
+                    if target is not None and target.project_id != bound_project:
+                        return {'error': f'本群当前绑定项目 {bound_project}，不能修改其他项目的任务。'}
+            except (ValueError, TypeError):
+                return {'error':'项目或任务编号无效'}
         if len(people) > 1:
             tasks = json.loads(scope['resources'].get('task_context') or '[]')
             task_ids = {item['id'] for item in tasks}
@@ -105,7 +129,13 @@ def execute_for_run(session_factory, run_id, name, arguments):
         if name not in {row['name'] for row in _catalog(db, run, actor, agent, source, people)}:
             raise HTTPException(409, '动作权限已撤回')
         try:
-            result = execute(name, arguments, user=actor, agent=agent, db=db)
+            from services.observability import current_context, observe_call
+            context = current_context()
+            def execute_once():
+                return execute(name, arguments, user=actor, agent=agent, db=db)
+            result = observe_call(session_factory, context=context,
+                source_key=f'chat-run:{run_id}:tool-event:{event_id}', kind='tool',
+                name=name, call=execute_once) if context else execute_once()
             if name == 'list_teams' and len(people) > 1:
                 def normalized(value):
                     return value.replace('小队', '团队')

@@ -57,16 +57,86 @@ def _proposal(db: Session, proposal_id: int) -> Proposal:
 
 # ── 记忆 ──────────────────────────────────────────────────
 
+@router.get('/automatic-status')
+def automatic_status(request: Request, db: Session = Depends(get_db)):
+    import config
+    from sqlalchemy import func
+    from services.workspaces import user_in_workspace
+    from services.l0_llm_extractor import configured, daily_budget_status
+    from models.rsi import Memory
+    from models.conversation import Conversation
+    from models.l0_checkpoint import L0Checkpoint
+    from services.memory_source_access import source_is_readable
+    user = user_in_workspace(db, _user(request), request.headers.get('X-Workspace-ID'))
+    from collections import Counter
+    counts = dict(Counter(row['layer'] for row in rsi.list_memories(db, owner_id=user['id'], limit=None)))
+    from services.l0_source_browser import list_sources
+    counts['L0'] = list_sources(db, user, limit=1)['total']
+    recent = []
+    for checkpoint, conv in db.query(L0Checkpoint, Conversation).join(
+            Conversation, Conversation.id == L0Checkpoint.conversation_id).filter(
+            Conversation.owner_id == user['id'], Conversation.workspace_id == user['workspace_id']).order_by(
+            L0Checkpoint.last_attempt_at.desc()).limit(50):
+        if source_is_readable(db, user['id'], conversation_id=conv.id):
+            recent.append({'conversation_id':conv.id, 'kind':conv.kind,
+                'last_message_id':checkpoint.last_message_id, 'next_message_offset':checkpoint.next_message_offset,
+                'last_attempt_at':checkpoint.last_attempt_at, 'next_attempt_at':checkpoint.next_attempt_at,
+                'error_code':checkpoint.last_error_code})
+    from auth import is_admin
+    budget = daily_budget_status()
+    if not is_admin(user):
+        budget['used'] = None
+    paused_reasons = []
+    if config.L0_EXTRACT_INTERVAL_SECONDS <= 0:
+        paused_reasons.append('scheduler_disabled')
+    if not configured():
+        paused_reasons.append('extractor_unconfigured')
+    try:
+        rsi.assert_category_running(db, 'memory')
+    except rsi.GateError:
+        paused_reasons.append('memory_switch_paused')
+    if budget.get('paused_reason'):
+        paused_reasons.append(budget['paused_reason'])
+    return {'mode':'automatic', 'configured':configured(), 'budget':budget,
+        'running':not paused_reasons,'paused_reasons':paused_reasons,
+        'enabled':config.L0_EXTRACT_INTERVAL_SECONDS > 0,
+        'interval_seconds':config.L0_EXTRACT_INTERVAL_SECONDS,
+        'coverage':['direct','group','task_run'], 'memory_counts':counts,
+        'recent_conversations':recent, 'daily_call_limit':config.RSI_EXTRACTOR_MAX_CALLS_PER_DAY}
+
+
+@router.post('/memories/{memory_id}/approve')
+def approve_automatic_memory(memory_id: int, request: Request, db: Session = Depends(get_db)):
+    from models.rsi import Memory
+    from services.memory_consolidation import approve_memory
+    user = _user(request)
+    memory = db.query(Memory).filter_by(id=memory_id, owner_id=user['id']).first()
+    if memory is None:
+        raise HTTPException(404, '记忆不存在')
+    try:
+        approve_memory(db, memory, user)
+    except Exception as exc:
+        _map(exc)
+    return {'memory':memory.to_dict()}
+
 @router.get("/memories")
 def list_memories(request: Request, layer: str | None = Query(default=None),
                   status: str | None = Query(default=None),
                   domain: str | None = Query(default=None),
                   life_status: str | None = Query(default=None),
+                  limit: int | None = Query(default=None, ge=1, le=100),
+                  offset: int = Query(default=0, ge=0),
+                  project_id: int | None = Query(default=None, ge=1),
+                  agent_id: int | None = Query(default=None, ge=1),
                   db: Session = Depends(get_db)):
     user = _user(request)
-    return {"memories": rsi.list_memories(db, layer=layer, status=status,
-                                           domain=domain, life_status=life_status,
-                                           owner_id=user["id"])}
+    rows = rsi.list_memories(db, layer=layer, status=status,
+                            domain=domain, life_status=life_status,
+                            owner_id=user["id"], limit=None if limit is not None else 100,
+                            project_id=project_id, agent_id=agent_id)
+    if limit is None:
+        return {"memories": rows}
+    return {"memories": rows[offset:offset + limit], "total": len(rows), "limit": limit, "offset": offset}
 
 
 @router.put("/memories/{memory_id}/visibility")
@@ -76,6 +146,10 @@ def set_memory_visibility(memory_id: int, payload: dict, request: Request,
     user = _user(request)
     row = db.query(Memory).filter(Memory.id == memory_id, Memory.owner_id == user["id"]).first()
     if not row:
+        raise HTTPException(status_code=404, detail="记忆不存在")
+    from services.memory_source_access import source_is_readable
+    if not source_is_readable(db, user["id"], conversation_id=row.source_conversation_id,
+                              run_id=row.source_run_id, source_ref=row.source_ref, actor=user):
         raise HTTPException(status_code=404, detail="记忆不存在")
     visibility = payload.get("visibility")
     if visibility not in ("private", "public"):
@@ -90,7 +164,7 @@ def propose_memory(payload: dict, request: Request, db: Session = Depends(get_db
     user = _user(request)
     try:
         result = rsi.propose_memory(
-            db, layer=payload.get("layer", "L1"), cue=payload.get("cue", ""),
+            db, actor=user, layer=payload.get("layer", "L1"), cue=payload.get("cue", ""),
             lesson=payload.get("lesson", ""), evidence=payload.get("evidence"),
             kind=payload.get("kind", "positive"), scope=payload.get("scope", "agent"),
             owner_id=user["id"], source_ref=payload.get("source_ref", ""),
@@ -437,3 +511,26 @@ def reset_breaker(name: str, request: Request, db: Session = Depends(get_db)):
         _map(e)
     _audit(user, request, "rsi.breaker.reset", name, "reset")
     return {"ok": True, "breaker": row.to_dict()}
+
+
+
+@router.get("/memories/{memory_id}/lineage")
+def memory_lineage(memory_id: int, request: Request, db: Session = Depends(get_db)):
+    from services.memory_lineage_view import visible_lineage
+    return visible_lineage(db, memory_id, _user(request)["id"])
+
+
+@router.get('/l0-sources')
+def l0_sources(request: Request, limit: int = Query(20, ge=1, le=100), offset: int = Query(0, ge=0), project_id: int | None = None, agent_id: int | None = None, kind: str | None = Query(None, pattern="^(direct|group)$"), q: str | None = Query(None, max_length=200), db: Session = Depends(get_db)):
+    from services.workspaces import user_in_workspace
+    from services.l0_source_browser import list_sources
+    actor = user_in_workspace(db, _user(request), request.headers.get('X-Workspace-ID'))
+    return list_sources(db, actor, limit, offset, project_id, agent_id, kind, q)
+
+
+@router.get('/l0-sources/{conversation_id}/messages')
+def l0_source_messages(conversation_id: int, request: Request, limit: int = Query(20, ge=1, le=100), offset: int = Query(0, ge=0), db: Session = Depends(get_db)):
+    from services.workspaces import user_in_workspace
+    from services.l0_source_browser import source_messages
+    actor = user_in_workspace(db, _user(request), request.headers.get('X-Workspace-ID'))
+    return source_messages(db, actor, conversation_id, limit, offset)

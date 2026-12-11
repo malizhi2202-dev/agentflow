@@ -81,6 +81,7 @@ class TestNormalize(unittest.TestCase):
         events = '{"type":"turn.completed","usage":{"input_tokens":120,"cached_input_tokens":80,"output_tokens":7}}'
         self.assertEqual(cli_provider.codex_usage(events), {
             "prompt_tokens": 120, "completion_tokens": 7, "total_tokens": 127,
+            "cache_read_tokens": 80,
         })
 
     def test_claude_json_extracts_result_and_usage(self):
@@ -93,6 +94,20 @@ class TestNormalize(unittest.TestCase):
 
 
 class TestChat(unittest.TestCase):
+    def test_requested_model_is_recorded_only_when_forwarded_and_not_runtime_reported(self):
+        output='\n'.join((
+            '{"type":"item.completed","item":{"type":"agent_message","text":"answer"}}',
+            '{"type":"turn.completed","usage":{"input_tokens":2,"output_tokens":1}}'))
+        provider=cli_provider.CliProvider('codex',runner=lambda *args:(0,output,''))
+        _,usage=provider.chat([{'role':'user','content':'q'}],'','gpt-6-luna')
+        self.assertEqual((usage.get('model'),usage.get('model_source')),('gpt-6-luna','requested'))
+        provider=cli_provider.CliProvider('codex',runner=lambda *args:(0,output,'model: actual-model\n'))
+        _,usage=provider.chat([{'role':'user','content':'q'}],'','gpt-6-luna')
+        self.assertEqual((usage.get('model'),usage.get('model_source')),('actual-model','runtime'))
+        provider=cli_provider.CliProvider('dsh',runner=lambda *args:(0,'answer',''))
+        _,usage=provider.chat([{'role':'user','content':'q'}],'','not-forwarded')
+        self.assertNotIn('model',usage)
+
     def test_agent_chat_passes_codex_model_reasoning_and_tier(self):
         from services import chat_service, runtime_exec
         seen = {}

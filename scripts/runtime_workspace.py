@@ -34,6 +34,24 @@ class WorkspaceCancelled(WorkspaceError):
     """The server revoked or stopped a run while a repository was being prepared."""
 
 
+def scoped_execution_directory(project_root, subdirectory):
+    root=Path(project_root).resolve(strict=True)
+    if (not isinstance(subdirectory,str) or subdirectory in ('','.','..')
+            or len(subdirectory)>512 or any(c in subdirectory for c in '/\\:\x00')
+            or any(ord(c)<32 for c in subdirectory)):
+        raise WorkspaceError('执行写入范围必须是一个明确的项目子目录')
+    target=root/subdirectory
+    if target.is_symlink() or (hasattr(target,'is_junction') and target.is_junction()):
+        raise WorkspaceError('执行写入范围不能经过目录链接')
+    try:
+        target.mkdir(exist_ok=True)
+        if target.resolve(strict=True)!=target or not target.is_dir():
+            raise WorkspaceError('执行写入范围已变化')
+    except OSError as exc:
+        raise WorkspaceError('无法建立受限执行子目录') from exc
+    return target
+
+
 _SAFE_REF = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,180}$")
 _SAFE_ID = re.compile(r"[^A-Za-z0-9_.-]+")
 def _local_directory_protected_roots() -> tuple[Path, ...]:
@@ -194,10 +212,52 @@ class LocalDirectoryLock:
     def __init__(self, directory: Path, lock_root: Path):
         self.directory = Path(directory).resolve(strict=True)
         self.lock_root = ensure_workspace_root(lock_root) / ".local-directory-locks"
-        self.key = hashlib.sha256(os.fsencode(self.directory)).hexdigest()
+        self.key = hashlib.sha256(os.fsencode(os.path.normcase(str(self.directory)))).hexdigest()
         self._handle = None
 
     def try_acquire(self) -> bool:
+        if self._handle is not None:
+            return True
+        self.lock_root.mkdir(mode=0o700, parents=True, exist_ok=True)
+        # A canonical-path registry prevents a parent directory and its child
+        # from acquiring different lock keys. Probe OS locks, never PID/TTL.
+        with _repo_lock(self.lock_root / 'registry.guard'):
+            mine = os.path.normcase(str(self.directory))
+            for manifest in self.lock_root.glob('*.scope.json'):
+                if manifest.name == self.key + '.scope.json':
+                    continue
+                try:
+                    if manifest.stat().st_size > 8192:
+                        return False
+                    other = json.loads(manifest.read_text(encoding='utf-8'))['directory']
+                    normalized = os.path.normcase(other)
+                    try:
+                        overlap = os.path.commonpath([mine, normalized]) in (mine, normalized)
+                    except ValueError:
+                        overlap = False
+                    if not overlap:
+                        continue
+                    probe = object.__new__(LocalDirectoryLock)
+                    probe.lock_root, probe.key, probe._handle = self.lock_root, manifest.name[:-11], None
+                    if not probe._try_acquire_exact():
+                        return False
+                    probe.release()
+                    manifest.unlink(missing_ok=True)
+                except (OSError, ValueError, KeyError, TypeError):
+                    return False
+            if not self._try_acquire_exact():
+                return False
+            try:
+                target = self.lock_root / (self.key + '.scope.json')
+                temporary = self.lock_root / (self.key + '.scope.tmp')
+                temporary.write_text(json.dumps({'directory':str(self.directory)}), encoding='utf-8')
+                os.replace(temporary, target)
+            except Exception:
+                self.release()
+                raise
+            return True
+
+    def _try_acquire_exact(self) -> bool:
         if self._handle is not None:
             return True
         self.lock_root.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -228,6 +288,9 @@ class LocalDirectoryLock:
         except Exception:
             handle.close()
             raise
+
+    def inherited_fds(self):
+        return (self._handle.fileno(),) if self._handle is not None else ()
 
     def release(self) -> None:
         handle, self._handle = self._handle, None
