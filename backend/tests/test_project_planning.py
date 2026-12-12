@@ -254,7 +254,7 @@ class ProjectPlanningApiTests(AuthHarness, unittest.TestCase):
         self.db.query(Project).filter_by(id=cancelled["id"]).one().status = "cancelled"
         self.db.query(Project).filter_by(id=exact_cancelled["id"]).one().status = "cancelled"
         # If relevance is the only ordering key, the newer cancelled project
-        # can outrank active projects. Mutica demotes cancelled projects except
+        # can outrank active projects. demotes cancelled projects except
         # when the title is the exact query target.
         from datetime import timedelta
         from time_utils import utcnow

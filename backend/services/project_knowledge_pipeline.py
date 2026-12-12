@@ -20,7 +20,7 @@ def material(db, project, kind, identity):
 def version(text):
     return hashlib.sha256(text.encode('utf-8')).hexdigest()
 
-def source_is_current(db, document, project, caller_id=None):
+def source_is_current(db, document, project, caller_id=None, *, batch=None):
     if not document.file_path.startswith(PREFIX):
         return True
     try:
@@ -34,7 +34,7 @@ def source_is_current(db, document, project, caller_id=None):
         if document.file_path != expected or meta['kind'] not in ('project', 'run'):
             return False
         from services.memory_source_access import source_is_readable
-        if meta['kind'] == 'run' and not source_is_readable(db, caller_id or project.owner_id, run_id=meta['id']):
+        if meta['kind'] == 'run' and not source_is_readable(db, caller_id or project.owner_id, run_id=meta['id'], _batch=batch):
             return False
         text = material(db, project, meta['kind'], meta['id'])
         return bool(text and meta['version'] == version(text) and document.owner_id == project.owner_id)

@@ -1,4 +1,5 @@
-import { lazy, Suspense, useState, useEffect } from 'react';
+import { Layers, ChevronsDownUp, ChevronsUpDown } from 'lucide-react';
+import { lazy, Suspense, useState, useEffect, useRef } from 'react';
 import LoginPage from './pages/LoginPage';
 import CliAuthorization from './components/CliAuthorization';
 import { Users, Settings2, ChevronLeft, PanelLeft, Shield, FileSearch, AlertCircle, Wrench, Bot, Network, FolderKanban, BarChart3, MessageSquare, Radio, Bell, BookOpen, ListTodo, Inbox as InboxIcon, Brain, Timer, Boxes, LayoutDashboard, Plus, Tags, Mail, MessageSquareText, Search, Cloud } from 'lucide-react';
@@ -168,10 +169,19 @@ export default function App() {
     if (path.startsWith('/users')) return 'users';
     if (path.startsWith('/projects')) return 'projects';
     // 原型口径：登录后默认首页 = 工作台；已知旧路径仍回落到项目页
-    if (path === '/' || path === '') return 'home';
+    if (path === '/' || path === '' || path === '/login') return 'home';
     return 'projects';
   };
   const [nav, setNav] = useState(getInitialNav);
+  const activeNav = useRef(nav);
+  activeNav.current = nav;
+  const [folded, setFolded] = useState(() =>
+    NAV_GROUPS.filter(group => !group.items.some(item => item.id === nav)).map(group => group.key)
+  );
+  useEffect(() => {
+    const active = NAV_GROUPS.find(group => group.items.some(item => item.id === nav));
+    if (active) setFolded(prev => prev.includes(active.key) ? NAV_GROUPS.map(group => group.key).filter(key => key !== active.key) : prev);
+  }, [nav]);
   const [, setNavTick] = useState(0);
   const [commandOpen, setCommandOpen] = useState(false);
   const [syncOpen, setSyncOpen] = useState(false);
@@ -225,6 +235,7 @@ export default function App() {
   const [workspaceSettingsOpen, setWorkspaceSettingsOpen] = useState(false);
   const [workspaceInvitationsOpen, setWorkspaceInvitationsOpen] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
+  const [workspaceError, setWorkspaceError] = useState(false);
   const [workspaceReady, setWorkspaceReady] = useState(false);
   const [workspaceReadyUserId, setWorkspaceReadyUserId] = useState<string | null>(null);
   const [workspaceCreationDisabled, setWorkspaceCreationDisabled] = useState(false);
@@ -265,9 +276,18 @@ export default function App() {
 
   useEffect(() => {
     if (!currentUser || !workspaceReady || activeWorkspaceId === null) return;
-    return subscribeToWebSync((type) => {
+    const timers = new Map<string, number>();
+    const unsubscribe = subscribeToWebSync((type) => {
+      // A single committed update can produce many hints. Fetch once per resource.
+      if (timers.has(type)) return;
+      timers.set(type, window.setTimeout(() => {
+        timers.delete(type);
+        handleUpdate(type);
+      }, 350));
+    });
+    function handleUpdate(type: string) {
       if (type === 'task:updated' || type === 'run:updated' || type === 'resync') {
-        void useCollab.getState().fetchTasks();
+        if (activeNav.current !== 'tasks') void useCollab.getState().fetchTasks();
       }
       if (type === 'inbox:updated' || type === 'resync') {
         const inbox = useCollab.getState();
@@ -283,7 +303,8 @@ export default function App() {
         ]);
       }
       window.dispatchEvent(new CustomEvent('agentflow:web-sync', { detail: { type } }));
-    });
+    }
+    return () => { unsubscribe(); timers.forEach(timer => window.clearTimeout(timer)); };
   }, [currentUser?.id, workspaceReady, activeWorkspaceId, syncServerUrl]);
 
   // 身份真相源：服务端会话（cookie）。挂载时问一次 /api/auth/me
@@ -310,6 +331,7 @@ export default function App() {
     const stored = Number(localStorage.getItem(storageKey));
     setActiveWorkspaceId(Number.isInteger(stored) && stored > 0 ? stored : null);
     setWorkspaceReady(false);
+    setWorkspaceError(false);
     fetch('/api/workspaces')
       .then(async (response) => {
         if (!response.ok) throw new Error('工作区列表加载失败');
@@ -330,6 +352,7 @@ export default function App() {
       })
       .catch(() => {
         if (cancelled) return;
+        setWorkspaceError(true);
         setWorkspaces([]);
         setActiveWorkspaceIdState(null);
         setActiveWorkspaceId(null);
@@ -394,6 +417,12 @@ export default function App() {
     return () => clearInterval(t);
   }, [currentUser]);
 
+  useEffect(() => {
+    if (loaded && currentUser && window.location.pathname === '/login') {
+      window.history.replaceState(null, '', '/');
+    }
+  }, [loaded, currentUser]);
+
   // 所有 hook 之后再决定渲染哪个壳（不能像旧代码那样在 hook 之间 return）
   if (loaded && window.location.pathname === '/join' && !mustChangePassword) {
     return <Suspense fallback={<div>正在读取邀请…</div>}>
@@ -402,8 +431,8 @@ export default function App() {
   }
   if (!loaded) {
     return (
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100vh', width: '100vw', background: 'var(--bg-app)' }}>
-        <p style={{ color: 'var(--text-muted)', fontSize: 13 }}>正在确认登录状态...</p>
+      <div className="flow-session" role="status">
+        <span className="af-busy-label">正在确认登录状态…</span>
       </div>
     );
   }
@@ -414,9 +443,15 @@ export default function App() {
   }
   if (!workspaceReady || workspaceReadyUserId !== currentUser.id) {
     return <div style={{ display: 'grid', placeItems: 'center', height: '100vh', color: 'var(--text-muted)' }}>
-      正在加载工作区…
+      <span className="af-busy-label">正在加载工作区…</span>
     </div>;
   }
+
+  if (workspaceError) return (
+    <div className="flow-session" role="alert">
+      <div>工作区加载失败，请检查服务连接。 <button className="btn" onClick={() => window.location.reload()}>重新连接</button></div>
+    </div>
+  );
 
   const switchWorkspace = (value: string) => {
     const workspaceId = Number(value);
@@ -627,7 +662,7 @@ export default function App() {
         return <OrchestrationListPage />;
       }
       case 'monitor': return isAdmin ? <MonitoringDashboard onOpenTask={id => setTaskDetailId(id)} onOpenConversation={id => { setOnboardingConversationId(id); setNav('chat'); }} /> : <EmptyPerm />;
-      case 'home': return <Workbench onNavigate={navigate} onOpenTask={(id) => setTaskDetailId(id)} />;
+      case 'home': return <Workbench onOpenProject={setProjectDetailId} canMonitor={isAdmin} onNavigate={navigate} onOpenTask={(id) => setTaskDetailId(id)} />;
       case 'projects': return perm('project:read') ? <ProjectManager onSelect={(id) => setProjectDetailId(id)} /> : <EmptyPerm />;
       case 'profile': return <UserCenter onBack={() => navigate('projects')} />;
       case 'alerts': return <AlertsPage />;
@@ -660,6 +695,24 @@ export default function App() {
     }
   };
 
+  const workspaceSwitcher = (
+    <select
+      id="workspace-switcher"
+      value={activeWorkspaceId ?? ''}
+      onChange={(event) => switchWorkspace(event.target.value)}
+      aria-label="当前工作区"
+      style={{ width: '100%', height: 31, fontSize: 12.5, fontWeight: 600 }}
+    >
+      {workspaces.map((workspace) => (
+        <option key={workspace.id} value={workspace.id}>
+          {workspace.name}
+        </option>
+      ))}
+    </select>
+  );
+  const currentItem = NAV_GROUPS.flatMap(group => group.items).find(item => item.id === nav);
+  const detailLabel = taskDetailId ? '任务详情' : projectDetailId ? '项目详情'
+    : agentDetail ? 'Agent 详情' : toolDetail ? '工具详情' : undefined;
   const approvedDesign = ['monitor', 'memory', 'knowledge', 'inbox', 'runtimes'].includes(nav) && !projectDetailId && !taskDetailId;
   return (
     <div className="app-shell" style={{ display: 'flex', height: '100vh', width: '100vw' }}>
@@ -679,7 +732,7 @@ export default function App() {
               title={`${workspaces.find((row) => row.id === activeWorkspaceId)?.name || '工作区'}${[...unreadWorkspaceIds].some((id) => id !== activeWorkspaceId) ? ' · 其他工作区有未读通知' : ''}`}
               aria-label="展开侧边栏"
               onClick={() => setCollapsed(false)}>
-              <span className="logo-mark" style={{ width: 22, height: 22, fontSize: 11 }}>AF</span>
+              <Layers size={21} />
             </button>
             <button type="button" className="btn btn-ghost btn-icon" title="搜索页面/任务 (⌘K)" aria-label="打开全局命令面板"
               onClick={() => setCommandOpen(true)}><Search size={14} /></button>
@@ -691,7 +744,7 @@ export default function App() {
             <div className="ws-card-proto">
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 2px' }}>
                 <span style={{ fontSize: 10.5, fontWeight: 700, color: 'var(--text-muted)', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                  当前工作区
+                  <span className="flow-brand"><Layers size={21} />AgentFlow</span>
                   {[...unreadWorkspaceIds].some((id) => id !== activeWorkspaceId) && (
                     <span role="img" aria-label="其他工作区有未读通知" title="其他工作区有未读通知" className="status-dot dot-danger" />
                   )}
@@ -708,19 +761,7 @@ export default function App() {
                 </button>
               </div>
               <label htmlFor="workspace-switcher" style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0,0,0,0)' }}>当前工作区</label>
-              <select
-                id="workspace-switcher"
-                value={activeWorkspaceId ?? ''}
-                onChange={(event) => switchWorkspace(event.target.value)}
-                aria-label="当前工作区"
-                style={{ width: '100%', height: 31, fontSize: 12.5, fontWeight: 600 }}
-              >
-                {workspaces.map((workspace) => (
-                  <option key={workspace.id} value={workspace.id}>
-                    {workspace.name}
-                  </option>
-                ))}
-              </select>
+              {workspaceSwitcher}
               <div className="ws-card-actions">
                 {!workspaceCreationDisabled ? (
                   <button type="button" className="btn btn-sm" onClick={() => void createWorkspace()}
@@ -746,12 +787,19 @@ export default function App() {
               </div>
             </div>
 
-            <button type="button" className="sidebar-search" onClick={() => setCommandOpen(true)} aria-label="打开全局命令面板">
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                <Search size={13} /> 搜索页面/任务…
-              </span>
-              <span className="cmdk-kbd">⌘K</span>
-            </button>
+            <div className="flow-search">
+              <button type="button" className="sidebar-search" onClick={() => setCommandOpen(true)} aria-label="打开全局命令面板">
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                  <Search size={13} /> 搜索页面/任务…
+                </span>
+                <span className="cmdk-kbd">⌘K</span>
+              </button>
+              <button type="button" className="btn btn-icon"
+                title={folded.length ? '展开全部分组' : '折叠全部分组'}
+                onClick={() => setFolded(folded.length ? [] : NAV_GROUPS.map(group => group.key))}>
+                {folded.length ? <ChevronsUpDown size={16} /> : <ChevronsDownUp size={16} />}
+              </button>
+            </div>
           </>
         )}
 
@@ -762,50 +810,58 @@ export default function App() {
             // 先按权限过滤，组空则整组不渲染（普通成员不会看到空的「治理」之外的空壳）
             const items = group.items.filter(item => item.adminOnly ? isAdmin : (!item.perm || perm(item.perm)));
             if (items.length === 0) return null;
+            const open = collapsed || !folded.includes(group.key);
+            const active = items.some(item => item.id === nav);
             return (
-              <div key={group.key} role="group" aria-label={group.title} className="app-nav-group" style={{ marginBottom: 14 }}>
+              <div key={group.key} className="app-nav-group">
                 {!collapsed && (
-                  <div className="app-nav-heading" style={{
-                    padding: '4px 10px', marginBottom: 2, fontSize: 11, color: 'var(--text-subtle)',
-                    fontWeight: 600, letterSpacing: '0.04em' }}>
+                  <button type="button" className="app-nav-heading" aria-expanded={open} data-active={active || undefined}
+                    onClick={() => setFolded(prev => open ? [...prev, group.key] : prev.filter(key => key !== group.key))}>
                     {group.title}
-                  </div>
-                )}
-                {items.map(item => (
-                  <button
-                    key={item.id}
-                    className="app-nav-link"
-                    onClick={() => navigate(item.id)}
-                    aria-label={item.label}
-                    aria-current={nav === item.id ? 'page' : undefined}
-                    style={{
-                      display: 'flex', alignItems: 'center', gap: 9,
-                      width: '100%', padding: collapsed ? '8px 0' : '7px 10px',
-                      marginBottom: 1, borderRadius: 8,
-                      background: nav === item.id ? 'var(--bg-selected)' : 'transparent',
-                      border: 'none',
-                      color: nav === item.id ? 'var(--accent)'
-                        : item.badge === 'alerts' && alertCount > 0 ? 'var(--danger)' : 'var(--text-secondary)',
-                      cursor: 'pointer', fontSize: 13, fontWeight: nav === item.id ? 600 : 500,
-                      justifyContent: collapsed ? 'center' : 'flex-start',
-                      position: 'relative' as const }}
-                  >
-                    {item.icon}
-                    {!collapsed && <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{item.label}</span>}
-                    {item.badge === 'alerts' && alertCount > 0 && (
-                      <span style={{
-                        marginLeft: collapsed ? 0 : 'auto',
-                        position: collapsed ? 'absolute' : 'static',
-                        top: collapsed ? 2 : undefined,
-                        right: collapsed ? 4 : undefined,
-                        background: 'var(--danger)', color: '#fff', borderRadius: 999,
-                        padding: '0 5px', fontSize: 11, fontWeight: 600,
-                        minWidth: 18, height: 18, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
-                        {alertCount > 99 ? '99+' : alertCount}
-                      </span>
-                    )}
+                    {!open && active && <span className="flow-current" aria-label="当前分组" />}
+                    {!open && alertCount > 0 && items.some(item => item.badge) && <span>告警 {alertCount}</span>}
+                    <span className="flow-count">{items.length}</span>
+                    <ChevronLeft size={13} />
                   </button>
-                ))}
+                )}
+                {open && <div role="group" aria-label={group.title} className={collapsed ? '' : 'flow-links'}>
+                  {items.map(item => (
+                    <button
+                      key={item.id}
+                      data-alert={item.badge && alertCount > 0 ? true : undefined}
+                      className="app-nav-link" title={collapsed ? item.label : undefined}
+                      onClick={() => navigate(item.id)}
+                      aria-label={item.label}
+                      aria-current={nav === item.id ? 'page' : undefined}
+                      style={{
+                        display: 'flex', alignItems: 'center', gap: 9,
+                        width: '100%', padding: collapsed ? '8px 0' : '7px 10px',
+                        marginBottom: 1, borderRadius: 8,
+                        background: nav === item.id ? 'var(--bg-selected)' : 'transparent',
+                        border: 'none',
+                        color: nav === item.id ? 'var(--accent)'
+                          : item.badge === 'alerts' && alertCount > 0 ? 'var(--danger)' : 'var(--text-secondary)',
+                        cursor: 'pointer', fontSize: 13, fontWeight: nav === item.id ? 600 : 500,
+                        justifyContent: collapsed ? 'center' : 'flex-start',
+                        position: 'relative' as const }}
+                    >
+                      {item.icon}
+                      {!collapsed && <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{item.label}</span>}
+                      {item.badge === 'alerts' && alertCount > 0 && (
+                        <span style={{
+                          marginLeft: collapsed ? 0 : 'auto',
+                          position: collapsed ? 'absolute' : 'static',
+                          top: collapsed ? 2 : undefined,
+                          right: collapsed ? 4 : undefined,
+                          background: 'var(--danger)', color: '#fff', borderRadius: 999,
+                          padding: '0 5px', fontSize: 11, fontWeight: 600,
+                          minWidth: 18, height: 18, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
+                          {alertCount > 99 ? '99+' : alertCount}
+                        </span>
+                      )}
+                    </button>
+                  ))}
+                </div>}
               </div>
             );
           })}
@@ -830,12 +886,13 @@ export default function App() {
       </aside>}
 
       {/* ── 右侧内容区 ── */}
-      <main className={`app-workspace ${approvedDesign ? 'approved-design-shell' : ''}`} style={{ flex: 1, minWidth: 0, minHeight: 0, height: '100vh', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+      <main data-page={nav} data-detail={detailLabel} className={`app-workspace ${approvedDesign ? 'approved-design-shell' : ''}`} style={{ flex: 1, minWidth: 0, minHeight: 0, height: '100vh', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
         {/* 壳层顶栏（对齐冻结原型 .topbar：左侧面包屑 + 右侧同步状态胶囊 / 工作区成员 / 反馈 / 新建） */}
         <AppTopBar
-          crumb={PAGE_LABELS[nav] || (NAV_GROUPS.flatMap(g => g.items).find(i => i.id === nav)?.label ?? nav)}
-          context={projectDetailId || agentDetail || toolDetail || taskDetailId
-            ? '详情' : undefined}
+          icon={currentItem?.icon}
+          crumb={PAGE_LABELS[nav] || currentItem?.label || nav}
+          context={detailLabel}
+          chips={isMobileViewport && nav === 'home' && !mobileMoreOpen ? workspaceSwitcher : null}
           actions={<>
             <button
               type="button"
@@ -862,7 +919,7 @@ export default function App() {
           </>}
         />
         <div className="approved-page-content" style={{ flex: 1, minHeight: 0, overflow: nav === 'chat' ? 'hidden' : 'auto', display: 'flex', flexDirection: 'column' }}>
-          <ErrorBoundary key={`${nav}:${projectDetailId ?? ''}:${taskDetailId ?? ''}`}><Suspense fallback={<div role="status" style={{ margin: 24, color: 'var(--text-muted)' }}>正在加载页面…</div>}>{renderContent()}</Suspense></ErrorBoundary>
+          <ErrorBoundary key={`${nav}:${projectDetailId ?? ''}:${taskDetailId ?? ''}`}><Suspense fallback={<div role="status" style={{ margin: 24, color: 'var(--text-muted)' }}><span className="af-busy-label">加载中…</span></div>}>{renderContent()}</Suspense></ErrorBoundary>
         </div>
       </main>
       {workspaceManagerOpen && workspaces.find((workspace) => workspace.id === activeWorkspaceId) &&
@@ -910,7 +967,7 @@ export default function App() {
               title: group.title,
               items: group.items.filter((item) => item.adminOnly ? isAdmin : (!item.perm || perm(item.perm))),
             })).filter((group) => group.items.length > 0)}
-            workspaceName={workspaces.find((w) => w.id === activeWorkspaceId)?.name || '默认工作区'}
+            workspaceSwitcher={workspaceSwitcher}
             onClose={() => setMobileMoreOpen(false)}
             onSelect={navigate}
             onOpenSync={() => setSyncOpen(true)}

@@ -1,3 +1,4 @@
+import FlowWave from '../components/ui/FlowWave';
 /**
  * 工作台 · 变更总览（原型 `.specs/product-design/prototype/workbench.html` + 6 个变更详情变体）。
  *
@@ -242,14 +243,18 @@ function ChangeOverview() {
 
 export default function Workbench({
   onNavigate,
+  onOpenProject,
+  canMonitor = false,
   onOpenTask,
 }: {
   onNavigate?: (id: string) => void;
+  onOpenProject?: (id: number) => void;
+  canMonitor?: boolean;
   onOpenTask?: (taskId: number) => void;
 }) {
-  const { projects, fetchProjects, loading: projectsLoading } = useProjects();
+  const { projects, fetchProjects, loading: projectsLoading, loadError: projectsError } = useProjects();
   const { agents, fetchAgents, loading: agentsLoading } = useAgents();
-  const { tasks, fetchTasks, tasksLoading } = useCollab();
+  const { tasks, fetchTasks, tasksLoading, tasksError } = useCollab();
   const [showChanges, setShowChanges] = useState(false);
 
   // 行动优先：待我审批 + 置顶任务 + 数据库需求拆解规格
@@ -377,44 +382,40 @@ export default function Workbench({
 
   return (
     <div className="page workbench-page" style={{ gap: 16 }}>
-      {/* 顶部问候与快捷入口（对齐冻结原型 renderWorkbench） */}
       <div className="workbench-welcome">
-        <div>
-          <h2 style={{ fontSize: 18, fontWeight: 600, margin: 0 }}>工作台</h2>
-          <p style={{ fontSize: 12.5, color: 'var(--text-muted)', margin: '3px 0 0' }}>
-            从待处理任务继续，或进入项目、Agent 和场景。
-          </p>
-        </div>
+        <FlowWave />
+        <h2>工作概览</h2>
         <div className="workbench-actions">
-          <button type="button" className="btn" onClick={() => setSpecOpen((v) => !v)}>
+          <button type="button" className="btn btn-primary" onClick={() => onNavigate?.('tasks')}>打开任务 <ArrowRight size={15} /></button>
+          <button type="button" aria-expanded={specOpen} className="btn" onClick={() => setSpecOpen((v) => !v)}>
             <Sparkles size={14} /> {specOpen ? '收起需求拆解' : '需求拆解派发'}
           </button>
-          <button type="button" className="btn" onClick={() => onNavigate?.('orchestration')}>场景</button>
-          <button type="button" className="btn btn-primary" onClick={() => onNavigate?.('tasks')}><ListTodo size={14} /> 打开任务</button>
+          <button type="button" className="btn" onClick={() => onNavigate?.('orchestration')}><GitBranch size={14} /> 场景</button>
+          <button type="button" className="btn" onClick={() => setShowChanges(true)}>打开历史变更</button>
         </div>
       </div>
 
       {/* 4 张独立 KPI 卡片（严格对齐冻结原型 .grid-4 > .kpi-card） */}
       <div className="grid-4" aria-label="当前工作概况">
         <button type="button" className="kpi-card" onClick={() => onNavigate?.('projects')}>
-          <div className="kpi-label"><span>活跃项目</span><span className="status-dot dot-ai" /></div>
-          <div className="kpi-value">{projects.length}</div>
-          <div className="kpi-sub">查看全部项目 →</div>
+          <div className="kpi-label"><span>活跃项目</span><FolderKanban /></div>
+          <div className="kpi-value">{projectsError || projectsLoading ? '—' : projects.length}</div>
+          <ArrowRight size={15} />
         </button>
         <button type="button" className="kpi-card" onClick={() => onNavigate?.('tasks')}>
-          <div className="kpi-label"><span>待处理任务</span><span className="status-dot dot-accent" /></div>
-          <div className="kpi-value">{actionableTasks.length}</div>
-          <div className="kpi-sub">数据库持久化 · 点击下钻 ▸</div>
+          <div className="kpi-label"><span>待处理任务</span><ListTodo /></div>
+          <div className="kpi-value">{tasksError || tasksLoading ? '—' : actionableTasks.length}</div>
+          <ArrowRight size={15} />
         </button>
         <button type="button" className="kpi-card" onClick={() => onNavigate?.('approvals')}>
-          <div className="kpi-label"><span>待我审批</span><span className={`status-dot ${pendingApprovalTotal > 0 ? 'dot-warning' : 'dot-success'}`} /></div>
+          <div className="kpi-label"><span>待我审批</span><ShieldCheck /></div>
           <div className="kpi-value" style={{ color: pendingApprovalTotal > 0 ? 'var(--warning)' : 'var(--success)' }}>{pendingApprovalTotal}</div>
-          <div className="kpi-sub">人工强门禁 ▸</div>
+          <ArrowRight size={15} />
         </button>
         <button type="button" className="kpi-card" onClick={() => onNavigate?.('agents')}>
-          <div className="kpi-label"><span>运行中的 Agent</span><span className="status-dot dot-success" /></div>
+          <div className="kpi-label"><span>运行中的 Agent</span><Bot /></div>
           <div className="kpi-value">{runningAgents}<span style={{ fontSize: 13, fontWeight: 500, color: 'var(--text-muted)' }}> / {agents.length}</span></div>
-          <div className="kpi-sub">在线协作与调度 ▸</div>
+          <ArrowRight size={15} />
         </button>
       </div>
 
@@ -467,17 +468,17 @@ export default function Workbench({
 
           <section className="card" aria-labelledby="workbench-tasks-title" style={{ overflow: 'hidden' }}>
             <div className="section-header" style={{ padding: '13px 16px 10px', margin: 0, borderBottom: '1px solid var(--border-subtle)' }}>
-              <span className="section-title" id="workbench-tasks-title" style={{ margin: 0 }}>待处理任务</span>
+              <span className="section-title" id="workbench-tasks-title" style={{ margin: 0 }}><ListTodo /> 待处理任务</span>
               <button type="button" className="btn btn-ghost btn-sm" onClick={() => onNavigate?.('tasks')}>查看全部 <ArrowRight size={13} /></button>
             </div>
-            {busy && tasks.length === 0 ? <p className="page-note" style={{ padding: 16 }}>正在读取工作区…</p> : actionableTasks.length === 0 ? (
+            {tasksError ? <div className="workbench-empty" role="alert">任务读取失败<button className="btn" onClick={() => void fetchTasks()}>重试</button></div> : busy && tasks.length === 0 ? <p className="page-note" style={{ padding: 16 }}>正在读取工作区…</p> : actionableTasks.length === 0 ? (
               <div className="workbench-empty"><ListTodo size={18} /><span>当前没有待处理任务</span><button type="button" className="btn btn-sm" onClick={() => onNavigate?.('tasks')}>进入任务看板</button></div>
             ) : (
               <div>
                 {actionableTasks.slice(0, 8).map((task) => (
                   <button
                     type="button"
-                    className="workbench-task-row"
+                    className="workbench-task-row" title={task.title}
                     key={task.id}
                     onClick={() => (onOpenTask ? onOpenTask(task.id) : onNavigate?.('tasks'))}
                   >
@@ -486,7 +487,7 @@ export default function Workbench({
                     <span className={`pill ${task.status === 'in_progress' ? 'pill-accent' : task.status === 'in_review' ? 'pill-warning' : 'pill-neutral'}`}>
                       {TASK_STATUS_LABEL[task.status]}
                     </span>
-                    <span className="task-row-date">{task.due_date || ''}</span>
+                    <span className="task-row-date">{task.due_date || <ArrowRight size={14} />}</span>
                   </button>
                 ))}
               </div>
@@ -494,12 +495,12 @@ export default function Workbench({
           </section>
         </div>
 
-        {/* 右栏：任务解析与变更队列（数据库） + 最近更新的项目 */}
+        {/* 右栏：需求队列 + 最近更新的项目 */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14, minWidth: 0 }}>
           <section className="card card-pad" aria-label="需求解析与任务拆解" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             <div className="section-header" style={{ margin: 0 }}>
               <span className="section-title" style={{ margin: 0 }}>
-                <Sparkles size={14} color="var(--ai-accent)" /> 任务解析与变更队列（数据库）
+                <Sparkles size={14} color="var(--ai-accent)" /> 需求队列
               </span>
               <button type="button" className="btn btn-sm btn-soft" onClick={() => setSpecOpen((v) => !v)}>
                 {specOpen ? '收起' : '+ 解析新需求'}
@@ -507,10 +508,11 @@ export default function Workbench({
             </div>
 
             {specOpen && (
-              <form onSubmit={handleCreateSpec} style={{ display: 'grid', gap: 8, padding: 10, borderRadius: 10, background: '#FCFCFA', border: '1px solid var(--border-subtle)' }}>
+              <form onSubmit={handleCreateSpec} style={{ display: 'grid', gap: 8, padding: 10, borderRadius: 10, background: 'var(--bg-subtle)', border: '1px solid var(--border-subtle)' }}>
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                   <input
-                    aria-label="需求规格标题"
+                    autoFocus aria-label="需求规格标题"
+                    onFocus={event => event.currentTarget.form?.scrollIntoView?.({ block: 'nearest' })}
                     value={specTitle}
                     onChange={(e) => setSpecTitle(e.target.value)}
                     placeholder="可选标题（留空自动提炼首行）"
@@ -533,7 +535,7 @@ export default function Workbench({
                   rows={3}
                   value={rawRequirement}
                   onChange={(e) => setRawRequirement(e.target.value)}
-                  placeholder="输入业务需求或要点列表（按行或分号拆解为阶段子任务并入库保存）…"
+                  placeholder="输入需求，用换行或分号分隔要点"
                 />
                 <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                   <button type="submit" className="btn btn-primary btn-sm" disabled={specBusy || !rawRequirement.trim()}>
@@ -548,13 +550,13 @@ export default function Workbench({
             {specNotice && <div role="status" style={{ color: 'var(--success)', fontSize: 12 }}>{specNotice}</div>}
 
             {specs.length === 0 ? (
-              <div style={{ padding: 12, borderRadius: 10, background: '#FCFCFA', border: '1px dashed var(--border-default)', fontSize: 12, color: 'var(--text-muted)' }}>
-                暂无已保存的需求规格。点击「+ 解析新需求」即可拆解任务并持久化入库。
-              </div>
+              !specOpen && <button type="button" className="flow-spec-start" onClick={() => setSpecOpen(true)}>
+                <Sparkles size={20} /> 输入需求，拆解为任务 <ArrowRight size={15} />
+              </button>
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                 {specs.slice(0, 4).map((spec) => (
-                  <div key={spec.id} style={{ padding: 10, border: '1px solid var(--border-subtle)', borderRadius: 10, background: '#FCFCFA' }}>
+                  <div key={spec.id} style={{ padding: 10, border: '1px solid var(--border-subtle)', borderRadius: 10, background: 'var(--bg-subtle)' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                       <span className="mono muted" style={{ fontSize: 11.5 }}>SPEC-{spec.id}</span>
                       <span className={`pill ${spec.status === 'dispatched' ? 'pill-success' : 'pill-accent'}`}>
@@ -562,7 +564,7 @@ export default function Workbench({
                       </span>
                     </div>
                     <div style={{ fontWeight: 600, fontSize: 13, marginTop: 3 }} className="line-clamp-1">{spec.title}</div>
-                    <p className="line-clamp-2" style={{ margin: '3px 0 8px', fontSize: 11.5, color: 'var(--text-muted)' }}>{spec.summary}</p>
+                    {spec.summary && <details className="spec-summary"><summary>需求摘要</summary>{spec.summary}</details>}
                     <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
                       {spec.status === 'dispatched' && spec.root_work_item_id ? (
                         <button
@@ -591,20 +593,20 @@ export default function Workbench({
 
           <section className="card" aria-labelledby="workbench-projects-title" style={{ overflow: 'hidden' }}>
             <div className="section-header" style={{ padding: '13px 16px 10px', margin: 0, borderBottom: '1px solid var(--border-subtle)' }}>
-              <span className="section-title" id="workbench-projects-title" style={{ margin: 0 }}>最近更新的项目</span>
+              <span className="section-title" id="workbench-projects-title" style={{ margin: 0 }}><FolderKanban /> 最近更新的项目</span>
               <button type="button" className="btn btn-ghost btn-sm" onClick={() => onNavigate?.('projects')}>查看全部 <ArrowRight size={13} /></button>
             </div>
-            {projects.length === 0 ? <p className="page-note" style={{ padding: 14 }}>还没有项目。创建项目后，可以在项目里组织任务和成员。</p> : (
+            {projectsError ? <div className="workbench-empty" role="alert">项目读取失败<button className="btn" onClick={() => void fetchProjects()}>重试</button></div> : projects.length === 0 ? <p className="page-note" style={{ padding: 14 }}>{projectsLoading ? '正在读取项目…' : '暂无项目'}</p> : (
               <div>
-                {projects.slice(0, 5).map((project) => {
+                {[...projects].sort((a, b) => (b.updated_at || '').localeCompare(a.updated_at || '')).slice(0, 5).map((project) => {
                   const agent = agents.find((item) => item.id === project.agent_id);
                   return (
-                    <button type="button" className="workbench-project-row" key={project.id} onClick={() => onNavigate?.('projects')}>
+                    <button type="button" className="workbench-project-row" key={project.id} title={project.name} onClick={() => onOpenProject ? onOpenProject(project.id) : onNavigate?.('projects')}>
                       <span className="project-row-title line-clamp-1">{project.name}</span>
                       <span className="project-row-relations">
-                        {agent ? <><Bot size={13} /> {agent.name}</> : <span className="page-note">按需选择 Agent</span>}
+                        {agent ? <><Bot size={13} /> {agent.name}</> : <span className="page-note">未指定</span>}
                       </span>
-                      <span className="pill pill-neutral">{project.status}</span>
+                      <ArrowRight size={15} />
                     </button>
                   );
                 })}
@@ -614,19 +616,17 @@ export default function Workbench({
         </div>
       </div>
 
-      {/* 紧凑单行工作路径条（对齐冻结原型 Workbench Flow Strip） */}
-      <section className="card card-pad" aria-label="工作路径" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', padding: '12px 16px' }}>
-        <span style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--text-secondary)' }}>工作路径：</span>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', flex: 1 }}>
-          <button type="button" className="btn btn-sm" onClick={() => onNavigate?.('agents')}><Bot size={13} /> 1. 配置 Agent</button>
-          <span className="muted">→</span>
-          <button type="button" className="btn btn-sm" onClick={() => onNavigate?.('orchestration')}><GitBranch size={13} /> 2. 创建场景</button>
-          <span className="muted">→</span>
-          <button type="button" className="btn btn-sm" onClick={() => setSpecOpen(true)}><Activity size={13} /> 3. 解析并派发任务</button>
-          <span className="muted">→</span>
-          <button type="button" className="btn btn-sm" onClick={() => onNavigate?.('monitor')}><ArrowRight size={13} /> 4. 查看监控</button>
-        </div>
-        <button type="button" className="workbench-secondary-link" onClick={() => setShowChanges(true)}>打开历史变更</button>
+      <section className="flow-path" aria-label="工作路径">
+        <strong>工作路径</strong>
+        <button type="button" onClick={() => onNavigate?.('agents')}><Bot />配置 Agent</button>
+        <ArrowRight />
+        <button type="button" onClick={() => onNavigate?.('orchestration')}><GitBranch />创建场景</button>
+        <ArrowRight />
+        <button type="button" onClick={() => setSpecOpen(true)}><Sparkles />解析并派发任务</button>
+        <ArrowRight />
+        {canMonitor
+          ? <button type="button" onClick={() => onNavigate?.('monitor')}><Activity />查看监控</button>
+          : <button type="button" onClick={() => onNavigate?.('tasks')}><ListTodo />跟踪任务</button>}
       </section>
     </div>
   );

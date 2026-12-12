@@ -14,6 +14,10 @@ engine = create_engine(
     DATABASE_URL,
     pool_pre_ping=True,
     pool_recycle=3600,
+    # Shared by HTTP requests, background dispatch and fresh permission reads.
+    pool_size=int(os.environ.get("AF_DB_POOL_SIZE", "12")),
+    max_overflow=int(os.environ.get("AF_DB_MAX_OVERFLOW", "16")),
+    pool_timeout=5,
 )
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 

@@ -1,0 +1,26 @@
+.af-at-menu {
+  position: fixed; z-index: 10020; display: flex; flex-direction: column;
+  box-sizing: border-box; padding: 6px; overflow: hidden;
+  background: #f0faf6; color: #133e34; border: 1px solid #9bcab9;
+  border-radius: 15px; box-shadow: 0 12px 38px #0a372c29, 0 2px 6px #0a372c14;
+}
+.af-at-menu button {
+  background: transparent; border: 0; border-radius: 9px; cursor: pointer;
+  font: inherit; color: inherit; text-align: left; min-height: 0;
+}
+.af-at-tabs { display: flex; gap: 3px; padding: 2px 2px 6px; border-bottom: 1px solid #cce4db; }
+.af-at-tabs button { font-size: 12px; padding: 5px 9px; font-weight: 600; }
+.af-at-tabs button[aria-pressed=true] { background: #116653; color: white; }
+.af-at-list { overflow-y: auto; overscroll-behavior: contain; position: relative; scrollbar-width: thin; }
+.af-at-list button {
+  width: 100%; display: grid; grid-template-columns: 24px minmax(0,1fr) auto;
+  align-items: center; gap: 6px; padding: 8px 10px; margin-top: 2px;
+}
+.af-at-list button[aria-selected=true] { background: #d1eddf; box-shadow: inset 3px 0 #108667; }
+.af-at-list button:disabled { opacity: .6; cursor: not-allowed; }
+.af-at-list strong, .af-at-list small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.af-at-list strong { font-size: 13px; line-height: 19px; }
+.af-at-list small, .af-at-list em, .af-at-menu [role=status] { font-size: 11px; line-height: 17px; color: #42685f; font-style: normal; }
+.af-at-list svg { color: #12755b; }
+.af-at-list em { background: #ffffffad; padding: 2px 6px; border-radius: 6px; }
+.af-at-menu [role=status] { padding: 6px 9px; }

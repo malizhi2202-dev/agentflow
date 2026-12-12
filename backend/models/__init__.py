@@ -138,6 +138,8 @@ from models.task_metadata import (  # noqa: E402, F401
 )
 from models.task_status import TaskStatusCatalog  # noqa: E402, F401
 from models.execution_event import ExecutionEvent  # noqa: E402, F401
+from models.contact import ContactPreference, PeerMessage  # noqa: E402, F401
+from models.personal_channel import PersonalChannel, PersonalEvent  # noqa: E402, F401
 from models.im_binding import ImBinding  # noqa: E402, F401
 from models.user import AppUser, AuditLog  # noqa: E402, F401
 from models.notification_preference import NotificationPreference  # noqa: E402, F401

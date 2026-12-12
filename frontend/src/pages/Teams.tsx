@@ -352,7 +352,7 @@ function TeamDetail({ onBack, users, agents, onCreateAgent, onOpenTask }: {
             setExecutionSaving(false);
           }}><Save size={14} />{executionSaving ? '保存中…' : '保存执行配置'}</button>
         </div>
-        <p className="field-hint">设置领导者后，团队可承接任务；Agent 成员也可在授权范围内协作。加入团队不会改变 Agent 的资产归属。</p>
+        <p className="field-hint">指定领导者后即可接收任务。Agent 归属不变。</p>
         <div className="squad-task-assignment"><div><strong>交给领导者协调</strong><span>选定任务后生成领导者子任务，结果留在原任务树。</span></div><select aria-label="选择任务指派给团队" style={inputStyle} value={assignTaskId} disabled={!canDispatch || !team.leader_agent_id || archived} onChange={async (event) => { const id = event.target.value; setAssignTaskId(id); if (id) { await danger.run(() => assignTeam(team.slug, Number(id))); setAssignTaskId(''); } }}><option value="">选择任务…</option>{tasks.map((task) => <option key={task.id} value={task.id}>#{task.id} {task.title}</option>)}</select></div>
       </section>
       </>}
@@ -550,7 +550,7 @@ export default function Teams({
   return (
     <div className="teams-page">
       <header className="teams-page-header">
-        <div className="teams-heading-copy"><span className="teams-eyebrow">协作空间</span><h2>团队空间</h2><p>一个团队同时管理负责人、人员、Agent 与执行规约。</p></div>
+        <div className="teams-heading-copy"><span className="teams-eyebrow">协作空间</span><h2>团队空间</h2><p>管理成员、Agent 和执行规则。</p></div>
         <div className="teams-header-actions">
         <label className="teams-search">
           <Search size={15} aria-hidden="true" /><input aria-label="搜索团队" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="搜索团队" />

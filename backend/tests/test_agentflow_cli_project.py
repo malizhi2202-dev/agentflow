@@ -102,7 +102,7 @@ class ProjectCliTests(unittest.TestCase):
         self.assertEqual("ID  TITLE  STATUS  LEAD  CREATED\n", table_result.stdout)
         self.assertEqual([("/api/projects", "Bearer test-pat", "42")] * 2, seen)
 
-    def test_list_output_matches_mutica_cli_fields_and_table_columns(self):
+    def test_list_output_matches_cli_fields_and_table_columns(self):
         payload = {
             "projects": [
                 {"id": 9, "name": "编译器", "planning_status": "completed", "status": "running",
@@ -250,7 +250,7 @@ class ProjectCliTests(unittest.TestCase):
         self.assertEqual(["/api/projects", "/api/projects/7", "/api/tasks/groups"],
                          [urlsplit(path).path for path in seen])
 
-    def test_get_json_maps_mutica_fields_and_acl_visible_task_counts(self):
+    def test_get_json_maps_fields_and_acl_visible_task_counts(self):
         seen = []
 
         class Handler(BaseHTTPRequestHandler):
@@ -301,7 +301,7 @@ class ProjectCliTests(unittest.TestCase):
         self.assertEqual([("Bearer test-pat", "42"), ("Bearer test-pat", "42")],
                          [(auth, workspace) for _, auth, workspace in seen])
 
-    def test_get_table_matches_mutica_project_detail_columns(self):
+    def test_get_table_matches_project_detail_columns(self):
         class Handler(BaseHTTPRequestHandler):
             def do_GET(self):
                 if self.path != "/api/projects/7":
@@ -493,7 +493,7 @@ class ProjectCliTests(unittest.TestCase):
                                                                "planning_status": "in_progress",
                                                                "start_date": ""})])
 
-    def test_update_output_matches_mutica_project_fields_in_json_and_table(self):
+    def test_update_output_matches_project_fields_in_json_and_table(self):
         seen = []
 
         class Handler(BaseHTTPRequestHandler):
@@ -981,7 +981,7 @@ class ProjectCliTests(unittest.TestCase):
             ],
         })])
 
-    def test_create_output_matches_mutica_project_fields_in_json_and_table(self):
+    def test_create_output_matches_project_fields_in_json_and_table(self):
         seen = []
 
         class Handler(BaseHTTPRequestHandler):
@@ -1095,7 +1095,7 @@ class ProjectCliTests(unittest.TestCase):
             ("DELETE", "/api/projects/7/resources/11", "42"),
         ])
 
-    def test_resource_remove_accepts_mutica_output_flag_and_writes_success_to_stderr(self):
+    def test_resource_remove_accepts_output_flag_and_writes_success_to_stderr(self):
         requests = []
 
         class Handler(BaseHTTPRequestHandler):
@@ -1114,7 +1114,7 @@ class ProjectCliTests(unittest.TestCase):
         self.assertIn("项目资源 11 已移除", result.stderr)
         self.assertEqual([("/api/projects/7/resources/11", "42")], requests)
 
-    def test_resource_update_output_matches_mutica_typed_json_and_table(self):
+    def test_resource_update_output_matches_typed_json_and_table(self):
         updates = []
 
         class Handler(BaseHTTPRequestHandler):
@@ -1168,7 +1168,7 @@ class ProjectCliTests(unittest.TestCase):
             ("/api/projects/7/resources/11", {"label": "JSON release"}),
         ], updates)
 
-    def test_resource_update_maps_mutica_typed_refs_and_local_shortcuts(self):
+    def test_resource_update_maps_typed_refs_and_local_shortcuts(self):
         updates = []
 
         class Handler(BaseHTTPRequestHandler):
@@ -1284,7 +1284,7 @@ class ProjectCliTests(unittest.TestCase):
         self.assertIn("local_directory", result.stderr)
         self.assertEqual([], updates)
 
-    def test_resource_add_maps_mutica_typed_refs_and_daemon_id_to_agentflow_payload(self):
+    def test_resource_add_maps_typed_refs_and_daemon_id_to_agentflow_payload(self):
         seen = []
 
         class Handler(BaseHTTPRequestHandler):
@@ -1359,7 +1359,7 @@ class ProjectCliTests(unittest.TestCase):
             }),
         ])
 
-    def test_resource_add_output_matches_mutica_typed_json_and_table(self):
+    def test_resource_add_output_matches_typed_json_and_table(self):
         seen = []
 
         class Handler(BaseHTTPRequestHandler):
@@ -1495,7 +1495,7 @@ class ProjectCliTests(unittest.TestCase):
         self.assertEqual({"url": "https://github.com/example/default-branch.git"},
                          resources[2]["resource_ref"])
 
-    def test_resource_list_table_uses_mutica_columns_and_typed_ref_summaries(self):
+    def test_resource_list_table_uses_columns_and_typed_ref_summaries(self):
         class Handler(BaseHTTPRequestHandler):
             def do_GET(self):
                 payload = {"resources": [

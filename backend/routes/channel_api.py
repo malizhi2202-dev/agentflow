@@ -81,6 +81,8 @@ def _provider_event_id(channel_type: str, raw: dict) -> str | None:
             (event.get("event_id") if isinstance(event, dict) else None)
     elif channel_type == "slack":
         value = raw.get("event_id")
+    elif channel_type == "wechat":
+        value = raw.get("message_id") or raw.get("client_id")
     elif channel_type == "telegram":
         value = raw.get("update_id")
         if isinstance(value, bool) or not isinstance(value, int) or value < 0:
@@ -305,6 +307,9 @@ def _get_adapter(channel_type: str):
             # v25（R25-11）：主档六值写 lark、代码沿 feishu——同义放行共用适配器
             from services.adapters.feishu import FeishuAdapter
             return FeishuAdapter()
+        elif channel_type == "wechat":
+            from services.adapters.wechat import WeChatAdapter
+            return WeChatAdapter()
         elif channel_type == "dingtalk":
             from services.adapters.dingtalk import DingTalkAdapter
             return DingTalkAdapter()
@@ -392,6 +397,10 @@ async def channel_webhook(
             raise HTTPException(status_code=400, detail="验证 challenge 缺失")
         return {"challenge": challenge}
 
+    return _receive_channel_event(db, cfg, channel_type, adapter, raw)
+
+
+def _receive_channel_event(db, cfg, channel_type, adapter, raw):
     provider_event_id = _provider_event_id(channel_type, raw)
     if provider_event_id is None:
         raise HTTPException(status_code=400, detail="渠道回调缺少有效的 provider event id")
@@ -437,7 +446,8 @@ async def channel_webhook(
             owner_id=actor["id"], db=db, conversation_id=conversation.id,
             receipt_id=receipt.id, claim_token=claim_token,
             channel_type=channel_type,
-            target_conversation_id=universal_msg.conversation_id,
+            target_conversation_id=(json.dumps([universal_msg.sender_id, raw["context_token"]])
+                                    if channel_type == "wechat" else universal_msg.conversation_id),
         )
     except Exception as e:
         from models.channel_webhook_receipt import CallbackReceiptClaimLost
@@ -620,6 +630,8 @@ def create_channel(agent_id: int, payload: dict, request: Request, db: Session =
     """为 Agent 添加渠道配置."""
     owner_id = _uid(request)
     channel_type = payload.get("channel_type", "")
+    if channel_type == "wechat":
+        raise HTTPException(400, "微信需要扫码接入")
     if channel_type not in CHANNEL_TYPES:
         raise HTTPException(status_code=400, detail=f"不支持的渠道类型: {channel_type}，支持: {CHANNEL_TYPES}")
 
@@ -654,6 +666,8 @@ def update_channel(agent_id: int, channel_id: int, payload: dict, request: Reque
     if not cfg:
         raise HTTPException(status_code=404, detail="渠道配置不存在")
 
+    if cfg.channel_type == "wechat" and "credentials" in payload:
+        raise HTTPException(400, "微信需要重新扫码")
     has_credential_updates = "credential_updates" in payload
     if has_credential_updates and "credentials" in payload:
         raise HTTPException(status_code=400, detail="credentials 与 credential_updates 不能同时提交")
@@ -787,6 +801,9 @@ def _cleanup_expired_states():
 
 def _get_oauth_provider(channel_type: str):
     """根据渠道类型获取 OAuthProvider 实例."""
+    if channel_type == "wechat":
+        from services.adapters.wechat import WeChatOAuth
+        return WeChatOAuth()
     mock_mode = os.getenv("CHANNEL_OAUTH_MOCK", "").lower() in ("1", "true", "yes")
     if mock_mode:
         from services.oauth_mock import MockOAuthProvider
@@ -799,7 +816,7 @@ def _get_oauth_provider(channel_type: str):
         from services.oauth_dingtalk import DingTalkOAuth
         return DingTalkOAuth()
     else:
-        raise HTTPException(status_code=400, detail=f"扫码接入不支持渠道类型: {channel_type}，仅支持 feishu/dingtalk")
+        raise HTTPException(status_code=400, detail=f"扫码接入不支持渠道类型: {channel_type}，仅支持 feishu/dingtalk/wechat")
 
 
 @router.post("/api/channels/{channel_type}/oauth/start")
@@ -809,23 +826,29 @@ def oauth_start(channel_type: str, request: Request, payload: dict | None = None
 
     传入 agent_id 时，授权成功后绑定该 Agent。
     """
-    if channel_type not in ("feishu", "dingtalk"):
+    if channel_type not in ("feishu", "dingtalk", "wechat"):
         raise HTTPException(status_code=400, detail=f"扫码接入不支持渠道类型: {channel_type}")
 
     owner_id = _uid(request)
     payload = payload or {}
     agent_id = payload.get("agent_id")
+    if channel_type == "wechat" and agent_id is None:
+        raise HTTPException(400, "请选择 Agent")
     if agent_id is not None:
         if type(agent_id) is not int or agent_id <= 0:
             raise HTTPException(status_code=400, detail="agent_id 必须是正整数")
         _require_binding_agent(db, agent_id, owner_id)
     _cleanup_expired_states()
+    if channel_type == "wechat":
+        db.rollback()
 
     try:
         provider = _get_oauth_provider(channel_type)
         app_config = payload.get("app_config")
         result = provider.start_oauth(app_config=app_config)
     except Exception as e:
+        if channel_type == "wechat":
+            raise HTTPException(502, "无法获取微信二维码，请检查网络后重试") from None
         raise HTTPException(status_code=500, detail=f"OAuth 启动失败: {str(e)}")
 
     # 存储 OAuth state
@@ -862,9 +885,23 @@ def oauth_poll(channel_type: str, device_code: str, request: Request = None, db:
 
     授权成功后自动创建 channel_config 记录并标记 active。
     """
-    if channel_type not in ("feishu", "dingtalk"):
+    if channel_type not in ("feishu", "dingtalk", "wechat"):
         raise HTTPException(status_code=400, detail=f"不支持渠道类型: {channel_type}")
 
+    return _poll_owned(channel_type, device_code, request, db)
+
+
+@router.post("/api/channels/wechat/oauth/verify")
+def verify_wechat(payload: dict, request: Request, db: Session = Depends(get_db)):
+    pin = payload.get("verify_code")
+    code = payload.get("device_code")
+    if not isinstance(code, str) or not isinstance(pin, str) or not (
+            pin.isascii() and pin.isdigit() and len(pin) <= 12):
+        raise HTTPException(400, "请输入微信显示的数字")
+    return _poll_owned("wechat", code, request, db, pin)
+
+
+def _poll_owned(channel_type, device_code, request, db, pin=None):
     owner_id = _uid(request)
     with _oauth_lock:
         state = _oauth_states.get(device_code)
@@ -874,12 +911,12 @@ def oauth_poll(channel_type: str, device_code: str, request: Request = None, db:
     if not state["poll_lock"].acquire(blocking=False):
         raise HTTPException(status_code=429, detail="正在查询授权状态")
     try:
-        return _poll_state(state, device_code, request, db)
+        return _poll_state(state, device_code, request, db, pin)
     finally:
         state["poll_lock"].release()
 
 
-def _poll_state(state: dict, device_code: str, request: Request, db: Session) -> dict:
+def _poll_state(state: dict, device_code: str, request: Request, db: Session, pin=None) -> dict:
     now = time.time()
     channel_type, owner_id = state["channel_type"], state["owner_id"]
     if now - state["created_at"] > 300:
@@ -899,7 +936,13 @@ def _poll_state(state: dict, device_code: str, request: Request, db: Session) ->
     if agent_id is not None:
         _require_binding_agent(db, agent_id, owner_id)
     try:
-        result = state["provider"].poll_oauth(device_code)
+        if channel_type == "wechat":
+            db.rollback()
+            result = state["provider"].poll_oauth(device_code, pin)
+            if result.status == "need_verifycode":
+                return {"ok": True, "status": result.status}
+        else:
+            result = state["provider"].poll_oauth(device_code)
     except Exception:
         state.update(status="error", error_detail="OAuth 授权查询失败")
         return {"ok": True, "status": "error", "error_detail": state["error_detail"]}

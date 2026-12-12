@@ -50,13 +50,20 @@ export default function ProjectMemorySpace({ projectId, initialTab = 'entries', 
   const entryRequest = useRef(0);
   const documentRequest = useRef(0);
   const previewRequest = useRef(0);
-  useEffect(() => () => { entryRequest.current++; documentRequest.current++; previewRequest.current++; }, []);
+  const listRead = useRef<AbortController | null>(null);
+  function readList(url: string) {
+    listRead.current?.abort();
+    const ctrl = new AbortController();
+    listRead.current = ctrl;
+    return fetch(url, { signal: AbortSignal.any([ctrl.signal, AbortSignal.timeout(15000)]) });
+  }
+  useEffect(() => () => { listRead.current?.abort(); entryRequest.current++; documentRequest.current++; previewRequest.current++; }, []);
 
   const loadEntries = async (requestedPage = page) => {
     const request = ++entryRequest.current; setEntries([]);
     setLoading(true); setError('');
     try {
-      const response = await fetch(`/api/projects/${projectId}/memory-space/entries?limit=${PAGE_SIZE}&offset=${requestedPage * PAGE_SIZE}`);
+      const response = await readList(`/api/projects/${projectId}/memory-space/entries?limit=${PAGE_SIZE}&offset=${requestedPage * PAGE_SIZE}`);
       const data = await response.json();
       if (request !== entryRequest.current) return;
       if (!response.ok) throw new Error(data.detail || '记忆空间资料读取失败');
@@ -70,7 +77,7 @@ export default function ProjectMemorySpace({ projectId, initialTab = 'entries', 
     const request = ++documentRequest.current; previewRequest.current++; setPreview(null); setDocuments([]);
     setLoading(true); setError('');
     try {
-      const response = await fetch(`/api/projects/${projectId}/memory-space/documents?limit=${PAGE_SIZE}&offset=${requestedPage * PAGE_SIZE}${knowledgeView ? `&include_entries=true${materialType ? `&material_type=${materialType}` : ''}` : ''}${category ? `&category=${category}` : ''}${documentQuery ? `&q=${encodeURIComponent(documentQuery)}` : ''}${documentStatus ? `&status=${documentStatus}` : ''}${documentSource ? `&source=${documentSource}` : ''}`);
+      const response = await readList(`/api/projects/${projectId}/memory-space/documents?limit=${PAGE_SIZE}&offset=${requestedPage * PAGE_SIZE}${knowledgeView ? `&include_entries=true${materialType ? `&material_type=${materialType}` : ''}` : ''}${category ? `&category=${category}` : ''}${documentQuery ? `&q=${encodeURIComponent(documentQuery)}` : ''}${documentStatus ? `&status=${documentStatus}` : ''}${documentSource ? `&source=${documentSource}` : ''}`);
       const data = await response.json();
       if (request !== documentRequest.current) return;
       if (!response.ok) throw new Error(data.detail || '文件资料读取失败');
@@ -80,7 +87,15 @@ export default function ProjectMemorySpace({ projectId, initialTab = 'entries', 
     finally { if (request === documentRequest.current) setLoading(false); }
   };
 
-  useEffect(() => { if (tab === 'documents') { setDocumentPage(0); setPreview(null); void loadDocuments(0); } return () => { documentRequest.current++; previewRequest.current++; }; }, [projectId, category, documentQuery, documentStatus, documentSource, materialType, tab]);
+  useEffect(() => {
+    if (tab !== 'documents') return;
+    const generation = ++documentRequest.current;
+    setDocumentPage(0);
+    setPreview(null);
+    setLoading(true);
+    queueMicrotask(() => { if (generation === documentRequest.current) void loadDocuments(0); });
+    return () => { documentRequest.current++; previewRequest.current++; };
+  }, [projectId, category, documentQuery, documentStatus, documentSource, materialType, tab]);
 
   const uploadDocument = async (file?: File) => {
     if (!file || documentBusy) return;
@@ -123,20 +138,15 @@ export default function ProjectMemorySpace({ projectId, initialTab = 'entries', 
     finally { setDocumentBusy(false); }
   };
 
+  useEffect(() => { setCurrentVisibility(visibility); }, [projectId, visibility]);
   useEffect(() => {
-    let cancelled = false; const request = ++entryRequest.current;
-    setPage(0); setCurrentVisibility(visibility); setEntries([]); setError('');
-    if (initialTab === 'documents') return;
+    if (tab !== 'entries') return;
+    setPage(0);
+    const generation = ++entryRequest.current;
     setLoading(true);
-    fetch(`/api/projects/${projectId}/memory-space/entries?limit=${PAGE_SIZE}&offset=0`)
-      .then(async (response) => {
-        const data = await response.json();
-        if (!response.ok) throw new Error(data.detail || '记忆空间资料读取失败');
-        if (!cancelled && request === entryRequest.current) { setEntries(Array.isArray(data.entries) ? data.entries : []); setTotal(Number(data.total) || 0); }
-      }).catch((err: any) => { if (!cancelled && request === entryRequest.current) setError(err.message || '记忆空间资料读取失败'); })
-      .finally(() => { if (!cancelled && request === entryRequest.current) setLoading(false); });
-    return () => { cancelled = true; };
-  }, [projectId, visibility]);
+    queueMicrotask(() => { if (generation === entryRequest.current) void loadEntries(0); });
+    return () => { entryRequest.current++; };
+  }, [projectId, tab]);
 
   const openCreate = () => { if (!knowledgeView) setTab('entries'); setEditing(null); setTitle(''); setContent(''); setShowForm(true); };
   const openEdit = (entry: MemoryEntry) => { setEditing(entry); setTitle(entry.title); setContent(entry.content); setShowForm(true); };
@@ -202,8 +212,8 @@ export default function ProjectMemorySpace({ projectId, initialTab = 'entries', 
     <KnowledgeSourceMounts target="project" targetId={projectId} canManage={canMountKnowledge} /></SettingsPanel>}
 
     {!knowledgeView && <nav aria-label="记忆空间资料类型" style={{ display: 'flex', gap: 8, borderBottom: '1px solid var(--border)', paddingBottom: 10 }}>
-      <button type="button" className={`btn ${tab === 'entries' ? 'btn-primary' : 'btn-ghost'}`} onClick={() => { setTab('entries'); void loadEntries(0); setPage(0); }}><BookOpen size={14} />文本资料</button>
-      <button type="button" className={`btn ${tab === 'documents' ? 'btn-primary' : 'btn-ghost'}`} onClick={() => { setTab('documents'); void loadDocuments(0); setDocumentPage(0); }}><FileText size={14} />文件资料</button>
+      <button type="button" className={`btn ${tab === 'entries' ? 'btn-primary' : 'btn-ghost'}`} onClick={() => { if (tab !== 'entries') setTab('entries'); }}><BookOpen size={14} />文本资料</button>
+      <button type="button" className={`btn ${tab === 'documents' ? 'btn-primary' : 'btn-ghost'}`} onClick={() => { if (tab !== 'documents') setTab('documents'); }}><FileText size={14} />文件资料</button>
     </nav>}
     {error && <div role="alert" style={{ ...card, color: 'var(--color-danger, #e56b6f)', padding: 12 }}>{error}</div>}
     {showForm && <section aria-label={editing ? '编辑资料' : '新增资料'} style={{ ...card, display: 'grid', gap: 10 }}>
@@ -215,7 +225,7 @@ export default function ProjectMemorySpace({ projectId, initialTab = 'entries', 
 
     {tab === 'entries' && <>
     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 12 }}><div><h3 style={{ margin: 0, fontSize: 15 }}>资料条目</h3><span style={{ color: 'var(--text-dim)', fontSize: 12 }}>共 {total} 条 · 每页 {PAGE_SIZE} 条</span></div></div>
-    {loading ? <div style={{ ...card, padding: 32, textAlign: 'center', color: 'var(--text-secondary)' }}>正在读取记忆空间…</div>
+    {loading ? <div role="status" style={{ ...card, padding: 32, textAlign: 'center', color: 'var(--text-secondary)' }}><span className="af-busy-label">记忆空间加载中…</span></div>
       : entries.length === 0 ? <div style={{ ...card, padding: 36, textAlign: 'center' }}><BookOpen size={28} color="var(--text-dim)" /><p style={{ margin: '10px 0 4px', fontWeight: 600 }}>这里还没有资料</p><span style={{ color: 'var(--text-dim)', fontSize: 12 }}>{canManage ? '添加项目规则、背景资料或常用说明。' : '空间拥有者尚未添加可查看的资料。'}</span></div>
       : <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 360px), 1fr))', gap: 12 }}>
         {entries.map((entry) => <article key={entry.id} style={{ ...card, display: 'flex', flexDirection: 'column', minHeight: 150 }}>
@@ -243,7 +253,7 @@ export default function ProjectMemorySpace({ projectId, initialTab = 'entries', 
         {canManage && !knowledgeView && <label className="btn btn-primary" style={{ cursor: documentBusy ? 'wait' : 'pointer' }}><Upload size={14} />{documentBusy ? '处理中…' : '上传文件'}<input aria-label="上传文件" type="file" accept=".pdf,.docx,.txt,.md,.py,.js,.json" disabled={documentBusy} hidden onChange={(event) => { void uploadDocument(event.target.files?.[0]); event.currentTarget.value = ''; }} /></label>}
       </div>
       <div className={`approved-document-body ${preview ? 'approved-documents-with-preview' : ''}`}>
-      {loading ? <div style={{ ...card, padding: 32, textAlign: 'center', color: 'var(--text-secondary)' }}>正在读取文件资料…</div>
+      {loading ? <div role="status" style={{ ...card, padding: 32, textAlign: 'center', color: 'var(--text-secondary)' }}><span className="af-busy-label">资料加载中…</span></div>
         : documents.length === 0 ? <div style={{ ...card, padding: 36, textAlign: 'center' }}><FileText size={28} color="var(--text-dim)" /><p style={{ margin: '10px 0 4px', fontWeight: 600 }}>当前类别暂无资料</p><span style={{ color: 'var(--text-dim)', fontSize: 12 }}>{canManage ? '可添加文本或上传文件；已挂载该空间的 Agent 可按权限检索。' : '空间拥有者尚未添加可查看的文件。'}</span></div>
         : <div className="approved-project-documents"><table className="approved-memory-table"><thead><tr><th>文档</th><th>资料类别 / 来源</th><th>索引状态</th><th>操作</th></tr></thead><tbody>
 {documents.map(document => <tr key={document.id} aria-selected={preview?.document.id === document.id}><td><button type="button" className="approved-memory-cue" onClick={() => void showDocumentPreview(document)}><FileText size={16} /> {document.name}</button><small>{document.filename !== document.name ? `${document.filename} · ` : ""}{(document.size_bytes / 1024).toFixed(1)} KB</small></td><td>{document.category === 'summary' ? '项目总结' : document.category === 'code' ? '代码与接口' : '外部资料'}<small>{document.source_kind === 'run' ? '运行' : document.source_kind === 'project' ? '项目' : document.source_kind === 'file' ? '项目文件' : '用户上传'} {document.source_id ?? ''}</small></td><td><span className="pill pill-success">{document.status === 'indexed' ? '已索引' : document.status === 'available' ? '可读取' : document.status}</span><small>{document.entry_id ? '文本条目' : `${document.chunk_count} 个索引片段`}</small></td><td><button type="button" className="btn btn-ghost btn-sm" onClick={() => void showDocumentPreview(document)}>查看内容</button>{canManage && <DocumentActions className="project-document-actions">{knowledgeView && <summary aria-label={'更多操作 ' + document.name}>更多</summary>}{document.entry_id && <button type="button" className="btn btn-ghost btn-sm" onClick={() => openEdit({ id: document.entry_id!, title: document.name, content: document.content || '' })}>编辑文本</button>}<button type="button" aria-label={'删除文件 ' + document.name} className="btn btn-ghost btn-sm" disabled={documentBusy} onClick={() => void deleteDocument(document)}>删除</button></DocumentActions>}</td></tr>)}

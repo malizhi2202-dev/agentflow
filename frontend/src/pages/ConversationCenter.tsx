@@ -1,6 +1,8 @@
 /** 对话中心：会话列表与消息窗口。 */
 import { useEffect, useRef, useState } from 'react';
 import { MessageSquare, Plus, Bot, Pin } from 'lucide-react';
+import { Contacts, PeerChat, PeerRecent, readContacts, type Contact } from '../components/chat/Contacts';
+import VoiceCall from '../components/chat/VoiceCall';
 import ChatWindow from '../components/ChatWindow';
 import ConversationList from '../components/chat/ConversationList';
 import GroupChat from '../components/chat/GroupChat';
@@ -13,7 +15,7 @@ import {
   runStateOf,
   runtimeReachability,
 } from '../components/chat/chatSemantics';
-import { useChat } from '../stores/chat';
+import { cancelHistoryRead, useChat } from '../stores/chat';
 import { useAgents } from '../stores/agents';
 import { useRuntimes } from '../stores/runtimes';
 import Pagination from '../components/ui/Pagination';
@@ -22,14 +24,14 @@ import { subscribeToChatEvents } from '../utils/chatEvents';
 import { getActiveWorkspaceId } from '../lib/workspaceContext';
 
 const EXTERNAL_CHANNEL_TYPES = new Set([
-  'feishu', 'lark', 'dingtalk', 'slack', 'telegram', 'smtp_email', 'wecom', 'self_hosted_im',
+  'wechat', 'feishu', 'lark', 'dingtalk', 'slack', 'telegram', 'smtp_email', 'wecom', 'self_hosted_im',
 ]);
 
 export default function ConversationCenter({ initialConversationId, onInitialConversationSelected }:
   { initialConversationId?: number | null; onInitialConversationSelected?: () => void } = {}) {
   const {
     userId, conversations, currentConversationId, currentAgentId,
-    messages, loading, error,
+    messages, loading, error, historyStatus, listStatus,
     loadConversations, selectConversation, createConversation, setCurrentAgent, setConversationDefaultAgent,
     setConversationArchived, setDecisionModelPreference, deleteConversation,
     sendMessage, stopRun, pollMessages, markConversationRead, clearError,
@@ -51,25 +53,78 @@ export default function ConversationCenter({ initialConversationId, onInitialCon
   const [appForeground, setAppForeground] = useState(() => document.visibilityState !== 'hidden');
   const [queueRefresh, setQueueRefresh] = useState(0);
   const [showGroupCreate, setShowGroupCreate] = useState(false);
-  const [chatScopeFilter, setChatScopeFilter] = useState<'all' | 'direct' | 'group'>('all');
+  const [chatScopeFilter, setChatScopeFilter] = useState<'all' | 'direct' | 'group' | 'contacts'>('all');
+  const [peerChoice,setPeerChoice] = useState<{scope:string;item:Contact}|null>(null);
+  const [voiceInvite,setVoiceInvite]=useState('');
+  const [contactError,setContactError] = useState('');
   const [groupTitle, setGroupTitle] = useState('');
   const [groupCreateBusy, setGroupCreateBusy] = useState(false);
   const [groupCreateError, setGroupCreateError] = useState<string | null>(null);
   const createGroupButton = useRef<HTMLButtonElement>(null);
-  const conversationPagination = useClientPagination(conversations, 20, 'conversations');
+  const [conversationSearch, setConversationSearch] = useState('');
+  const query = conversationSearch.trim().toLowerCase();
+  const matches = query ? conversations.filter(c => [c.title, agents.find(a => a.id === c.agent_id)?.name]
+    .some(value => value?.toLowerCase().includes(query))) : conversations;
+  const conversationPagination = useClientPagination(matches, 20, 'conversations:'+query);
   const activeWorkspaceId = getActiveWorkspaceId();
   const conversationListScope = `${userId || 'signed-out'}:${activeWorkspaceId ?? 'default'}`;
   const visibleGroups = groupsWorkspaceId === activeWorkspaceId ? groups : [];
+  const peer = peerChoice?.scope===conversationListScope && !currentGroupId && !currentConversationId && !currentAgentId ? peerChoice.item : null;
+  useEffect(()=>{
+    setPeerChoice(null);
+    setContactError('');
+  },[conversationListScope]);
+  const sameScope = ()=>getActiveWorkspaceId()===activeWorkspaceId && useChat.getState().userId===userId;
+  async function openContact(item:Contact) {
+    if (!sameScope()) return;
+    setContactError('');
+    setShowAgentPicker(false);
+    setShowGroupCreate(false);
+    if (item.kind==='user') {
+      selectGroup(null);
+      setPeerChoice({scope:conversationListScope,item});
+      return;
+    }
+    setPeerChoice(null);
+    const id = Number(item.ref);
+    if (item.kind==='group') {
+      if (!visibleGroups.some(g=>g.id===id)) await loadGroups();
+      if (!sameScope()) return;
+      selectGroup(id);
+      if(useChat.getState().currentGroupId!==id) setContactError('无法打开该群，请刷新通讯录');
+      return;
+    }
+    const existing = conversations.find(c=>c.agent_id===id && c.channel_type==='web' && !c.archived_at);
+    if (existing) return selectConversation(existing);
+    const agent=agents.find(a=>a.id===id);
+    if(agent && !isAgentRunnable(agent)) return setContactError(agentNotRunnableReason(agent)||'Agent 暂不可用');
+    if(!await createConversation(id) && sameScope()) setContactError('无法创建对话，请检查 Agent 授权');
+  }
+  async function fromGroup(key:string,call=false) {
+    const source=currentGroupId;
+    const rows=await readContacts().catch(()=>null);
+    if(!sameScope() || useChat.getState().currentGroupId!==source) return;
+    const item=rows?.find(row=>row.key===key);
+    if(item) {
+      await openContact(item);
+      if(call && sameScope() && (item.kind==='user'||useChat.getState().currentAgentId===Number(item.ref)))setVoiceInvite(key);
+    }
+    else setContactError(rows?'该成员暂不可私聊，群内授权仅限群聊':'通讯录加载失败，请重试');
+  }
+  const matchingGroups = visibleGroups.filter(g => g.title.toLowerCase().includes(query));
   const currentGroup = visibleGroups.find(group => group.id === currentGroupId);
 
   useEffect(() => {
+    if (!appForeground) return;
     void loadGroups();
     const interval = setInterval(() => { void loadGroups(); }, 5000);
     return () => clearInterval(interval);
-  }, [loadGroups, userId, activeWorkspaceId]);
+  }, [loadGroups, userId, activeWorkspaceId, appForeground]);
 
   useEffect(() => {
+    if (!appForeground) return;
     loadConversations();
+    pollMessages();
     fetchAgents();
     fetchRegistry();
     // 轮询新消息（既有实现：2s）
@@ -77,11 +132,12 @@ export default function ConversationCenter({ initialConversationId, onInitialCon
     const conversationInterval = setInterval(() => loadConversations(), 5000);
     const queueInterval = setInterval(() => setQueueRefresh((value) => value + 1), 10000);
     return () => {
+      cancelHistoryRead();
       clearInterval(messageInterval);
       clearInterval(conversationInterval);
       clearInterval(queueInterval);
     };
-  }, [loadConversations, fetchAgents, fetchRegistry, pollMessages]);
+  }, [loadConversations, fetchAgents, fetchRegistry, pollMessages, appForeground, activeWorkspaceId]);
 
   useEffect(() => {
     if (!initialConversationId) return;
@@ -111,13 +167,13 @@ export default function ConversationCenter({ initialConversationId, onInitialCon
   }, [userId, activeWorkspaceId]);
 
   useEffect(() => {
-    if (!currentConversationId) return;
+    if (!appForeground || !currentConversationId) return;
     return subscribeToChatEvents(currentConversationId, () => {
       pollMessages();
       loadConversations();
       setQueueRefresh((value) => value + 1);
     });
-  }, [currentConversationId, loadConversations, pollMessages]);
+  }, [currentConversationId, loadConversations, pollMessages, appForeground, activeWorkspaceId]);
 
   useEffect(() => {
     const syncForeground = () => setAppForeground(document.visibilityState !== 'hidden');
@@ -191,7 +247,7 @@ export default function ConversationCenter({ initialConversationId, onInitialCon
           title={runnable ? undefined : agentNotRunnableReason(agent)}
           onClick={() => {
             if (!runnable) return;
-            createConversation(agent.id);
+            setPeerChoice(null);createConversation(agent.id);
             setShowAgentPicker(false);
             setAgentSearch('');
           }}
@@ -220,8 +276,8 @@ export default function ConversationCenter({ initialConversationId, onInitialCon
   };
 
   return (
-    <div className={`conversation-center${currentGroup ? ' group-selected' : ''}${
-      !currentGroup && (showGroupCreate || (!currentConversationId && !currentAgentId)) ? ' group-browsing' : ''}`}>
+    <div className={`conversation-center${peer || currentGroup || currentConversationId && !showGroupCreate ? ' group-selected' : ''}${
+      !peer && !currentGroup && (showGroupCreate || (!currentConversationId && !currentAgentId)) ? ' group-browsing' : ''}`}>
       {/* 消息列表独立滚动，输入区固定在窗口底部。 */}
       <div className="conversation-layout">
         {/* ── 左栏：会话与协作群（对齐冻结原型 .chat-list-col） ── */}
@@ -244,20 +300,21 @@ export default function ConversationCenter({ initialConversationId, onInitialCon
                   <Plus size={12} /> 新对话
                 </button>
                 <button type="button" className="btn btn-sm btn-primary" ref={createGroupButton}
-                  aria-expanded={showGroupCreate} onClick={() => setShowGroupCreate(value => !value)}
+                  aria-expanded={showGroupCreate} onClick={() => {setPeerChoice(null);setShowGroupCreate(value => !value);}}
                   style={{ height: 26, minHeight: 26, padding: '0 8px', fontSize: 11.5 }}>
-                  <Plus size={12} /> 建群
+                  <Plus size={12} /> 创建群
                 </button>
               </div>
             </div>
+            <input type="search" className="input af-chat-search" placeholder={chatScopeFilter==='contacts'?'搜索联系人、备注或别名':'搜索对话、Agent 或群名'} aria-label="搜索对话" value={conversationSearch} onChange={event => setConversationSearch(event.target.value)} />
             <div className="tabs" style={{ width: '100%' }}>
-              {([['all', '全部'], ['direct', '按 Agent'], ['group', '协作群']] as const).map(([k, label]) => (
+              {([['all', '全部'], ['direct', '单聊'], ['group', '协作群'], ['contacts','通讯录']] as const).map(([k, label]) => (
                 <button
                   key={k}
                   type="button"
                   className={`tab-btn${chatScopeFilter === k ? ' active' : ''}`}
-                  style={{ flex: 1, justifyContent: 'center', fontSize: 12 }}
-                  onClick={() => setChatScopeFilter(k)}
+                  style={{ flex: 1, minWidth:0, paddingInline:2, whiteSpace:'nowrap', justifyContent: 'center', fontSize: 12 }}
+                  onClick={() => {setChatScopeFilter(k);setConversationSearch('');setContactError('');}}
                 >
                   {label}
                 </button>
@@ -320,6 +377,8 @@ export default function ConversationCenter({ initialConversationId, onInitialCon
           )}
 
           <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '6px 8px' }}>
+            {chatScopeFilter==='contacts' ? <Contacts key={conversationListScope} query={conversationSearch} open={item=>void openContact(item)}/> : <>
+            {chatScopeFilter !== 'group' && <PeerRecent key={conversationListScope} query={conversationSearch} open={item=>void openContact(item)}/>}
             {chatScopeFilter !== 'group' && (
               <>
                 <div className="app-nav-heading" style={{ padding: '6px 8px 4px' }}>单独对话</div>
@@ -328,11 +387,15 @@ export default function ConversationCenter({ initialConversationId, onInitialCon
                   conversations={conversationPagination.items}
                   agents={agents}
                   currentConversationId={currentConversationId}
-                  onSelect={selectConversation}
+                  onSelect={conv => { setPeerChoice(null);setShowGroupCreate(false); selectConversation(conv); }}
                   preferenceScope={conversationListScope}
                 />
                 <Pagination {...conversationPagination} pageSize={20} onPageChange={conversationPagination.setPage} />
-                {conversations.length === 0 && (
+                {listStatus === 'loading' && <p role="status"><span className="af-busy-label">会话加载中…</span></p>}
+                {listStatus === 'failed' && <p role="status">会话列表刷新失败 <button type="button"
+                  className="btn btn-sm" onClick={() => { void loadConversations(); }}>重试</button></p>}
+                {listStatus === 'ready' && query && matches.length === 0 && <p className="group-muted">未找到相关对话</p>}
+                {listStatus === 'ready' && !query && conversations.length === 0 && (
                   <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', padding: '10px 12px', color: 'var(--text-muted)', gap: 4 }}>
                     <span style={{ fontSize: 12 }}>{visibleGroups.length ? '暂无单独对话' : '暂无对话'}</span>
                     <span style={{ fontSize: 11 }}>点击「新对话」选择 Agent 开始</span>
@@ -343,17 +406,18 @@ export default function ConversationCenter({ initialConversationId, onInitialCon
 
             {chatScopeFilter !== 'direct' && (
               <>
-                <div className="app-nav-heading" style={{ padding: '10px 8px 4px' }}>多人多 Agent 协作群</div>
+                <div className="app-nav-heading" style={{ padding: '10px 8px 4px' }}>协作群</div>
                 {groupsError && <div role="alert" className="group-error">{groupsError}
                   <button type="button" className="btn btn-ghost btn-sm" onClick={() => void loadGroups()}>重试群列表</button>
                 </div>}
-                {groupsLoading && visibleGroups.length === 0 && <p role="status" className="group-muted">正在加载群…</p>}
+                {groupsLoading && visibleGroups.length === 0 && <p role="status" className="group-muted"><span className="af-busy-label">群聊加载中…</span></p>}
                 {!groupsLoading && !groupsError && visibleGroups.length === 0 && <p className="group-muted group-list">还没有加入协作群</p>}
+                {query && !matchingGroups.length && !groupsLoading && <p className="group-muted">未找到相关群</p>}
                 <nav className="group-list" aria-label="协作群" hidden={visibleGroups.length === 0}>
-                  {visibleGroups.map(group => (
+                  {matchingGroups.map(group => (
                     <button type="button" key={group.id} className="group-list-item"
                       aria-label={group.title}
-                      aria-current={group.id === currentGroupId ? 'true' : undefined} onClick={() => selectGroup(group.id)}>
+                      aria-current={group.id === currentGroupId ? 'true' : undefined} onClick={() => {setPeerChoice(null);selectGroup(group.id);}}>
                       <span className="avatar avatar-sm avatar-squad">群</span>
                       <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flex: 1, textAlign: 'left', fontWeight: 600, fontSize: 12.5 }}>{group.title}</span>
                       {groupUnread[group.id]?.unread_count > 0 && <span className="group-unread-badge"
@@ -369,19 +433,29 @@ export default function ConversationCenter({ initialConversationId, onInitialCon
                 工作区待处理运行
               </summary>
               <ChatPendingRuns scopeKey={conversationListScope} refreshKey={queueRefresh} />
-            </details>
+            </details></>}
           </div>
         </aside>
 
         {/* ── 右栏：会话详情（对齐冻结原型 .chat-thread-col） ── */}
         <div className="conversation-pane">
-          {currentGroup && userId ? <GroupChat key={`${conversationListScope}:${currentGroup.id}`}
+          {contactError && <div role="alert">{contactError} <button className="btn btn-sm" onClick={()=>setContactError('')}>关闭</button></div>}
+          {peer ? <PeerChat key={conversationListScope+peer.key} peer={peer} autoOpen={voiceInvite===peer.key} onOpened={()=>setVoiceInvite('')} back={()=>{setPeerChoice(null);setChatScopeFilter('contacts');}}/> : currentGroup && userId ? <GroupChat onPrivate={(key,call)=>void fromGroup(key,call)} key={`${conversationListScope}:${currentGroup.id}`}
             group={currentGroup} userId={userId} agents={agents}
             onBack={() => { selectGroup(null); requestAnimationFrame(() => createGroupButton.current?.focus()); }} /> : <>
           <div className="chat-thread-header-bar">
             <div className="toolbar" style={{ width: '100%', margin: 0 }}>
+              {currentConversationId && <button className="btn btn-sm direct-chat-back" type="button"
+                onClick={() => selectGroup(null)}>返回会话列表</button>}
               <span className="avatar avatar-agent">{currentAgent ? currentAgent.name.slice(0, 2) : 'AI'}</span>
               <span style={{ fontWeight: 600, fontSize: 13.5, color: 'var(--text-primary)' }}>{currentAgent ? currentAgent.name : '未选会话'}</span>
+              {currentConversationId && currentAgent && currentConv?.channel_type==='web' && !conversationReadOnly &&
+                <VoiceCall key={conversationListScope+':'+currentConversationId+':'+currentAgent.id}
+                  autoOpen={voiceInvite==='agent:'+currentAgent.id} onOpened={()=>setVoiceInvite('')}
+                  name={currentAgent.name} agentId={currentAgent.id} messages={messages}/>}
+              {currentConversationId && <span className="direct-chat-title" title={currentConv?.title}>
+                #{currentConversationId} {currentConv?.title}
+              </span>}
               {currentConv?.channel_type === 'web' && currentConversationId && (
                 <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, color: 'var(--text-secondary)' }}>
                   <span>本轮由</span>
@@ -433,7 +507,17 @@ export default function ConversationCenter({ initialConversationId, onInitialCon
           </div>
 
           <div className="conversation-chat-slot">
-            {currentAgentId && currentAgent ? (
+            {currentConversationId && !messages.length && historyStatus !== 'ready' ? (
+              <div role="status" className="af-chat-empty">
+                {historyStatus === 'failed' ? <>
+                  消息加载失败
+                  <button type="button" className="btn btn-sm" onClick={() => {
+                    useChat.setState({ historyStatus: 'loading' });
+                    pollMessages();
+                  }}>重试</button>
+                </> : <span className="af-busy-label">消息加载中…</span>}
+              </div>
+            ) : currentAgentId && currentAgent ? (
               <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, minWidth: 0, gap: 6 }}>
                 {currentConversationId && <ConversationPendingRuns
                   conversationId={currentConversationId}
@@ -468,14 +552,10 @@ export default function ConversationCenter({ initialConversationId, onInitialCon
                 </div>
               </div>
             ) : (
-              <div style={{
-                display: 'flex', flex: 1, width: '100%', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
-                height: '100%', minHeight: 320, color: 'var(--text-muted)', gap: 12,
-                background: '#FCFCFA',
-              }}>
-                <MessageSquare size={40} style={{ opacity: 0.2 }} />
+              <div className="af-chat-empty">
+                <span className="af-chat-symbol"><MessageSquare size={32} /></span>
                 <span style={{ fontSize: 14, fontWeight: 500, color: 'var(--text-secondary)' }}>选择一个 Agent 开始对话</span>
-                <span style={{ fontSize: 12 }}>在左侧选择已有会话 / 协作群，或点击「新对话」发起会话</span>
+                <span style={{ fontSize: 12 }}>也可以打开最近的对话或协作群</span>
                 <button
                   type="button"
                   onClick={() => setShowAgentPicker(true)}

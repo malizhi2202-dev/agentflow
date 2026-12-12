@@ -1,5 +1,5 @@
 /**
- * AS：Agent 详情「能力 · 技能」区（v23 · multica `agent_skill` 迁移的落点）。
+ * AS：Agent 详情「能力 · 技能」区（v23 · `agent_skill` 迁移的落点）。
  *
  * 契约：`GET /api/agents/{id}/tools` → {tools:[{id,name,type}]}；
  *      `POST /api/agents/{id}/tools {tool_id}` 绑定（幂等）；`DELETE /api/agents/{id}/tools/{tool_id}` 解绑。

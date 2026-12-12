@@ -120,14 +120,14 @@ export default function ConversationList({
             const preview = conv.last_message?.content?.slice(0, 60) || '';
             const isRenaming = renamingId === conv.id;
             return (
-              <div key={conv.id} style={{ position: 'relative' }}>
+              <div key={conv.id} className="af-conversation-row">
               <button
                 type="button"
                 onClick={() => onSelect(conv)}
                 aria-current={isActive ? 'true' : undefined}
                 aria-label={`打开会话 ${conv.title}`}
                 style={{
-                  display: 'block', width: '100%', textAlign: 'left', paddingRight: 42,
+                  display: 'block', width: '100%', textAlign: 'left', minWidth: 0, overflowWrap: 'anywhere',
                   padding: '9px 12px', cursor: 'pointer',
                   background: isActive ? 'var(--bg-selected)' : 'transparent',
                   border: 'none',
@@ -163,6 +163,7 @@ export default function ConversationList({
                   {conv.last_message && <RunStatusChip state={state} />}
                 </div>
               </button>
+              <div className="af-conversation-actions">
               {!archived && <button
                 type="button"
                 aria-label={`${conv.pinned || conv.pinned_at ? '取消置顶' : '置顶'}会话 ${conv.title || '新对话'}`}
@@ -171,7 +172,7 @@ export default function ConversationList({
                   event.stopPropagation();
                   void setConversationPinned(conv.id, !(conv.pinned || conv.pinned_at));
                 }}
-                style={{ position: 'absolute', right: 8, top: 7, width: 26, height: 24,
+                style={{ width: 36, height: 28,
                   display: 'grid', placeItems: 'center', border: '1px solid var(--border)',
                   borderRadius: 4, background: 'var(--bg-card)',
                   color: conv.pinned || conv.pinned_at ? 'var(--color-primary)' : 'var(--text-muted)',
@@ -182,9 +183,10 @@ export default function ConversationList({
                 aria-label={`重命名会话 ${conv.title || '新对话'}`}
                 title="重命名会话"
                 onClick={(event) => beginRename(event, conv)}
-                style={{ position: 'absolute', right: 8, top: 36, padding: '3px 6px', border: '1px solid var(--border)', borderRadius: 4, background: 'var(--bg-card)', color: 'var(--text-muted)', cursor: 'pointer', fontSize: 10 }}
+                style={{ width: 36, minHeight: 28, padding: '3px 4px', border: '1px solid var(--border)', borderRadius: 4, background: 'var(--bg-card)', color: 'var(--text-muted)', cursor: 'pointer', fontSize: 10 }}
               >改名</button>}
-              {isRenaming && <div style={{ padding: '8px 12px', borderLeft: '3px solid var(--color-primary)', background: 'var(--bg-selected)' }}>
+              </div>
+              {isRenaming && <div style={{ gridColumn: '1 / -1', padding: '8px 12px', borderLeft: '3px solid var(--color-primary)', background: 'var(--bg-selected)' }}>
                 <input
                   autoFocus
                   aria-label="会话标题"

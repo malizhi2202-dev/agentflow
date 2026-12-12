@@ -11,7 +11,7 @@ interface Props { onSelect?: (id: number) => void; }
 type LeadChoice = { kind: 'member' | 'agent' | 'team'; id: string; name: string };
 
 export default function ProjectManager({ onSelect }: Props) {
-  const { projects, fetchProjects, createProject, deleteProject, loading } = useProjects();
+  const { projects, fetchProjects, createProject, deleteProject, loading, loadError } = useProjects();
   const { agents, fetchAgents } = useAgents();
   const [teams, setTeams] = useState<any[]>([]);
   const [users, setUsers] = useState<any[]>([]);
@@ -152,7 +152,7 @@ export default function ProjectManager({ onSelect }: Props) {
     </div>
     {searchError && <p className="form-error" role="alert">{searchError}</p>}
     {!showCreate && error && <p className="form-error" role="alert">{error}</p>}
-    {loading && projects.length === 0 && !searchTerm ? <p className="page-note" role="status">正在读取项目…</p> : searchLoading && serverSearchResults.length === 0 ? <p className="page-note" role="status">正在搜索项目…</p> : displayedProjects.length === 0 ? (
+    {loadError && !searchTerm ? <div className="list-empty" role="alert">项目读取失败 <button className="btn" onClick={() => void fetchProjects()}>重试</button></div> : loading && projects.length === 0 && !searchTerm ? <p className="page-note" role="status">正在读取项目…</p> : searchLoading && serverSearchResults.length === 0 ? <p className="page-note" role="status">正在搜索项目…</p> : displayedProjects.length === 0 ? (
       <div className="list-empty" role="status">{searchTerm ? <>没有匹配的项目。<button type="button" className="btn btn-ghost btn-sm" onClick={() => { setSearch(''); setSearchPage(1); }}>清除搜索</button></> : <>还没有项目。<button type="button" className="btn btn-sm btn-primary" onClick={() => setShowCreate(true)}>创建第一个项目</button></>}</div>
     ) : <>
       <div className="project-card-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: 12 }}>
@@ -226,7 +226,7 @@ export default function ProjectManager({ onSelect }: Props) {
     {showCreate && <div role="presentation" style={{ position: 'fixed', inset: 0, zIndex: 100, display: 'grid', placeItems: 'center', padding: 20, background: 'rgba(4,8,16,.72)', backdropFilter: 'blur(8px)' }}>
       <section role="dialog" aria-modal="true" aria-labelledby="create-project-title" style={{ width: 540, maxWidth: '100%', maxHeight: '85vh', overflow: 'auto', padding: 24, borderRadius: 16, border: '1px solid var(--border)', background: 'var(--color-elevated)', boxShadow: '0 24px 80px rgba(0,0,0,.42)' }}>
         <h2 id="create-project-title" style={{ marginTop: 0 }}>创建项目</h2>
-        <p className="page-note">项目负责组织目标与任务，可选负责人；不需要绑定 Agent 或场景。</p>
+        <p className="page-note">填写项目名称和目标，负责人可稍后指定。</p>
         <div style={{ display: 'grid', gap: 14 }}>
           <label style={{ display: 'grid', gap: 6 }}>项目名称<input className="input" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="例如：客户门户改版" /></label>
           <label style={{ display: 'grid', gap: 6 }}>项目目标<textarea className="input" rows={4} value={form.requirement_raw} onChange={(e) => setForm({ ...form, requirement_raw: e.target.value })} placeholder="描述要解决的问题或预期结果" /></label>
@@ -237,7 +237,7 @@ export default function ProjectManager({ onSelect }: Props) {
             <optgroup label="团队（由 Leader 执行）">{leadChoices.filter((x) => x.kind === 'team').map((x) => <option key={`${x.kind}:${x.id}`} value={`${x.kind}:${x.id}`}>{x.name}</option>)}</optgroup>
           </select></label>
           <section aria-label="项目代码资源" style={{ display: 'grid', gap: 10, padding: 14, border: '1px solid var(--border)', borderRadius: 10, background: 'var(--bg-card, var(--surface))' }}>
-            <div><strong style={{ fontSize: 13 }}>代码资源（可选）</strong><p className="page-note" style={{ margin: '4px 0 0' }}>创建项目时关联 Git 仓库，或绑定执行器上的本地目录；之后也能在项目详情继续管理。</p></div>
+            <div><strong style={{ fontSize: 13 }}>代码资源（可选）</strong><p className="page-note" style={{ margin: '4px 0 0' }}>可关联 Git 仓库或本地目录，也可稍后添加。</p></div>
             <label style={{ display: 'grid', gap: 6 }}>资源类型<select aria-label="创建时关联代码资源" className="input" value={resourceDraft.type}
               onChange={(e) => setResourceDraft({ ...resourceDraft, type: e.target.value as typeof resourceDraft.type })}>
               <option value="none">暂不关联</option><option value="github_repo">Git 仓库</option><option value="local_directory">本地目录</option>

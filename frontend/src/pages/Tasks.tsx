@@ -16,7 +16,7 @@
  * 列头保留 h3（既有用例按 heading 断言列名）。
  */
 import { useEffect, useMemo, useRef, useState, type DragEvent, type PointerEvent as ReactPointerEvent } from 'react';
-import { AlertCircle, ChevronRight, GripVertical, Plus, RefreshCw } from 'lucide-react';
+import { AlertCircle, ChevronRight, Columns3, GripVertical, Plus, RefreshCw } from 'lucide-react';
 
 import { useAuth } from '../stores/auth';
 import { TASK_STATUSES, taskIdentifier, useCollab, type Task, type TaskListQuery } from '../stores/collab';
@@ -207,6 +207,7 @@ export default function Tasks({ onOpenTask = () => {}, workspaceId = null }: {
   const statusDefinitions = useTaskStatusCatalog((state) => state.statuses);
   const fetchStatuses = useTaskStatusCatalog((state) => state.fetchStatuses);
   const statusKeys = useMemo(() => [...new Set([...TASK_STATUSES, ...statusDefinitions.map((status) => status.key)])], [statusDefinitions]);
+  const statusSignature = JSON.stringify(statusKeys);
   const statusName = (status: string) => taskStatusLabel(status);
   const statusStyle = (key: string) => {
     const definition = statusDefinitions.find((row) => row.key === key);
@@ -241,6 +242,8 @@ export default function Tasks({ onOpenTask = () => {}, workspaceId = null }: {
   const [boardDropTargetKey, setBoardDropTargetKey] = useState<string | null>(null);
   const [boardDragBusy, setBoardDragBusy] = useState(false);
   const [boardRefreshKey, setBoardRefreshKey] = useState(0);
+  const [foldedStages, setFoldedStages] = useState<string[]>([]);
+  const [stacked, setStacked] = useState(true);
   const [view, setView] = useState<'board' | 'list' | 'table' | 'swimlane'>('board');
   const listLikeView = view === 'list' || view === 'table';
   const [swimlaneGroupBy, setSwimlaneGroupBy] = useState<SwimlaneGrouping>('assignee');
@@ -422,28 +425,30 @@ export default function Tasks({ onOpenTask = () => {}, workspaceId = null }: {
       });
       return () => { current = false; };
     }
-      const statuses = selectedStatuses.length ? selectedStatuses : statusKeys;
-    Promise.all(statuses.map(async (status) => {
-      const result = await fetchTasksPage({ ...query, status, triageState: queryTriage, limit: boardPageSize,
-        offset: (pageByColumn[status] || 0) * boardPageSize });
-      return { status, ...result };
-    })).then((results) => {
-      if (!current) return;
-      const pages: Record<string, Task[]> = {};
-      const totals: Record<string, number> = {};
-      for (const status of statusKeys) { pages[status] = []; totals[status] = 0; }
-      for (const result of results) { pages[result.status] = result.tasks; totals[result.status] = result.total; }
-      setBoardPages(pages); setBoardTotals(totals);
-      setBoardGroupTotal(statusKeys.length);
-      setBoardTaskTotal(results.reduce((sum, result) => sum + result.total, 0));
-      setBoardGroups(statusKeys.map((status) => ({ key: status, kind: 'status', status, label: statusName(status), count: totals[status] })));
-      setBoardError(results.find((result) => result.error)?.error || null);
-      setBoardLoading(false);
-    });
-    return () => { current = false; };
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      void fetchTasksPage({ ...query, triageState: queryTriage, boardPages: pageByColumn,
+        limit: boardPageSize, signal: controller.signal }).then(result => {
+        if (!current) return;
+        setBoardLoading(false);
+        if (result.error) { setBoardError(result.error); return; }
+        const pages: Record<string, Task[]> = {};
+        for (const task of result.tasks) (pages[task.status] ??= []).push(task);
+        const totals = result.statusTotals ?? Object.fromEntries(Object.entries(pages).map(([key, tasks]) => [key, tasks.length]));
+        const keys = [...new Set([...statusKeys, ...Object.keys(totals)])];
+        setBoardPages(pages);
+        setBoardTotals(totals);
+        setBoardGroupTotal(keys.length);
+        setBoardTaskTotal(result.total);
+        setBoardGroups(keys.map(status => ({ key: status, kind: 'status', status, label: statusName(status), count: totals[status] || 0 })));
+      }).catch(error => {
+        if (current) { setBoardError(error.message || '读取看板失败'); setBoardLoading(false); }
+      });
+    }, query.search?.trim() ? 220 : 0);
+    return () => { current = false; window.clearTimeout(timer); controller.abort(); };
   }, [view, fetchTasksPage, boardGroupBy, boardGroupsPage, queryMine, queryTriage, queryKind, query.assigneeId, queryCreatorId,
     query.assignees, query.creators, query.projects, query.labels, query.includeNoAssignee, query.includeNoProject,
-    query.projectId, query.labelId, query.statuses, query.priorities, statusKeys,
+    query.projectId, query.labelId, query.statuses, query.priorities, query.scheduled, statusSignature,
     query.propertyFilters, query.search, query.priority, query.priorityLevel, query.due, query.includeArchived, query.sort, query.direction,
     query.dateField, query.dateStart, query.dateEnd, query.runningOnly,
     pageByColumn, boardRefreshKey]);
@@ -766,15 +771,20 @@ export default function Tasks({ onOpenTask = () => {}, workspaceId = null }: {
       : setBoardRefreshKey((key) => key + 1);
 
   useEffect(() => {
+    let timer: number | undefined;
     const onSync = (event: Event) => {
       const type = (event as CustomEvent<{ type?: string }>).detail?.type;
       if (type !== 'task:updated' && type !== 'run:updated' && type !== 'resync') return;
-      setListRefreshKey((key) => key + 1);
-      setSwimlaneRefreshKey((key) => key + 1);
-      setBoardRefreshKey((key) => key + 1);
+      if (timer !== undefined) return;
+      timer = window.setTimeout(() => {
+        timer = undefined;
+        setListRefreshKey((key) => key + 1);
+        setSwimlaneRefreshKey((key) => key + 1);
+        setBoardRefreshKey((key) => key + 1);
+      }, 800);
     };
     window.addEventListener('agentflow:web-sync', onSync);
-    return () => window.removeEventListener('agentflow:web-sync', onSync);
+    return () => { window.clearTimeout(timer); window.removeEventListener('agentflow:web-sync', onSync); };
   }, []);
 
   const beginBoardDrag = (event: DragEvent<HTMLElement>, task: Task, group: BoardGroup) => {
@@ -1455,7 +1465,7 @@ export default function Tasks({ onOpenTask = () => {}, workspaceId = null }: {
       return [row, ...descendants, ...loadMore];
     });
   const renderTaskTable = (tasks: Task[], label = '任务表格', group?: BoardGroup) => (
-    <div className="task-table-scroll">
+    <div className="task-table-scroll" tabIndex={0} role="region" aria-label={label + '滚动区域'}>
       <table className="tbl compact task-data-table" aria-label={label}>
         <colgroup>{visibleTaskTableColumns.map(({ key }) =>
           <col key={key} style={{ width: `${filters.tableColumnWidths[key] || 180}px` }} />)}</colgroup>
@@ -1466,7 +1476,7 @@ export default function Tasks({ onOpenTask = () => {}, workspaceId = null }: {
     </div>
   );
   return (
-    <div className="page" style={{ gap: 12 }}>
+    <div className="page af-tasks" style={{ gap: 12 }}>
       <header className="toolbar" style={{ marginBottom: 4, justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
         <div role="group" aria-label="任务视图" className="tabs">
           <button type="button" className={`tab-btn${view === 'board' ? ' active' : ''}`}
@@ -1500,43 +1510,6 @@ export default function Tasks({ onOpenTask = () => {}, workspaceId = null }: {
       <BoardFilters value={filters} onChange={setFilters} total={filteredTotal} directory={directory} projects={projects} view={view} workspaceId={workspaceId}
       />
 
-      {view === 'table' && <details className="task-table-column-picker">
-        <summary className="btn btn-ghost btn-sm" aria-label="表格列">表格列</summary>
-        <div className="task-table-column-options" aria-label="表格列选项">
-          {TASK_TABLE_COLUMNS.map(({ key, label }) => <div key={key} className="task-table-column-option">
-            <label><input type="checkbox" aria-label={label} checked={filters.tableColumns.includes(key)} disabled={key === 'title'}
-              onChange={(event) => setFilters((current) => ({ ...current,
-                tableColumns: event.target.checked
-                  ? [...current.tableColumns, key]
-                  : current.tableColumns.filter((column) => column !== key),
-              }))} /> {label}</label>
-            <input type="number" aria-label={`${label}列宽`} min={100} max={800} step={20}
-              value={filters.tableColumnWidths[key] || 180}
-              onChange={(event) => {
-                const width = Number(event.target.value);
-                if (Number.isInteger(width) && width >= 100 && width <= 800) {
-                  setFilters((current) => ({ ...current, tableColumnWidths: { ...current.tableColumnWidths, [key]: width } }));
-                }
-              }} />
-            <button type="button" className="btn btn-ghost btn-sm" aria-label={`${label}列上移`}
-              disabled={filters.tableColumns.indexOf(key) <= 1}
-              onClick={() => setFilters((current) => {
-                const columns = [...current.tableColumns]; const index = columns.indexOf(key);
-                if (index <= 1) return current;
-                [columns[index - 1], columns[index]] = [columns[index], columns[index - 1]];
-                return { ...current, tableColumns: columns };
-              })}>↑</button>
-            <button type="button" className="btn btn-ghost btn-sm" aria-label={`${label}列下移`}
-              disabled={filters.tableColumns.indexOf(key) < 1 || filters.tableColumns.indexOf(key) === filters.tableColumns.length - 1}
-              onClick={() => setFilters((current) => {
-                const columns = [...current.tableColumns]; const index = columns.indexOf(key);
-                if (index < 1 || index >= columns.length - 1) return current;
-                [columns[index + 1], columns[index]] = [columns[index], columns[index + 1]];
-                return { ...current, tableColumns: columns };
-              })}>↓</button>
-          </div>)}
-        </div>
-      </details>}
       {view === 'table' && tableCellError && <div className="error" role="alert">{tableCellError}</div>}
 
       {view === 'swimlane' && <div className="toolbar task-swimlane-controls" aria-label="泳道分组设置">
@@ -1547,13 +1520,52 @@ export default function Tasks({ onOpenTask = () => {}, workspaceId = null }: {
           <option value="project">项目</option>
           <option value="assignee">负责人</option>
         </select>
-        <span className="dim">每条泳道显示七种状态；任务卡片沿用现有权限操作。</span>
+        <span className="dim">按状态查看各组任务。</span>
       </div>}
 
-      {(view === 'list' ? hasListRows : selectableTasks.length > 0) && <div className="toolbar task-batch-select-all">
+      {(view === 'table' || (view === 'list' ? hasListRows : selectableTasks.length > 0)) && <div className="toolbar task-batch-select-all">
+        {view === 'table' && <details className="task-table-column-picker">
+          <summary className="btn btn-ghost btn-sm" aria-label="表格列"><Columns3 size={15} aria-hidden="true" />表格列</summary>
+          <div className="task-table-column-options" aria-label="表格列选项">
+            {TASK_TABLE_COLUMNS.map(({ key, label }) => <div key={key} className="task-table-column-option">
+              <label><input type="checkbox" aria-label={label} checked={filters.tableColumns.includes(key)} disabled={key === 'title'}
+                onChange={(event) => setFilters((current) => ({ ...current,
+                  tableColumns: event.target.checked
+                    ? [...current.tableColumns, key]
+                    : current.tableColumns.filter((column) => column !== key),
+                }))} /> {label}</label>
+              <input type="number" aria-label={`${label}列宽`} min={100} max={800} step={20}
+                value={filters.tableColumnWidths[key] || 180}
+                onChange={(event) => {
+                  const width = Number(event.target.value);
+                  if (Number.isInteger(width) && width >= 100 && width <= 800) {
+                    setFilters((current) => ({ ...current, tableColumnWidths: { ...current.tableColumnWidths, [key]: width } }));
+                  }
+                }} />
+              <button type="button" className="btn btn-ghost btn-sm" aria-label={`${label}列上移`}
+                disabled={filters.tableColumns.indexOf(key) <= 1}
+                onClick={() => setFilters((current) => {
+                  const columns = [...current.tableColumns]; const index = columns.indexOf(key);
+                  if (index <= 1) return current;
+                  [columns[index - 1], columns[index]] = [columns[index], columns[index - 1]];
+                  return { ...current, tableColumns: columns };
+                })}>↑</button>
+              <button type="button" className="btn btn-ghost btn-sm" aria-label={`${label}列下移`}
+                disabled={filters.tableColumns.indexOf(key) < 1 || filters.tableColumns.indexOf(key) === filters.tableColumns.length - 1}
+                onClick={() => setFilters((current) => {
+                  const columns = [...current.tableColumns]; const index = columns.indexOf(key);
+                  if (index < 1 || index >= columns.length - 1) return current;
+                  [columns[index + 1], columns[index]] = [columns[index], columns[index + 1]];
+                  return { ...current, tableColumns: columns };
+                })}>↓</button>
+            </div>)}
+          </div>
+        </details>}
+        {selectableTasks.length > 0 && <>
         <label><input type="checkbox" aria-label="全选当前页任务" checked={allVisibleSelected}
           onChange={(event) => setSelectedIds(event.target.checked ? selectableTasks.map((task) => task.id) : [])} /> 全选当前页</label>
         {selectedIds.length > 0 && <button className="btn btn-ghost btn-sm" onClick={() => { setSelectedIds([]); setBatchPreview(null); }}>清除选择（{selectedIds.length}）</button>}
+        </>}
       </div>}
 
       {selectedIds.length > 0 && <section className="panel task-batch-toolbar" aria-label="批量任务操作">
@@ -1793,12 +1805,28 @@ export default function Tasks({ onOpenTask = () => {}, workspaceId = null }: {
             onClick={() => setSwimlaneGroupsPage((page) => page + 1)}>下一组</button>
         </footer>}
       </> : <>
-        <div className="task-board-grid">
-        {boardGroups.map((group) => {
+        {boardLoading && !boardTaskTotal && <div className="af-loading" role="status">正在读取任务…</div>}
+        <div className="af-stages" aria-busy={boardLoading}>
+          <div className="af-progress">
+            <strong>{boardGroupBy === 'status' ? '完成进度' : '任务分组'}</strong>
+            {boardGroupBy === 'status' && boardTaskTotal > 0 && <b>{Math.round(100 * (boardTotals.done || 0) / boardTaskTotal)}%</b>}
+          </div>
+          <nav aria-label="跳转到任务分组">{boardGroups.map((group, index) =>
+            <button type="button" key={group.key} data-stage={group.status} disabled={stacked && !boardTotals[group.key]} onClick={() => {
+              setFoldedStages(old => old.filter(key => key !== group.key));
+              requestAnimationFrame(() => document.getElementById('af-stage-'+index)?.scrollIntoView({ block: 'start', inline: 'start' }));
+            }}><i/>{groupLabel(group)} <b>{boardTotals[group.key] || 0}</b></button>)}</nav>
+          <button className="btn btn-sm" type="button" onClick={() => setStacked(v => !v)}>
+            <Columns3 size={14}/>{stacked ? '横向看板' : '分区浏览'}
+          </button>
+        </div>
+        <div data-dragging={!!boardDrag} className={'task-board-grid' + (stacked ? ' af-stacked' : '')}>
+        {boardGroups.map((group, index) => {
           const label = groupLabel(group);
           const page = pageByColumn[group.key] || 0;
           const total = boardTotals[group.key] || 0;
-          return <section key={group.key} aria-label={`${label}任务`}
+          const folded = stacked && !boardDrag && foldedStages.includes(group.key);
+          return <section id={'af-stage-'+index} key={group.key} aria-label={`${label}任务`}
             className={`task-board-column ${group.kind === 'status' ? `status-${group.status}` : `task-group-${group.kind}`}${boardDropTargetKey === group.key ? ' is-drop-target' : ''}`} style={{ minWidth: 0 }}
             onDragOver={(event) => {
               if ((boardDragRef.current || boardDrag) && listGroupMoveUpdates(group) && !boardDragBusy && !isUnavailableParentLane(group)) {
@@ -1806,23 +1834,25 @@ export default function Tasks({ onOpenTask = () => {}, workspaceId = null }: {
                 if (boardDropTargetKey !== group.key) setBoardDropTargetKey(group.key);
               }
             }} onDrop={(event) => { void dropBoardTask(event, group); }}>
-            <h3 style={{ fontSize: 12.5, color: 'var(--text-secondary)', margin: '0 0 2px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, ...statusStyle(group.status || '') }}>
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                <span className={`status-dot ${group.status === 'done' ? 'dot-success' : group.status === 'in_progress' ? 'dot-accent' : group.status === 'review' || group.status === 'in_review' ? 'dot-warning' : 'dot-muted'}`}
-                  style={group.kind === 'label' && group.color ? { background: group.color } : undefined} />
-                {label}
-              </span>
-              <span className="pill pill-neutral" style={{ fontSize: 11, padding: '1px 7px' }}>{total}</span>
+            <h3 data-stage={group.status}>
+              <button type="button" disabled={!stacked || !total} aria-expanded={!folded}
+                onClick={() => setFoldedStages(old => folded ? old.filter(k => k !== group.key) : [...old, group.key])}>
+                {stacked && total > 0 && <ChevronRight size={15} style={{transform: folded ? undefined : 'rotate(90deg)'}}/>}
+                <i style={group.kind === 'label' && group.color ? {background:group.color} : undefined}/>
+                {label} <b>{total}</b>
+              </button>
             </h3>
-            <div className="task-column-list">
-              {(boardPages[group.key] || []).map((task) => <TaskCard key={task.id} task={task} selected={selectedIds.includes(task.id)} onSelect={(checked) => setSelectedIds((ids) => checked ? [...new Set([...ids, task.id])] : ids.filter((id) => id !== task.id))} onOpen={(selected) => onOpenTask(selected.id)} onChange={refreshCurrentView}
+            <div className="task-column-list" hidden={folded}>
+              {(boardPages[group.key] || []).map((task) => <TaskCard key={task.id} task={task} compact={stacked}
+                ownerName={(task.assignee_kind === 'agent' ? directory.agents : task.assignee_kind === 'team' ? directory.teams : directory.users)
+                  .find(person => String(person.id) === String(task.assignee_id))?.name} selected={selectedIds.includes(task.id)} onSelect={(checked) => setSelectedIds((ids) => checked ? [...new Set([...ids, task.id])] : ids.filter((id) => id !== task.id))} onOpen={(selected) => onOpenTask(selected.id)} onChange={refreshCurrentView}
                 draggable={Boolean(listGroupMoveUpdates(group)) && !boardDragBusy &&
                   (group.kind === 'status' || typeof task.revision === 'number') && !isUnavailableParentLane(group)}
                 onDragStart={(event) => beginBoardDrag(event, task, group)} onDragEnd={() => { setBoardDrag(null); setBoardDropTargetKey(null); }}
                 onDragOver={(event) => { if (boardDragRef.current || boardDrag) event.preventDefault(); }}
                 onDrop={(event) => { void dropBoardTask(event, group, task); }} />)}
             </div>
-            {total > boardPageSize && <div className="toolbar" style={{ justifyContent: 'space-between', marginTop: 6 }}>
+            {!folded && total > boardPageSize && <div className="toolbar" style={{ justifyContent: 'space-between', marginTop: 6 }}>
               <button type="button" className="btn btn-ghost btn-sm" disabled={!page} onClick={() => setPageByColumn((current) => ({ ...current, [group.key]: Math.max(0, (current[group.key] || 0) - 1) }))}>上一页</button>
               <span className="chip">第 {page + 1} / {Math.ceil(total / boardPageSize)} 页</span>
               <button type="button" className="btn btn-ghost btn-sm" disabled={page >= Math.ceil(total / boardPageSize) - 1} onClick={() => setPageByColumn((current) => ({ ...current, [group.key]: (current[group.key] || 0) + 1 }))}>下一页</button>

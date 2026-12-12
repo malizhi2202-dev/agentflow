@@ -384,7 +384,7 @@ def project_list(*, base_url: str, token: str, workspace_id: int,
 
 
 def _project_cli_row(row: dict) -> dict:
-    """Expose Mutica-compatible project CLI aliases without losing native fields."""
+    """Expose project CLI aliases without losing native fields."""
     result = dict(row)
     if "name" in row and "title" not in result:
         result["title"] = row["name"]
@@ -603,7 +603,7 @@ def _project_resources(project_id: str, *, base_url: str, token: str,
 
 
 def _project_resource_cli_row(row: dict) -> dict:
-    """Add Mutica-compatible typed refs while retaining AgentFlow's native fields."""
+    """Add typed refs while retaining AgentFlow's native fields."""
     result = dict(row)
     resource_type = row.get("resource_type") or row.get("type", "")
     result.setdefault("resource_type", resource_type)
@@ -617,7 +617,7 @@ def _project_resource_cli_row(row: dict) -> dict:
     elif resource_type == "local_directory":
         # The API intentionally returns an empty URL to viewers who cannot read
         # the path. Preserve that redaction in the alias and do not map an
-        # AgentFlow executor ID to Mutica's distinct daemon ID.
+        # AgentFlow executor ID to distinct daemon ID.
         resource_ref = {
             "local_path": row.get("local_path", row.get("url", "")),
             "path_configured": bool(row.get("path_configured")),

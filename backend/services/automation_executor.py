@@ -573,7 +573,7 @@ def execute_automation_run(run_id: int, session_factory=SessionLocal) -> bool:
                         error_kind="work")
             return True
         if str(spec.get("exec_mode") or auto.exec_mode) == "run_only":
-            # Match Mutica's run_only admission gate: if the runtime is already
+            # Match run_only admission gate: if the runtime is already
             # known offline at trigger dispatch, record a skipped run without
             # creating a task. A runtime that goes offline after this admission
             # point may still leave the existing task queued for recovery.

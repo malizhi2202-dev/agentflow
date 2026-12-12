@@ -557,10 +557,23 @@ def _visible_task_conversation_ids(db: Session, conversation_ids: list[int],
                 WorkItemRun.conversation_id.in_(owned_ids),
             ).distinct().all():
         links.setdefault(conversation_id, set()).add(task_id)
+    # Resolve the common grants from _visible in one query. Team, project
+    # and shared access still go through the full task visibility check.
+    from auth import is_admin
+    from models.collab import WorkItem
+    tasks = db.query(WorkItem.id, WorkItem.creator_id, WorkItem.assignee_kind, WorkItem.assignee_id).filter(
+        WorkItem.workspace_id == user.get("workspace_id"),
+        WorkItem.id.in_({tid for ids in links.values() for tid in ids}),
+    )
+    granted = {row.id for row in tasks if is_admin(user) or row.creator_id == user["id"]
+               or (row.assignee_kind == "member" and row.assignee_id == user["id"])}
     visible_ids = set()
     for conversation_id in owned_ids:
         task_ids = links.get(conversation_id, set())
         if len(task_ids) != 1:
+            continue
+        if task_ids <= granted:
+            visible_ids.add(conversation_id)
             continue
         try:
             _visible(db, user, next(iter(task_ids)))
@@ -659,26 +672,29 @@ def list_chat_conversations(request: Request, agent_id: int | None = None, db: S
         try:
             page_visible_task_ids = (_visible_task_conversation_ids(fresh, task_ids, user)
                                      if fresh is not None else set())
+            # Task previews must come from the same fresh snapshot as their ACL.
+            tasks = {row.id: row for row in fresh.query(Conversation).filter(
+                Conversation.id.in_(page_visible_task_ids), Conversation.owner_id == user["id"],
+                Conversation.channel_type == "task", Conversation.kind == "direct",
+            ).all()} if page_visible_task_ids else {}
+
+            previews = {}
+            for session, ids in ((db, [c.id for c in page if c.channel_type != "task"]),
+                                 (fresh, list(tasks))):
+                if not ids:
+                    continue
+                latest = session.query(func.max(Message.id)).filter(
+                    Message.conversation_id.in_(ids), Message.status != "cancelled",
+                ).group_by(Message.conversation_id)
+                previews.update({m.conversation_id: m for m in session.query(Message).filter(
+                    Message.id.in_(latest),
+                ).all()})
             for conversation in page:
                 if conversation.channel_type == "task":
-                    if conversation.id not in page_visible_task_ids:
-                        continue
-                    assert fresh is not None
-                    # Read task transcript fields from the same fresh snapshot
-                    # that passed the ACL check, never from the request's older
-                    # repeatable-read snapshot.
-                    conversation = fresh.query(Conversation).filter_by(
-                        id=conversation.id, owner_id=user["id"], channel_type="task", kind="direct",
-                    ).first()
+                    conversation = tasks.get(conversation.id)
                     if conversation is None:
                         continue
-                    message_db = fresh
-                else:
-                    message_db = db
-                last_message = message_db.query(Message).filter(
-                    Message.conversation_id == conversation.id,
-                    Message.status != "cancelled",
-                ).order_by(Message.id.desc()).first()
+                last_message = previews.get(conversation.id)
                 item = conversation.to_dict()
                 item["last_message"] = last_message.to_dict() if last_message else None
                 visible.append(item)
@@ -916,7 +932,7 @@ def get_chat_messages(
 
 
 @router.get("/api/chat/conversations/{conversation_id}/events")
-async def chat_events(
+def chat_events(
     conversation_id: int,
     request: Request,
     since_id: int | None = Query(default=None, ge=0),
@@ -945,6 +961,10 @@ async def chat_events(
             ChatEvent.conversation_id == conversation_id,
             ChatEvent.owner_id == owner_id,
         ).scalar() or 0
+
+    # The stream outlives the request's initial read. Return its connection
+    # now instead of holding it across every poll and client write.
+    db.close()
 
     def current_stream_user(session):
         # The HTTP middleware and router dependency run once at handshake.
@@ -989,20 +1009,20 @@ async def chat_events(
         finally:
             session.close()
 
+    def still_authorized():
+        with SessionLocal() as authorization:
+            return current_stream_user(authorization) is not None
+
     async def generate():
         cursor = cursor_start
         polls = 0
         while True:
-            events = read_events(cursor)
+            events = await asyncio.to_thread(read_events, cursor)
             if events is None:
                 return
             for event_id, event_type, event_conversation_id, payload in events:
-                authorization = SessionLocal()
-                try:
-                    if current_stream_user(authorization) is None:
-                        return
-                finally:
-                    authorization.close()
+                if not await asyncio.to_thread(still_authorized):
+                    return
                 cursor = event_id
                 body = {"conversation_id": event_conversation_id, **payload}
                 yield (f"id: {event_id}\nevent: {event_type}\ndata: "

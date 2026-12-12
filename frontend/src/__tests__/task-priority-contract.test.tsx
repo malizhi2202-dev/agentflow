@@ -40,7 +40,7 @@ describe('task priority contract', () => {
     expect(urls[3]).toContain('sort=start_date');
   });
 
-  it('offers the Mutica scheduled filter and start-date sort control', async () => {
+  it('offers the scheduled filter and start-date sort control', async () => {
     const onChange = vi.fn();
     render(<BoardFilters value={EMPTY_FILTERS} onChange={onChange} total={0} view="list" />);
     fireEvent.click(await screen.findByLabelText('只看已排期'));

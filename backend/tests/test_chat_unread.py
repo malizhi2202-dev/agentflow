@@ -1,4 +1,4 @@
-"""Chat unread counters follow Mutica's assistant-message read cursor semantics."""
+"""Chat unread counters follow assistant-message read cursor semantics."""
 import datetime
 import unittest
 

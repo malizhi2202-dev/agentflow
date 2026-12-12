@@ -3,7 +3,7 @@ from sqlalchemy.orm import Session
 from models.tool import Tool
 from services.security_service import apply_defaults
 
-# 多文件技能包上限：防把平台库当网盘（multica 现网实测：单技能最多 17 个文件、正文最大 27KB）
+# 多文件技能包上限：防把平台库当网盘（现网实测：单技能最多 17 个文件、正文最大 27KB）
 MAX_SKILL_FILES = 200
 MAX_SKILL_FILE_PATH = 512
 MAX_SKILL_FILES_BYTES = 2 * 1024 * 1024

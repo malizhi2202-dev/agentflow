@@ -68,6 +68,8 @@ describe('群消息入口', () => {
     expect(fetchMock.mock.calls.some(([url]) => /\/api\/agents\/\d+\/chat|\/api\/chat\/41\/messages/.test(url))).toBe(false);
   });
   it('后台不标已读；阅读较早位置时新消息不抢滚动，回最新后再标已读', async () => {
+    // Hidden tabs suspend list polling. Start with the group already loaded.
+    await useChat.getState().loadGroups();
     const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
     await open(); await screen.findByText('请整理这份需求');
     expect(fetchMock.mock.calls.some(([url, init]) => url.endsWith('/read') && init?.method === 'PUT')).toBe(false);
@@ -141,6 +143,20 @@ describe('结构化提及与中文输入', () => {
       disabled={false} sending={false} failed={false} />);
     return send;
   };
+  it('输入 @全成员 后回车只选择，再发送结构化全员提及', async () => {
+    const send = renderComposer();
+    const input = screen.getByRole('textbox', { name: '输入群消息' });
+    fireEvent.focus(input);
+    fireEvent.change(input, { target: { value: '@全成员' } });
+    expect(await screen.findByRole('option', { name: /所有人/ })).toBeInTheDocument();
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(send).not.toHaveBeenCalled();
+    expect(input).toHaveValue('');
+    fireEvent.change(input, { target: { value: '明天见' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    await waitFor(() => expect(send).toHaveBeenCalledWith({ content: '明天见', mentions: [],
+      mention_all: true, reply_to_message_id: 100 }));
+  });
   it('搜索候选并按 Enter 选择，发送成员ID和引用ID而非猜作者', async () => {
     const send = renderComposer();
     fireEvent.click(screen.getByRole('button', { name: '提及成员' }));

@@ -1,4 +1,4 @@
-"""Private chat session pinning matches Mutica's creator-scoped behavior."""
+"""Private chat session pinning matches creator-scoped behavior."""
 import unittest
 
 from models.agent import Agent

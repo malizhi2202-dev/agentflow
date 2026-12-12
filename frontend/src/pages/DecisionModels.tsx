@@ -281,7 +281,7 @@ export default function DecisionModels() {
           display: 'flex',
           flexDirection: 'column',
           gap: 10,
-          background: '#FCFCFA',
+          background: 'var(--bg-panel)',
         }}
       >
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
@@ -292,7 +292,7 @@ export default function DecisionModels() {
             <span className={`pill ${orchestrator.enabled ? 'pill-success' : 'pill-neutral'}`}>
               {orchestrator.enabled ? '已开启' : '已暂停'}
             </span>
-            <span className="pill pill-neutral mono">群路由按下方独立授权</span>
+            <span className="pill pill-neutral mono">群路由独立授权</span>
             <span className="pill pill-neutral mono">{models.length} 个模型</span>
             {note && <span className="pill pill-success" role="status">{note}</span>}
           </div>
@@ -307,7 +307,7 @@ export default function DecisionModels() {
               {orchestrator.enabled ? '暂停调度' : '开启调度'}
             </button>
             <button type="button" className="btn btn-sm" onClick={() => setOrchEditOpen((v) => !v)}>
-              {orchEditOpen ? '收起规约' : '⚙ 编辑规约'}
+              {orchEditOpen ? '收起规约' : '编辑规约'}
             </button>
             <button type="button" className="btn btn-sm btn-soft" onClick={() => void openOrchestratorDrawer()}>
               配置调度与查看审计
@@ -396,7 +396,7 @@ export default function DecisionModels() {
       {err && <div role="alert" style={{ color: 'var(--red)', fontSize: 12, display: 'flex', gap: 6, alignItems: 'center' }}><AlertCircle size={14} />{err}</div>}
 
       {/* 原型内联模型登记卡片 */}
-      <div className="card card-pad" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+      <div className="card card-pad model-registration">
         <div className="field" style={{ flex: 1, minWidth: 130 }}>
           <label className="field-label">模型名称</label>
           <input aria-label="模型名称" className="input" placeholder="如 qwen3-4b-guard"
@@ -735,7 +735,7 @@ export default function DecisionModels() {
                 <span className="chip mono">{auditLogs.length} 条</span>
               </div>
               {auditLogs.length === 0 ? (
-                <p className="page-note" style={{ margin: 0 }}>暂无决策审计记录。当路由决策、对话分诊或简单任务触发小模型推理与回退时，这里会展示完整决策摘要。</p>
+                <p className="page-note" style={{ margin: 0 }}>暂无决策记录。模型调用和回退后可在此查看。</p>
               ) : (
                 <div style={{ display: 'grid', gap: 6, maxHeight: 260, overflow: 'auto' }}>
                   {auditLogs.map((log) => (

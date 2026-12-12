@@ -10,6 +10,8 @@
  * 管理员置灰是产品明确要求，见 DESIGN D3）。
  */
 import { create } from 'zustand';
+import { useAuth } from './auth';
+import { getActiveWorkspaceId } from '../lib/workspaceContext';
 import { safeFetch, dedupedFetch, invalidateCache } from '../utils/requestDedup';
 
 export const LAYERS = ['L1', 'L2', 'L3'] as const;
@@ -106,6 +108,8 @@ interface RsiState {
 }
 
 let memoryRequest = 0;
+let memoryScope = '';
+let memoryRead: AbortController | undefined;
 let reviewRequest = 0;
 export const useRsi = create<RsiState>((set, get) => ({
   memories: [], memoriesError: null, memoriesLoading: false,
@@ -117,8 +121,8 @@ export const useRsi = create<RsiState>((set, get) => ({
   goldenSets: [], goldenSetsError: null,
 
   fetchMemories: async (opts) => {
-    const request = ++memoryRequest;
-    set({ memories: [], memoriesTotal: 0, memoriesLoading: true, memoriesError: null });
+
+
     const qs = new URLSearchParams();
     if (opts?.layer) qs.set('layer', opts.layer);
     if (opts?.status) qs.set('status', opts.status);
@@ -130,9 +134,21 @@ export const useRsi = create<RsiState>((set, get) => ({
     if (opts?.limit) qs.set('limit', String(opts.limit));
     if (opts?.offset) qs.set('offset', String(opts.offset));
     const suffix = qs.toString() ? `?${qs}` : '';
-    const result = await safeFetch(`/api/rsi/memories${suffix}`);
+    const scope = () => JSON.stringify([useAuth.getState().currentUser?.id, getActiveWorkspaceId(), suffix]);
+    const next = scope();
+    if (memoryScope === next && get().memoriesLoading && memoryRead && !memoryRead.signal.aborted) return;
+    const request = ++memoryRequest;
+    memoryRead?.abort();
+    memoryRead = new AbortController();
+    set({ ...(next === memoryScope ? {} : { memories: [], memoriesTotal: 0 }),
+      memoriesLoading: true, memoriesError: null });
+    memoryScope = next;
+    const result = await safeFetch(`/api/rsi/memories${suffix}`, {
+      cache: 'no-store', signal: AbortSignal.any([memoryRead.signal, AbortSignal.timeout(15000)]),
+    });
     if (request !== memoryRequest) return;
-    if (!result.ok) { set({ memoriesLoading: false, memoriesError: result.error || '记忆读取失败' }); return; }
+    if (scope() !== next) { set({ memories: [], memoriesTotal: 0, memoriesLoading: false }); return; }
+    if (!result.ok) { set({ memories: [], memoriesTotal: 0, memoriesLoading: false, memoriesError: result.error || '记忆读取失败' }); return; }
     set({ memories: result.data?.memories || [], memoriesTotal: result.data?.total ?? result.data?.memories?.length ?? 0, memoriesLoading: false });
   },
 
@@ -297,3 +313,13 @@ export const useRsi = create<RsiState>((set, get) => ({
 }));
 
 
+
+useAuth.subscribe((state, previous) => {
+  if (state.currentUser?.id === previous.currentUser?.id) return;
+  ++memoryRequest;
+  ++reviewRequest;
+  memoryRead?.abort();
+  memoryScope = '';
+  useRsi.setState({ memories: [], memoriesTotal: 0, memoriesLoading: false, memoriesError: null,
+    reviews: [], reviewsMemoryId: null, reviewsError: null });
+});

@@ -1,4 +1,4 @@
-"""Workspace scoped notification preference API (Mutica contract)."""
+"""Workspace scoped notification preference API (contract)."""
 from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 

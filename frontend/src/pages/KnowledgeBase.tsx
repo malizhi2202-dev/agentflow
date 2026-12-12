@@ -146,25 +146,34 @@ export default function KnowledgeBase({ onOpenProject }: { onOpenProject?: (proj
   }, [agents, selectedAgentId]);
 
   useEffect(() => {
-    if (selectedAgentId) fetchKnowledgeSources(selectedAgentId, selectedTag || undefined);
-
-  }, [selectedAgentId, selectedTag]);
+    if (!selectedAgentId || scope !== 'external') return;
+    let active = true;
+    queueMicrotask(() => {
+      if (active) void fetchKnowledgeSources(selectedAgentId, selectedTag || undefined);
+    });
+    return () => { active = false; };
+  }, [selectedAgentId, selectedTag, scope]);
 
   // 处理中的本地文件：3s 轮询状态（真端点 /knowledge-sources/<id>/status）
   useEffect(() => {
-    if (!selectedAgentId) return;
+    if (!selectedAgentId || scope !== 'external') return;
     const processing = sources.filter((s) => s.status && ['uploading', 'processing', 'indexing'].includes(s.status));
     if (processing.length === 0) return;
+    let active = true;
+    let pending = false;
     const timer = setInterval(async () => {
-      // 逐个探状态（真端点）+ 整表刷新：进度只看后端，不在前端推测
-      for (const src of processing) {
-        await getSourceStatus(selectedAgentId, src.id);
-      }
-      fetchKnowledgeSources(selectedAgentId);
+      if (pending || document.hidden) return;
+      pending = true;
+      try {
+        for (const src of processing) {
+          if (!active) return;
+          await getSourceStatus(selectedAgentId, src.id);
+        }
+        if (active) await fetchKnowledgeSources(selectedAgentId, selectedTag || undefined);
+      } finally { pending = false; }
     }, 3000);
-    return () => clearInterval(timer);
-
-  }, [selectedAgentId, sources]);
+    return () => { active = false; clearInterval(timer); };
+  }, [selectedAgentId, sources, scope, selectedTag]);
 
   const selectedAgent = agents.find((a) => a.id === selectedAgentId) || null;
 
@@ -399,9 +408,9 @@ export default function KnowledgeBase({ onOpenProject }: { onOpenProject?: (proj
             </form>
           )}
           {wsLoading ? (
-            <p className="muted" style={{ fontSize: 12 }}>正在读取工作区资料源…</p>
+            <p className="muted" style={{ fontSize: 12 }}><span className="af-busy-label">资料源加载中…</span></p>
           ) : workspaceSources.length === 0 ? (
-            <p className="muted" style={{ fontSize: 12 }}>当前工作区暂无独立登记的共享资料源。可无需绑定单个 Agent 直接登记，并通过四主体权限按用户、项目、团队或 Agent 授权。</p>
+            <p className="muted" style={{ fontSize: 12 }}>暂无共享资料源。添加后可按用户、项目、团队或 Agent 授权。</p>
           ) : (
             <div className="table-wrap">
               <table className="clean-table" aria-label="工作区资料源清单">

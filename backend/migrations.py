@@ -2,7 +2,7 @@
 
 为什么要有它：`init_db()` 里原本是 5 段内联 `try/except + PRAGMA table_info` 的临时迁移，
 **无版本账本、无回滚、失败静默**（`except Exception: print(跳过)`），且没有可靠的 MySQL 迁移路径。
-产品档 P0-8 要求「可参照 Multica 的 schema_migrations + fix-forward 纪律」。
+产品档 P0-8 要求「采用 schema_migrations + fix-forward 纪律」。
 
 设计（保持 ponytail：不加框架、不加依赖）：
 - 账本表 `schema_migrations(version PK, description, applied_at)`，一行一版。
@@ -929,7 +929,7 @@ def m178_task_attachments(conn, dialect: str) -> None:
 
 
 def m179_project_resource_labels_positions(conn, dialect: str) -> None:
-    """Add Mutica-compatible resource display labels and stable manual ordering."""
+    """Add resource display labels and stable manual ordering."""
     add_column_if_missing(conn, dialect, "project_resources", "label", "TEXT")
     position_added = add_column_if_missing(
         conn, dialect, "project_resources", "position", "INTEGER NOT NULL DEFAULT 0",
@@ -2451,7 +2451,7 @@ def m019_runtime_registry(conn, dialect: str) -> None:
 
 
 def m020_tool_skill_files(conn, dialect: str) -> None:
-    """工具库的**多文件技能包**（v23 · multica 迁移）：`files_json` = [{path, content}] 的 JSON 文本。
+    """工具库的**多文件技能包**（v23 · 迁移）：`files_json` = [{path, content}] 的 JSON 文本。
 
     为什么用 TEXT 存 JSON：`m019` 已定「读侧自解析」，技能包不依赖 MySQL JSON 类型。
     只给 `tools` 加列，不新建表：技能 = `tools.type='skill'` 的一种，文件是它的附属内容。
@@ -2462,7 +2462,7 @@ def m020_tool_skill_files(conn, dialect: str) -> None:
 def m021_tool_skill_files_longtext(conn, dialect: str) -> None:
     """把 `tools.files_json` 从 TEXT(64KB) 拓宽到 MEDIUMTEXT(16MB)（MySQL）。
 
-    为什么需要：多文件技能包会超过 64KB——multica 现网实测有技能「正文 + 12 个文件」序列化后
+    为什么需要：多文件技能包会超过 64KB——现网实测有技能「正文 + 12 个文件」序列化后
     >86KB，TEXT 列直接 `Data too long for column 'files_json'`（真库撞到过）。
     已是 mediumtext/longtext 时幂等跳过。
     """
@@ -2478,19 +2478,19 @@ def m021_tool_skill_files_longtext(conn, dialect: str) -> None:
 
 
 def m022_tool_config_and_squad_role(conn, dialect: str) -> None:
-    """工具通用 config（multica `skill.config`）+ 小队成员角色（multica `squad_member.role`）。
+    """工具通用 config（`skill.config`）+ 小队成员角色（`squad_member.role`）。
 
     - `tools.config_json`：TEXT 存 JSON（与 019/020 同口径，方言无关）；
-    - `squad_members.role`：'' = 未标注（multica 有 member / leader / expert-reviewer 三种）。
+    - `squad_members.role`：'' = 未标注（有 member / leader / expert-reviewer 三种）。
     """
     add_column_if_missing(conn, dialect, "tools", "config_json", "TEXT")
     add_column_if_missing(conn, dialect, "squad_members", "role", "VARCHAR(32) DEFAULT ''")
 
 
 def m023_agent_extra_fields(conn, dialect: str) -> None:
-    """Agent 的迁移补齐字段（multica `agent` 表里有、agentflow 原来没有的列）。
+    """Agent 的迁移补齐字段（`agent` 表里有、agentflow 原来没有的列）。
 
-    `avatar_url` 是 multica 的 `emoji:🧠` 形态（本机 38 个 Agent 全部有值）；
+    `avatar_url` 采用 `emoji:🧠` 形态（本机 38 个 Agent 全部有值）；
     其余是 opaque 配置块，用 TEXT 存 JSON 文本（不依赖方言 JSON 类型）。
     """
     for column, ddl in (
@@ -2506,7 +2506,7 @@ def m023_agent_extra_fields(conn, dialect: str) -> None:
 
 
 def m024_agent_tools(conn, dialect: str) -> None:
-    """Agent ↔ 工具/技能 关联表（multica `agent_skill` 的落点）。
+    """Agent ↔ 工具/技能 关联表（`agent_skill` 的落点）。
 
     agentflow 此前没有这层关系：技能只能躺在工具库里，挂不到具体 Agent 上。
     唯一键 `(agent_id, tool_id)`：重复绑定幂等，不产生重复行。
@@ -2543,7 +2543,7 @@ def m019_decision_and_finetune(conn, dialect: str) -> None:
 def m025_automations_center(conn, dialect: str) -> None:
     """自动化中心四表（P3-1，原型 automations.html 九节）。
 
-    为什么是 025 而不是 020：020/021…024 已被 v23 multica 迁移占用，账本按 version 字符串
+    为什么是 025 而不是 020：020/021…024 已被 v23 迁移占用，账本按 version 字符串
     判重，重号会静默顶掉已有迁移（pending 判的是集合成员），所以取下一个空号。
 
     为什么拆四张表：⑨ 的「一个自动化 = 三段构成」要求 Runbook / 负责人 / 触发器分开存
@@ -4043,7 +4043,7 @@ def m103_task_position(conn, dialect: str) -> None:
 
 
 def m104_task_priority_level(conn, dialect: str) -> None:
-    """Add Mutica's five-level task priority, mapping only recoverable legacy buckets."""
+    """Add five-level task priority, mapping only recoverable legacy buckets."""
     _require_mysql(dialect)
     if not _table_exists(conn, dialect, "work_items"):
         return
@@ -4577,7 +4577,7 @@ def m128_task_status_catalog(conn, dialect: str) -> None:
 
 
 def m129_user_profile_preferences(conn, dialect: str) -> None:
-    """Persist the self-service profile fields exposed by Mutica's /api/me."""
+    """Persist the self-service profile fields exposed by /api/me."""
     _require_mysql(dialect)
     add_column_if_missing(conn, dialect, "app_users", "language", "VARCHAR(16) NULL")
     add_column_if_missing(conn, dialect, "app_users", "timezone", "VARCHAR(64) NULL")
@@ -4597,7 +4597,7 @@ def m130_notification_preferences(conn, dialect: str) -> None:
 
 
 def m131_workspace_editable_details(conn, dialect: str) -> None:
-    """Add the metadata fields Mutica exposes through workspace GET/PATCH."""
+    """Add the metadata fields through workspace GET/PATCH."""
     _require_mysql(dialect)
     add_column_if_missing(conn, dialect, "workspaces", "context", "TEXT NULL")
     add_column_if_missing(conn, dialect, "workspaces", "settings", "JSON NULL")
@@ -4685,7 +4685,7 @@ def m136_automation_replay_idempotency(conn, dialect: str) -> None:
 
 
 def m137_automation_manual_run_idempotency_bytes(conn, dialect: str) -> None:
-    """Match Mutica's 255-byte manual trigger idempotency key contract."""
+    """Match 255-byte manual trigger idempotency key contract."""
     _require_mysql(dialect)
     if not _table_exists(conn, dialect, "automation_runs"):
         return
@@ -5073,11 +5073,11 @@ MIGRATIONS: list[Migration] = [
     ("018_users_and_audit_tables", "用户档案与审计日志表化（裁定⑦收尾，T-07）", m018_users_and_audit_tables),
     ("019_decision_and_finetune", "决策模型登记 + 微调批次（P4 小模型决策面）", m019_decision_and_finetune),
     ("019_runtime_registry", "运行时发现注册表（§6.28，daemon 上报机器×CLI×协议族）", m019_runtime_registry),
-    ("020_tool_skill_files", "工具库多文件技能包（files_json，v23 multica 迁移）", m020_tool_skill_files),
+    ("020_tool_skill_files", "工具库多文件技能包（files_json，v23 迁移）", m020_tool_skill_files),
     ("021_tool_skill_files_longtext", "技能文件包拓宽到 MEDIUMTEXT（>64KB 技能包，MySQL）", m021_tool_skill_files_longtext),
-    ("022_tool_config_and_squad_role", "工具通用 config + 小队成员 role（v23 multica 迁移）", m022_tool_config_and_squad_role),
+    ("022_tool_config_and_squad_role", "工具通用 config + 小队成员 role（v23 迁移）", m022_tool_config_and_squad_role),
     ("023_agent_extra_fields", "Agent 迁移补齐字段（avatar/custom_env/自定义参数/mcp/thinking/服务档/工具白名单）", m023_agent_extra_fields),
-    ("024_agent_tools", "Agent ↔ 工具/技能 关联表（multica agent_skill 落点）", m024_agent_tools),
+    ("024_agent_tools", "Agent ↔ 工具/技能 关联表（agent_skill 落点）", m024_agent_tools),
     ("025_automations_center", "自动化中心四表（Runbook/负责人/触发器 + 两级账本，P3-1）", m025_automations_center),
     ("026_memory_dimensions_and_manifests", "记忆表补内容域/生命周期/正文/置信度/静置期/来源链真外键 + 可改面补四个结构字段（D1/D2/D3）", m026_memory_dimensions_and_manifests),
     ("027_improvement_proposals_rename", "提案表名统一为 improvement_proposals + 补五列（D4）", m027_improvement_proposals_rename),
@@ -5157,7 +5157,7 @@ MIGRATIONS: list[Migration] = [
     ("101_team_run_provenance", "团队领导者运行的入队角色快照", m101_team_run_provenance),
     ("102_task_start_date", "任务增加可空开始日期", m102_task_start_date),
     ("103_task_position", "任务增加状态列内人工排序位置", m103_task_position),
-    ("104_task_priority_level", "任务增加 Mutica 五档优先级", m104_task_priority_level),
+    ("104_task_priority_level", "任务增加五档优先级", m104_task_priority_level),
     ("105_task_revision", "任务增加聚合 revision 和并发编辑门禁", m105_task_revision),
     ("106_knowledge_source_index_generation", "知识源索引任务增加持久 generation fence", m106_knowledge_source_index_generation),
     ("107_scene_chat_message_idempotency", "同一调用者聊天消息最多创建一次场景运行", m107_scene_chat_message_idempotency),

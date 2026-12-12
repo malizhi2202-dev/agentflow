@@ -41,6 +41,10 @@ describe('ConversationCenter', () => {
     });
     // Default mock responses
     mockFetch.mockImplementation((url: string) => {
+      if (url==='/api/chat/contacts') return Promise.resolve(jsonResponse({items:[
+        {key:'user:u',kind:'user',ref:'u',name:'王明',category:'工作区成员',alias:'小明',favorite:false,remark:''}
+      ]}));
+      if (url.startsWith('/api/chat/peer-')) return Promise.resolve(jsonResponse({items:[]}));
       if (url.includes('/api/agents')) {
         return Promise.resolve({
           json: async () => ({ agents: [{ id: 1, name: '测试Agent' }, { id: 2, name: '审查助手' }] }),
@@ -54,11 +58,22 @@ describe('ConversationCenter', () => {
     });
   });
 
+  it('通讯录搜索别名并打开独立成员私聊',async()=>{
+    render(<ConversationCenter/>);
+    await flushImmediateEffects();
+    fireEvent.click(screen.getByText('通讯录'));
+    fireEvent.change(screen.getByPlaceholderText('搜索联系人、备注或别名'),{target:{value:'小明'}});
+    fireEvent.click(await screen.findByLabelText('打开王明'));
+    expect(await screen.findByLabelText('输入私信')).toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText('返回通讯录'));
+    expect(screen.queryByLabelText('输入私信')).toBeNull();
+  });
+
   // FT-12: 渲染标题
-  it('renders conversation center title', async () => {
+  it('renders labelled conversation sidebar', async () => {
     render(<ConversationCenter />);
     await flushImmediateEffects();
-    expect(screen.getByText('💬 对话中心')).toBeInTheDocument();
+    expect(screen.getByRole('complementary', { name: '会话列表' })).toBeInTheDocument();
   });
 
   // FT-13: 新对话按钮（有多个"新对话"按钮，用 getAllByText）
@@ -74,7 +89,7 @@ describe('ConversationCenter', () => {
     render(<ConversationCenter />);
     await flushImmediateEffects();
     expect(screen.getByText('选择一个 Agent 开始对话')).toBeInTheDocument();
-    expect(screen.getByText(/左侧选择已有对话/)).toBeInTheDocument();
+    expect(screen.getByText(/也可以打开最近的对话或协作群/)).toBeInTheDocument();
   });
 
   // FT-15: 点击新对话 → 展开 Agent 选择器
@@ -188,6 +203,10 @@ describe('ConversationCenter', () => {
   // FT-16: 空 Agent 列表时的提示
   it('shows no agents message when search has no results', async () => {
     mockFetch.mockImplementation((url: string) => {
+      if (url==='/api/chat/contacts') return Promise.resolve(jsonResponse({items:[
+        {key:'user:u',kind:'user',ref:'u',name:'王明',category:'工作区成员',alias:'小明',favorite:false,remark:''}
+      ]}));
+      if (url.startsWith('/api/chat/peer-')) return Promise.resolve(jsonResponse({items:[]}));
       if (url.includes('/api/agents')) {
         return Promise.resolve({ json: async () => ({ agents: [] }) });
       }

@@ -276,7 +276,7 @@ def delete_workspace(workspace_id: int, request: Request, db: Session = Depends(
     # below while preserving any live lease for cooperative executor shutdown.
     # AutomationRun is a durable trigger ledger, not an independently executing
     # worker: task and chat side effects each pass their workspace admission
-    # fence, so the ledger can be deleted with the workspace like Mutica's run
+    # fence, so the ledger can be deleted with the workspace like run
     # history without allowing downstream work to outlive the workspace.
     active_chat_runs = db.query(ChatRun).join(
         Conversation, ChatRun.conversation_id == Conversation.id,

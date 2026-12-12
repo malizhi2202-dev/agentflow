@@ -452,6 +452,7 @@ describe('任务看板 · 两轴与状态标签不授予行为', () => {
       ], total: 1 } },
     });
     render(<Tasks />);
+    fireEvent.click(screen.getByRole('button', { name: /视图与高级筛选/ }));
     await screen.findByLabelText('筛选自定义属性');
     await waitFor(() => expect(calls.some((call) => call.url === '/api/tasks/properties')).toBe(true));
     await within(screen.getByLabelText('筛选自定义属性')).findByRole('option', { name: /故事点/ });
@@ -477,6 +478,7 @@ describe('任务看板 · 两轴与状态标签不授予行为', () => {
       'GET /api/projects': { body: { projects: [{ id: 8, name: '项目 8' }] } },
     });
     render(<Tasks />);
+    fireEvent.click(screen.getByRole('button', { name: /视图与高级筛选/ }));
     fireEvent.change(await screen.findByLabelText('按列分组'), { target: { value: 'project' } });
 
     await waitFor(() => {
@@ -505,6 +507,7 @@ describe('任务看板 · 两轴与状态标签不授予行为', () => {
     });
     const onOpenTask = vi.fn();
     render(<Tasks onOpenTask={onOpenTask} />);
+    fireEvent.click(screen.getByRole('button', { name: /视图与高级筛选/ }));
     fireEvent.click(await screen.findByRole('button', { name: '泳道' }));
     fireEvent.change(await screen.findByLabelText('泳道分组'), { target: { value: 'parent' } });
 
@@ -539,7 +542,7 @@ describe('任务看板 · 两轴与状态标签不授予行为', () => {
     });
   });
 
-  it('看板和列表提供 Mutica 的优先级、标签分组选项并按分组键加载', async () => {
+  it('看板和列表提供 优先级、标签分组选项并按分组键加载', async () => {
     const calls = mockApi({
       'GET /api/tasks': { body: { tasks: [], total: 0 } },
       'GET /api/tasks/labels': { body: { labels: [{ id: 91, name: '缺陷', color: '#cc2233' }] } },
@@ -589,6 +592,7 @@ describe('任务看板 · 两轴与状态标签不授予行为', () => {
       } } },
     });
     render(<Tasks />);
+    fireEvent.click(screen.getByRole('button', { name: /视图与高级筛选/ }));
     fireEvent.click(screen.getByLabelText('按状态筛选'));
     expect(await screen.findByLabelText('筛选状态 待做')).toBeInTheDocument();
     fireEvent.click(screen.getByLabelText('按创建者筛选'));
@@ -819,6 +823,7 @@ describe('任务看板 · 两轴与状态标签不授予行为', () => {
       ], total: 2, group_total: 7, limit: 20, offset: 0 } },
     });
     render(<Tasks />);
+    fireEvent.click(screen.getByRole('button', { name: /视图与高级筛选/ }));
     fireEvent.click(screen.getByRole('button', { name: '列表' }));
     fireEvent.change(await screen.findByLabelText('按列表分组'), { target: { value: 'status' } });
     fireEvent.change(await screen.findByLabelText('排序字段'), { target: { value: 'position' } });
@@ -847,6 +852,7 @@ describe('任务看板 · 两轴与状态标签不授予行为', () => {
       ], total: 2, group_total: 7, limit: 20, offset: 0 } },
     });
     render(<Tasks />);
+    fireEvent.click(screen.getByRole('button', { name: /视图与高级筛选/ }));
     fireEvent.click(screen.getByRole('button', { name: '表格' }));
     fireEvent.change(await screen.findByLabelText('按列表分组'), { target: { value: 'status' } });
     fireEvent.change(await screen.findByLabelText('排序字段'), { target: { value: 'position' } });
@@ -873,6 +879,7 @@ describe('任务看板 · 两轴与状态标签不授予行为', () => {
       ], total: 2, group_total: 1, limit: 20, offset: 0 } },
     });
     render(<Tasks />);
+    fireEvent.click(screen.getByRole('button', { name: /视图与高级筛选/ }));
     fireEvent.click(screen.getByRole('button', { name: '表格' }));
     fireEvent.change(await screen.findByLabelText('按列表分组'), { target: { value: 'project' } });
     fireEvent.change(await screen.findByLabelText('排序字段'), { target: { value: 'position' } });
@@ -955,6 +962,7 @@ describe('任务看板 · 两轴与状态标签不授予行为', () => {
       'GET /api/projects': { body: { projects: [{ id: 8, name: '折叠项目' }] } },
     });
     render(<Tasks />);
+    fireEvent.click(screen.getByRole('button', { name: /视图与高级筛选/ }));
     fireEvent.click(screen.getByRole('button', { name: '列表' }));
     fireEvent.change(await screen.findByLabelText('按列表分组'), { target: { value: 'project' } });
 
@@ -981,6 +989,7 @@ describe('任务列表 · 服务端过滤与分页', () => {
     });
     vi.stubGlobal('fetch', fetchMock);
     render(<Tasks />);
+    fireEvent.click(screen.getByRole('button', { name: /视图与高级筛选/ }));
     fireEvent.click(await screen.findByRole('button', { name: '列表' }));
     fireEvent.click(screen.getByLabelText('按日期筛选'));
     fireEvent.change(screen.getByLabelText('日期字段'), { target: { value: 'updated_at' } });
@@ -1029,6 +1038,7 @@ describe('任务列表 · 服务端过滤与分页', () => {
     });
     vi.stubGlobal('fetch', fetchMock);
     render(<Tasks />);
+    fireEvent.click(screen.getByRole('button', { name: /视图与高级筛选/ }));
     fireEvent.click(screen.getByLabelText('按日期筛选'));
     fireEvent.click(screen.getByRole('button', { name: '近 7 天' }));
     const today = new Date();
@@ -1069,6 +1079,7 @@ describe('任务列表 · 服务端过滤与分页', () => {
     });
     vi.stubGlobal('fetch', fetchMock);
     render(<Tasks />);
+    fireEvent.click(screen.getByRole('button', { name: /视图与高级筛选/ }));
     fireEvent.click(await screen.findByRole('button', { name: '列表' }));
 
     fireEvent.click(screen.getByLabelText('按状态筛选'));
@@ -1127,6 +1138,7 @@ describe('任务列表 · 服务端过滤与分页', () => {
     });
     vi.stubGlobal('fetch', fetchMock);
     render(<Tasks />);
+    fireEvent.click(screen.getByRole('button', { name: /视图与高级筛选/ }));
     fireEvent.click(screen.getByLabelText('按负责人筛选'));
     fireEvent.click(await screen.findByLabelText('筛选负责人 Agent 23'));
     fireEvent.click(screen.getByLabelText('按项目筛选'));
@@ -1171,6 +1183,7 @@ describe('任务列表 · 服务端过滤与分页', () => {
     });
     vi.stubGlobal('fetch', fetchMock);
     render(<Tasks />);
+    fireEvent.click(screen.getByRole('button', { name: /视图与高级筛选/ }));
     fireEvent.click(await screen.findByRole('button', { name: '列表' }));
     await waitFor(() => expect(screen.getByRole('button', { name: '查看任务详情：发布任务' })).toBeInTheDocument());
     expect(screen.getByText('第 1 / 3 页')).toBeInTheDocument();
@@ -1238,23 +1251,25 @@ describe('任务看板 · 跨服务端页完整读取', () => {
 });
 
 describe('任务看板 · 服务端分页列', () => {
-  it('每个状态列独立请求当前页，并用服务端总数显示分页', async () => {
+  it('一次请求各状态的当前页，并用服务端总数独立分页', async () => {
     const calls: string[] = [];
     vi.stubGlobal('fetch', vi.fn(async (input: string) => {
       calls.push(String(input));
       const params = new URL(String(input), 'http://localhost').searchParams;
-      const status = params.get('status');
-      const payload = { tasks: [TASK({ id: status === 'todo' ? 101 : 1, title: status === 'todo' ? '待做页一' : '状态任务', status })], total: status === 'todo' ? 17 : 1, limit: 8, offset: Number(params.get('offset') || 0) };
+      const page = JSON.parse(params.get('board_pages') || '{}').todo || 0;
+      const payload = { tasks: [TASK({ id: 101 + page, title: '待做页' + (page + 1), status: 'todo' })],
+        status_totals: { todo: 17 }, total: 17, limit: 8, offset: 0 };
       return new Response(JSON.stringify(payload), { status: 200 });
     }));
     render(<Tasks />);
     const todoCol = screen.getByRole('region', { name: '待做任务' });
-    await waitFor(() => expect(within(todoCol).getByText('(17)')).toBeInTheDocument());
-    expect(calls.some((url) => new URL(url, 'http://localhost').searchParams.get('status') === 'todo')).toBe(true);
+    await waitFor(() => expect(within(todoCol).getByText('17')).toBeInTheDocument());
+    expect(calls.filter(url => url.startsWith('/api/tasks?'))).toHaveLength(1);
+    expect(calls.some(url => url.includes('board_pages='))).toBe(true);
     fireEvent.click(within(todoCol).getByRole('button', { name: '下一页' }));
     await waitFor(() => expect(calls.some((url) => {
       const params = new URL(url, 'http://localhost').searchParams;
-      return params.get('status') === 'todo' && params.get('offset') === '8';
+      return params.get('limit') === '8' && JSON.parse(params.get('board_pages') || '{}').todo === 1;
     })).toBe(true));
   });
 });
@@ -1555,12 +1570,13 @@ describe('任务看板 · 视图过滤（board__af-109 / af-116）', () => {
       'PUT /api/tasks/view-preference': { body: { scope_type: 'workspace', scope_id: '1', prefs: {} } },
     });
     render(<Tasks workspaceId={1} />);
+    fireEvent.click(screen.getByRole('button', { name: /视图与高级筛选/ }));
     await screen.findByRole('button', { name: '待验收' });
     const bar = screen.getByLabelText('任务视图栏');
     expect(within(bar).queryByRole('button', { name: '阻塞项' })).not.toBeInTheDocument();
     fireEvent.click(within(bar).getByRole('button', { name: '待验收' }));
     await waitFor(() => expect(calls.some((call) => call.method === 'GET' &&
-      call.url.startsWith('/api/tasks?') && call.url.includes('status=in_review'))).toBe(true));
+      call.url.startsWith('/api/tasks?') && call.url.includes('statuses=in_review'))).toBe(true));
     fireEvent.click(within(bar).getByText('管理视图栏'));
     fireEvent.click(within(bar).getByLabelText('显示阻塞项'));
     await waitFor(() => expect(calls.some((call) => call.url === '/api/tasks/view-preference' &&
@@ -1582,7 +1598,7 @@ describe('任务看板 · 视图过滤（board__af-109 / af-116）', () => {
       expect(url).toContain('mine=true');
       expect(url).toContain('triage_state=triaged');
     });
-    expect(container.textContent).toContain('视图已收窄 · 1 项');
+    expect(container.textContent).toContain('已筛 1 项');
     expect(screen.getByRole('button', { name: '清除过滤：需我处理' })).toBeInTheDocument();
 
     // 负责人含 Agent
@@ -1626,6 +1642,7 @@ describe('任务看板 · 视图过滤（board__af-109 / af-116）', () => {
       'POST /api/tasks/views': { status: 201, body: { view: { id: 5, name: '新保存视图', filters } } },
     });
     render(<Tasks />);
+    fireEvent.click(screen.getByRole('button', { name: /视图与高级筛选/ }));
     await screen.findByRole('option', { name: '阻塞故障' });
 
     fireEvent.change(screen.getByLabelText('已保存视图'), { target: { value: '4' } });
@@ -1703,6 +1720,7 @@ describe('任务看板 · 拖放状态列', () => {
       ], total: 2 } },
     });
     render(<Tasks />);
+    fireEvent.click(screen.getByRole('button', { name: /视图与高级筛选/ }));
     fireEvent.change(await screen.findByLabelText('排序字段'), { target: { value: 'position' } });
     await waitFor(() => expect(lastTaskGet(calls)?.url).toContain('sort=position'));
     await screen.findByLabelText('任务 后置任务');
@@ -1728,6 +1746,7 @@ describe('任务看板 · 拖放状态列', () => {
       ], total: 2 } },
     });
     render(<Tasks />);
+    fireEvent.click(screen.getByRole('button', { name: /视图与高级筛选/ }));
     fireEvent.change(await screen.findByLabelText('排序字段'), { target: { value: 'position' } });
     await waitFor(() => expect(lastTaskGet(calls)?.url).toContain('sort=position'));
     await screen.findByLabelText('任务 待移动');
@@ -1767,6 +1786,7 @@ describe('任务看板 · 拖放状态列', () => {
       'PUT /api/tasks/81': { body: { ok: true, evidence_warning: '缺证据：请补证据并请同伴复核' } },
     });
     render(<Tasks />);
+    fireEvent.click(screen.getByRole('button', { name: /视图与高级筛选/ }));
     fireEvent.change(await screen.findByLabelText('排序字段'), { target: { value: 'position' } });
     await waitFor(() => expect(lastTaskGet(calls)?.url).toContain('sort=position'));
     await screen.findByLabelText('任务 需要证据提醒');
@@ -1813,6 +1833,7 @@ describe('任务看板 · 拖放状态列', () => {
       ], total: 2, group_total: 1, limit: 20, offset: 0, has_more: false } },
     });
     render(<Tasks />);
+    fireEvent.click(screen.getByRole('button', { name: /视图与高级筛选/ }));
     fireEvent.click(await screen.findByRole('button', { name: '泳道' }));
     fireEvent.change(await screen.findByLabelText('泳道分组'), { target: { value: 'parent' } });
     const lane = await screen.findByRole('region', { name: '父任务 99泳道' });
@@ -1848,6 +1869,7 @@ describe('任务看板 · 拖放状态列', () => {
       ], total: 2, group_total: 2, limit: 20, offset: 0, has_more: false } },
     });
     render(<Tasks />);
+    fireEvent.click(screen.getByRole('button', { name: /视图与高级筛选/ }));
     fireEvent.click(await screen.findByRole('button', { name: '泳道' }));
     fireEvent.change(await screen.findByLabelText('泳道分组'), { target: { value: 'parent' } });
     const sourceLane = await screen.findByRole('region', { name: '父任务 99泳道' });
@@ -2039,6 +2061,7 @@ describe('任务看板 · 拖放状态列', () => {
       ], total: 2, group_total: 2, limit: 20, offset: 0, has_more: false } },
     });
     render(<Tasks />);
+    fireEvent.click(screen.getByRole('button', { name: /视图与高级筛选/ }));
     fireEvent.click(await screen.findByRole('button', { name: '泳道' }));
     fireEvent.change(await screen.findByLabelText('泳道分组'), { target: { value: 'project' } });
     const sourceLane = await screen.findByRole('region', { name: '项目八泳道' });
@@ -2065,6 +2088,7 @@ describe('任务看板 · 拖放状态列', () => {
       ], total: 2, group_total: 2, limit: 20, offset: 0, has_more: false } },
     });
     render(<Tasks />);
+    fireEvent.click(screen.getByRole('button', { name: /视图与高级筛选/ }));
     fireEvent.click(await screen.findByRole('button', { name: '泳道' }));
     fireEvent.change(await screen.findByLabelText('泳道分组'), { target: { value: 'assignee' } });
     const sourceLane = await screen.findByRole('region', { name: 'Alice泳道' });
@@ -2117,6 +2141,7 @@ describe('任务看板 · 拖放状态列', () => {
       ], total: 2, group_total: 2, limit: 20, offset: 0, has_more: false } },
     });
     render(<Tasks />);
+    fireEvent.click(screen.getByRole('button', { name: /视图与高级筛选/ }));
     fireEvent.click(await screen.findByRole('button', { name: '泳道' }));
     fireEvent.change(await screen.findByLabelText('泳道分组'), { target: { value: 'parent' } });
     const sourceLane = await screen.findByRole('region', { name: '不可见父任务泳道' });

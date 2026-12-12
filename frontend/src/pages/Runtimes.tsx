@@ -164,10 +164,10 @@ export default function Runtimes({ runtimeId }: { runtimeId?: number } = {}) {
   const sessionPagination = useClientPagination(filteredSessions, 20, sessionSearch);
 
   return (
-    <div style={{ padding: 16 }}>
+    <div className="af-runtimes" style={{ padding: 16 }}>
       <header className="toolbar" style={{ marginBottom: 12 }}>
 
-        <div style={{ flex: 1 }} />
+        <strong style={{ flex: 1 }}>执行环境</strong>
         <button className="btn btn-ghost btn-sm" onClick={() => isAdmin ? fetchAll() : fetchRegistry()} title="刷新">
           <RefreshCw size={13} /> 刷新
         </button>
@@ -181,7 +181,7 @@ export default function Runtimes({ runtimeId }: { runtimeId?: number } = {}) {
 
       <RuntimeExplorer key={runtimeId} rows={safeRegistry} runtimeId={runtimeId} onSkills={setLocalSkillsRuntimeId} onUsage={setUsageRuntimeId} />
       {/* v22 §6.28：执行环境 · 自动发现（daemon 注册表）——与上面的会话观测不是同一件事 */}
-      <details><summary>高级管理 · 注册、凭据与实例操作</summary><section aria-label="执行环境 · 自动发现" style={{ ...panel, marginBottom: 12 }}>
+      <details><summary>管理实例与凭据</summary><section aria-label="执行环境 · 自动发现" style={{ ...panel, marginBottom: 12 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
           <h3 style={{ fontSize: 12.5, margin: 0, color: 'var(--text-secondary)' }}>执行环境 · 自动发现</h3>
           <span style={{ color: 'var(--text-muted)', fontSize: 11 }}>daemon 心跳 15s</span>
@@ -211,7 +211,7 @@ export default function Runtimes({ runtimeId }: { runtimeId?: number } = {}) {
               </span>
             </div>
             <p style={{ color: 'var(--text-secondary)', fontSize: 11.5, margin: '6px 0 0' }}>
-              手机端不连接本机 CLI · 可直接使用远端服务端共享运行时，或远程控制已上线桌面节点的暂停/恢复接单与会话状态。
+              手机端不连接本机 CLI，可使用共享运行时或管理在线桌面节点。
             </p>
           </section>
         ) : (
@@ -226,7 +226,7 @@ export default function Runtimes({ runtimeId }: { runtimeId?: number } = {}) {
             </span>
           </div>
           <p style={{ color: 'var(--text-muted)', fontSize: 11.5, margin: '0 0 10px' }}>
-            注册后在目标机器启动 daemon；该机器上报 DSh / Codex 后，Agent 可绑定它接收任务并回传运行日志与结果。令牌只在创建或轮换时显示一次。项目仓库隔离检出与 diff 审阅仍未接通。
+            在目标机器启动 daemon 并上报运行时后，即可绑定 Agent。令牌只在创建或轮换时显示一次。项目仓库隔离检出与 diff 审阅仍未接通。
           </p>
           <form onSubmit={(event) => { event.preventDefault(); void saveExecutor(); }} style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
             <label style={{ fontSize: 11.5 }}>执行器名称
@@ -398,7 +398,7 @@ export default function Runtimes({ runtimeId }: { runtimeId?: number } = {}) {
         </section>
 
 <section aria-label="运行时会话">
-        <p style={{ color: 'var(--text-muted)', fontSize: 12 }}>以下记录由历史埋点与 CLI 日志导入并分组，状态可能由日志阶段推断，不能用于判断实时进程存活。</p>
+        <p style={{ color: 'var(--text-muted)', fontSize: 12 }}>历史状态来自日志，不能反映进程是否仍在运行。</p>
         <div className="list-toolbar" role="search" aria-label="筛选运行时会话">
           <h3 style={{ fontSize: 12.5, margin: 0, color: 'var(--text-secondary)' }}>导入日志记录</h3>
           <label className="list-search"><input aria-label="搜索会话" value={sessionSearch} onChange={(event) => setSessionSearch(event.target.value)} placeholder="搜索会话、运行时或状态" /></label>

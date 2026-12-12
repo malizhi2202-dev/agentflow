@@ -66,7 +66,7 @@ class TaskStatusCatalogApiTests(AuthHarness, unittest.TestCase):
         self.assertEqual(second.json()["status"]["key"], "started_3")
         self.assertEqual(readable.json()["status"]["key"], "human_review")
 
-    def test_status_presentation_values_follow_mutica_contract(self):
+    def test_status_presentation_values_follow_contract(self):
         created = self.root.post("/api/task-statuses", headers=self.headers, json={
             "name": "审阅中", "category": "started", "color": "aabbcc",
             "icon": "three_quarters", "description": "x" * 256,

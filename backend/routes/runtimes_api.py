@@ -6,6 +6,7 @@
 import logging
 import os
 import shutil
+import threading
 
 from fastapi import APIRouter, Header, HTTPException, Request, Response, status
 
@@ -548,6 +549,11 @@ def executor_runtime_profiles(request: Request, response: Response,
         db.close()
 
 
+# A claim can hold a request transaction plus fresh authorization and
+# prompt snapshots. Bound discovery before checkout, not task execution.
+_claim_slots = threading.BoundedSemaphore(2)
+
+
 @router.post("/api/executor/claim")
 def executor_claim(request: Request, response: Response,
                    x_executor_id: str | None = Header(default=None, alias="X-Executor-ID"),
@@ -563,7 +569,7 @@ def executor_claim(request: Request, response: Response,
         version = signal.version()
         # Never hold a DB connection/transaction while waiting. Reauthenticate
         # each claim attempt so revocation during a long poll is respected.
-        with SessionLocal() as db:
+        with _claim_slots, SessionLocal() as db:
             executor = executor_service.authenticate(db, x_executor_id, x_executor_token)
             if executor is None:
                 raise HTTPException(status_code=401, detail="executor credential 无效或已撤销")

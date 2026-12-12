@@ -97,7 +97,7 @@ export const useAuth = create<AuthState>((set) => ({
       // 网络失败也要把界面退回登录页
     }
     notifyAuthenticationChanged();
-    window.location.reload();
+    window.location.replace('/login');
   } }));
 
 function clearAuthentication(): void {

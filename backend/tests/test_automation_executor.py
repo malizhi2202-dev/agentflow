@@ -873,7 +873,7 @@ class TestAutomationExecutor(AuthHarness, unittest.TestCase):
         self.assertEqual(len(rows), 1)
         self.assertEqual(rows[0].schedule_slot, "2026-11-16T12:00+00:00")
 
-    def test_schedule_catches_up_occurrence_within_mutica_24_hour_window(self):
+    def test_schedule_catches_up_occurrence_within_24_hour_window(self):
         from services.automation_executor import enqueue_due_schedules
 
         auto = svc.create(self.db, {"id": "alice", "role": "member"}, {
@@ -895,7 +895,7 @@ class TestAutomationExecutor(AuthHarness, unittest.TestCase):
         self.assertEqual(len(rows), 1)
         self.assertEqual(rows[0].schedule_slot, "2026-11-16T09:00+00:00")
 
-    def test_schedule_does_not_catch_up_occurrence_older_than_mutica_24_hour_window(self):
+    def test_schedule_does_not_catch_up_occurrence_older_than_24_hour_window(self):
         from services.automation_executor import enqueue_due_schedules
 
         auto = svc.create(self.db, {"id": "alice", "role": "member"}, {

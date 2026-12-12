@@ -1,3 +1,4 @@
+import { useAtMenu, type AtItem } from '../AtMenu';
 import { useEffect, useRef, useState } from 'react';
 import { AtSign, Send, X, Paperclip, File as FileIcon } from 'lucide-react';
 import type { GroupMessage, GroupMessageDraft, GroupUpload } from './types';
@@ -23,7 +24,7 @@ export default function GroupComposer({ options, reply, onCancelReply, onSend, o
   const [search, setSearch] = useState('');
   const [activeOption, setActiveOption] = useState(0);
   const [voicePending, setVoicePending] = useState(false);
-  const composing = useRef(false);
+
   const textarea = useRef<HTMLTextAreaElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   useEffect(() => { if (focusOnMount) textarea.current?.focus(); }, [focusOnMount]);
@@ -37,14 +38,26 @@ export default function GroupComposer({ options, reply, onCancelReply, onSend, o
     if (disabled || sending || (!retry && (failed || !canSend))) return;
     const ok = await onSend(retry ? undefined : { content, mentions, mention_all: mentionAll,
       reply_to_message_id: reply?.id || null, ...(attachmentIds.length ? { attachment_ids: attachmentIds } : {}) });
-    if (ok) { setContent(''); setMentions([]); setMentionAll(false); onCancelReply(); textarea.current?.focus(); }
+    if (ok) { at.reset(); setContent(''); setMentions([]); setMentionAll(false); onCancelReply(); textarea.current?.focus(); }
   };
+  const pick = (id: number) => {
+    setMentionAll(id === 0);
+    setMentions(ids => id === 0 ? [] : ids.includes(id) ? ids : [...ids, id]);
+    setPicker(false);
+    setSearch('');
+  };
+  const items: AtItem[] = [
+    { id: 0, kind: '所有人', name: '所有人', hint: '群内成员和已授权的 Agent' },
+    ...options.filter(option => option.available).map((option): AtItem => ({
+      id: option.id, kind: option.kind === 'agent' ? 'Agent' : '成员', name: option.name,
+      hint: option.kind === 'agent' ? '提及群内 Agent' : '提及群成员',
+    })),
+  ];
+  const at = useAtMenu(textarea, content, setContent, items, Infinity, false, '', item => pick(Number(item.id)));
   const choose = (index: number) => {
     const choice = choices[index];
     if (!choice?.available) return;
-    if (choice.id === 0) { setMentionAll(true); setMentions([]); }
-    else { setMentionAll(false); setMentions(ids => ids.includes(choice.id) ? ids : [...ids, choice.id]); }
-    setPicker(false); setSearch(''); textarea.current?.focus();
+    pick(choice.id); textarea.current?.focus();
   };
   return <form className="group-composer" onSubmit={event => { event.preventDefault(); void submit(); }}>
     {uploads.length > 0 && <ul className="group-upload-list" aria-label="待发送附件">
@@ -90,12 +103,13 @@ export default function GroupComposer({ options, reply, onCancelReply, onSend, o
     </div>}
     {onFiles && <GroupVoiceRecorder active={active} disabled={locked || uploads.length >= 10}
       onFile={file => onFiles([file])} onPendingChange={setVoicePending} />}
-    <textarea ref={textarea} aria-label="输入群消息" placeholder="发消息、@群成员，说说你想做什么…"
+    {active && !locked && !picker && at.menu}
+    <textarea ref={textarea} aria-label="输入群消息" placeholder="输入 @ 提及群成员或所有人…"
       value={content} maxLength={4000} disabled={locked}
-      onChange={event => setContent(event.target.value)}
-      onCompositionStart={() => { composing.current = true; }} onCompositionEnd={() => { composing.current = false; }}
+      {...at.props}
       onKeyDown={event => {
-        if (event.key === 'Enter' && !event.shiftKey && !composing.current && !event.nativeEvent.isComposing && event.keyCode !== 229) {
+        if (at.keyDown(event)) return;
+        if (event.key === 'Enter' && !event.shiftKey) {
           event.preventDefault(); void submit();
         }
       }} />

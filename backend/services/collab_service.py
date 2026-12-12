@@ -53,7 +53,7 @@ TRANSITIONS: dict[str, set[str]] = {
 # 失败类事件：任务交还给人后自愈归档
 FAILURE_EVENTS = ("task_failed", "run_failed")
 
-# Mutica task-thread human-wait markers. Keep these deliberately narrow: an
+# task-thread human-wait markers. Keep these deliberately narrow: an
 # ordinary failed turn or a generic "need context" message is not a parked wait.
 HUMAN_WAIT_MARKERS = ("⏳ 等待", "⛔ 需要人工审批")
 _HUMAN_WAIT_SCAN_CURSOR = 0
@@ -189,7 +189,7 @@ def create_item(db: Session, creator: str, title: str, description: str = "",
         priority_level = validate_priority_level(priority_level)
         priority = priority_score_for_level(priority_level) if priority is None else validate_priority_score(priority)
     elif priority is None:
-        # Match Mutica's new-task default while keeping the legacy numeric
+        # Match new-task default while keeping the legacy numeric
         # placeholder stable for clients that still read `priority`.
         priority, priority_level = 50, "none"
     else:
@@ -547,7 +547,7 @@ def should_attempt_auto_dispatch(event: str, *, previous_status: str | None = No
 
 
 def task_status_allows_dispatch(db: Session, workspace_id: int, status: str) -> bool:
-    """Mutica-compatible parking rule: only backlog and terminal states block new work."""
+    """parking rule: only backlog and terminal states block new work."""
     from services.task_status_catalog import effective_status
 
     effective = effective_status(db, workspace_id, status)
@@ -655,7 +655,7 @@ def resolve_auto_dispatch(db: Session, item: WorkItem, *, dispatch_key: str | No
 
 
 def queue_auto_dispatch(db: Session, item: WorkItem, actor: str, *, dispatch_key: str | None = None) -> WorkItemRun | None:
-    """Multica 式触发：已受理、离开 backlog 的 Agent/小队任务自动入队。"""
+    """自动触发：已受理、离开 backlog 的 Agent/小队任务自动入队。"""
     from services.workspaces import lock_workspace_for_admission
     try:
         with db.no_autoflush:
@@ -749,7 +749,7 @@ def comment_source_context_prompt(db: Session, item: WorkItem) -> str:
         "snapshot": snapshot,
         "attachment_copies": attachment_copies,
     }, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
-    # Keep source material within the Mutica quick-create input budget. Never
+    # Keep source material within the quick-create input budget. Never
     # silently truncate a captured thread: the Agent must see the full snapshot
     # or the run must fail with an explicit error.
     if len(payload.encode("utf-8")) > 64 * 1024:
@@ -2152,7 +2152,7 @@ def sweep_unanswered_human_requests(db: Session, *, now=None,
 def sweep_environment_default_rulings(db: Session, *, now=None,
                                      grace: datetime.timedelta = datetime.timedelta(minutes=10),
                                      limit: int = 100) -> int:
-    """After repeated non-redline environment parks, record Mutica's default and resume.
+    """After repeated non-redline environment parks, record default and resume.
 
     This creates one durable system decision per task and a normal comment-backed
     follow-up run for the same Agent. The original run remains immutable; the
@@ -2599,7 +2599,7 @@ def inbox_count(db: Session, user_id: str, workspace_id: int | None = None,
     )
     latest = _latest_inbox_events(raw_active)
     return {
-        # Mutica's /count endpoint counts unread event rows; its issue list is
+        # /count endpoint counts unread event rows; its issue list is
         # separately deduplicated to the newest event in each task group.
         "unread": raw_active.filter(InboxItem.read_at.is_(None)).count(),
         "action_required": latest.filter(

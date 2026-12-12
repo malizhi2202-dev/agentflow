@@ -294,7 +294,7 @@ function WriteForm({ onDone }: { onDone: () => void }) {
 
 /* ───────────────── 记忆 Tab ───────────────── */
 
-function MemoryTab({ aclKind, aclEntityId, layer, setLayer }: { aclKind: AclSubjectKind; aclEntityId: string; layer: string; setLayer: (layer: string) => void }) {
+function MemoryTab({ refresh, aclKind, aclEntityId, layer, setLayer }: { refresh: number; aclKind: AclSubjectKind; aclEntityId: string; layer: string; setLayer: (layer: string) => void }) {
   const { memories, memoriesTotal, memoriesLoading, memoriesError, fetchMemories,
     reviews, reviewsMemoryId, reviewsError, fetchReviews,
     quarantine, candidates, fetchDecay, setMemoryVisibility } = useRsi();
@@ -336,9 +336,12 @@ function MemoryTab({ aclKind, aclEntityId, layer, setLayer }: { aclKind: AclSubj
 
   useEffect(() => {
     if (layer === 'L0') return;
-    fetchMemories({ layer: layer || undefined, status: status || undefined,
-                    domain: domainF || undefined, life_status: lifeF || undefined, limit: 20, offset: (memoryPage - 1) * 20, project_id: projectId, agent_id: agentId });
-  }, [layer, status, domainF, lifeF, memoryPage, projectId, agentId, fetchMemories]);
+    void fetchMemories({
+      layer: layer || undefined, status: status || undefined,
+      domain: domainF || undefined, life_status: lifeF || undefined,
+      limit: 20, offset: (memoryPage - 1) * 20, project_id: projectId, agent_id: agentId,
+    });
+  }, [layer, status, domainF, lifeF, memoryPage, projectId, agentId, fetchMemories, refresh]);
   useEffect(() => { fetchDecay(days); }, [days, fetchDecay]);
 
   useEffect(() => {
@@ -385,7 +388,8 @@ function MemoryTab({ aclKind, aclEntityId, layer, setLayer }: { aclKind: AclSubj
       {memoriesError && <div role="alert" style={{ color: 'var(--danger)', fontSize: 12 }}>{memoriesError}</div>}
 
       {/* Master-Detail Split: 左记忆列表 | 右评审账 + 检疫 + 衰减候选 */}
-      {layer === 'L0' ? <MemoryL0Sources projectId={projectId} agentId={agentId} /> : <div className="approved-memory-list-detail">
+      {layer !== 'L0' && memoriesLoading && <div role="status"><span className="af-busy-label">{memories.length ? '刷新中…' : '记忆加载中…'}</span></div>}
+      {layer === 'L0' ? <MemoryL0Sources refresh={refresh} projectId={projectId} agentId={agentId} /> : <div className="approved-memory-list-detail">
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           {!memoriesLoading && memories.length === 0 && !memoriesError && (
             <div className="card card-pad muted" style={{ fontSize: 12.5 }}>
@@ -891,7 +895,8 @@ export default function Memory() {
   const [aclEntityId, setAclEntityId] = useState<string>('admin');
   const memoriesCount = useRsi((s) => s.memoriesTotal ?? s.memories.length);
   const proposalsCount = useRsi((s) => s.proposals.length);
-  const fetchMemories = useRsi((s) => s.fetchMemories);
+  const [refresh, setRefresh] = useState(0);
+  const reading = useRsi(s => s.memoriesLoading);
   const fetchProposals = useRsi((s) => s.fetchProposals);
 
   useEffect(() => {
@@ -927,11 +932,11 @@ export default function Memory() {
             </button>
           ))}
         </div>
-        <button className="btn btn-sm" onClick={() => { fetchMemories(); fetchProposals(); }}>
-          <RefreshCw size={13} /> 刷新
+        <button className="btn btn-sm" disabled={reading && tab === 'memories'} onClick={() => { if (tab === 'memories') setRefresh(n => n + 1); else void fetchProposals(); }}>
+          {reading && tab === 'memories' ? '刷新中…' : <><RefreshCw size={13} /> 刷新</>}
         </button>
       </div>
-      {tab === 'memories' ? <MemoryTab aclKind={aclKind} aclEntityId={aclEntityId} layer={selectedLayer} setLayer={setSelectedLayer} /> : <ProposalTab />}
+      {tab === 'memories' ? <MemoryTab refresh={refresh} aclKind={aclKind} aclEntityId={aclEntityId} layer={selectedLayer} setLayer={setSelectedLayer} /> : <ProposalTab />}
     </div>
   );
 }

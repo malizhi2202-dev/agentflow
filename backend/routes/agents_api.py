@@ -244,7 +244,7 @@ def api_create_agent(payload: dict, request: Request = None, db: Session = Depen
                   visibility="private",
                   # T-05：人设三件落库（此前只收不存）
                   system_prompt=payload.get("system_prompt"), role_def=payload.get("role_def"), sop=payload.get("sop"),
-                  # v23（multica 迁移）：展示与配置块
+                  # v23（迁移）：展示与配置块
                   avatar_url=payload.get("avatar_url"),
                   custom_env=payload.get("custom_env"),
                   custom_args=payload.get("custom_args"),
@@ -312,7 +312,7 @@ def api_update_agent(agent_id: int, payload: dict, request: Request = None, db: 
     for f in ("name", "description", "model_name", "model_config_json",
               "system_prompt", "role_def", "sop",
               "workflow_id", "token_soft_limit", "token_hard_limit", "domain_id",
-              # v23（multica 迁移）：展示与配置块也可编辑
+              # v23（迁移）：展示与配置块也可编辑
               "avatar_url", "custom_env", "custom_args", "mcp_config",
               "thinking_level", "service_tier", "composio_toolkit_allowlist"):
         if f in payload:
@@ -646,7 +646,7 @@ def api_delete_scheduled_task(agent_id: int, task_id: int, request: Request = No
     return {"ok": True}
 
 
-# ── Agent ↔ 工具/技能 绑定（v23 · multica agent_skill 迁移的落点）──────────
+# ── Agent ↔ 工具/技能 绑定（v23 · agent_skill 迁移的落点）──────────
 
 @router.get("/{agent_id}/tools")
 def api_list_agent_tools(agent_id: int, request: Request = None, db: Session = Depends(get_db)):

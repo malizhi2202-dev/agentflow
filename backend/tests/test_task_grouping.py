@@ -16,6 +16,18 @@ class TaskGroupingTests(AuthHarness, unittest.TestCase):
         super().setUp()
         self.alice = self.client("alice")
 
+    def test_board_pages_keep_per_status_order_totals_and_visibility(self):
+        for creator, stage, title in [('alice', 'todo', 'B'), ('alice', 'todo', 'A'),
+                                      ('alice', 'done', 'C'), ('bob', 'todo', 'hidden')]:
+            create_item(self.db, creator=creator, title=title).status = stage
+        self.db.commit()
+        params = {'board_pages': '{"todo":1}', 'limit': 1, 'sort': 'title', 'direction': 'asc'}
+        response = self.alice.get('/api/tasks', params=params)
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json()['status_totals'], {'todo': 2, 'done': 1})
+        self.assertEqual(sorted(t['title'] for t in response.json()['tasks']), ['B', 'C'])
+        self.assertEqual(self.alice.get('/api/tasks', params={'board_pages': '{"todo":-1}'}).status_code, 422)
+
     def test_status_group_catalog_and_group_rows_are_scoped_and_count_complete_membership(self):
         todo = create_item(self.db, creator="alice", title="visible todo")
         todo.status = "todo"

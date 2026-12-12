@@ -13,7 +13,7 @@ interface Agent { id: number; name: string }
 interface Channel { id: number; channel_type: string; status?: string; enabled?: boolean; webhook_uuid?: string }
 
 const CHANNEL_LABEL: Record<string, string> = {
-  feishu: '飞书', dingtalk: '钉钉', wecom: '企业微信', slack: 'Slack', telegram: 'Telegram', webhook: 'Webhook',
+  wechat: '微信', feishu: '飞书', dingtalk: '钉钉', wecom: '企业微信', slack: 'Slack', telegram: 'Telegram', webhook: 'Webhook',
 };
 
 export default function Integration() {

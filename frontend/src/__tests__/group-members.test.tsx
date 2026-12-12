@@ -76,6 +76,30 @@ describe('群成员操作', () => {
     expect(screen.getByText('2 · 授权群内 Agent 的固定模型')).toBeInTheDocument();
   });
 
+  it('新群直接添加自己的待命 Agent，保存后更新列表', async () => {
+    const agentMember=members[2];
+    members=members.slice(0,1);
+    const original=fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation(async(url:string,init:RequestInit={})=>{
+      if(url.endsWith('/members')&&init.method==='POST'){
+        members=[...members,agentMember];
+        grants=[{agent_id:9,status:'authorized'}];
+        return json(agentMember);
+      }
+      return original(url,init);
+    });
+    render(<GroupMembers initialAgentInvite group={group} userId="alice" agents={[{...agents[0],status:'standby'},agents[1]]}
+      onLeave={onLeave} onChanged={onChanged} onBack={vi.fn()}/>);
+    const search=await screen.findByLabelText('搜索可添加的 Agent');
+    expect(screen.queryByRole('button',{name:'添加 他人的 Agent 入群'})).toBeNull();
+    fireEvent.change(search,{target:{value:'研究'}});
+    fireEvent.click(screen.getByRole('button',{name:'添加 研究 Agent 入群'}));
+    await screen.findByText('研究 Agent 已加入群聊');
+    expect(screen.queryByRole('button',{name:'添加 研究 Agent 入群'})).toBeNull();
+    expect(fetchMock).toHaveBeenCalledWith('/api/chat/groups/41/members',expect.objectContaining({
+      method:'POST',body:JSON.stringify({member_kind:'agent',agent_id:9})}));
+  });
+
   it('邀请人和 Agent 使用各自真实身份字段', async () => {
     renderMembers();
     const peopleSelect = await screen.findByRole('combobox', { name: '工作区成员' });

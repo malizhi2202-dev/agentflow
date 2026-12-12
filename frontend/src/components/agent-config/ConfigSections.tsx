@@ -2,7 +2,7 @@
  * 6 · 环境变量 / 7 · CLI 自定义参数 / 8 · MCP 服务绑定
  *
  * 三块都属于「运行时配置块」，后端落点是 `custom_env` / `custom_args` / `mcp_config` 三列
- * （v23 multica 迁移已建列，PUT 也收录），本页同时写进 `model_config_json.env_vars|cli_args|mcp_servers`
+ * （v23 迁移已建列，PUT 也收录），本页同时写进 `model_config_json.env_vars|cli_args|mcp_servers`
  * —— 一次 PUT 两个落点，原因见 `.specs/ui-parity/P3-agent-config.md`「双写口径」。
  *
  * 与原型的一处**如实差异**：原型让 env 走专用端点（`PUT /api/agents/{id}/env`，带 rev 乐观锁、

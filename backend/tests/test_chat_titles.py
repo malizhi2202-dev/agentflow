@@ -41,7 +41,7 @@ class ChatTitleTests(AuthHarness, unittest.TestCase):
         self.assertNotEqual(conversation["title"], "新对话")
         self.assertIn("季度项目复盘", conversation["title"])
 
-    def test_title_uses_mutica_first_line_markdown_and_length_rules(self):
+    def test_title_uses_first_line_markdown_and_length_rules(self):
         alice = self.client("alice")
         sent = alice.post(f"/api/agents/{self.agent.id}/chat", json={
             "content": "\n##  修复 **登录** [问题](https://example.test)\n第二行不进入标题",

@@ -1,3 +1,4 @@
+import ReadableContent from './ui/ReadableContent';
 import { CheckCircle2, ChevronRight, CircleHelp, Clock3, XCircle } from 'lucide-react';
 import '../styles/execution-tools.css';
 
@@ -21,6 +22,14 @@ const states = {
 };
 const format = (value: unknown) => typeof value === 'string' ? value : JSON.stringify(value ?? null, null, 2);
 
+function ToolValue({ value, errorShown = false }: { value: unknown; errorShown?: boolean }) {
+  const text = format(value);
+  if (errorShown && value && typeof value === 'object' && Object.keys(value).length === 1) {
+    return <div className="af-fields"><details><summary>查看原始数据</summary><pre>{text}</pre></details></div>;
+  }
+  return <ReadableContent content={text}><pre>{text}</pre></ReadableContent>;
+}
+
 export default function ExecutionToolCalls({ calls }: { calls?: ExecutionToolCall[] }) {
   if (!calls?.length) return null;
   return <ol className="execution-tool-list" aria-label="工具调用">
@@ -38,8 +47,8 @@ export default function ExecutionToolCalls({ calls }: { calls?: ExecutionToolCal
           </summary>
           <div className="execution-tool-data">
             {call.id && <span className="execution-tool-id">调用标识 · {call.id}</span>}
-            <div><h4>输入参数</h4><pre>{format(call.arguments)}</pre></div>
-            <div><h4>返回结果</h4><pre>{format(call.result)}</pre></div>
+            <div><h4>输入参数</h4><ToolValue value={call.arguments} /></div>
+            <div><h4>返回结果</h4><ToolValue value={call.result} errorShown={typeof error === 'string'} /></div>
           </div>
         </details>
         {typeof error === 'string' && <p className="execution-tool-error">{error}</p>}

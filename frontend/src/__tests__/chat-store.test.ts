@@ -127,7 +127,7 @@ describe('chat store', () => {
       { id: 38, role: 'agent', content: '项目已创建', status: 'done', created_at: '' },
     ] });
     useChat.getState().pollMessages();
-    expect(mockFetch).toHaveBeenCalledWith('/api/chat/14/messages?limit=100&since_id=37');
+    expect(mockFetch).toHaveBeenCalledWith('/api/chat/14/messages?limit=100&since_id=37', { signal: expect.any(AbortSignal) });
     await vi.waitFor(() => expect(useChat.getState().messages[1].status).toBe('done'));
     expect(useChat.getState().messages[1].content).toBe('项目已创建');
     expect(useChat.getState().messages).toHaveLength(2);

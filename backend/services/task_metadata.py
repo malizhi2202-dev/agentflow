@@ -96,7 +96,7 @@ def parse_property_filters(raw: object) -> dict[int, list[object]]:
 
 def validate_property_filter_values(definition: TaskPropertyDefinition,
                                     values: list[object]) -> list[object]:
-    """Validate operator/type compatibility; equality keeps Mutica's string form."""
+    """Validate operator/type compatibility; equality keeps string form."""
     validated: list[object] = []
     for raw in values:
         if isinstance(raw, str):

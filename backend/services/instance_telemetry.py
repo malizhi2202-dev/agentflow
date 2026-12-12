@@ -11,7 +11,6 @@ import threading
 import uuid
 from datetime import date, datetime, time, timedelta, timezone
 
-import httpx
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
@@ -22,7 +21,6 @@ from models.runtime_registry import RuntimeRegistry
 from models.workspace import Workspace, WorkspaceMember
 from time_utils import utcnow
 
-ENDPOINT = "https://telemetry.multica.ai/v1/telemetry/events"
 MAX_BODY_BYTES = 16 * 1024
 MAX_TASK_COUNT = 1_000_000
 LEASE_NAME = "instance-telemetry-daily"
@@ -35,7 +33,7 @@ _VERSION = re.compile(r"^v?(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})\.(0|[1-9][0-
 
 
 def telemetry_enabled(do_not_track: str | None = None) -> bool:
-    """Match Mutica: only trimmed `1` or case-insensitive `true` opts out."""
+    """Only trimmed `1` or case-insensitive `true` opts out."""
     raw = os.environ.get("DO_NOT_TRACK", "") if do_not_track is None else do_not_track
     value = raw.strip()
     return value != "1" and value.casefold() != "true"
@@ -44,14 +42,11 @@ def telemetry_enabled(do_not_track: str | None = None) -> bool:
 def build_worker(do_not_track: str | None = None, *, factories: dict | None = None,
                  server_version: str | None = None):
     """Disabled mode returns before constructing a DB collector or HTTP sender."""
-    if not telemetry_enabled(do_not_track):
+    if not telemetry_enabled(do_not_track) or not factories or factories.get("sender") is None:
         return None
-    if factories is None:
-        from database import SessionLocal
-        factories = {"session_factory": SessionLocal}
     return InstanceTelemetryWorker(
         session_factory=factories["session_factory"],
-        sender=factories.get("sender") or FixedEndpointSender(),
+        sender=factories["sender"],
         lease_owner=factories.get("lease_owner") or uuid.uuid4().hex,
         server_version=server_version or os.environ.get("AGENTFLOW_VERSION", "unknown"),
         lease=factories.get("lease"),
@@ -152,23 +147,6 @@ def retry_backoff(instance_id: str, day: date, attempt: int) -> timedelta:
     seed = f"{instance_id}:{day.isoformat()}:{attempt}".encode()
     jitter = int.from_bytes(hashlib.sha256(seed).digest()[:8], "big") % max(1, base // 4)
     return timedelta(seconds=min(base + jitter, MAX_RETRY_SECONDS))
-
-
-class FixedEndpointSender:
-    """HTTP sender with a compiled-in first-party destination and no redirects."""
-    def __init__(self):
-        self.client = httpx.Client(timeout=5.0, follow_redirects=False)
-
-    def send(self, body: bytes) -> int | None:
-        try:
-            with self.client.stream("POST", ENDPOINT, content=body,
-                                    headers={"Content-Type": "application/json"}) as response:
-                return response.status_code
-        except httpx.HTTPError:
-            return None
-
-    def close(self) -> None:
-        self.client.close()
 
 
 class InstanceTelemetryWorker:

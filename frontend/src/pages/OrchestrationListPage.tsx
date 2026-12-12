@@ -84,7 +84,7 @@ export default function OrchestrationListPage() {
     <div className="page" style={{ gap: 12, height: '100%', overflow: 'auto' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
         <span className="muted" style={{ fontSize: 12.5 }}>
-          点击任意场景进入 YAML ↔ DAG 可视化编排画布与连线策略编辑器
+          选择场景，编辑流程图或 YAML。
         </span>
         <a
           href="/orchestration/new"

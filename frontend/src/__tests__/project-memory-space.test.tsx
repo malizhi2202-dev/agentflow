@@ -39,7 +39,7 @@ describe('ProjectMemorySpace', () => {
     expect(await screen.findByText('部署准入')).toBeInTheDocument();
     expect(screen.getByText('第 1 / 2 页')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '下一页' }));
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/projects/8/memory-space/entries?limit=20&offset=20'));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/projects/8/memory-space/entries?limit=20&offset=20', { signal: expect.any(AbortSignal) }));
 
     fireEvent.click(screen.getByRole('button', { name: '添加资料' }));
     fireEvent.change(screen.getByLabelText('资料标题'), { target: { value: '回滚流程' } });

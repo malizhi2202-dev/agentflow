@@ -9,16 +9,21 @@ export default function MemoryAutomaticOverview({ selectedLayer, onLayerChange }
   const [error, setError] = useState('');
   const requestSequence = useRef(0);
   useEffect(() => { const controller = new AbortController();
-    const refresh = () => { const sequence = ++requestSequence.current; return fetch('/api/rsi/automatic-status', { signal: controller.signal }).then(async response => {
+    let busy = false;
+    const refresh = () => {
+      if (busy || document.hidden) return;
+      busy = true;
+      const sequence = ++requestSequence.current; return fetch('/api/rsi/automatic-status', { signal: controller.signal }).then(async response => {
       if (!response.ok) throw new Error('自动处理状态读取失败');
       const data = await response.json(); if (sequence !== requestSequence.current || controller.signal.aborted) return; setStatus(data); setError('');
-    }).catch(error => { if (!controller.signal.aborted && sequence === requestSequence.current) setError(error.message); }); };
-    void refresh();
+    }).catch(error => { if (!controller.signal.aborted && sequence === requestSequence.current) setError(error.message); }).finally(() => { busy = false; }); };
+    queueMicrotask(() => { if (!controller.signal.aborted) void refresh(); });
+    document.addEventListener('visibilitychange', refresh);
     const timer = setInterval(refresh, 30000);
-    return () => { clearInterval(timer); controller.abort(); };
+    return () => { document.removeEventListener('visibilitychange', refresh); clearInterval(timer); controller.abort(); };
   }, []);
   const statusAnchor = typeof document === 'undefined' ? null : document.querySelector('.approved-design-shell .app-top');
-  const statusHeader = <div className={statusAnchor ? 'approved-memory-top-status' : 'section-header'}><strong>自动沉淀</strong><span role="status">{error || (status ? status.running ? '自动处理运行中' : `已暂停：${status.paused_reasons.map(readable).join('、')}` : '正在读取处理状态…')}</span>{status && status.interval_seconds > 0 && <span className="muted">轮询间隔 {status.interval_seconds} 秒</span>}</div>;
+  const statusHeader = <div className={statusAnchor ? 'approved-memory-top-status' : 'section-header'}><strong>自动沉淀</strong><span role="status">{error || (status ? status.running ? '自动处理运行中' : `已暂停：${status.paused_reasons.map(readable).join('、')}` : <span className="af-busy-label">状态加载中…</span>)}</span>{status && status.interval_seconds > 0 && <span className="muted">轮询间隔 {status.interval_seconds} 秒</span>}</div>;
   return <section className="approved-memory-auto-overview" aria-label="记忆自动处理" style={{ display: 'grid', gap: 12 }}>
     {statusAnchor ? createPortal(statusHeader, statusAnchor) : statusHeader}
     <div className="approved-memory-stages" role="tablist" aria-label="记忆层级">

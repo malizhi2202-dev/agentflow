@@ -17,6 +17,18 @@ describe('ChannelConfig', () => {
     mockFetch.mockResolvedValue({ json: async () => [] });
   });
 
+  it('renders the WeChat QR locally without a manual credential form', async () => {
+    await renderChannelConfig();
+    mockFetch.mockResolvedValueOnce({ ok: true, json: async () => ({
+      qr_url: 'https://example.invalid/qr', device_code: 'local', expires_in: 300,
+    }) });
+    fireEvent.click(screen.getByRole('button', { name: /扫码接入微信/ }));
+    expect(await screen.findByTitle('扫码接入微信')).toBeInTheDocument();
+    expect(mockFetch).toHaveBeenCalledWith('/api/channels/wechat/oauth/start',
+      expect.objectContaining({ body: JSON.stringify({ agent_id: 1 }) }));
+    expect(screen.queryByText(/手动填写/)).toBeNull();
+  });
+
   // FT-17: 渲染标题
   it('renders channel config title', async () => {
     await renderChannelConfig();

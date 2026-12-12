@@ -14,6 +14,14 @@
 .group-avatar.agent { color: var(--color-success); background: var(--green-bg); }
 .group-member-identity { display: flex; flex-direction: column; gap: var(--s1); flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .group-invite, .group-confirm { margin-top: var(--s4); padding: var(--s3); background: var(--bg-main); border: 1px solid var(--border); border-radius: var(--r-md); }
+.af-agent-invites{background:#e3f3eb;border:1px solid #badace;padding:12px;border-radius:14px;margin-block:12px}
+.af-agent-invites .group-section-heading{margin:0;flex-wrap:wrap}
+.af-agent-invites .input{width:100%;margin-block:6px}
+.af-invite-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:6px;max-height:35vh;overflow-y:auto}
+.af-invite-grid .btn{min-width:0;display:flex;align-items:center;gap:6px;background:#f5fff9;color:#124537;padding:9px;height:auto}
+.af-invite-grid .btn:hover{background:#c6ebdc}
+.af-invite-grid span{flex:1;min-width:0;text-align:left;white-space:normal;overflow-wrap:anywhere}
+.af-invite-grid b{flex:none;font-size:12px;color:#087353}
 .group-invite h3 { display: flex; align-items: center; gap: var(--s2); }
 .group-form-row { align-items: end; }
 .group-form-row label { display: flex; flex-direction: column; gap: var(--s1); min-width: 0; }
@@ -148,3 +156,8 @@ nav.group-list { margin: 4px var(--s2); background: transparent; border-radius: 
 .group-work-cancel { margin-top: 10px; padding: var(--s3); border: 1px solid var(--border); border-radius: var(--r-md); background: var(--bg-main); }
 .group-work-cancel p { margin: 0 0 8px; }
 .group-work-card { overflow-wrap: anywhere; }
+
+.conversation-pane .direct-chat-title { min-width: 0; max-width: min(40vw, 320px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (min-width: 701px) {
+  .conversation-pane button.direct-chat-back { display: none; }
+}

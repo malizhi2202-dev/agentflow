@@ -77,7 +77,7 @@ export default function SecurityPage() {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       <div className="muted" style={{ fontSize: 12.5 }}>
-        全局默认安全配置。每个新创建的实体自动填充默认值，可在实体编辑页单独调整；实际限制取最严值。
+        新建时沿用全局默认值。单独调整后，按更严格的限制执行。
       </div>
 
       {/* 原型 2×2 卡片网格（对齐 renderSecurityPage） */}
@@ -86,7 +86,7 @@ export default function SecurityPage() {
         <div className="card card-pad" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           <div className="section-title">任务编号前缀（全局部署级）</div>
           <div className="muted" style={{ fontSize: 12 }}>
-            任务显示为「前缀-编号」。修改后立即同步全站任务显示（如改为 TASK-104），数字编号不变。
+            修改会立即更新全站任务前缀，数字编号不变。
           </div>
           <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end' }}>
             <div className="field" style={{ flex: 1 }}>
@@ -104,6 +104,7 @@ export default function SecurityPage() {
             <button
               type="button"
               className="btn btn-primary"
+              aria-label="保存任务编号前缀"
               onClick={() => void saveTaskPrefix()}
               disabled={!canEditTaskPrefix || taskPrefixSaving || !taskPrefix}
             >

@@ -1,0 +1,19 @@
+.personal-channels {
+  display:grid; gap:10px; min-width:0; margin:10px 0; padding:14px;
+  border:1px solid var(--border); border-radius:14px;
+  background:linear-gradient(125deg,rgba(27,175,131,.09),transparent 74%),var(--bg-card);
+  font-size:13px; overflow-wrap:anywhere;
+}
+.personal-channels > header, .personal-channels .pc-row, .personal-channels .pc-actions, .personal-channels .pc-box form {
+  display:flex; align-items:center; flex-wrap:wrap; gap:7px;
+}
+.personal-channels > header button,.personal-channels .pc-row .pc-actions {margin-left:auto}
+.personal-channels small {color:var(--text-secondary);font-size:12px;line-height:1.55}
+.personal-channels .pc-row {border-top:1px solid var(--border);padding-top:9px}
+.personal-channels .pc-live, .personal-channels .pc-row > svg {color:var(--color-primary)}
+.personal-channels .pc-box {display:grid;gap:9px;background:rgba(16,143,112,.06);border-radius:10px;padding:12px;min-width:0}
+.personal-channels .input {flex:1; min-width:0; max-width:100%}
+.personal-channels code,.personal-channels .pc-answer {white-space:pre-wrap;user-select:text;line-height:1.75}
+.personal-channels .pc-answer {max-height:280px;overflow:auto}
+.personal-channels .pc-loader {animation:pc-spin 1s linear infinite}
+@keyframes pc-spin {to {transform:rotate(360deg)}}

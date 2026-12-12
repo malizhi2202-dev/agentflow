@@ -1,5 +1,5 @@
 /**
- * TS：多文件技能包（v23 · multica 迁移）——技能详情能看/能改附带文件，工具库卡片显示文件数。
+ * TS：多文件技能包（v23 · 迁移）——技能详情能看/能改附带文件，工具库卡片显示文件数。
  *
  * 契约：列表 `GET /api/tools` 只给 `files_count`；详情 `GET /api/tools/{id}` 给 `files_json` 全文；
  * `PUT /api/tools/{id}` 接受 `content_md` + `files_json`（整体替换）。

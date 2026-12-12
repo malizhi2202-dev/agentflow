@@ -96,6 +96,9 @@ def claim_channel_delivery(db, delivery_id: int, owner_token: str, now=None) -> 
 
 
 def _adapter(channel_type: str):
+    if channel_type == "wechat":
+        from services.adapters.wechat import WeChatAdapter
+        return WeChatAdapter()
     if channel_type in ("feishu", "lark"):
         from services.adapters.feishu import FeishuAdapter
         return FeishuAdapter()

@@ -34,11 +34,10 @@ export default function RuntimeExplorer({ rows, runtimeId, onSkills, onUsage }: 
   const instanceButton = (row: RuntimeRegistryRow) => <button key={row.id} className="runtime-instance" aria-pressed={active?.id === row.id} onClick={() => { setSelected(row.id); setMessage(''); }}>
     <div className="runtime-instance-title"><strong>{row.custom_name || row.machine_name || row.machine_id}</strong><ChevronRight size={15}/></div>
     <span>{row.host_kind === 'server_shared' ? '共享路由' : '本机执行器'} · {row.protocol_family}</span>
-    <small className={`runtime-availability ${row.availability === 'online' ? 'is-online' : ''}`}><i/>{row.availability === 'unknown' ? '未探测' : stateLabel(row.availability)}<span>活动会话未上报</span></small>
+    <small className={`runtime-availability ${row.availability === 'online' ? 'is-online' : ''}`}><i/>{row.availability === 'unknown' ? '未探测' : stateLabel(row.availability)}<span>会话未知</span></small>
   </button>;
   return <div className="runtime-explorer">
-    <section className="runtime-metrics" aria-label="接入概览"><div><Layers/><strong>{types.length} 种运行时</strong><span>已上报 CLI 类型</span></div><div><Monitor/><strong>{rows.length} 个接入实例</strong><span>当前可见注册环境</span></div><div><MessageSquare/><strong>平台活动会话：未知</strong><span>注册与历史日志不能推断实时活动</span></div></section>
-    <p className="runtime-explanation">运行时类型 → 接入实例 → 详情。接入可用不等于进程正在执行；未上报的状态显示为未知。</p>
+    <section className="runtime-metrics" aria-label="接入概览"><div><Layers/><strong>{types.length} 种运行时</strong><span>工具类型</span></div><div><Monitor/><strong>{rows.length} 个接入实例</strong><span>已注册环境</span></div><div><MessageSquare/><strong>{rows.filter(row => row.availability === 'online').length} 个在线</strong><span>接入可用 · 执行状态单独上报</span></div></section>
     <section aria-label="运行时实例浏览" className="runtime-columns">
       <nav aria-label="运行时类型"><h3>运行时类型（{types.length}）</h3>
         {types.map(value => <button key={value} aria-pressed={effectiveType === value} onClick={() => { setType(value); setSelected(undefined); }}><span className={`runtime-provider-icon provider-${value.toLowerCase().replace(/ /g, '-')}`}><ProviderIcon name={value}/></span>{value || '全部类型'}<small>{rows.filter(row => !value || runtimeType(row.cli) === value).length} 个实例</small></button>)}

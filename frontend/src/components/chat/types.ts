@@ -159,6 +159,8 @@ export interface GroupMessageDraft {
 
 /** 会话列表/切换器需要的 Agent 最小字段（`GET /api/agents` 的 to_dict 子集）。 */
 export interface AgentLite {
+  owner_id?: string;
+  visibility?: string;
   id: number;
   workspace_id?: number | null;
   name: string;

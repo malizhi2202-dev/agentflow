@@ -98,10 +98,10 @@ function RuleVersionSection({ versions, current, readError }:
       </div>
       {readError ? (
         <p className="page-note" style={{ color: 'var(--orange)' }}>
-          规则版本读取失败（{readError}）——不影响其余节；版本账可用性以接口为准。
+          版本读取失败（{readError}），其他功能仍可使用。
         </p>
       ) : list.length === 0 ? (
-        <p className="page-note">账上暂无版本行（版本账随创建/改动记入；旧库历史行可能缺账，界面不编版本）。</p>
+        <p className="page-note">暂无版本记录，修改后将自动记录。</p>
       ) : (
         <>
           <table className="tbl compact" aria-label="规则版本清单">
@@ -134,7 +134,7 @@ function RuleVersionSection({ versions, current, readError }:
             <span className="chip">仅查看差异</span>
           </div>
           {from === to ? (
-            <p className="page-note" style={{ marginTop: 4 }}>选的是同一版，无差异。</p>
+            <p className="page-note" style={{ marginTop: 4 }}>请选择不同版本进行对比。</p>
           ) : diffs.length === 0 ? (
             <p className="page-note" style={{ marginTop: 4 }}>v{from} → v{to} 规格逐键一致（只有理由/创建人不同）。</p>
           ) : (
@@ -436,7 +436,7 @@ export default function Automations({ onOpenTask, focusId, onFocusHandled }: Aut
           </button>
         </div>
 
-        <p className="page-note">查看规则和运行状态；归档后停止后续触发，历史记录仍可查看。</p>
+        <p className="page-note">归档会停止触发并保留运行记录。</p>
 
         <div className="list-toolbar" role="search" aria-label="筛选自动化规则">
           <label className="list-search">
@@ -526,7 +526,7 @@ export default function Automations({ onOpenTask, focusId, onFocusHandled }: Aut
       {showCreate && (
         <section className="panel" aria-label="新建自动化">
           <div className="toolbar">
-            <span className="section-title">新建自动化 —— Runbook ＋ 负责人 ＋ N 个触发器，各存各的账</span>
+            <span className="section-title">新建自动化规则</span>
             <span className="grow" />
             <button className="btn btn-ghost btn-sm" onClick={() => setShowCreate(false)}>取消</button>
           </div>
@@ -586,16 +586,16 @@ export default function Automations({ onOpenTask, focusId, onFocusHandled }: Aut
           {/* ② 三段构成 */}
           <section className="panel" aria-label="三段构成（②）">
             <div className="toolbar">
-              <span className="section-title">② 三段构成 —— Runbook ⟂ 负责人 ⟂ 触发器（三个独立段，互不覆盖）</span>
+              <span className="section-title">规则配置</span>
               <span className="chip mono">{detail.name} · v{detail.spec_version}</span>
               <span className="chip">exec_mode {detail.exec_mode}</span>
               <span className="grow" />
-              <span style={MUTED}>每段各自「保存这一段」，不会顺手把别段一起写回</span>
+              <span style={MUTED}>各部分独立保存</span>
             </div>
 
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 10 }}>
               <div>
-                <span className="section-title">Runbook（四段 · 每次运行读当前值）</span>
+                <span className="section-title">执行手册 · Runbook</span>
                 {(['goal', 'background', 'constraints', 'steps'] as const).map((k) => (
                   <label key={k} style={{ display: 'block', marginTop: 4 }}>
                     <span style={MUTED}>{RUNBOOK_LABEL[k]}</span>
@@ -611,7 +611,7 @@ export default function Automations({ onOpenTask, focusId, onFocusHandled }: Aut
               </div>
 
               <div>
-                <span className="section-title">负责人（二轨 · 单选 · 不可混指）</span>
+                <span className="section-title">负责人</span>
                 <div className="toolbar" style={{ marginTop: 4, flexWrap: 'wrap' }}>
                   <select style={INPUT} aria-label="负责人轨（编辑）" value={ownerDraft.owner_track}
                           onChange={(e) => setOwnerDraft({ ...ownerDraft, owner_track: e.target.value })}>
@@ -623,12 +623,12 @@ export default function Automations({ onOpenTask, focusId, onFocusHandled }: Aut
                   <button className="btn btn-primary btn-sm" onClick={submitOwner}>保存负责人</button>
                 </div>
                 <p className="page-note">
-                  一条规则只认一个负责人；要两条线跑就建两条规则，各自有版本与账。
+                  每条规则只能指定一位负责人。
                   被引用目标归档 / 当前调用者不可调用 → <code>403 not_callable · assignee_archived</code>，
                   原样给出，不降级成「保存成功」。
                 </p>
 
-                <span className="section-title">触发器（N 个 · 见 ③④，各存各的账）</span>
+                <span className="section-title">触发器</span>
                 <p className="page-note">
                   当前 {detail.trigger_count} 个：{detail.trigger_summary}。
                   触发器控制自动化的启动时机。
@@ -672,7 +672,7 @@ export default function Automations({ onOpenTask, focusId, onFocusHandled }: Aut
           {/* ③ schedule */}
           <section className="panel" aria-label="schedule 触发器（③）">
             <div className="toolbar">
-              <span className="section-title">③ schedule 触发器 —— 一行可多条 · 5 段 cron（无秒位）· IANA 时区 · Next runs 必显</span>
+              <span className="section-title">定时触发器 · 五段 Cron 和 IANA 时区</span>
               <span className="chip mono">{scheduleTriggers.length} 条</span>
               <span className="grow" />
               <span style={MUTED}>服务端解析；非法表达式 422 直给错因，不静默存成「永不触发」</span>
@@ -697,7 +697,7 @@ export default function Automations({ onOpenTask, focusId, onFocusHandled }: Aut
 
             <div className="page-note" role="status">
               {schedPreview == null
-                ? 'Next runs 预览（必显）：改任一段后需重新预览，未预览不给保存——「我以为每天跑，其实一条都不会触发」是 cron 最贵的错法。'
+                ? 'Next runs 预览（必显） · 修改后请重新预览，再保存。'
                 : schedPreview.length === 0
                   ? '预览结果：无未来触发（该表达式在可预见窗口里不会命中）'
                   : `接下来 3 次：${schedPreview.map(fmtNextRun).join(' · ')}`}
@@ -748,7 +748,7 @@ export default function Automations({ onOpenTask, focusId, onFocusHandled }: Aut
           {/* ④ webhook */}
           <section className="panel" aria-label="webhook 触发器（④）">
             <div className="toolbar">
-              <span className="section-title">④ Webhook 触发器 —— 请求限制 · 重复请求 · 密钥轮换 · 事件过滤 · 响应说明</span>
+              <span className="section-title">Webhook 触发器</span>
               <span className="chip mono">{webhookTriggers.length} 条</span>
               <span className="grow" />
               <span style={MUTED}>载荷 JSON ≤ {payloadLimit} 字节（{Math.round(payloadLimit / 1024)} KiB），超限 413</span>
@@ -855,7 +855,7 @@ export default function Automations({ onOpenTask, focusId, onFocusHandled }: Aut
           {/* ⑤ 执行模式 */}
           <section className="panel" aria-label="执行模式（⑤）">
             <div className="toolbar">
-              <span className="section-title">⑤ 执行模式：create_issue ⟂ run_only —— 取舍句写在选择器旁边</span>
+              <span className="section-title">执行模式</span>
               <span className="grow" />
               <span className="chip mono">当前 {detail.exec_mode}</span>
               <button className="btn btn-primary btn-sm" onClick={submitRunNow}
@@ -888,7 +888,7 @@ export default function Automations({ onOpenTask, focusId, onFocusHandled }: Aut
             </div>
             <div className="toolbar" style={{ marginTop: 6 }}>
               <button className="btn btn-primary btn-sm" onClick={submitExecMode}>保存执行模式</button>
-              <span style={MUTED}>成功率口径两档同：分母 = 完结（完成 + 失败），replace 取消的 run 不计。</span>
+              <span style={MUTED}>成功率仅统计已完成和失败的运行。</span>
             </div>
           </section>
 

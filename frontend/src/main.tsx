@@ -11,6 +11,8 @@ import './styles/teams.css';
 import './styles/project-tasks.css';
 import './styles/workspace-member-dialog.css';
 import './styles/approved-design.css';
+import './styles/flow.css';
+import './styles/workspace.css';
 import '@fontsource/ibm-plex-sans/400.css';
 import '@fontsource/ibm-plex-sans/500.css';
 import '@fontsource/ibm-plex-sans/600.css';

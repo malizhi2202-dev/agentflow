@@ -15,6 +15,25 @@ export type { Conversation, ChatMessage };
 
 let conversationListVersion = 0;
 let groupListVersion = 0;
+let historyRequest: AbortController | null = null;
+
+export function cancelHistoryRead() {
+  historyRequest?.abort();
+  historyRequest = null;
+}
+
+function singleFlight(read: () => Promise<void>, version: () => number) {
+  let active: { key: string; result: Promise<void> } | undefined;
+  const scope = () => JSON.stringify([useAuth.getState().currentUser?.id, getActiveWorkspaceId(), version()]);
+  return () => {
+    if (active?.key === scope()) return active.result;
+    const result = read().finally(() => {
+      if (active?.result === result) active = undefined;
+    });
+    active = { key: scope(), result };
+    return result;
+  };
+}
 
 export class GroupRequestError extends Error {
   constructor(message: string, public status: number) { super(message); }
@@ -55,6 +74,8 @@ interface ChatState {
   setCurrentAgent: (agentId: number) => void;
   setConversationDefaultAgent: (conversationId: number, agentId: number) => Promise<boolean>;
   messages: ChatMessage[];
+  listStatus: 'loading' | 'failed' | 'ready';
+  historyStatus: 'loading' | 'failed' | 'ready';
   loading: boolean;
   error: string | null;
 
@@ -67,7 +88,7 @@ interface ChatState {
   deleteConversation: (conversationId: number) => Promise<boolean>;
   renameConversation: (conversationId: number, title: string) => Promise<string | null>;
   stopRun: (agentMessageId: number) => Promise<{ restore_to_input: boolean; content: string } | null>;
-  sendMessage: (content: string, useDecisionModel?: boolean, swarmAgentIds?: number[]) => Promise<void>;
+  sendMessage: (content: string, useDecisionModel?: boolean, swarmAgentIds?: number[]) => Promise<number | undefined>;
   setDecisionModelPreference: (conversationId: number, enabled: boolean) => Promise<boolean>;
   loadMessages: (sinceId?: number) => void;
   pollMessages: () => void;
@@ -75,7 +96,8 @@ interface ChatState {
 }
 
 export const useChat = create<ChatState>((set, get) => ({
-  userId: null,
+  // Auth may already be ready on a lazy import or Vite hot update.
+  userId: useAuth.getState().currentUser?.id ?? null,
   groups: [], groupUnread: {}, currentGroupId: null, groupsWorkspaceId: null, groupsLoading: false, groupsError: null,
   setGroupUnread: (id, unread) => set(state => {
     const previous = state.groupUnread[id];
@@ -83,7 +105,7 @@ export const useChat = create<ChatState>((set, get) => ({
       || unread.last_read_message_id < previous.last_read_message_id)) return {};
     return { groupUnread: { ...state.groupUnread, [id]: unread } };
   }),
-  loadGroups: async () => {
+  loadGroups: singleFlight(async () => {
     const userId = useAuth.getState().currentUser?.id;
     const workspaceId = getActiveWorkspaceId();
     if (!userId || get().userId !== userId) return;
@@ -91,8 +113,8 @@ export const useChat = create<ChatState>((set, get) => ({
     set(state => ({ groupsLoading: true, groupsError: null, groupsWorkspaceId: workspaceId,
       ...(state.groupsWorkspaceId !== workspaceId ? { groups: [], groupUnread: {}, currentGroupId: null } : {}) }));
     try {
-      const groups = await groupRequest<GroupConversation[]>('/api/chat/groups');
-      if (version !== groupListVersion) return;
+      const groups = await groupRequest<GroupConversation[]>('/api/chat/groups', { signal: AbortSignal.timeout(15000) });
+      if (!listScopeCurrent()) return;
       if (!Array.isArray(groups)) throw new Error('群列表格式不正确');
       set(state => ({ groups: groups.filter(group => group.kind === 'group'), groupsLoading: false,
         groupsError: state.currentGroupId && !groups.some(group => group.id === state.currentGroupId)
@@ -102,7 +124,7 @@ export const useChat = create<ChatState>((set, get) => ({
       for (let start = 0; start < groups.length && listScopeCurrent(); start += 4) {
         await Promise.all(groups.slice(start, start + 4).map(async group => {
           try {
-            const unread = await groupRequest<GroupUnread>(`/api/chat/groups/${group.id}/unread`);
+            const unread = await groupRequest<GroupUnread>(`/api/chat/groups/${group.id}/unread`, { signal: AbortSignal.timeout(12000) });
             if (listScopeCurrent() && typeof unread.unread_count === 'number') get().setGroupUnread(group.id, unread);
           } catch { /* 单群未读失败不覆盖最后确认的读位置；下一轮列表复核成员资格。 */ }
         }));
@@ -116,7 +138,7 @@ export const useChat = create<ChatState>((set, get) => ({
     function listScopeCurrent() {
       return version === groupListVersion && get().userId === userId && getActiveWorkspaceId() === workspaceId;
     }
-  },
+  }, () => groupListVersion),
   createGroup: async (title) => {
     const userId = useAuth.getState().currentUser?.id;
     const workspaceId = getActiveWorkspaceId();
@@ -205,27 +227,37 @@ export const useChat = create<ChatState>((set, get) => ({
   loading: false,
   error: null,
 
-  loadConversations: async () => {
+  historyStatus: 'ready',
+  listStatus: 'ready',
+  loadConversations: singleFlight(async () => {
     const userId = useAuth.getState().currentUser?.id || null;
     if (!userId || get().userId !== userId) return;
+    const workspace = getActiveWorkspaceId();
     const listVersion = ++conversationListVersion;
+    const current = () => workspace === getActiveWorkspaceId() && listVersion === conversationListVersion &&
+      get().userId === userId && useAuth.getState().currentUser?.id === userId;
+    if (!get().conversations.length && get().listStatus !== 'failed') set({ listStatus: 'loading' });
     try {
-      const response = await fetch('/api/chat/conversations');
+      const response = await fetch('/api/chat/conversations', { signal: AbortSignal.timeout(15000) });
+      if (response.ok === false) throw new Error('list unavailable');
       const data = await response.json();
-      if (listVersion !== conversationListVersion || get().userId !== userId || useAuth.getState().currentUser?.id !== userId) return;
-      set({ conversations: Array.isArray(data) ? data
+      if (!current()) return;
+      if (!Array.isArray(data)) throw new Error('invalid list');
+      set({ listStatus: 'ready', conversations: data
         .filter((conv: Conversation) => conv.owner_id === userId)
         .map((conv: Conversation) => ({ ...conv, unread_count: conv.unread_count || 0,
-          has_unread: conv.has_unread ?? (conv.unread_count || 0) > 0 })) : [] });
+          has_unread: conv.has_unread ?? (conv.unread_count || 0) > 0 })) });
     } catch {
-      // Preserve the last loaded conversation list if refresh fails.
+      if (current()) set({ listStatus: 'failed' });
     }
-  },
+  }, () => conversationListVersion),
 
   selectConversation: (conv: Conversation) => {
     const userId = useAuth.getState().currentUser?.id || null;
     if (!userId || get().userId !== userId || conv.owner_id !== userId || conv.kind === 'group') return;
+    cancelHistoryRead();
     set({
+      historyStatus: 'loading',
       currentGroupId: null,
       currentConversationId: conv.id,
       currentAgentId: conv.agent_id,
@@ -523,6 +555,7 @@ export const useChat = create<ChatState>((set, get) => ({
         }
         // refresh conversation list
         get().loadConversations();
+        return data.agent_message?.id as number | undefined;
       } else {
         set(s => ({
           messages: s.messages.filter(m => m.id !== tempUserMsg.id),
@@ -546,23 +579,40 @@ export const useChat = create<ChatState>((set, get) => ({
     if (!currentConversationId || !userId || get().userId !== userId) return;
     let url = '/api/chat/' + currentConversationId + '/messages?limit=100';
     if (sinceId) url += '&since_id=' + sinceId;
-    fetch(url)
-      .then(r => r.json())
+    if (historyRequest) return;
+    const controller = new AbortController();
+    const workspace = getActiveWorkspaceId();
+    historyRequest = controller;
+    const timer = setTimeout(() => controller.abort(), 12000);
+    fetch(url, { signal: controller.signal })
+      .then(r => {
+        if (r.ok === false) throw new Error('history unavailable');
+        return r.json();
+      })
       .then(data => {
-        if (get().userId !== userId || get().currentConversationId !== currentConversationId ||
+        if (historyRequest !== controller || workspace !== getActiveWorkspaceId() ||
+            get().userId !== userId || get().currentConversationId !== currentConversationId ||
             useAuth.getState().currentUser?.id !== userId) return;
-        if (Array.isArray(data)) {
+        if (!Array.isArray(data)) throw new Error('invalid history');
+        if (data.length || get().historyStatus !== 'ready') {
           set(s => {
             const byId = new Map<number, ChatMessage>();
             for (const message of s.messages) byId.set(message.id, message);
             for (const message of data as ChatMessage[]) byId.set(message.id, message);
             const nextMessages = [...byId.values()].filter(message => message.status !== 'cancelled')
               .sort((a, b) => a.id - b.id);
-            return { messages: nextMessages };
+            return { messages: nextMessages, historyStatus: 'ready' };
           });
         }
       })
-      .catch(() => {});
+      .catch(() => {
+        if (historyRequest === controller && workspace === getActiveWorkspaceId() &&
+            get().historyStatus === 'loading') set({ historyStatus: 'failed' });
+      })
+      .finally(() => {
+        clearTimeout(timer);
+        if (historyRequest === controller) historyRequest = null;
+      });
   },
 
   pollMessages: () => {
@@ -578,13 +628,19 @@ export const useChat = create<ChatState>((set, get) => ({
   clearError: () => set({ error: null }),
 }));
 
+useChat.subscribe((state, previous) => {
+  if (state.currentConversationId !== previous.currentConversationId || state.userId !== previous.userId) {
+    cancelHistoryRead();
+  }
+});
+
 // 身份变化时同步清空会话内存；旧账号的异步响应也会被上面的 userId 检查丢弃。
 useAuth.subscribe((state, previous) => {
   const userId = state.currentUser?.id || null;
   if (userId === (previous.currentUser?.id || null)) return;
   ++conversationListVersion;
   ++groupListVersion;
-  useChat.setState({ userId, conversations: [], currentConversationId: null,
+  useChat.setState({ userId, listStatus: 'ready', historyStatus: 'ready', conversations: [], currentConversationId: null,
     currentAgentId: null, messages: [], loading: false, error: null,
     groups: [], groupUnread: {}, currentGroupId: null, groupsWorkspaceId: null, groupsLoading: false, groupsError: null });
 });

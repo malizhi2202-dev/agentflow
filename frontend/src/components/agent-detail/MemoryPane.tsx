@@ -16,7 +16,7 @@ var inp: React.CSSProperties = { width: '100%', padding: '8px', background: 'var
 var hintS: React.CSSProperties = { fontSize: 10, color: 'var(--text-dim)', margin: '4px 0 0', lineHeight: 1.5 };
 
 const chIcon = function (ch: string) {
-  return ch === 'web' ? '🌐' : ch === 'feishu' ? '🐦' : ch === 'dingtalk' ? '📌' : ch === 'wechat_work' ? '💬' : ch === 'slack' ? '💎' : ch === 'telegram' ? '✈️' : '🔌';
+  return ch === 'web' ? '🌐' : ch === 'feishu' ? '🐦' : ch === 'dingtalk' ? '📌' : (ch === 'wechat' || ch === 'wechat_work') ? '💬' : ch === 'slack' ? '💎' : ch === 'telegram' ? '✈️' : '🔌';
 };
 
 export default function MemoryPane({ agentId }: { agentId: number }) {
@@ -300,7 +300,7 @@ export default function MemoryPane({ agentId }: { agentId: number }) {
             <div>
               <label style={lbl}>渠道</label>
               <select aria-label="记忆渠道" value={memForm.channel} onChange={function (e) { setMemForm(Object.assign({}, memForm, { channel: e.target.value })); }} style={inp}>
-                <option value="web">🌐 Web</option><option value="feishu">🐦 飞书</option><option value="dingtalk">📌 钉钉</option><option value="wechat_work">💬 企微</option><option value="slack">💎 Slack</option><option value="telegram">✈️ Telegram</option><option value="api">🔌 API</option>
+                <option value="web">🌐 Web</option><option value="feishu">🐦 飞书</option><option value="dingtalk">📌 钉钉</option><option value="wechat">💬 微信</option><option value="wechat_work">💬 企微</option><option value="slack">💎 Slack</option><option value="telegram">✈️ Telegram</option><option value="api">🔌 API</option>
               </select>
             </div>
             <div>

@@ -3,7 +3,7 @@ from fastapi import HTTPException
 from models.conversation import Conversation
 from models.message import Message
 from models.l0_checkpoint import L0Checkpoint
-from services.memory_source_access import source_is_readable
+from services.memory_source_access import SourceReadBatch, source_is_readable
 
 
 def _visible(db, actor, row):
@@ -30,7 +30,13 @@ def list_sources(db, actor, limit=20, offset=0, project_id=None, agent_id=None, 
         query = query.filter(Conversation.kind == kind)
     if q and q.strip():
         query = query.filter(Conversation.title.contains(q.strip(), autoescape=True))
-    visible = [row for row in query.order_by(Conversation.updated_at.desc(), Conversation.id.desc()) if _visible(db, actor, row)]
+    from routes.chat_api import _visible_task_conversation_ids
+    rows = query.order_by(Conversation.updated_at.desc(), Conversation.id.desc()).populate_existing().all()
+    batch = SourceReadBatch(db, conversations=rows)
+    tasks = {row.id for row in rows if row.kind == 'direct' and row.channel_type == 'task'}
+    granted = _visible_task_conversation_ids(db, list(tasks), actor)
+    visible = [row for row in rows if (row.id not in tasks or row.id in granted)
+               and source_is_readable(db, actor['id'], conversation_id=row.id, actor=actor, _batch=batch)]
     items = []
     for row in visible[offset:offset + limit]:
         cp = db.get(L0Checkpoint, row.id)

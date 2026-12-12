@@ -6,7 +6,7 @@ RULINGS 2026-10-15：Provider / Base URL / Agent 级 API Key（旧宇宙）已�
 - CLI 运行时（hermes / dsh / codex / claude_code）→ `cli`：凭据留在运行时机器，平台不落厂商 Key；
 - 其余运行时 → `openai`（历史默认，保持存量行为不变）。
 
-放在 services 而不是 routes：批量导入脚本（`scripts/import_multica.py`）与 API 必须
+放在 services 而不是 routes：批量导入脚本与 API 必须
 用**同一份**推导，否则「导入进来的 Agent」和「界面创建的 Agent」通道会不一样。
 """
 from __future__ import annotations

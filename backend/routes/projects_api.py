@@ -365,7 +365,7 @@ def api_search_projects(request: Request, q: str | None = None,
                         offset: int = Query(default=0, ge=0),
                         include_closed: bool = False,
                         db: Session = Depends(get_db)):
-    """Search visible projects with Mutica-compatible ranking and pagination."""
+    """Search visible projects with ranking and pagination."""
     user = _workspace_user(request)
     phrase = " ".join((q or "").split()).casefold()
     if not phrase:
@@ -1197,10 +1197,15 @@ def _generated_document_readable(db, document, project, user):
 def _authorized_document_query(db, space, user):
     """Apply source authorization before API counting and pagination."""
     from sqlalchemy import or_
-    from services.project_knowledge_pipeline import PREFIX
+    import json
+    from services.project_knowledge_pipeline import PREFIX, source_is_current
+    from services.memory_source_access import SourceReadBatch
+    from services.project_access import can_read_project
     project = db.get(Project, space.project_id)
     query = db.query(MemorySpaceDocument).filter(MemorySpaceDocument.memory_space_id == space.id)
     allowed = []
+    if not project or not can_read_project(db, project, user):
+        return query.filter(~MemorySpaceDocument.file_path.startswith(PREFIX))
     # Stream only generated metadata; uploaded document ACL remains space-owned.
     after_id = 0
     while True:
@@ -1208,8 +1213,17 @@ def _authorized_document_query(db, space, user):
             MemorySpaceDocument.id > after_id).order_by(MemorySpaceDocument.id).limit(100).all()
         if not page:
             break
+        run_ids = set()
         for document in page:
-            if project and _generated_document_readable(db, document, project, user):
+            try:
+                meta = json.loads(document.description)
+                if isinstance(meta, dict) and meta.get('kind') == 'run' and type(meta.get('id')) is int:
+                    run_ids.add(meta['id'])
+            except (ValueError, TypeError):
+                continue
+        batch = SourceReadBatch(db, run_ids=run_ids)
+        for document in page:
+            if source_is_current(db, document, project, user['id'], batch=batch):
                 allowed.append(document.id)
         after_id = page[-1].id
     return query.filter(or_(~MemorySpaceDocument.file_path.startswith(PREFIX),

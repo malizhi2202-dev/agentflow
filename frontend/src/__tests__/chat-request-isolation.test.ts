@@ -61,3 +61,55 @@ it('停止本人排队消息时从本地历史移除并返回可恢复的输入'
   expect(result).toEqual({ restore_to_input: true, content: '未处理输入' });
   expect(useChat.getState().messages).toEqual([]);
 });
+
+it('switching A → B → A cancels previous reads and rejects late history', async () => {
+  const replies: Array<(r: Response) => void> = [];
+  const read = vi.fn((_url: string, _init: RequestInit) =>
+    new Promise<Response>(resolve => replies.push(resolve)));
+  vi.stubGlobal('fetch', read);
+  const select = (id: number) => useChat.getState().selectConversation({
+    id, agent_id: 5, owner_id: 'alice', title: String(id), channel_type: 'web', created_at: '', updated_at: '',
+  });
+  select(1);
+  useChat.getState().pollMessages();
+  expect(read).toHaveBeenCalledTimes(1);
+  select(2);
+  select(1);
+  expect(read.mock.calls.map(call => call[1].signal?.aborted)).toEqual([true, true, false]);
+  replies.forEach((resolve, index) => resolve(Response.json([{ id: index + 1, status: 'done' }])));
+  await vi.waitFor(() => expect(useChat.getState().historyStatus).toBe('ready'));
+  expect(useChat.getState().messages.map(m => m.id)).toEqual([3]);
+});
+
+it('overlapping polls share one list request and apply its response', async () => {
+  let finish!: (r: Response) => void;
+  const read = vi.fn(() => new Promise<Response>(resolve => { finish = resolve; }));
+  vi.stubGlobal('fetch', read);
+  const first = useChat.getState().loadConversations();
+  const second = useChat.getState().loadConversations();
+  expect(read).toHaveBeenCalledTimes(1);
+  finish(Response.json([{ id: 12, owner_id: 'alice' }]));
+  await Promise.all([first, second]);
+  expect(useChat.getState().conversations.map(c => c.id)).toEqual([12]);
+});
+
+it('a stalled history read times out, then the next poll can recover', async () => {
+  vi.useFakeTimers();
+  try {
+    const read = vi.fn().mockImplementationOnce((_url, { signal }) =>
+      new Promise((_resolve, reject) => signal.addEventListener('abort', () => reject(signal.reason))))
+      .mockResolvedValueOnce(Response.json([{ id: 42, status: 'done' }]));
+    vi.stubGlobal('fetch', read);
+    useChat.getState().selectConversation({
+      id: 42, owner_id: 'alice', agent_id: 5, channel_type: 'web', title: 'slow', created_at: '', updated_at: '',
+    });
+    await vi.advanceTimersByTimeAsync(12001);
+    expect(useChat.getState().historyStatus).toBe('failed');
+    useChat.getState().pollMessages();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(useChat.getState().historyStatus).toBe('ready');
+    expect(useChat.getState().messages[0].id).toBe(42);
+  } finally {
+    vi.useRealTimers();
+  }
+});

@@ -1,6 +1,7 @@
 import { ArrowLeft, Shield, User, Calendar, Circle, Key, FolderOpen } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useAuth } from '../stores/auth';
+import PersonalChannels from '../components/PersonalChannels';
 import PersonalAccessTokens from '../components/PersonalAccessTokens';
 import { clientUsageDisabled, setClientUsageDisabled } from '../components/ClientUsageReporter';
 
@@ -137,6 +138,7 @@ export default function UserCenter({ onBack }: { onBack: () => void }) {
         </div>
       </div>
 
+      <PersonalChannels uid={u.id} admin={isAdmin} />
       <PersonalAccessTokens permissions={rolePermissions} />
 
       <div style={{ ...sectionStyle, marginBottom: 16 }}>

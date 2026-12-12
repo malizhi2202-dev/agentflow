@@ -79,8 +79,7 @@ def list_usage(db, runtime_id: int, viewer: dict, *, dimension: str,
              .filter(WorkItemRun.runtime_registry_id == runtime_id,
                      WorkItemRun.finished_at >= cutoff,
                      WorkItemRun.usage_input_tokens.is_not(None)))
-    # Public registry visibility is global in AgentFlow, while Mutica's
-    # runtime is workspace-scoped. Never disclose another caller's run totals
+    # Registry visibility is global. Never disclose another caller's run totals
     # through a globally visible registry entry.
     if runtime.owner_id != viewer.get("id"):
         query = query.filter(WorkItemRun.originator_id == viewer.get("id"))

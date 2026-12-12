@@ -237,7 +237,7 @@ def delete_trigger(auto_id: int, trigger_id: int, request: Request,
 @router.post("/api/automations/{auto_id}/triggers/{trigger_id}/toggle")
 def toggle_trigger(auto_id: int, trigger_id: int, request: Request,
                    payload: dict | None = None, db: Session = Depends(get_db)):
-    """单触发器启停（原型 ③「自扩展」：multica 侧只有 CLI）。不传 enabled 即取反。"""
+    """单触发器启停。不传 enabled 即取反。"""
     user = _user(request)
     auto = _visible(db, user, auto_id, request)
     wanted = None if not payload or "enabled" not in payload else bool(payload["enabled"])

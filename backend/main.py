@@ -738,6 +738,8 @@ async def lifespan(app: FastAPI):
     _task_task = asyncio.create_task(_task_dispatch_loop())
     _human_wait_task = asyncio.create_task(_human_wait_liveness_loop())
     _chat_task = asyncio.create_task(_chat_dispatch_loop())
+    from services.wechat_poll import supervise_wechat
+    _wechat_task = asyncio.create_task(supervise_wechat())
     _channel_outbound_task = asyncio.create_task(_channel_outbound_dispatch_loop())
     _automation_task = asyncio.create_task(_automation_dispatch_loop())
     _scene_task = asyncio.create_task(_scene_dispatch_loop())
@@ -776,6 +778,8 @@ async def lifespan(app: FastAPI):
         await _chat_task
     except asyncio.CancelledError:
         pass
+    _wechat_task.cancel()
+    await asyncio.gather(_wechat_task, return_exceptions=True)
     _channel_outbound_task.cancel()
     try:
         await _channel_outbound_task
@@ -1060,9 +1064,15 @@ app.include_router(knowledge_mounts_router)
 app.include_router(acl_router)
 app.include_router(assembly_router)
 app.include_router(chat_router)
+from routes.contact_api import router as contact_router
+app.include_router(contact_router)
+from routes.voice_api import router as voice_router
+app.include_router(voice_router)
 app.include_router(group_chat_router)
 app.include_router(group_decisions_router)
 app.include_router(group_model_connections_router)
+from routes.personal_channels_api import router as personal_channel_router
+app.include_router(personal_channel_router)
 app.include_router(channel_router)
 app.include_router(control_plane_router)
 app.include_router(domain_router)

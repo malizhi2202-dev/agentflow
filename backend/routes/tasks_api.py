@@ -1260,7 +1260,7 @@ def _delete_work_items_locked(db: Session, items: list[WorkItem], actor: str) ->
                                       "workspace_id": item.workspace_id,
                                       "reader_ids": sorted(set(readers)),
                                   }})
-    # Mutica preserves children when their parent issue is removed. If a child
+    # preserves children when their parent issue is removed. If a child
     # is itself selected for deletion, it is removed in this same transaction.
     db.query(WorkItem).filter(WorkItem.parent_id.in_(ids), WorkItem.id.notin_(ids)).update(
         {WorkItem.parent_id: None, WorkItem.stage: None, WorkItem.updated_at: now,
@@ -1692,12 +1692,12 @@ def _resolve_comment_agent_triggers(db: Session, user: dict, item: WorkItem,
             agents[agent.id] = (agent, "mention")
         return list(agents.values())
 
-    # Match Mutica's structured @all marker. It is a routing directive, not a
+    # Match structured @all marker. It is a routing directive, not a
     # broadcast: explicit Agent IDs above still win, while implicit reply and
     # thread continuation are suppressed.
     if re.search(r"\[[^\]]+\]\(mention://all/all\)", body):
         return []
-    # Mutica treats a direct member mention as an explicit human handoff, so
+    # treats a direct member mention as an explicit human handoff, so
     # it suppresses the implicit issue-assignee wake just like @all does.
     if re.search(r"\[[^\]]+\]\(mention://member/[^)]+\)", body):
         return []
@@ -1841,10 +1841,10 @@ def _resolve_comment_agent_triggers(db: Session, user: dict, item: WorkItem,
                     if not joined:
                         continue
                 agents[agent.id] = (agent, "thread_owner")
-    # Mutica's final implicit route: a new top-level human comment on an
+    # final implicit route: a new top-level human comment on an
     # accepted task wakes its assigned Agent (or the assigned team's leader).
     # Replies remain owned by their thread and never escalate to the assignee.
-    # Mutica permits a follow-up comment to wake the assigned Agent in every
+    # permits a follow-up comment to wake the assigned Agent in every
     # task status, including after completion. The durable comment run keeps
     # its own execution allowance; ordinary dispatch still respects task status.
     if parent_comment is None and item.triage_state == "triaged":
@@ -1907,7 +1907,7 @@ def _task_search_snippet(content: str, phrase: str, terms: list[str]) -> str:
 
 
 def _task_search_rank(q_text: str):
-    """Mutica-style relevance rank; comment eligibility is separate from snippets."""
+    """relevance rank; comment eligibility is separate from snippets."""
     from sqlalchemy import and_, case, exists, or_
 
     phrase, terms, phrase_pattern, term_patterns = _task_search_query(q_text)
@@ -2761,6 +2761,7 @@ def list_tasks(
     include_archived: bool = Query(default=False),
     group_by: str | None = Query(default=None, max_length=80),
     group_key: str | None = Query(default=None, max_length=256),
+    board_pages: str | None = Query(default=None, max_length=4096),
     limit: int = Query(default=100, le=500),
     offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
@@ -2805,27 +2806,49 @@ def list_tasks(
                    if property_definition is not None else sort_columns.get(sort))
     if sort_column is None:
         raise HTTPException(status_code=400, detail="排序字段无效")
-    total = q.order_by(None).count()
+
     if q_text and q_text.strip() and sort == "updated_at":
         cancelled_rank, relevance_rank, status_rank = _task_search_rank(q_text)
         order = sort_column.asc() if direction == "asc" else sort_column.desc()
-        rows = q.order_by(cancelled_rank.asc(), relevance_rank.asc(), status_rank.asc(), order,
-                          WorkItem.id.desc()) \
-            .offset(offset).limit(limit).all()
+        ordering = (cancelled_rank.asc(), relevance_rank.asc(), status_rank.asc(), order,
+                          WorkItem.id.desc())
     elif sort == "position" and property_definition is None:
         # Manual position is status-column order: null legacy/internal rows are
-        # stable and follow explicitly positioned items. Mutica breaks equal
+        # stable and follow explicitly positioned items. Break equal
         # positions by creation time, then ID. Direction is ignored.
-        rows = q.order_by(case((sort_column.is_(None), 1), else_=0).asc(),
+        ordering = (case((sort_column.is_(None), 1), else_=0).asc(),
                           sort_column.asc(), WorkItem.created_at.desc(),
-                          WorkItem.id.desc()).offset(offset).limit(limit).all()
+                          WorkItem.id.desc())
     elif property_definition is not None or sort in {"start_date", "due_date"}:
         order = sort_column.asc() if direction == "asc" else sort_column.desc()
-        rows = q.order_by(case((sort_column.is_(None), 1), else_=0).asc(),
-                          order, WorkItem.created_at.desc(), WorkItem.id.desc()).offset(offset).limit(limit).all()
+        ordering = (case((sort_column.is_(None), 1), else_=0).asc(),
+                          order, WorkItem.created_at.desc(), WorkItem.id.desc())
     else:
         order = sort_column.asc() if direction == "asc" else sort_column.desc()
-        rows = q.order_by(order, WorkItem.created_at.desc(), WorkItem.id.desc()).offset(offset).limit(limit).all()
+        ordering = (order, WorkItem.created_at.desc(), WorkItem.id.desc())
+    if board_pages is None:
+        total = q.order_by(None).count()
+        rows = q.order_by(*ordering).offset(offset).limit(limit).all()
+    else:
+        # Page each visible status independently, sharing the same ACL and sort as list view.
+        try:
+            pages = json.loads(board_pages)
+        except (ValueError, RecursionError):
+            pages = None
+        if (not isinstance(pages, dict) or len(pages) > 64 or not 1 <= limit <= 25
+                or any(type(v) is not int or not 0 <= v <= 1_000_000 for v in pages.values())):
+            raise HTTPException(status_code=422, detail="看板分页参数无效")
+        counts = dict(q.order_by(None).with_entities(WorkItem.status, func.count(WorkItem.id))
+                      .group_by(WorkItem.status).all())
+        total = sum(counts.values())
+        ranked = q.order_by(None).with_entities(
+            WorkItem.id.label("task_id"), WorkItem.status.label("stage"),
+            func.row_number().over(partition_by=WorkItem.status, order_by=ordering).label("seq"),
+        ).subquery()
+        start = case({k: v * limit for k, v in pages.items()}, value=ranked.c.stage, else_=0) if pages else 0
+        rows = (db.query(WorkItem).join(ranked, WorkItem.id == ranked.c.task_id)
+                .filter(ranked.c.seq > start, ranked.c.seq <= start + limit)
+                .order_by(ranked.c.stage, ranked.c.seq).all())
     result_tasks = _task_dicts_with_labels(db, rows, user)
     _revalidate_task_query_scopes(
         db, user, properties=properties, sort=sort, group_by=group_by,
@@ -2841,6 +2864,7 @@ def list_tasks(
             access_scope_snapshot=access_scope_snapshot, request=request,
         )
     return {"tasks": result_tasks, "total": total,
+            **({"status_totals": counts} if board_pages is not None else {}),
             "limit": limit, "offset": offset}
 
 
@@ -3191,7 +3215,7 @@ def create_task(payload: dict, request: Request, background_tasks: BackgroundTas
         priority = _task_priority_score(payload["priority"])
         priority_level = priority_level_from_score(priority)
     else:
-        # New Mutica-style tasks default to an explicit empty priority while
+        # New tasks default to an explicit empty priority while
         # preserving the legacy numeric default for older clients.
         priority, priority_level = 50, "none"
     _finalize_task_creation(

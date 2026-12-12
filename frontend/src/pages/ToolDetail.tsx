@@ -133,10 +133,10 @@ export default function ToolDetail({ tool, onBack, onSave, onDelete }: {
   var lineCount = mdContent.split('\n').length;
 
   return (
-    <div style={{ padding: 24, height: '100%', overflow: 'auto' }}>
+    <div className="flow-tool" style={{ padding: 24, height: '100%', overflow: 'auto' }}>
       {/* 头部 */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 16 }}>
-        <button onClick={onBack} style={{ padding: 6, background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-secondary)' }}><ArrowLeft size={18} /></button>
+        <button className="btn btn-icon" aria-label="返回" onClick={onBack}><ArrowLeft size={18} /></button>
         <h1 style={{ fontFamily: 'var(--font-display)', fontSize: 22, fontWeight: 600, margin: 0, flex: 1 }}>{isNew ? '创建工具' : data.name}</h1>
         {saved && <span style={{ fontSize: 11, color: 'var(--green)', padding: '4px 10px', background: 'var(--green-bg)', borderRadius: 4 }}>已保存</span>}
         {operationError && <span role="alert" style={{ fontSize: 11, color: 'var(--color-danger)' }}>{operationError}</span>}
@@ -214,7 +214,7 @@ export default function ToolDetail({ tool, onBack, onSave, onDelete }: {
             </div>
           </div>
 
-          {/* 技能文件包（v23 · multica 迁移）：技能 = 主 SKILL.md（上方编辑器）+ 附带文件 */}
+          {/* 技能文件包（v23）：技能 = 主 SKILL.md（上方编辑器）+ 附带文件 */}
           {data.type === 'skill' && (
             <div role="region" aria-label="技能文件" style={{ border: '1px solid var(--border)', borderRadius: 6, padding: 10 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
@@ -272,9 +272,9 @@ export default function ToolDetail({ tool, onBack, onSave, onDelete }: {
 
           {/* 按钮 */}
           <div style={{ display: 'flex', gap: 8 }}>
-            <button onClick={() => void handleSave()} disabled={saving} style={{ padding: '10px 24px', background: 'var(--color-primary)', color: '#fff', border: 'none', borderRadius: 4, cursor: 'pointer', fontSize: 13, display: 'flex', alignItems: 'center', gap: 6 }}><Save size={14} /> {saving ? '保存中…' : '保存'}</button>
+            <button className="btn btn-primary" onClick={() => void handleSave()} disabled={saving} style={{ padding: '10px 24px', background: 'var(--color-primary)', color: '#fff', border: 'none', borderRadius: 4, cursor: 'pointer', fontSize: 13, display: 'flex', alignItems: 'center', gap: 6 }}><Save size={14} /> {saving ? '保存中…' : '保存'}</button>
             {!isNew && <a href={resolveApiUrl('/api/tools/' + data.id + '/demo')} target="_blank" rel="noreferrer" style={{ padding: '10px 16px', background: 'var(--bg-card)', color: 'var(--text-secondary)', border: '1px solid var(--border)', borderRadius: 4, cursor: 'pointer', fontSize: 12, textDecoration: 'none', display: 'flex', alignItems: 'center', gap: 6 }}><Download size={14} /> 下载 Demo</a>}
-            {onDelete && <button onClick={() => void handleDelete()} disabled={saving} style={{ padding: '10px 16px', background: 'none', color: 'var(--color-danger)', border: '1px solid var(--color-danger)', borderRadius: 4, cursor: 'pointer', fontSize: 12, display: 'flex', alignItems: 'center', gap: 6, marginLeft: 'auto' }}><Trash2 size={14} /> 删除</button>}
+            {onDelete && <button className="btn btn-danger-soft" onClick={() => void handleDelete()} disabled={saving} style={{ padding: '10px 16px', background: 'none', color: 'var(--color-danger)', border: '1px solid var(--color-danger)', borderRadius: 4, cursor: 'pointer', fontSize: 12, display: 'flex', alignItems: 'center', gap: 6, marginLeft: 'auto' }}><Trash2 size={14} /> 删除</button>}
           </div>
 
         </div>

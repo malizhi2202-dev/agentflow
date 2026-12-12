@@ -30,7 +30,7 @@ export interface Task {
   assignee_kind: 'member' | 'agent' | 'team' | 'squad' | null;
   assignee_id: string | null;
   priority: number;
-  /** Canonical Mutica priority; absent on responses from legacy servers. */
+  /** Canonical priority; absent on responses from legacy servers. */
   priority_level?: TaskPriorityLevel;
   position?: number | null;
   revision?: number;
@@ -94,6 +94,8 @@ let inboxRequestGeneration = 0;
 
 type WriteResult = { ok: boolean; data?: any; error?: string };
 export interface TaskListQuery {
+  boardPages?: Record<string, number>;
+  signal?: AbortSignal;
   mine?: boolean;
   status?: string;
   statuses?: string[];
@@ -130,6 +132,7 @@ export interface TaskListQuery {
   offset?: number;
 }
 export interface TaskListPage {
+  statusTotals?: Record<string, number>;
   tasks: Task[];
   total: number;
   limit: number;
@@ -267,6 +270,7 @@ export const useCollab = create<CollabState>((set, get) => ({
 
   fetchTasksPage: async (opts) => {
     const params = new URLSearchParams();
+    if (opts?.boardPages) params.set('board_pages', JSON.stringify(opts.boardPages));
     if (opts?.mine) params.set('mine', 'true');
     if (opts?.status) params.set('status', opts.status);
     opts?.statuses?.forEach((value) => params.append('statuses', value));
@@ -300,12 +304,13 @@ export const useCollab = create<CollabState>((set, get) => ({
     if (opts?.groupKey) params.set('group_key', opts.groupKey);
     params.set('limit', String(opts?.limit ?? 25));
     params.set('offset', String(opts?.offset ?? 0));
-    const result = await safeFetch(`/api/tasks?${params.toString()}`, { cache: 'no-store' });
+    const result = await safeFetch(`/api/tasks?${params.toString()}`, { cache: 'no-store', signal: opts?.signal });
     if (!result.ok) {
       return { tasks: [], total: 0, limit: opts?.limit ?? 25, offset: opts?.offset ?? 0,
         error: result.error || '任务读取失败' };
     }
     return {
+      statusTotals: result.data?.status_totals,
       tasks: (result.data?.tasks || []) as Task[], total: Number(result.data?.total || 0),
       limit: Number(result.data?.limit || opts?.limit || 25),
       offset: Number(result.data?.offset || 0), error: null,

@@ -2,9 +2,9 @@
 
 迁移脚本负责「数据搬过来」，这里负责「搬过来之后 API 能存能读」：
 - 绑定：POST/DELETE/GET `/api/agents/{id}/tools`（唯一键幂等、越权 404）；
-- Agent 附加字段：`avatar_url` / `custom_env` 等（multica 侧是 emoji 头像 + opaque 配置块）；
+- Agent 附加字段：`avatar_url` / `custom_env` 等（侧是 emoji 头像 + opaque 配置块）；
 - 小队成员 `role`（member / leader / expert-reviewer）；
-- 工具 `config_json`（multica `skill.config`）。
+- 工具 `config_json`（`skill.config`）。
 """
 import os
 import sys
@@ -48,7 +48,7 @@ class TestAgentToolBinding(AuthHarness, unittest.TestCase):
         self.assertEqual(client.get(f"/api/agents/{agent_id}/tools").json()["tools"], [])
 
     def test_bind_is_idempotent(self):
-        """AT-02：重复绑定不产生重复行（唯一键幂等，104 条 multica 绑定靠这个保证不翻倍）。"""
+        """AT-02：重复绑定不产生重复行（唯一键幂等，104 条 绑定靠这个保证不翻倍）。"""
         client = self.client("alice")
         agent_id, tool_id = self._agent(), self._tool()
         for _ in range(3):

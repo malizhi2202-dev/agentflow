@@ -134,7 +134,7 @@ async function openAndSelect(tab: string = '配置', onOpenTask?: (id: number) =
   render(<Automations onOpenTask={onOpenTask} />);
   await waitFor(() => expect(screen.getByText('发布冒烟')).toBeInTheDocument());
   fireEvent.click(screen.getByLabelText('选中 发布冒烟'));
-  await waitFor(() => expect(screen.getByText(/② 三段构成/)).toBeInTheDocument());
+  await waitFor(() => expect(screen.getByText('规则配置')).toBeInTheDocument());
   if (tab !== '配置') fireEvent.click(screen.getByRole('tab', { name: tab }));
 }
 

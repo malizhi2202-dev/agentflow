@@ -24,6 +24,10 @@ import {
 } from './chat/chatSemantics';
 import RuntimeQueueNotice from './chat/RuntimeQueueNotice';
 import ConversationSwarmStatus from './chat/ConversationSwarmStatus';
+import { useAtMenu, type AtItem } from './AtMenu';
+import { useAtSources } from './useAtSources';
+import { useAuth } from '../stores/auth';
+import { getActiveWorkspaceId } from '../lib/workspaceContext';
 import { groupRequest } from '../stores/chat';
 import '../styles/chat-discussion-dialog.css';
 
@@ -141,9 +145,19 @@ export default function ChatWindow({
   const followLatestRef = useRef(true);
   const displayedConversationRef = useRef(conversationId);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const currentUserId = useAuth(state => state.currentUser?.id);
+  const workspace = getActiveWorkspaceId();
+  const sources = useAtSources(!readOnly && /[@＠]/.test(input), agentId);
+  const peers: AtItem[] = onSendWithDecisionModel ? agents.filter(a =>
+    a.id !== agentId && a.status !== 'disabled' && a.status !== 'archived' &&
+    (a.workspace_id == null || a.workspace_id === workspace) &&
+    (a.owner_id === currentUserId || a.visibility === 'public')
+  ).map(a => ({ id: a.id, name: a.name, kind: 'Agent', hint: '邀请讨论 · 发送前确认 · #' + a.id })) : [];
+  const at = useAtMenu(inputRef, input, setInput, [...peers, ...sources.items], 3, sources.busy, sources.error);
   const consumedDraftRestoreIds = useRef(new Set<number>());
 
   useEffect(() => {
+    at.reset();
     recommendationGeneration.current++;
     recommendationBusy.current = false;
     setRecommending(false);
@@ -281,6 +295,7 @@ export default function ChatWindow({
       onSendWithDecisionModel(trimmed, decisionModelOverride ?? undefined);
     }
     else onSend(trimmed);
+    at.reset();
     setInput('');
     setSwarmAgentIds([agentId]);
     setDecisionModelOverride(null);
@@ -288,9 +303,18 @@ export default function ChatWindow({
   };
 
   const handleSend = async () => {
-    const trimmed = input.trim();
+    const trimmed = at.body.trim();
     if (!trimmed || loading || blocking || discussion || recommendationBusy.current) return;
     if (!onSendWithDecisionModel) { sendConfirmed(trimmed); return; }
+    if (at.agents.length) {
+      const candidates = at.agents.map(id => ({
+        id, name: agents.find(a => a.id === id)?.name || 'Agent #' + id,
+        reason: '你在消息中提及了这个 Agent',
+      }));
+      setSwarmAgentIds([agentId, ...at.agents]);
+      setDiscussion({ content: trimmed, candidates });
+      return;
+    }
     const version = recommendationGeneration.current;
     recommendationBusy.current = true;
     setRecommending(true);
@@ -377,6 +401,7 @@ export default function ChatWindow({
             <span style={{ fontSize: 32 }}>💬</span>
             <span style={{ fontSize: 13 }}>发送消息开始与 {agentName} 对话</span>
             <span style={{ fontSize: 11, opacity: 0.6 }}>Enter 发送 · Shift+Enter 换行</span>
+            {!blocking && <span style={{ fontSize: 12 }}>输入 @ 选择技能、工具或成员</span>}
           </div>
         )}
 
@@ -590,11 +615,12 @@ export default function ChatWindow({
       )}
 
       <div style={{ padding: '10px 14px', display: 'flex', gap: 8, alignItems: 'flex-end', flexShrink: 0 }}>
+        {at.menu}
         <textarea
           ref={inputRef}
           value={input}
-          onChange={(e) => setInput(e.target.value)}
-          onKeyDown={handleKeyDown}
+          {...at.props}
+          onKeyDown={event => { if (!at.keyDown(event)) handleKeyDown(event); }}
           disabled={blocking}
           aria-label="消息输入"
           placeholder={blockedReason

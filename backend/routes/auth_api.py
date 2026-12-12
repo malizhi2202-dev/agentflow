@@ -558,7 +558,7 @@ def renew_current_token(request: Request):
         raise HTTPException(status_code=401, detail="token is no longer valid")
     return {
         # AgentFlow stores timestamps as naive UTC; make the wire format
-        # explicit and match Mutica's RFC3339 UTC timestamp.
+        # explicit and match RFC3339 UTC timestamp.
         "expires_at": result["expires_at"].isoformat(timespec="seconds") + "Z",
         "renewed": result["renewed"],
     }

@@ -403,14 +403,14 @@ describe('任务详情主体操作', () => {
     }));
     render(<TaskDetail taskId={5} onBack={vi.fn()} />);
     const input = await screen.findByLabelText('追加评论');
-    await waitFor(() => expect(screen.getByRole('checkbox', { name: /执行 Agent/ })).toBeInTheDocument());
-    fireEvent.change(input, { target: { value: '请继续处理' } });
-    fireEvent.click(screen.getByRole('checkbox', { name: /执行 Agent/ }));
+    fireEvent.change(input, { target: { value: '请继续处理 @执行' } });
+    await screen.findByRole('option', { name: /执行 Agent/ });
+    fireEvent.keyDown(input, { key: 'Enter' });
     expect(await screen.findByText(/执行 Agent · 明确提及，将并入待运行批次/)).toBeInTheDocument();
     expect(screen.getByText('任务会从待验收恢复为进行中')).toBeInTheDocument();
     expect(screen.getByText('运行时离线时保留排队')).toBeInTheDocument();
     const preview = calls.find((call) => call.method === 'POST' && call.url.endsWith('/comment-preview'));
-    expect(preview?.body).toMatchObject({ body: '请继续处理', agent_mentions: [7] });
+    expect(preview?.body).toMatchObject({ body: '请继续处理 @执行 Agent', agent_mentions: [7] });
   });
 
   it('新评论可一次选择多个 Agent，预览与实际提交使用相同目标', async () => {
@@ -430,21 +430,23 @@ describe('任务详情主体操作', () => {
       return { ok: true, json: async () => data } as Response;
     }));
     render(<TaskDetail taskId={5} onBack={vi.fn()} />);
-    fireEvent.change(await screen.findByLabelText('追加评论'), { target: { value: '请并行处理' } });
-    fireEvent.click(await screen.findByRole('checkbox', { name: /执行 Agent/ }));
-    fireEvent.click(screen.getByRole('checkbox', { name: /审查 Agent/ }));
+    const input = await screen.findByLabelText('追加评论');
+    fireEvent.change(input, { target: { value: '请并行处理 @' } });
+    fireEvent.click(await screen.findByRole('option', { name: /执行 Agent/ }));
+    fireEvent.change(input, { target: { value: '请并行处理 @执行 Agent @审查' } });
+    fireEvent.click(await screen.findByRole('option', { name: /审查 Agent/ }));
     expect(await screen.findByText(/执行 Agent · 明确提及/)).toBeInTheDocument();
     expect(screen.getByText(/审查 Agent · 明确提及/)).toBeInTheDocument();
     const preview = calls.find((call) => call.method === 'POST' && call.url.endsWith('/comment-preview'));
-    expect(preview?.body).toMatchObject({ body: '请并行处理', agent_mentions: [7, 8] });
+    expect(preview?.body).toMatchObject({ body: '请并行处理 @执行 Agent @审查 Agent', agent_mentions: [7, 8] });
     fireEvent.click(screen.getByRole('button', { name: '发表评论' }));
     await waitFor(() => expect(calls.some((call) => call.url.endsWith('/comment') && call.method === 'POST')).toBe(true));
     expect(calls.find((call) => call.url.endsWith('/comment'))?.body).toMatchObject({
-      body: '请并行处理', agent_mentions: [7, 8],
+      body: '请并行处理 @执行 Agent @审查 Agent', agent_mentions: [7, 8],
     });
   });
 
-  it('插入 Mutica 兼容的 @所有人标记，并以可读文本展示历史评论', async () => {
+  it('插入 @所有人标记，并以可读文本展示历史评论', async () => {
     useAuth.setState({ currentUser: { id: 'alice', role: 'member' } as any, isAdmin: false });
     useAgents.setState({ agents: [], fetchAgents: vi.fn() } as any);
     vi.stubGlobal('fetch', vi.fn(async (url: string) => {
@@ -457,8 +459,9 @@ describe('任务详情主体操作', () => {
     }));
     render(<TaskDetail taskId={5} onBack={vi.fn()} />);
     expect(await screen.findByText('同步一下 @所有人')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: '插入 @所有人' }));
-    expect(screen.getByLabelText('追加评论')).toHaveValue('[@所有人](mention://all/all) ');
+    fireEvent.change(screen.getByLabelText('追加评论'), { target: { value: '@所有' } });
+    fireEvent.click(await screen.findByRole('option', { name: /所有人/ }));
+    expect(screen.getByLabelText('追加评论')).toHaveValue('@所有人 ');
     expect(await screen.findByText('@所有人已阻止隐式续跑，不会自动唤醒 Agent。')).toBeInTheDocument();
   });
 
@@ -477,8 +480,9 @@ describe('任务详情主体操作', () => {
       return { ok: true, json: async () => data } as Response;
     }));
     render(<TaskDetail taskId={5} onBack={vi.fn()} />);
-    fireEvent.change(await screen.findByLabelText('提及团队成员'), { target: { value: 'bob' } });
-    expect(screen.getByLabelText('追加评论')).toHaveValue('[@bob](mention://member/bob) ');
+    fireEvent.change(await screen.findByLabelText('追加评论'), { target: { value: '@bo' } });
+    fireEvent.click(await screen.findByRole('option', { name: /bob/ }));
+    expect(screen.getByLabelText('追加评论')).toHaveValue('@bob ');
     expect(await screen.findByText('已明确提及成员，不会自动唤醒任务负责人。')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '发表评论' }));
     await waitFor(() => expect(calls.some((call) => call.url.endsWith('/comment') && call.method === 'POST')).toBe(true));
@@ -501,8 +505,8 @@ describe('任务详情主体操作', () => {
       return { ok: true, json: async () => data } as Response;
     }));
     render(<TaskDetail taskId={5} onBack={vi.fn()} />);
-    fireEvent.change(await screen.findByLabelText('追加评论'), { target: { value: '请继续处理' } });
-    fireEvent.click(await screen.findByRole('checkbox', { name: /执行 Agent/ }));
+    fireEvent.change(await screen.findByLabelText('追加评论'), { target: { value: '请继续处理 @执行' } });
+    fireEvent.click(await screen.findByRole('option', { name: /执行 Agent/ }));
     expect(await screen.findByText(/Agent #7.*不会运行/)).toBeInTheDocument();
   });
 

@@ -138,7 +138,7 @@ class TestAutomationsV2(AuthHarness, unittest.TestCase):
         with open(self.audit_file, encoding="utf-8") as f:
             return [json.loads(line)["action"] for line in f if line.strip()]
 
-    def test_schedule_trigger_defaults_timezone_to_mutica_utc(self):
+    def test_schedule_trigger_defaults_timezone_to_utc(self):
         auto = self._create("alice")
         response = self.client("alice").post(
             f"/api/automations/{auto['id']}/triggers",
@@ -498,7 +498,7 @@ class TestAutomationsV2(AuthHarness, unittest.TestCase):
         self.assertTrue(execute_automation_run(run_id, session_factory=self.Session))
         self.assertEqual(self.db.query(WorkItem).filter_by(automation_run_id=run_id).count(), 1)
 
-    def test_manual_run_idempotency_key_matches_mutica_utf8_byte_limit(self):
+    def test_manual_run_idempotency_key_matches_utf8_byte_limit(self):
         from models.agent import Agent
 
         agent = Agent(id=900014, name="run-now boundary target", owner_id="alice",

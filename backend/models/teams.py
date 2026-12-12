@@ -183,7 +183,7 @@ class SquadMember(Base):
     member_kind: Mapped[str] = mapped_column(String(16), default="agent", index=True)
     # agent | member
     member_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
-    # v23（multica 迁移）：成员角色（member / leader / expert-reviewer）；'' = 未标注
+    # v23（迁移）：成员角色（member / leader / expert-reviewer）；'' = 未标注
     role: Mapped[str] = mapped_column(String(32), default="")
     # R25-11（v25）：主档 squad_member 注的 created_by（入池动作留痕，'' = 历史行无主）
     created_by: Mapped[str] = mapped_column(String(64), default="")

@@ -64,7 +64,7 @@ def clear_queued_chat_followups(db, conversation_id: int, owner_id: str) -> int 
         ChatRun.conversation_id == conversation_id,
         ChatRun.status == 'queued',
     ).order_by(ChatRun.priority.desc(), ChatRun.id.asc()).with_for_update().all())
-    # Mutica preserves a positional head even if it has not been claimed yet.
+    # preserves a positional head even if it has not been claimed yet.
     followups = queued if active else queued[1:]
     if not followups:
         db.rollback()

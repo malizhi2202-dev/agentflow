@@ -138,6 +138,15 @@ def replace_all(users: list[dict], db=None) -> dict:
             row.created_at = u.get("created_at", "") or row.created_at or ""
         deleted = 0
         for gone in existing - wanted:
+            from models.personal_channel import PersonalChannel
+            from models.contact import ContactPreference, PeerMessage
+            from models.workspace import WorkspaceMember
+            member_ids = [m.id for m in s.query(WorkspaceMember.id).filter_by(user_id=gone)]
+            if member_ids:
+                s.query(PeerMessage).filter(PeerMessage.low_id.in_(member_ids) | PeerMessage.high_id.in_(member_ids)).delete(synchronize_session=False)
+            s.query(ContactPreference).filter(ContactPreference.owner_member_id.in_(member_ids) |
+                                              (ContactPreference.target == "user:" + gone)).delete(synchronize_session=False)
+            s.query(PersonalChannel).filter_by(user_id=gone).delete()
             s.query(AppUser).filter(AppUser.id == gone).delete()
             deleted += 1
         s.commit()

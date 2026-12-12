@@ -108,7 +108,7 @@ export default function AclPerspectiveBar({
     >
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-          <strong style={{ fontSize: 12.5 }}>🔐 四主体权限访问视角（{scopeTitle}）：</strong>
+          <strong style={{ fontSize: 12.5 }}>{scopeTitle}权限视角</strong>
           <div className="tabs" role="tablist" aria-label="权限访问主体类型">
             {([
               ['user', '👤 用户'],

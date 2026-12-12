@@ -17,7 +17,7 @@
 | **三端代码差距与实施建议** | [全栈开发蓝图](docs/fullstack-development-blueprint.md) |
 | 过审结论台账 / 议题状态 | `.specs/platform-evolution/ROADMAP.md` · `TOPICS.md` |
 | 代码现状 / 跨会话进度 | [STATE.md](STATE.md) 与实际源码；蓝图中的目标项不代表已实现 |
-| 竞品证据 | `.specs/COMPETITIVE-RESEARCH-2026-09-agent-harness.md` · `.specs/product-design/RECON-MULTICA-DOCS.md` |
+| 竞品证据 | `.specs/COMPETITIVE-RESEARCH-2026-09-agent-harness.md` |
 
 > 下文功能介绍用于项目概览；具体实现状态以当前代码为准，三端重设计差距见全栈开发蓝图。
 

@@ -69,15 +69,18 @@ def automatic_status(request: Request, db: Session = Depends(get_db)):
     from services.memory_source_access import source_is_readable
     user = user_in_workspace(db, _user(request), request.headers.get('X-Workspace-ID'))
     from collections import Counter
-    counts = dict(Counter(row['layer'] for row in rsi.list_memories(db, owner_id=user['id'], limit=None)))
+    counts = dict(Counter(row.layer for row in rsi.visible_memories(db, owner_id=user['id'], limit=None)))
     from services.l0_source_browser import list_sources
     counts['L0'] = list_sources(db, user, limit=1)['total']
     recent = []
-    for checkpoint, conv in db.query(L0Checkpoint, Conversation).join(
+    from services.memory_source_access import SourceReadBatch
+    checkpoints = db.query(L0Checkpoint, Conversation).join(
             Conversation, Conversation.id == L0Checkpoint.conversation_id).filter(
             Conversation.owner_id == user['id'], Conversation.workspace_id == user['workspace_id']).order_by(
-            L0Checkpoint.last_attempt_at.desc()).limit(50):
-        if source_is_readable(db, user['id'], conversation_id=conv.id):
+            L0Checkpoint.last_attempt_at.desc()).limit(50).all()
+    batch = SourceReadBatch(db, conversations=[conv for _, conv in checkpoints])
+    for checkpoint, conv in checkpoints:
+        if source_is_readable(db, user['id'], conversation_id=conv.id, _batch=batch):
             recent.append({'conversation_id':conv.id, 'kind':conv.kind,
                 'last_message_id':checkpoint.last_message_id, 'next_message_offset':checkpoint.next_message_offset,
                 'last_attempt_at':checkpoint.last_attempt_at, 'next_attempt_at':checkpoint.next_attempt_at,
@@ -130,13 +133,15 @@ def list_memories(request: Request, layer: str | None = Query(default=None),
                   agent_id: int | None = Query(default=None, ge=1),
                   db: Session = Depends(get_db)):
     user = _user(request)
-    rows = rsi.list_memories(db, layer=layer, status=status,
+    rows = rsi.visible_memories(db, layer=layer, status=status,
                             domain=domain, life_status=life_status,
                             owner_id=user["id"], limit=None if limit is not None else 100,
                             project_id=project_id, agent_id=agent_id)
+    page = rows if limit is None else rows[offset:offset + limit]
+    items = [rsi.memory_dict_for_user(row, user["id"], db=db) for row in page]
     if limit is None:
-        return {"memories": rows}
-    return {"memories": rows[offset:offset + limit], "total": len(rows), "limit": limit, "offset": offset}
+        return {"memories": items}
+    return {"memories": items, "total": len(rows), "limit": limit, "offset": offset}
 
 
 @router.put("/memories/{memory_id}/visibility")

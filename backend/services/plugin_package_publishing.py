@@ -35,7 +35,9 @@ MAX_BUNDLE_SIZE = 2 * 1024 * 1024
 MAX_FILE_SIZE = 1024 * 1024
 MAX_TOTAL_SIZE = 4 * 1024 * 1024
 MAX_ENTRIES = 512
-MANIFEST_NAME = "multica.plugin.json"
+MANIFEST_NAME = "agentflow.plugin.json"
+# Accept existing local and ZIP packages without renaming files.
+_MANIFEST_NAMES = (MANIFEST_NAME, "multica.plugin.json")
 MAX_MANIFEST_SIZE = 1024 * 1024
 MAX_SKILL_SIZE = 256 * 1024
 
@@ -395,11 +397,11 @@ def _zip_bundle(archive: bytes) -> Bundle:
             if stat.S_ISLNK(mode):
                 _fail(f"plugin package entry {normalized!r} is a symbolic link")
             names[normalized] = info
-        manifests = [name for name in names if name == MANIFEST_NAME or name.endswith("/" + MANIFEST_NAME)]
+        manifests = [name for name in names if name.rsplit("/", 1)[-1] in _MANIFEST_NAMES]
         if len(manifests) != 1:
             _fail(f"plugin package must contain exactly one {MANIFEST_NAME}")
         manifest_path = manifests[0]
-        prefix = manifest_path[:-len(MANIFEST_NAME)]
+        prefix = manifest_path.rpartition("/")[0] + ("/" if "/" in manifest_path else "")
         if prefix and (prefix.count("/") != 1 or not prefix.endswith("/")):
             _fail(f"{MANIFEST_NAME} must be at the root or one directory below it")
         manifest_info = names[manifest_path]
@@ -432,16 +434,16 @@ def _zip_bundle(archive: bytes) -> Bundle:
 
 
 def _local_bundle(name: object) -> Bundle:
-    root = os.environ.get("MULTICA_PLUGIN_DIR", "").strip()
+    root = (os.environ.get("AGENTFLOW_PLUGIN_DIR") or os.environ.get("MULTICA_PLUGIN_DIR", "")).strip()
     if not root:
-        _fail("local plugin sources require MULTICA_PLUGIN_DIR")
+        _fail("local plugin sources require AGENTFLOW_PLUGIN_DIR")
     if (not isinstance(name, str) or not name or "/" in name or "\\" in name
             or name.startswith(".")):
-        _fail("local plugin source must be one directory under MULTICA_PLUGIN_DIR")
+        _fail("local plugin source must be one directory under AGENTFLOW_PLUGIN_DIR")
     root_real = os.path.realpath(root)
     plugin_real = os.path.realpath(os.path.join(root_real, name))
     if plugin_real == root_real or not plugin_real.startswith(root_real + os.sep):
-        _fail("local plugin source escapes MULTICA_PLUGIN_DIR")
+        _fail("local plugin source escapes AGENTFLOW_PLUGIN_DIR")
     if os.path.islink(os.path.join(root_real, name)) or not os.path.isdir(plugin_real):
         _fail("local plugin source must be an existing directory, not a symbolic link")
     files: dict[str, str] = {}
@@ -458,11 +460,11 @@ def _local_bundle(name: object) -> Bundle:
             files[_safe_relative_path(relative, "local plugin path")] = path
     if len(files) > MAX_ENTRIES:
         _fail(f"plugin package contains more than {MAX_ENTRIES} entries")
-    manifests = [path for path in files if path == MANIFEST_NAME or path.endswith("/" + MANIFEST_NAME)]
+    manifests = [path for path in files if path.rsplit("/", 1)[-1] in _MANIFEST_NAMES]
     if len(manifests) != 1:
         _fail(f"local plugin package must contain exactly one {MANIFEST_NAME}")
     manifest_path = manifests[0]
-    prefix = manifest_path[:-len(MANIFEST_NAME)]
+    prefix = manifest_path.rpartition("/")[0] + ("/" if "/" in manifest_path else "")
     if prefix and (prefix.count("/") != 1 or not prefix.endswith("/")):
         _fail(f"{MANIFEST_NAME} must be at the root or one directory below it")
     try:

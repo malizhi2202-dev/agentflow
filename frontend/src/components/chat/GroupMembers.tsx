@@ -13,12 +13,13 @@ interface Props {
   onChanged: () => void;
   onLeave: () => void;
   onBack: () => void;
+  initialAgentInvite?: boolean;
   backLabel?: string;
 }
 interface Confirmation { label: string; path: string; method: string; body?: { user_id?: string; member_kind?: string; agent_id?: number; member_id?: number }; leave?: boolean }
 
 /** 群成员身份和调用授权分别读取；群管理员不能替 Agent 拥有者授予权限。 */
-export default function GroupMembers({ group, userId, agents, onChanged, onLeave, onBack, backLabel = '返回会话列表' }: Props) {
+export default function GroupMembers({ initialAgentInvite=false, group, userId, agents, onChanged, onLeave, onBack, backLabel = '返回会话列表' }: Props) {
   const [members, setMembers] = useState<GroupMember[]>([]);
   const [grants, setGrants] = useState<GroupAgentGrant[]>([]);
   const [people, setPeople] = useState<GroupUserOption[]>([]);
@@ -28,6 +29,9 @@ export default function GroupMembers({ group, userId, agents, onChanged, onLeave
   const [error, setError] = useState<string | null>(null);
   const [directoryError, setDirectoryError] = useState<string | null>(null);
   const [notice, setNotice] = useState('');
+  const [picker,setPicker]=useState(initialAgentInvite);
+  const [filter,setFilter]=useState('');
+  const [inviteError,setInviteError]=useState('');
   const [inviteKind, setInviteKind] = useState<'user' | 'agent'>('user');
   const [inviteId, setInviteId] = useState('');
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
@@ -93,9 +97,14 @@ export default function GroupMembers({ group, userId, agents, onChanged, onLeave
     && (agent.workspace_id == null || agent.workspace_id === group.workspace_id)
     && !members.some(member => member.agent_id === agent.id));
 
+  const ownAgents=availableAgents.filter(agent=>agent.owner_id===userId &&
+    !(agent as AgentLite & {system_key?:string}).system_key);
+  const matches=ownAgents.filter(agent=>agent.name.toLowerCase().includes(filter.trim().toLowerCase()));
   const perform = async (action: Confirmation) => {
     if (busy) return;
-    setBusy(true); setError(null); setNotice('');
+    const adding=action.method==='POST'&&action.body?.member_kind==='agent';
+    const addedName=agents.find(agent=>agent.id===action.body?.agent_id)?.name;
+    setBusy(true); setError(null);setInviteError(''); setNotice('');
     try {
       if (action.method === 'POST' && action.path === `${base}/members`
           && action.body && 'user_id' in action.body
@@ -112,12 +121,15 @@ export default function GroupMembers({ group, userId, agents, onChanged, onLeave
       if (action.leave) { onLeave(); return; }
       await refresh();
       if (!mounted.current) return;
-      setNotice('已保存'); onChanged();
+      setNotice(adding ? (addedName||'Agent')+' 已加入群聊' : '已保存'); onChanged();
       actionTrigger.current?.focus();
     } catch (failure) {
       if (!mounted.current) return;
       if (failure instanceof GroupRequestError && [401, 403, 404].includes(failure.status)) await refresh();
-      if (mounted.current) setError(failure instanceof Error ? failure.message : '操作失败，请重试');
+      if (mounted.current) {
+        const reason=failure instanceof Error ? failure.message : '操作失败，请重试';
+        if(adding)setInviteError(reason);else setError(reason);
+      }
     } finally { if (mounted.current) setBusy(false); }
   };
   const ask = (action: Confirmation) => {
@@ -141,6 +153,25 @@ export default function GroupMembers({ group, userId, agents, onChanged, onLeave
     {error && <div className="group-error" role="alert">{error}<span> 可刷新成员重试。</span></div>}
     {notice && <p role="status" className="group-muted">{notice}</p>}
     {!loading && members.length === 0 && <p className="group-muted">暂时无法查看成员，群可能已不可访问。</p>}
+    {manages&&<div className="af-agent-invites">
+      <div className="group-section-heading">
+        <strong>可添加的 Agent · {ownAgents.length}</strong>
+        <button className="btn btn-sm" aria-expanded={picker} onClick={()=>setPicker(!picker)}>{picker?'收起列表':'添加 Agent'}</button>
+      </div>
+      {picker&&<>
+        <p className="group-muted">添加后，群成员可在本群调用该 Agent。</p>
+        <input className="input" type="search" aria-label="搜索可添加的 Agent" placeholder="搜索 Agent 名称" value={filter} onChange={e=>setFilter(e.target.value)}/>
+        <div className="af-invite-grid">
+          {matches.map(agent=><button type="button" className="btn" disabled={busy} key={agent.id}
+            aria-label={'添加 '+agent.name+' 入群'} onClick={()=>void perform({label:'添加 Agent',method:'POST',
+              path:base+'/members',body:{member_kind:'agent',agent_id:agent.id}})}>
+            <Bot size={16}/><span>{agent.name}</span><b>＋ 添加</b>
+          </button>)}
+        </div>
+        {!matches.length&&<p className="group-muted">{ownAgents.length?'没有匹配的 Agent':'当前没有你可添加的 Agent，请检查所属工作区和拥有者。'}</p>}
+      </>}
+      {inviteError&&<p role="alert" className="group-error">{inviteError}</p>}
+    </div>}
     <ul className="group-member-list">
       {members.map(member => {
         const agent = agents.find(item => item.id === member.agent_id);
@@ -178,7 +209,7 @@ export default function GroupMembers({ group, userId, agents, onChanged, onLeave
       })}
     </ul>
     {directoryError && <p role="alert" className="group-error">{directoryError}</p>}
-    {manages && <form className="group-invite" onSubmit={event => {
+    {manages && !picker && <form className="group-invite" onSubmit={event => {
       event.preventDefault();
       if (!inviteId) return;
       void perform({ label: '邀请成员', path: `${base}/members`, method: 'POST', body: inviteKind === 'user'
@@ -201,10 +232,10 @@ export default function GroupMembers({ group, userId, agents, onChanged, onLeave
         <button className="btn btn-primary" type="submit" disabled={busy || !inviteId}>邀请入群</button>
       </div>
       {inviteKind === 'user' && !directoryError && availablePeople.length + availableCandidates.length === 0 &&
-        <p className="group-muted">当前没有可邀请的工作区成员。</p>}
+        <p className="group-muted">没有可邀请的真人。可点击上方“添加 Agent”。</p>}
       {inviteKind === 'agent' && availableAgents.length === 0 &&
         <p className="group-muted">当前没有可邀请的 Agent。</p>}
-      <p className="group-muted">仅邀请同一工作区成员。Agent 入群后，还需由其拥有者授权群调用。</p>
+      <p className="group-muted">由拥有者添加 Agent 时，会同时开启本群调用。</p>
     </form>}
     <div className="group-section-heading"><div><h3>群协作设置</h3>
       <p className="group-muted">选择触发方式、路由 Agent 与分派规则。</p></div>

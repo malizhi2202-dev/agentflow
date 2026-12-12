@@ -1,3 +1,7 @@
+import { useAtMenu, type AtItem } from '../components/AtMenu';
+import { useAtSources } from '../components/useAtSources';
+import ReadableContent from '../components/ui/ReadableContent';
+import ExpandableText from '../components/ui/ExpandableText';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { ArrowLeft, BarChart3, Bell, BellOff, CalendarDays, Check, CheckCircle2, ChevronDown, CircleDot, Clock3, Coins, ExternalLink, Flag, History, Pin, RefreshCw, Reply, SlidersHorizontal, UserRound, X } from 'lucide-react';
 import { TASK_STATUSES, taskIdentifier, type TaskStatus } from '../stores/collab';
@@ -177,8 +181,6 @@ function TaskDetailContent({ taskId, onBack, onOpenTask, onOpenProject, onContin
   const [commentAttachments, setCommentAttachments] = useState<CommentAttachment[]>([]);
   const [commentAttachmentBusy, setCommentAttachmentBusy] = useState(false);
   const [replyTarget, setReplyTarget] = useState<Comment | null>(null);
-  const [agentMentionIds, setAgentMentionIds] = useState<number[]>([]);
-  const [memberMentionSelection, setMemberMentionSelection] = useState('');
   const [commentBusy, setCommentBusy] = useState(false);
   const [editingCommentId, setEditingCommentId] = useState<number | null>(null);
   const [sourceContextCommentId, setSourceContextCommentId] = useState<number | null>(null);
@@ -309,50 +311,61 @@ function TaskDetailContent({ taskId, onBack, onOpenTask, onOpenProject, onContin
   const refreshRequest = useRef<AbortController | null>(null);
   const previousActiveRunIds = useRef<Set<number>>(new Set());
   const refresh = useCallback(async (silent = false) => {
+    if (silent && refreshRequest.current) return;
     refreshRequest.current?.abort();
     const controller = new AbortController();
     refreshRequest.current = controller;
     const options = { signal: controller.signal };
     if (!silent) { setLoading(true); setError(''); }
     try {
-      const [taskResponse, runsResponse, commentsResponse, childrenResponse] = await Promise.all([
-        fetch(`/api/tasks/${taskId}`, options), fetch(`/api/tasks/${taskId}/runs`, options),
+      const [, runsResponse, commentsResponse, childrenResponse] = await Promise.all([
+        fetch(`/api/tasks/${taskId}`, options).then(async response => {
+          const data = await response.json();
+          if (controller.signal.aborted) return data;
+          if (response.status === 404 || response.status === 403) setTask(null);
+          if (!response.ok) throw new Error(data.detail || '任务详情读取失败');
+          setTask(data.task || null);
+          setLoading(false);
+          return data;
+        }), fetch(`/api/tasks/${taskId}/runs`, options),
         fetch(`/api/tasks/${taskId}/comments?limit=20&offset=${(commentPage - 1) * 20}`, options),
         fetch(`/api/tasks/${taskId}/children?limit=20&offset=${(childPage - 1) * 20}`, options),
       ]);
-      const taskData = await taskResponse.json();
       const runsData = await runsResponse.json();
       const commentsData = await commentsResponse.json();
       const childrenData = await childrenResponse.json();
       if (controller.signal.aborted) return;
-      if (taskResponse.status === 404) setTask(null);
-      if (!taskResponse.ok) throw new Error(taskData.detail || '任务详情读取失败');
       if (!runsResponse.ok) throw new Error(runsData.detail || '运行记录读取失败');
       if (!commentsResponse.ok) throw new Error(commentsData.detail || '评论读取失败');
       if (!childrenResponse.ok) throw new Error(childrenData.detail || '子任务读取失败');
-      setTask(taskData.task || null); setRuns(runsData.runs || []);
+      setRuns(runsData.runs || []);
       setChildren(childrenData.tasks || []);
       setChildTotal(childrenData.total || 0);
       setChildStages(childrenData.stages || null);
       setComments(commentsData.comments || []); setCommentTotal(commentsData.total || 0);
       if (!silent) setTimelineReloadKey((key) => key + 1);
     } catch (e: any) { if (!controller.signal.aborted) setError(e.message || '任务详情读取失败'); }
-    finally { if (!controller.signal.aborted) setLoading(false); }
+    finally { if (controller === refreshRequest.current) { refreshRequest.current = null; setLoading(false); } }
   }, [taskId, commentPage, childPage]);
 
   useEffect(() => {
     void refresh();
-    return () => refreshRequest.current?.abort();
+    return () => { refreshRequest.current?.abort(); refreshRequest.current = null; };
   }, [refresh]);
   useEffect(() => {
+    let pending: number | undefined;
     const onSync = (event: Event) => {
       const type = (event as CustomEvent<{ type?: string }>).detail?.type;
       if (type !== 'task:updated' && type !== 'run:updated' && type !== 'resync') return;
-      void refresh(true);
-      setTimelineReloadKey((key) => key + 1);
+      if (pending !== undefined) return;
+      pending = window.setTimeout(() => {
+        pending = undefined;
+        void refresh(true);
+        setTimelineReloadKey((key) => key + 1);
+      }, 600);
     };
     window.addEventListener('agentflow:web-sync', onSync);
-    return () => window.removeEventListener('agentflow:web-sync', onSync);
+    return () => { window.clearTimeout(pending); window.removeEventListener('agentflow:web-sync', onSync); };
   }, [refresh]);
   useEffect(() => {
     const controller = new AbortController();
@@ -392,7 +405,7 @@ function TaskDetailContent({ taskId, onBack, onOpenTask, onOpenProject, onContin
       .finally(() => { if (!controller.signal.aborted) setTimelineLoading(false); });
     return () => controller.abort();
   }, [taskId, timelineReloadKey]);
-  useEffect(() => { setChildPage(1); setCommentPage(1); setMemberMentionSelection(''); }, [taskId]);
+  useEffect(() => { setChildPage(1); setCommentPage(1); }, [taskId]);
   useEffect(() => { if (!agents.length) void fetchAgents(); }, [agents.length, fetchAgents]);
   useEffect(() => {
     let cancelled = false;
@@ -407,7 +420,7 @@ function TaskDetailContent({ taskId, onBack, onOpenTask, onOpenProject, onContin
   const hasActiveRuns = runs.some((run) => run.status === 'queued' || run.status === 'running');
   useEffect(() => {
     if (!hasActiveRuns) return;
-    const timer = window.setInterval(() => { void refresh(true); }, 2000);
+    const timer = window.setInterval(() => { if (!document.hidden) void refresh(true); }, 2000);
     return () => window.clearInterval(timer);
   }, [hasActiveRuns, refresh]);
   useEffect(() => {
@@ -435,8 +448,31 @@ function TaskDetailContent({ taskId, onBack, onOpenTask, onOpenProject, onContin
     }).catch(() => { if (!cancelled) setTeamRoster(null); });
     return () => { cancelled = true; };
   }, [task?.team_id]);
+  const directory = useAtSources(!task?.team_id && /[@＠]/.test(commentDraft));
+  const members: AtItem[] = teamRoster
+    ? [...new Set([teamRoster.ownerId, ...teamRoster.humans].filter(Boolean))].map(id =>
+      ({ kind: '成员', name: id, id, hint: '通知团队成员' }))
+    : directory.items;
+  const atItems: AtItem[] = [
+    ...members.map(member => ({ ...member,
+      payload: '[@' + member.name.replace(/[\[\]]/g, '') + '](mention://member/' +
+        encodeURIComponent(String(member.id)).replace(/\)/g, '%29') + ')' })),
+    ...(teamRoster?.agentIds || []).flatMap((id): AtItem[] => {
+      const agent = agents.find(a => a.id === id);
+      if (agent?.status === 'disabled' || agent?.status === 'archived') return [];
+      return [{ kind: 'Agent', id, name: agent?.name || 'Agent #' + id, hint: '发送后唤醒 · #' + id }];
+    }),
+    { kind: '所有人', id: 'all', name: '所有人', hint: '阻止隐式续跑，不广播唤醒 Agent', payload: ALL_MENTION_MARKDOWN },
+  ];
+  const commentAt = useAtMenu(commentInputRef, commentDraft, value => {
+    commentKey.current = Date.now() + '-' + Math.random().toString(36).slice(2);
+    setCommentDraft(value);
+  }, atItems, 5, directory.busy, directory.error || (!task?.team_id ? '非团队任务仅支持提及成员' : ''));
+  const commentBody = commentAt.body.trim();
+  const agentMentionIds = commentAt.agents;
+  const mentionKey = agentMentionIds.join(',');
   useEffect(() => {
-    const body = commentDraft.trim();
+    const body = commentBody;
     if (!body || !task) {
       setCommentPreview(null);
       setCommentPreviewLoading(false);
@@ -462,7 +498,7 @@ function TaskDetailContent({ taskId, onBack, onOpenTask, onOpenProject, onContin
       }
     }, 250);
     return () => { cancelled = true; window.clearTimeout(timer); };
-  }, [taskId, task, commentDraft, replyTarget?.id, agentMentionIds]);
+  }, [taskId, task, commentBody, replyTarget?.id, mentionKey]);
 
   const chatAgentId = useMemo(() => {
     const fromRun = runs.find((run) => run.agent_id)?.agent_id;
@@ -501,23 +537,6 @@ function TaskDetailContent({ taskId, onBack, onOpenTask, onOpenProject, onContin
   };
   const withExpectedRevision = (body: Record<string, unknown>, target: Task | null = task) =>
     Number.isInteger(target?.revision) ? { ...body, expected_revision: target!.revision } : body;
-  const insertAllMention = () => {
-    const input = commentInputRef.current;
-    const start = input?.selectionStart ?? commentDraft.length;
-    const end = input?.selectionEnd ?? commentDraft.length;
-    const prefix = commentDraft.slice(0, start);
-    const suffix = commentDraft.slice(end);
-    const spacer = prefix && !/\s$/.test(prefix) ? ' ' : '';
-    const inserted = `${spacer}${ALL_MENTION_MARKDOWN} `;
-    const next = `${prefix}${inserted}${suffix}`;
-    commentKey.current = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-    setCommentDraft(next);
-    requestAnimationFrame(() => {
-      input?.focus();
-      const cursor = prefix.length + inserted.length;
-      input?.setSelectionRange(cursor, cursor);
-    });
-  };
   const previewQuickAction = async (action: QuickAction) => {
     setQuickActionError(''); setQuickActionBusy(true);
     try {
@@ -763,7 +782,7 @@ function TaskDetailContent({ taskId, onBack, onOpenTask, onOpenProject, onContin
       <span><strong>{agents.find((agent) => agent.id === run.agent_id)?.name || (run.agent_id ? `Agent ${run.agent_id}` : '运行')}</strong><small>{runTrigger(run)}{(run.trigger_comment_ids?.length || 0) > 1 ? ` · 合并 ${run.trigger_comment_ids!.length} 条评论` : ''} · {dateTime(run.started_at || run.created_at)}</small></span>
       <em>{run.cancel_requested_at && run.status === 'running' ? '停止中' : runLabels[run.status || ''] || run.status || '未知'}</em>
     </button>
-    {expandedRunId === run.id && <div className="task-log-detail"><span>触发：{runTrigger(run)}</span><span>运行标识：{run.run_id || `#${run.id}`}</span>{run.finished_at && <span>结束：{dateTime(run.finished_at)}{runDuration(run) ? ` · 用时 ${runDuration(run)}` : ''}</span>}{runMessageLoading === run.id && <span>读取执行过程…</span>}{runMessages[run.id]?.map((message) => <div className="task-log-message" key={message.id}><strong>{message.role === 'agent' || message.role === 'assistant' ? 'Agent 输出' : '任务输入'}</strong><ExecutionToolCalls calls={message.tool_calls} />{message.content && <p>{message.content}</p>}</div>)}{runEvents[run.id]?.some((event) => event.type === 'workspace_diff') && <button type="button" className="btn btn-sm task-log-download-diff" onClick={() => void downloadRunDiff(run.id)}>下载完整补丁</button>}{!!runEvents[run.id]?.length && <ol className="task-log-event-list">{runEvents[run.id].map((event) => { const data = event.data || {}; const text = event.type === 'team_leader_evaluated' ? timelineEventText({ type: 'execution', data: { ...data, event_type: event.type } }) : typeof data.text === 'string' ? data.text : typeof data.output === 'string' ? data.output : typeof data.summary === 'string' ? data.summary : ''; const labels: Record<string, string> = { team_leader_evaluated: '领导者评估', text: '执行输出', thinking: '思考进度', warning: '提示', tool_call: '调用工具', tool_result: '工具结果', workspace: '工作区', workspace_diff: '代码差异', usage: '用量', complete: '完成', failed: '失败' }; return <li key={event.id} className={`task-log-event is-${event.type}`}><span>{labels[event.type] || event.type}</span>{typeof data.name === 'string' && <strong>{data.name}</strong>}{text && (event.type === 'workspace_diff' ? <pre className="task-log-diff-preview">{text}</pre> : <p>{text}</p>)}{event.type === 'workspace' && <p>{Array.isArray(data.changed_files) ? `${data.changed_files.length} 个文件变更` : ''}{typeof data.branch === 'string' && data.branch ? ` · ${data.branch}` : ''}</p>}<time>{dateTime(event.created_at)}</time></li>; })}</ol>}{!runEvents[run.id]?.length && !run.conversation_id && <span>此运行尚无逐条执行事件；以下为运行摘要。</span>}{run.summary && !runMessages[run.id]?.length && <p>{run.summary}</p>}{!!run.evidence?.length && <ul>{run.evidence.map((item, index) => <li key={index}>{item.label || item.ref}</li>)}</ul>}</div>}
+    {expandedRunId === run.id && <div className="task-log-detail"><span>触发：{runTrigger(run)}</span><span>运行标识：{run.run_id || `#${run.id}`}</span>{run.finished_at && <span>结束：{dateTime(run.finished_at)}{runDuration(run) ? ` · 用时 ${runDuration(run)}` : ''}</span>}{runMessageLoading === run.id && <span>读取执行过程…</span>}{runMessages[run.id]?.map((message) => <div className="task-log-message" key={message.id}><strong>{message.role === 'agent' || message.role === 'assistant' ? 'Agent 输出' : '任务输入'}</strong><ExecutionToolCalls calls={message.tool_calls} />{message.content && <ReadableContent content={message.content}><p>{message.content}</p></ReadableContent>}</div>)}{runEvents[run.id]?.some((event) => event.type === 'workspace_diff') && <button type="button" className="btn btn-sm task-log-download-diff" onClick={() => void downloadRunDiff(run.id)}>下载完整补丁</button>}{!!runEvents[run.id]?.length && <ol className="task-log-event-list">{runEvents[run.id].map((event) => { const data = event.data || {}; const text = event.type === 'team_leader_evaluated' ? timelineEventText({ type: 'execution', data: { ...data, event_type: event.type } }) : typeof data.text === 'string' ? data.text : typeof data.output === 'string' ? data.output : typeof data.summary === 'string' ? data.summary : ''; const labels: Record<string, string> = { team_leader_evaluated: '领导者评估', text: '执行输出', thinking: '思考进度', warning: '提示', tool_call: '调用工具', tool_result: '工具结果', workspace: '工作区', workspace_diff: '代码差异', usage: '用量', complete: '完成', failed: '失败' }; return <li key={event.id} className={`task-log-event is-${event.type}`}><span>{labels[event.type] || event.type}</span>{typeof data.name === 'string' && <strong>{data.name}</strong>}{text && (event.type === 'workspace_diff' ? <pre className="task-log-diff-preview">{text}</pre> : <ReadableContent content={text}><p>{text}</p></ReadableContent>)}{event.type === 'workspace' && <p>{Array.isArray(data.changed_files) ? `${data.changed_files.length} 个文件变更` : ''}{typeof data.branch === 'string' && data.branch ? ` · ${data.branch}` : ''}</p>}<time>{dateTime(event.created_at)}</time></li>; })}</ol>}{!runEvents[run.id]?.length && !run.conversation_id && <span>此运行尚无逐条执行事件；以下为运行摘要。</span>}{run.summary && !runMessages[run.id]?.length && <ReadableContent content={run.summary}><p>{run.summary}</p></ReadableContent>}{!!run.evidence?.length && <ul>{run.evidence.map((item, index) => <li key={index}>{item.label || item.ref}</li>)}</ul>}</div>}
   </li>;
   };
   return <section className="task-detail-page page" aria-label="任务详情" style={{ gap: 12 }}>
@@ -774,7 +793,6 @@ function TaskDetailContent({ taskId, onBack, onOpenTask, onOpenProject, onContin
           <span className="muted">任务</span>
           <span className="muted">›</span>
           <strong className="mono">{task ? taskIdentifier(task) : `TASK-${taskId}`}</strong>
-          {task && <span className="truncate" style={{ maxWidth: 360, fontWeight: 600 }}>{task.title}</span>}
         </span>
       </div>
       <div className="task-detail-top-actions" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
@@ -814,6 +832,11 @@ function TaskDetailContent({ taskId, onBack, onOpenTask, onOpenProject, onContin
       <section className="task-detail-main">
         {traceOpen && <TraceExplorer taskId={taskId} onOpenTask={onOpenTask} onOpenConversation={onOpenConversation} />}
         <div className="task-detail-title-card">
+          <nav className="af-detail-links" aria-label="任务内容">
+            <strong>{status}</strong>
+            {[['description','说明'],['children','子任务'],['comments','讨论与进展']].map(([key, label]) =>
+              <button key={key} type="button" onClick={() => document.getElementById('task-'+key+'-heading')?.scrollIntoView({block:'start'})}>{label}</button>)}
+          </nav>
           <h1
             onClick={() => {
               if (canManage && !editing) {
@@ -842,19 +865,7 @@ function TaskDetailContent({ taskId, onBack, onOpenTask, onOpenProject, onContin
         <section className="task-detail-section task-detail-description-section" aria-labelledby="task-description-heading">
           <div className="task-detail-section-heading"><h2 id="task-description-heading">任务说明</h2></div>
           {task.description ? (
-            <p
-              className="task-detail-description"
-              onClick={() => {
-                if (canManage && !editing) {
-                  setTitleDraft(task.title);
-                  setDescriptionDraft(task.description || '');
-                  setEditing(true);
-                }
-              }}
-              style={canManage && !editing ? { cursor: 'pointer' } : undefined}
-            >
-              {task.description}
-            </p>
+            <ExpandableText key={task.id} content={task.description} />
           ) : (
             <p className="task-detail-description is-empty">暂无任务说明</p>
           )}
@@ -864,7 +875,7 @@ function TaskDetailContent({ taskId, onBack, onOpenTask, onOpenProject, onContin
         <TaskAttachments taskId={taskId} userId={currentUser?.id} isAdmin={isAdmin} />
 
         <section className="task-detail-section" aria-labelledby="task-children-heading">
-          <div className="task-detail-section-heading"><div><h2 id="task-children-heading">子任务</h2><p>阶段进度和拆分任务</p></div><div className="task-detail-heading-actions"><span className="task-run-count">{childTotal}</span>{canManage && <button type="button" className="btn btn-sm" onClick={() => setAddingChild((open) => !open)}>添加子任务</button>}</div></div>
+          <div className="task-detail-section-heading"><div><h2 id="task-children-heading">子任务</h2></div><div className="task-detail-heading-actions"><span className="task-run-count">{childTotal}</span>{canManage && <button type="button" className="btn btn-sm" onClick={() => setAddingChild((open) => !open)}>添加子任务</button>}</div></div>
           {childStages?.mode === 'explicit' && <div className="task-stage-overview" aria-label="全量阶段进度">
             {childStages.items.map((stage) => <div key={stage.stage} className="task-stage-chip"><strong>阶段 {stage.stage}</strong><span>已完成 {stage.done} · 已取消 {stage.cancelled} · 未完成 {stage.open}</span></div>)}
             {childStages.ungrouped.total > 0 && <div className="task-stage-chip is-muted"><strong>未分阶段</strong><span>{childStages.ungrouped.total} 项 · 不参与阶段屏障</span></div>}
@@ -888,7 +899,7 @@ function TaskDetailContent({ taskId, onBack, onOpenTask, onOpenProject, onContin
           <Pagination page={childPage} pageCount={Math.ceil(childTotal / 20)} total={childTotal} onPageChange={setChildPage} />
         </section>
         <section className="task-detail-section" aria-labelledby="task-comments-heading">
-          <div className="task-detail-section-heading"><div><h2 id="task-comments-heading">讨论与进展</h2><p>人和 Agent 的评论都会留在任务里</p></div><span className="task-run-count">{commentTotal}</span></div>
+          <div className="task-detail-section-heading"><div><h2 id="task-comments-heading">讨论与进展</h2></div><span className="task-run-count">{commentTotal}</span></div>
           <TaskDiscussionMinimap
             items={comments.filter((c) => !c.deleted_at).map((c) => ({
               id: c.id,
@@ -922,7 +933,7 @@ function TaskDetailContent({ taskId, onBack, onOpenTask, onOpenProject, onContin
                 ? <p className="task-run-summary task-comment-deleted">评论已删除</p>
                 : editingCommentId === comment.id
                   ? <div className="task-comment-edit-form"><textarea aria-label="编辑评论内容" rows={3} value={editingCommentBody} onChange={(event) => setEditingCommentBody(event.target.value)} maxLength={4000} />{teamRoster && <fieldset className="task-comment-mention-edit"><legend>触发 Agent（可多选）</legend><div>{teamRoster.agentIds.map((id) => <label key={id}><input type="checkbox" checked={editingCommentMentions.includes(id)} onChange={(event) => setEditingCommentMentions((current) => event.target.checked ? Array.from(new Set([...current, id])) : current.filter((value) => value !== id))} /><span>{agents.find((agent) => agent.id === id)?.name || `Agent #${id}`}</span></label>)}</div><small>修改提及对象会取消这条评论尚未完成的旧运行，并按新目标重新派发。</small></fieldset>}<div><button type="button" className="btn btn-primary btn-sm" disabled={!editingCommentBody.trim() || commentBusy} onClick={async () => { setCommentBusy(true); try { const response = await fetch(`/api/tasks/${taskId}/comments/${comment.id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ body: editingCommentBody.trim(), expected_revision: comment.revision || 1, agent_mentions: editingCommentMentions }) }); const data = await response.json(); if (!response.ok) throw new Error(data.detail || '评论保存失败'); setEditingCommentId(null); setEditingCommentBody(''); setEditingCommentMentions([]); invalidateComments(); await refresh(); } catch (error: any) { setError(error.message || '评论保存失败'); } finally { setCommentBusy(false); } }}>保存评论</button><button type="button" className="btn btn-sm" onClick={() => { setEditingCommentId(null); setEditingCommentBody(''); setEditingCommentMentions([]); }}>取消</button></div></div>
-                  : <p className="task-run-summary">{displayCommentBody(comment.body)}</p>}
+                  : <div className="task-run-summary"><ReadableContent content={displayCommentBody(comment.body)} /></div>}
               {!comment.deleted_at && !!comment.attachments?.length && <ul className="task-comment-attachments" aria-label="评论附件">{comment.attachments.map((attachment) => <li key={attachment.id}><a href={attachment.download_url}>{attachment.filename}</a><small>{attachment.size_bytes.toLocaleString()} 字节</small></li>)}</ul>}
               {!comment.deleted_at && editingCommentId !== comment.id && <div className="task-comment-actions"><button type="button" className="task-comment-reply-button" aria-label={`回复 ${author}`} onClick={() => setReplyTarget(comment)}><Reply size={13} />回复</button><button type="button" className="task-comment-reply-button" disabled={commentBusy} onClick={() => void toggleResolveComment(comment)}>{comment.resolved ? '重新打开' : '标记已解决'}</button>{canManage && <button type="button" className="task-comment-reply-button" onClick={() => setSourceContextCommentId(comment.id)}>从此评论创建子任务</button>}{canEditComment && <><button type="button" className="task-comment-reply-button" aria-label="编辑评论" onClick={() => { setEditingCommentId(comment.id); setEditingCommentBody(comment.body); setEditingCommentMentions(comment.agent_mentions || []); }}>编辑</button><button type="button" className="task-comment-reply-button" aria-label="删除评论" disabled={commentBusy} onClick={async () => { if (!window.confirm('删除这条评论？已有回复会保留。')) return; setCommentBusy(true); try { const response = await fetch(`/api/tasks/${taskId}/comments/${comment.id}`, { method: 'DELETE' }); const data = await response.json(); if (!response.ok) throw new Error(data.detail || '评论删除失败'); invalidateComments(); await refresh(); } catch (error: any) { setError(error.message || '评论删除失败'); } finally { setCommentBusy(false); } }}>删除</button></>}</div>}
               {!comment.deleted_at && editingCommentId !== comment.id && <CommentReactions taskId={taskId} commentId={comment.id}
@@ -930,7 +941,7 @@ function TaskDetailContent({ taskId, onBack, onOpenTask, onOpenProject, onContin
             </li>;
           })}</ol> : <p className="task-detail-inline-state">还没有评论，补充背景或执行进展。</p>}
           {commentTotal > 20 && <div className="pagination-controls"><button className="btn btn-sm" disabled={commentPage <= 1} onClick={() => setCommentPage(commentPage - 1)}>上一页</button><span>{commentPage} / {Math.ceil(commentTotal / 20)}</span><button className="btn btn-sm" disabled={commentPage >= Math.ceil(commentTotal / 20)} onClick={() => setCommentPage(commentPage + 1)}>下一页</button></div>}
-          <form className="task-comment-form" style={{ position: 'relative' }} onSubmit={async (event) => { event.preventDefault(); if (!commentDraft.trim() || commentBusy || commentAttachmentBusy) return; setCommentBusy(true); try { const response = await fetch(`/api/tasks/${taskId}/comment`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ body: commentDraft.trim(), ...(replyTarget ? { parent_id: replyTarget.id } : {}), mentions: commentMemberMentions(commentDraft), agent_mentions: agentMentionIds, attachment_ids: commentAttachments.map((attachment) => attachment.id), idempotency_key: commentKey.current }) }); const data = await response.json(); if (!response.ok) throw new Error(data.detail || '评论发送失败'); commentKey.current = `${Date.now()}-${Math.random().toString(36).slice(2)}`; setCommentDraft(''); setCommentAttachments([]); setReplyTarget(null); setAgentMentionIds([]); setMemberMentionSelection(''); setCommentPage(1); invalidateComments(); await refresh(); } catch (e: any) { setError(e.message || '评论发送失败'); } finally { setCommentBusy(false); } }}>
+          <form className="task-comment-form" style={{ position: 'relative' }} onSubmit={async (event) => { event.preventDefault(); if (!commentDraft.trim() || commentBusy || commentAttachmentBusy) return; setCommentBusy(true); try { const response = await fetch(`/api/tasks/${taskId}/comment`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ body: commentBody, ...(replyTarget ? { parent_id: replyTarget.id } : {}), mentions: [...new Set(commentMemberMentions(commentBody))], agent_mentions: agentMentionIds, attachment_ids: commentAttachments.map((attachment) => attachment.id), idempotency_key: commentKey.current }) }); const data = await response.json(); if (!response.ok) throw new Error(data.detail || '评论发送失败'); commentKey.current = `${Date.now()}-${Math.random().toString(36).slice(2)}`; setCommentDraft(''); setCommentAttachments([]); setReplyTarget(null); commentAt.reset(); setCommentPage(1); invalidateComments(); await refresh(); } catch (e: any) { setError(e.message || '评论发送失败'); } finally { setCommentBusy(false); } }}>
             {quickActions.length > 0 && <div className="task-quick-action-picker" aria-label="任务快捷操作">
               <strong>快捷操作</strong><span>先预览指令，运行后会以评论形式留下记录并唤醒目标 Agent。</span>
               <div>{quickActions.map((action) => <button type="button" className="btn btn-sm" key={action.id}
@@ -946,27 +957,13 @@ function TaskDetailContent({ taskId, onBack, onOpenTask, onOpenProject, onContin
             </section>}
             {replyTarget && <div className="task-comment-reply-target"><span>回复 {replyTarget.author_kind === 'agent' ? agents.find((agent) => String(agent.id) === replyTarget.author_id)?.name || `Agent #${replyTarget.author_id}` : replyTarget.author_id}：{displayCommentBody(replyTarget.body).slice(0, 120)}</span><button type="button" aria-label="取消回复" onClick={() => setReplyTarget(null)}><X size={14} /></button></div>}
             <label htmlFor="task-comment-input">追加评论</label>
-            <textarea ref={commentInputRef} id="task-comment-input" value={commentDraft} onChange={(event) => { commentKey.current = `${Date.now()}-${Math.random().toString(36).slice(2)}`; setCommentDraft(event.target.value); }} rows={3} placeholder="补充资料、说明阻塞或反馈结果" />
+            {commentAt.menu}
+            <textarea ref={commentInputRef} id="task-comment-input" value={commentDraft} {...commentAt.props}
+              onKeyDown={commentAt.keyDown} rows={3} placeholder="追加评论，输入 @ 提及成员或团队 Agent" />
             <label htmlFor="task-comment-attachment-input">评论附件</label>
             <input id="task-comment-attachment-input" aria-label="添加评论附件" type="file" multiple disabled={commentBusy || commentAttachmentBusy}
               onChange={(event) => { void uploadCommentFiles(event.target.files); event.target.value = ''; }} />
             {!!commentAttachments.length && <ul className="task-comment-attachments task-comment-pending-attachments" aria-label="待发送评论附件">{commentAttachments.map((attachment) => <li key={attachment.id}><span>{attachment.filename}</span><small>{attachment.size_bytes.toLocaleString()} 字节</small><button type="button" className="task-comment-reply-button" disabled={commentBusy || commentAttachmentBusy} onClick={() => void removeCommentAttachment(attachment)}>移除</button></li>)}</ul>}
-            <div className="task-comment-mention-tools"><button type="button" className="btn btn-sm" onClick={insertAllMention}>插入 @所有人</button><span>@所有人仅抑制隐式续跑，不会广播唤醒全部 Agent</span></div>
-            {teamRoster && <fieldset className="task-comment-mention-edit" aria-label="选择评论触发 Agent">
-              <legend>触发 Agent（可多选，最多 5 个）</legend>
-              <div>{teamRoster.agentIds.map((id) => {
-                const selected = agentMentionIds.includes(id);
-                return <label key={id}><input type="checkbox" checked={selected} disabled={!selected && agentMentionIds.length >= 5}
-                  onChange={(event) => {
-                    commentKey.current = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-                    setAgentMentionIds((current) => event.target.checked
-                      ? current.length < 5 ? Array.from(new Set([...current, id])) : current
-                      : current.filter((value) => value !== id));
-                  }} /><span>@{agents.find((agent) => agent.id === id)?.name || `Agent #${id}`}</span></label>;
-              })}</div>
-              <small>{agentMentionIds.length ? `已选 ${agentMentionIds.length} 个；发送后分别触发一次运行。` : '不选择则按普通评论或线程规则处理。'}</small>
-            </fieldset>}
-            {teamRoster && <select aria-label="提及团队成员" value={memberMentionSelection} onChange={(event) => { const memberId = event.target.value; setMemberMentionSelection(''); if (!memberId) return; const encodedId = encodeURIComponent(memberId); const marker = `[@${memberId}](mention://member/${encodedId})`; commentKey.current = `${Date.now()}-${Math.random().toString(36).slice(2)}`; setCommentDraft((current) => current.includes(`mention://member/${encodedId}`) ? current : `${current}${current && !/\s$/.test(current) ? ' ' : ''}${marker} `); }}><option value="">提及团队成员（通知，不唤醒负责人）</option>{Array.from(new Set([teamRoster.ownerId, ...teamRoster.humans].filter(Boolean))).map((id) => <option key={id} value={id}>@{id}</option>)}</select>}
             {commentDraft.trim() && <div className="task-comment-preview" role="status" aria-live="polite">
               {commentPreviewLoading ? '正在检查评论会唤醒谁…' : commentPreview?.error
                 ? '触发预览暂不可用；提交后的服务端规则仍会决定是否派发。'
@@ -1092,7 +1089,9 @@ function TaskDetailContent({ taskId, onBack, onOpenTask, onOpenProject, onContin
                   return <li key={event.id} className={`task-timeline-item is-${event.type}`}>
                     <div className="task-timeline-item-heading"><span>{eventLabel}</span><time>{dateTime(event.occurred_at)}</time></div>
                     <small className="task-timeline-actor">{actor}</small>
-                    <p>{timelineEventText(event) || '（空内容）'}</p>
+                    {event.type === 'run' && typeof event.data.summary === 'string'
+                      ? <><span>{runLabels[String(event.data.status)] || '运行记录'}</span><ReadableContent content={event.data.summary}><p>{event.data.summary}</p></ReadableContent></>
+                      : <ReadableContent content={timelineEventText(event) || '（空内容）'}><p>{timelineEventText(event) || '（空内容）'}</p></ReadableContent>}
                     {isLinkable && <button type="button" className="task-timeline-link" onClick={() => openTimelineTarget(event)}>
                       {event.type === 'comment' ? '查看讨论' : '查看执行记录'}
                     </button>}

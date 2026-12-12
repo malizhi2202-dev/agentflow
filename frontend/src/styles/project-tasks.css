@@ -1,4 +1,4 @@
-/* Project task list and Mutica-inspired task detail. */
+/* Project task list and task detail. */
 .project-task-page {
   --task-surface: var(--bg-card, #fff);
   --task-border: var(--border, #dbe2ef);

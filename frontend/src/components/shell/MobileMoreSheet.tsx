@@ -11,7 +11,7 @@ interface Props {
   open: boolean;
   activeNav: string;
   groups: MobileNavGroup[];
-  workspaceName: string;
+  workspaceSwitcher: React.ReactNode;
   onClose: () => void;
   onSelect: (id: string) => void;
   onOpenSync: () => void;
@@ -25,7 +25,7 @@ export default function MobileMoreSheet({
   open,
   activeNav,
   groups,
-  workspaceName,
+  workspaceSwitcher,
   onClose,
   onSelect,
   onOpenSync,
@@ -42,7 +42,7 @@ export default function MobileMoreSheet({
         <div className="af-modal-head" style={{ padding: '12px 16px', marginBottom: 0 }}>
           <div>
             <h3 style={{ margin: 0, fontSize: 15 }}>全部功能</h3>
-            <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>当前工作区：{workspaceName}</div>
+            {workspaceSwitcher}
           </div>
           <button type="button" className="btn btn-ghost btn-sm" aria-label="关闭全部菜单" onClick={onClose}>
             <X size={16} />

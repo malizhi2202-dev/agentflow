@@ -74,7 +74,7 @@ export default function AgentBuilder({ onSelect }: Props) {
                   role="button"
                   tabIndex={0}
                   onClick={() => onSelect?.(agent)}
-                  onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelect?.(agent); } }}
+                  onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onSelect?.(agent); } }}
                   style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: 16, cursor: 'pointer' }}
                 >
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
@@ -90,7 +90,7 @@ export default function AgentBuilder({ onSelect }: Props) {
                         {abbr}
                         <span style={{
                           position: 'absolute', right: -2, bottom: -2, width: 8, height: 8, borderRadius: '50%',
-                          background: agent.status === 'error' ? 'var(--danger)' : 'var(--success)', border: '1.5px solid #ffffff',
+                          background: agent.status === 'error' ? 'var(--danger)' : agent.status === 'running' ? 'var(--success)' : 'var(--text-subtle)', border: '1.5px solid #ffffff',
                         }} />
                       </span>
                       <div style={{ minWidth: 0 }}>
@@ -136,7 +136,7 @@ export default function AgentBuilder({ onSelect }: Props) {
                       style={{ color: 'var(--accent)', padding: '0 4px' }}
                       onClick={(e) => { e.stopPropagation(); onSelect?.(agent); }}
                     >
-                      6 栏详情 →
+                      查看详情 →
                     </button>
                     <div
                       className="resource-row-actions"

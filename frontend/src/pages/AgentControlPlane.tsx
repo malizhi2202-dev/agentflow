@@ -1036,7 +1036,7 @@ function DetailPanel({
 
   return (
     <div style={{
-      position: 'absolute', top: 0, right: 0, bottom: 0, width: 420,
+      position: 'absolute', top: 0, right: 0, bottom: 0, width: 420, maxWidth: '100%', boxSizing: 'border-box',
       background: 'var(--bg-sidebar)', borderLeft: '1px solid var(--border)',
       overflow: 'auto', zIndex: 10, padding: 20,
       display: 'flex', flexDirection: 'column', gap: 16,

@@ -13,7 +13,7 @@
  */
 import { useMemo, useState, type CSSProperties, type DragEvent } from 'react';
 
-import { useCollab, type Task, type TaskPriorityLevel } from '../../stores/collab';
+import { taskIdentifier, useCollab, type Task, type TaskPriorityLevel } from '../../stores/collab';
 import { taskStatusAllowsDispatch, taskStatusLabel, useTaskStatusCatalog } from '../../stores/taskStatusCatalog';
 import AssigneePicker, { type AssigneeKind } from './AssigneePicker';
 import MarkDoneForm from './MarkDoneForm';
@@ -41,10 +41,10 @@ const PRIORITY_STYLE: Record<TaskPriorityLevel, CSSProperties> = {
   none: { color: 'var(--text-muted)', borderColor: 'var(--border)', background: 'transparent' },
 };
 
-export default function TaskCard({ task, onOpen, selected = false, onSelect, onChange,
+export default function TaskCard({ task, compact, ownerName, onOpen, selected = false, onSelect, onChange,
   draggable = false, onDragStart, onDragEnd, onDragOver, onDrop,
 }: {
-  task: Task; onOpen?: (task: Task) => void; selected?: boolean; onSelect?: (selected: boolean) => void; onChange?: () => void;
+  task: Task; compact?: boolean; ownerName?: string; onOpen?: (task: Task) => void; selected?: boolean; onSelect?: (selected: boolean) => void; onChange?: () => void;
   draggable?: boolean;
   onDragStart?: (event: DragEvent<HTMLElement>) => void;
   onDragEnd?: (event: DragEvent<HTMLElement>) => void;
@@ -112,13 +112,14 @@ export default function TaskCard({ task, onOpen, selected = false, onSelect, onC
   };
 
   return (
-    <article className="panel" draggable={draggable}
+    <article className={compact ? "panel af-row" : "panel"} data-picked={selected} draggable={draggable}
       onDragStart={onDragStart} onDragEnd={onDragEnd} onDragOver={onDragOver} onDrop={onDrop}
       style={{ marginBottom: 8, padding: '8px 10px', ...(draggable ? { cursor: 'grab' } : {}) }}
       aria-label={`任务 ${task.title}`}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+      <div className="af-row-title" style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
         {onSelect && <label className="task-select-control"><input type="checkbox" aria-label={`选择任务 ${task.id}`} checked={selected} onChange={(event) => onSelect(event.target.checked)} /></label>}
-        <button type="button" onClick={() => onOpen?.(task)}
+        {compact && <code>{taskIdentifier(task)}</code>}
+        <button type="button" title={task.title} onClick={() => onOpen?.(task)}
           style={{ fontWeight: 600, lineHeight: 1.35, padding: 0, textAlign: 'left', whiteSpace: 'normal', border: 0, background: 'transparent', color: 'var(--text)', cursor: 'pointer', font: 'inherit' }}
           aria-label={`查看任务详情：${task.title}`}>{task.title}</button>
         <span className={`chip priority-chip priority-${priorityLevel}`}
@@ -127,7 +128,7 @@ export default function TaskCard({ task, onOpen, selected = false, onSelect, onC
         </span>
       </div>
 
-      <div className="toolbar" style={{ marginTop: 6 }}>
+      <div className="toolbar af-row-meta" style={{ marginTop: 6 }}>
         <span
           className="chip info"
           style={currentStatusStyle}
@@ -139,7 +140,7 @@ export default function TaskCard({ task, onOpen, selected = false, onSelect, onC
         >
           {TRIAGE_LABEL[task.triage_state]}
         </span>
-        <AssigneeChip task={task} />
+        {compact && ownerName ? <span className="af-owner" title={ownerName}><b>{ownerName.slice(0,1)}</b>{ownerName}</span> : <AssigneeChip task={task} />}
         {task.labels?.map((label) => <span key={label.id} className="chip" style={{ color: label.color, borderColor: label.color }}>{label.name}</span>)}
         {task.is_leader_task && (
           <span className="chip warn">
@@ -187,7 +188,7 @@ export default function TaskCard({ task, onOpen, selected = false, onSelect, onC
         </div>
       )}
 
-      <div className="toolbar" style={{ marginTop: 8 }}>
+      <div className="toolbar af-row-ops" style={{ marginTop: 8 }}>
         <select
           aria-label={`更改任务 ${task.id} 状态`}
           value={task.status}

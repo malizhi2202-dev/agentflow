@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import LoginPage from '../pages/LoginPage';
 
 function jsonResponse(body: unknown, ok = true) {
@@ -9,7 +9,36 @@ function jsonResponse(body: unknown, ok = true) {
 describe('LoginPage public deployment config', () => {
   afterEach(() => {
     cleanup();
+    window.history.replaceState(null, '', '/');
     vi.unstubAllGlobals();
+  });
+
+  it('distinguishes a proxy outage from rejected credentials without retrying login', async () => {
+    const fetchMock = vi.fn().mockReturnValueOnce(jsonResponse({}))
+      .mockResolvedValueOnce(new Response('', { status: 502 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ detail:'用户名或口令错误' }), { status: 401 }));
+    vi.stubGlobal('fetch', fetchMock);
+    render(<LoginPage />);
+    fireEvent.change(await screen.findByLabelText('用户 ID'), { target: { value:'alice' } });
+    fireEvent.click(screen.getByText('继续'));
+    fireEvent.change(screen.getByLabelText('密码'), { target: { value:'test' } });
+    fireEvent.click(screen.getByText('登录'));
+    expect(await screen.findByText(/登录服务暂时不可用/)).toBeTruthy();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    fireEvent.click(screen.getByText('登录'));
+    expect(await screen.findByText('用户名或口令错误')).toBeTruthy();
+  });
+
+  it('uses a standalone login URL while preserving the original page on refresh', async () => {
+    window.history.replaceState(null, '', '/tasks?mine=true');
+    vi.stubGlobal('fetch', vi.fn().mockReturnValue(jsonResponse({})));
+    const page = render(<LoginPage />);
+    await screen.findByLabelText('用户 ID');
+    expect(window.location.pathname).toBe('/login');
+    page.unmount();
+    render(<LoginPage />);
+    await screen.findByLabelText('用户 ID');
+    expect(window.history.state.returnTo).toBe('/tasks?mine=true');
   });
 
   it('does not request the user directory when deployment keeps it private', async () => {

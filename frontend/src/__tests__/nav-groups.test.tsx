@@ -63,7 +63,8 @@ async function renderApp(role: 'admin' | 'member', extraPermissions: string[] = 
   mockApi(role, extraPermissions, unreadSummary, workspaceCreationDisabled);
   invalidateCache();
   const utils = render(<App />);
-  await waitFor(() => expect(within(screen.getByRole('complementary', { name: '主导航侧栏' })).getAllByRole('group').length).toBe(6));
+  fireEvent.click(await screen.findByRole('button', { name: '展开全部分组' }));
+  expect(within(screen.getByRole('complementary', { name: '主导航侧栏' })).getAllByRole('group')).toHaveLength(6);
   return utils;
 }
 
@@ -73,6 +74,18 @@ afterEach(() => {
 });
 
 describe('侧栏分组', () => {
+  it('直接进入工作台时只展开协同交付，其他分组可从标题打开', async () => {
+    window.history.replaceState({}, '', '/');
+    mockApi('admin');
+    invalidateCache();
+    render(<App />);
+    const sidebar = within(await screen.findByRole('complementary', { name: '主导航侧栏' }));
+    expect(sidebar.getAllByRole('group')).toHaveLength(1);
+    expect(sidebar.getByRole('group', { name: '协同交付' })).toBeInTheDocument();
+    fireEvent.click(sidebar.getByRole('button', { name: /项目与任务/ }));
+    expect(sidebar.getByRole('button', { name: '任务' })).toBeVisible();
+  });
+
   it('切换监控、记忆和知识库时保留同一套分组且页面主题不包裹侧栏', async () => {
     await renderApp('admin');
     const sidebar = screen.getByRole('complementary', { name: '主导航侧栏' });
@@ -177,6 +190,20 @@ describe('侧栏分组', () => {
     const alertsBtn = within(screen.getByRole('group', { name: '观测与系统治理' }))
       .getByRole('button', { name: '告警中心' });
     expect(alertsBtn.textContent).toContain('3');
+  });
+
+  it('侧栏可单独折叠和全部展开，恢复管理员全部入口', async () => {
+    await renderApp('admin');
+    const sidebar = within(screen.getByRole('complementary', { name: '主导航侧栏' }));
+    const toggle = sidebar.getByRole('button', { name: /智能体与能力/ });
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(sidebar.queryByRole('button', { name: '知识库' })).toBeNull();
+    fireEvent.click(toggle);
+    fireEvent.click(sidebar.getByRole('button', { name: '折叠全部分组' }));
+    expect(sidebar.queryAllByRole('group')).toHaveLength(0);
+    fireEvent.click(sidebar.getByRole('button', { name: '展开全部分组' }));
+    expect(sidebar.getAllByRole('group').flatMap(group => within(group).getAllByRole('button'))).toHaveLength(23);
   });
 
   it('折叠态隐藏组标题，但条目仍可通过 aria-label 定位', async () => {

@@ -269,6 +269,7 @@ export default function BoardFilters({
   }, []);
 
   useEffect(() => {
+    if (!showAdvanced) return;
     let current = true;
     const params = new URLSearchParams();
     if (value.urgent) params.set('mine', 'true');
@@ -319,7 +320,7 @@ export default function BoardFilters({
         .catch(() => { if (current) setFacets({}); });
     }, 180);
     return () => { current = false; window.clearTimeout(timer); };
-  }, [value]);
+  }, [value, showAdvanced, workspaceId]);
 
   const facetCount = (kind: string, key: string) => {
     const row = (facets[kind] || []).find((item: any) => String(item.value) === String(key));
@@ -431,6 +432,7 @@ export default function BoardFilters({
   };
 
   useEffect(() => {
+    if (!showAdvanced) return;
     let current = true;
     fetch('/api/tasks/labels').then(async (response) => {
       const data = await response.json().catch(() => ({}));
@@ -439,7 +441,7 @@ export default function BoardFilters({
     }).then((rows) => { if (current) setLabels(rows); })
       .catch(() => { if (current) setLabels([]); });
     return () => { current = false; };
-  }, []);
+  }, [showAdvanced, workspaceId]);
 
   const saveCurrentView = async () => {
     if (!viewName.trim() || savingView) return;
@@ -582,6 +584,22 @@ export default function BoardFilters({
         >
           已排期
         </button>
+        {view !== 'swimlane' && <select title="分组方式" style={{ width: 148, maxWidth: '100%' }} className="input" aria-label={view === 'board' ? '按列分组' : '按列表分组'} value={groupBy}
+          onChange={(event) => onChange(view === 'board'
+            ? { ...value, boardGroupBy: event.target.value }
+            : { ...value, tableGroupBy: event.target.value })}>
+          {view !== 'board' && <option value="none">不分组</option>}
+          <option value="status">按状态</option>
+          <option value="priority_level">按优先级（五档）</option>
+          <option value="priority">按优先级数值</option>
+          <option value="project">按项目</option>
+          <option value="assignee">按负责人</option>
+          {view === 'list' && <option value="parent">按父任务</option>}
+          <option value="label">按标签</option>
+          {properties.filter((property) => !property.archived && property.type === 'select').map((property) => (
+            <option key={`group-property-${property.id}`} value={`property:${property.id}`}>按属性 · {property.name}</option>
+          ))}
+        </select>}
         <input
           className="input"
           aria-label="搜索任务"
@@ -596,7 +614,7 @@ export default function BoardFilters({
           aria-expanded={showAdvanced}
           onClick={() => setShowAdvanced((v) => !v)}
         >
-          ★ 视图与高级筛选 {showAdvanced ? '▴' : '▾'}
+          视图与高级筛选 {showAdvanced ? '▴' : '▾'}
         </button>
         <span className="pill pill-neutral mono" title="当前返回条数（受生效过滤影响）" style={{ marginLeft: 'auto' }}>
           共 {total} 条
@@ -693,26 +711,7 @@ export default function BoardFilters({
           onClick={() => void saveCurrentView()}>{savingView ? '保存中…' : '保存当前视图'}</button>
         {viewError && <span className="chip warn" role="alert">{viewError}</span>}
       </div>
-      {view !== 'swimlane' && <div className="toolbar" aria-label={view === 'board' ? '看板分组设置' : '列表分组设置'}>
-        <strong style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{view === 'board' ? '看板列' : '列表分组'}</strong>
-        <select className="input" aria-label={view === 'board' ? '按列分组' : '按列表分组'} value={groupBy}
-          onChange={(event) => onChange(view === 'board'
-            ? { ...value, boardGroupBy: event.target.value }
-            : { ...value, tableGroupBy: event.target.value })}>
-          {view === 'list' && <option value="none">不分组</option>}
-          <option value="status">按状态</option>
-          <option value="priority_level">按优先级（五档）</option>
-          <option value="priority">按优先级（旧数值分组）</option>
-          <option value="project">按项目</option>
-          <option value="assignee">按负责人</option>
-          {view === 'list' && <option value="parent">按父任务</option>}
-          <option value="label">按标签</option>
-          {properties.filter((property) => !property.archived && property.type === 'select').map((property) => (
-            <option key={`group-property-${property.id}`} value={`property:${property.id}`}>按属性 · {property.name}</option>
-          ))}
-        </select>
-        <span className="dim">状态、优先级、项目、负责人、标签或单选属性</span>
-      </div>}
+
       <div className="toolbar">
         <strong style={{ fontSize: 12, color: 'var(--text-secondary)' }}>筛选任务</strong>
         <details className="task-date-filter" style={{ position: 'relative', display: 'inline-block' }}>

@@ -4,7 +4,6 @@ import threading
 import unittest
 from datetime import timedelta
 
-import httpx
 
 from tests._auth_harness import AuthHarness
 from time_utils import utcnow
@@ -140,20 +139,10 @@ class TestInstanceTelemetry(AuthHarness, unittest.TestCase):
         self.assertEqual(self.db.query(InstanceTelemetryState).one().last_successful_day,
                          (now + timedelta(days=1)).date())
 
-    def test_http_sender_uses_fixed_endpoint_and_never_follows_redirects(self):
-        from services.instance_telemetry import ENDPOINT, FixedEndpointSender
-        requests = []
-        sender = FixedEndpointSender()
-        sender.client = httpx.Client(transport=httpx.MockTransport(lambda request: (
-            requests.append(request) or httpx.Response(302, headers={"Location": "https://example.com/"})
-        )))
-        try:
-            status = sender.send(b'{"event_name":"instance_daily_snapshot"}')
-        finally:
-            sender.close()
-        self.assertEqual(status, 302)
-        self.assertEqual(len(requests), 1)
-        self.assertEqual(str(requests[0].url), ENDPOINT)
+    def test_no_implicit_telemetry_destination(self):
+        from services.instance_telemetry import build_worker
+        self.assertIsNone(build_worker("false"))
+        self.assertIsNone(build_worker("false", factories={"session_factory": object()}))
 
     def test_lease_database_error_does_not_terminate_retry_schedule(self):
         from datetime import datetime

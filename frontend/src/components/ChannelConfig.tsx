@@ -29,6 +29,7 @@ async function readChannelApi(response: Response): Promise<any> {
 }
 
 const CHANNEL_META: Record<string, { label: string; icon: string; fields: { key: string; label: string; type: string; placeholder: string }[] }> = {
+  wechat: { label: '微信', icon: '💬', fields: [] },
   feishu: {
     label: '飞书', icon: '🐦',
     fields: [
@@ -71,7 +72,7 @@ const CHANNEL_META: Record<string, { label: string; icon: string; fields: { key:
   },
 };
 
-const CHANNEL_TYPES = Object.keys(CHANNEL_META);
+const CHANNEL_TYPES = Object.keys(CHANNEL_META).filter(key => key !== 'wechat');
 const STATUS_COLORS: Record<string, string> = {
   draft: 'var(--text-dim)',
   active: '#5cb878',
@@ -151,7 +152,7 @@ export default function ChannelConfigComponent({ agentId }: ChannelConfigProps) 
   };
 
   const toggleChannel = (ch: any) => {
-    const newStatus = ch.status === 'disabled' ? 'draft' : 'disabled';
+    const newStatus = ch.status === 'disabled' ? (ch.channel_type === 'wechat' ? 'active' : 'draft') : 'disabled';
     fetch('/api/agents/' + agentId + '/channels/' + ch.id, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
@@ -309,7 +310,7 @@ export default function ChannelConfigComponent({ agentId }: ChannelConfigProps) 
         return (
           <div key={ch.id} style={{ marginBottom: 7 }}>
             <div style={{
-              display: 'flex', alignItems: 'center', gap: 8, padding: '8px 12px',
+              display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8, padding: '8px 12px',
               background: 'var(--bg-card)', border: '1px solid var(--border)', borderRadius: 6,
             }}>
               <span style={{ fontSize: 18 }}>{meta?.icon || '🔌'}</span>
@@ -333,7 +334,7 @@ export default function ChannelConfigComponent({ agentId }: ChannelConfigProps) 
                   )}
                 </div>
               </div>
-              {['feishu', 'lark', 'slack', 'telegram'].includes(ch.channel_type) && (
+              {['wechat', 'feishu', 'lark', 'slack', 'telegram'].includes(ch.channel_type) && (
                 <button onClick={() => toggleBindings(ch.id)}
                   aria-expanded={expandedBindingsId === ch.id}
                   style={{ padding: '4px 8px', fontSize: 10, background: expandedBindingsId === ch.id ? 'var(--color-primary)' : 'none', color: expandedBindingsId === ch.id ? '#fff' : 'var(--text-secondary)', border: '1px solid var(--border)', borderRadius: 4, cursor: 'pointer' }}>
@@ -363,6 +364,11 @@ export default function ChannelConfigComponent({ agentId }: ChannelConfigProps) 
                 <Trash2 size={12} />
               </button>
             </div>
+            {ch.channel_type === 'wechat' && ch.status === 'active' && (
+              <div style={{ fontSize: 12, lineHeight: 1.6, padding: '6px 10px', color: 'var(--text-secondary)' }}>
+                仅支持微信私聊文字。先发一条消息，再在「发信人绑定」确认本人，之后重新发送。
+              </div>
+            )}
             {expandedBindingsId === ch.id && (
               <section aria-label={`${meta?.label || ch.channel_type} 发信人绑定`}
                 style={{ padding: '10px 12px', marginTop: 5, background: 'var(--bg-card)', border: '1px solid var(--border)', borderRadius: 6 }}>
@@ -486,7 +492,7 @@ export default function ChannelConfigComponent({ agentId }: ChannelConfigProps) 
       })}
 
       {!showForm && (
-        <div style={{ display: 'flex', gap: 8 }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
           <button onClick={() => setShowForm(true)} style={{
             display: 'flex', alignItems: 'center', gap: 4, padding: '8px 12px',
             background: 'none', border: '1px dashed var(--border)', borderRadius: 6,
@@ -507,6 +513,13 @@ export default function ChannelConfigComponent({ agentId }: ChannelConfigProps) 
             cursor: 'pointer', fontSize: 11,
           }}>
             <QrCode size={14} /> 扫码接入钉钉
+          </button>
+          <button onClick={() => { setQrScanChannelType('wechat'); setShowQrScan(true); }} style={{
+            display: 'flex', alignItems: 'center', gap: 4, padding: '8px 12px',
+            background: '#087e50', color: '#fff', border: 'none', borderRadius: 6,
+            cursor: 'pointer', fontSize: 11,
+          }}>
+            <QrCode size={14} /> 扫码接入微信
           </button>
         </div>
       )}

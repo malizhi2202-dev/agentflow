@@ -207,6 +207,7 @@ describe('语义 ④：归档 = 只读 · Agent 不可运行不能发新消息',
   it('归档会话：输入框与发送按钮都禁用，并写明原因', async () => {
     mockApi(baseRoutes({
       'GET /api/chat/conversations': { body: [CONV_ARCHIVED, CONV_RUNNING] },
+      'GET /api/chat/3/messages': { body: [CONV_ARCHIVED.last_message] },
     }));
     render(<ConversationCenter />);
     fireEvent.click(await screen.findByLabelText(`打开会话 ${CONV_ARCHIVED.title}`));

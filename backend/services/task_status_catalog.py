@@ -83,7 +83,7 @@ def validate_custom_key(key: object) -> str:
 
 
 def derive_custom_key(name: str, category: str, taken: set[str]) -> str:
-    """Derive a stable, unique ASCII key from a status name like Mutica does."""
+    """Derive a stable, unique ASCII key from a status name like does."""
     slug_parts: list[str] = []
     underscore = False
     for char in name.strip().lower():

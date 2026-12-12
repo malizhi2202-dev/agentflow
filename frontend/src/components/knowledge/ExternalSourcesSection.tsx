@@ -165,7 +165,7 @@ export default function ExternalSourcesSection(props: ExternalSourcesSectionProp
               <tr><td colSpan={8} className="muted" style={{ textAlign: 'center', padding: 18 }}>先选择 Agent 查看它的知识源。</td></tr>
             )}
             {agentId && loading && (
-              <tr><td colSpan={8} className="muted" style={{ textAlign: 'center', padding: 18 }}>正在读取知识源…</td></tr>
+              <tr><td colSpan={8} className="muted" style={{ textAlign: 'center', padding: 18 }}><span className="af-busy-label">知识源加载中…</span></td></tr>
             )}
             {agentId && !loading && rows.length === 0 && (
               <tr>

@@ -87,7 +87,7 @@ export default function TaskStatuses({ canManage }: { canManage: boolean }) {
       <div>
         <div className="task-status-eyebrow">工作区设置 · 任务流转</div>
         <h1>任务状态</h1>
-        <p>七个内置状态保持固定行为；自定义状态只补充显示与分类，不会改变派发、审批或阻塞规则。</p>
+        <p>自定义状态仅用于分类，不影响派发、审批和阻塞规则。</p>
       </div>
       <div className="task-status-count"><strong>{statuses.length}</strong><span>个可用状态</span></div>
     </header>

@@ -150,10 +150,10 @@ class TestChannelStateMachine(unittest.TestCase):
     # 补 wecom/self_hosted_im、lark 作 feishu 同义；smtp_email 为代码侧扩展保留）
     def test_all_channel_types_defined(self):
         expected = ["feishu", "dingtalk", "slack", "telegram", "smtp_email",
-                    "wecom", "self_hosted_im", "lark"]
+                    "wecom", "self_hosted_im", "lark", "wechat"]
         for t in expected:
             self.assertIn(t, CHANNEL_TYPES, f"缺少渠道类型: {t}")
-        self.assertEqual(len(CHANNEL_TYPES), 8)
+        self.assertEqual(len(CHANNEL_TYPES), len(expected))
 
     # UT-36: CHANNEL_STATUSES 完整性
     def test_all_statuses_defined(self):

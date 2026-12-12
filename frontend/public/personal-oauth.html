@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>账号授权 · AgentFlow</title>
+<style>
+body{background:#092e28;color:#e6fff5;display:grid;min-height:90vh;place-items:center;margin:0;font:16px/1.7 system-ui}
+main{max-width:26em;padding:2rem}b{color:#72e9bb;letter-spacing:.1em}h1{font-size:1.5rem}
+</style></head>
+<body><main><b>AgentFlow</b><h1 role="status">正在验证账号…</h1><p>只有在你本人发起接入时，才在电脑端确认绑定。</p></main>
+<script>
+(async () => {
+  const params = new URLSearchParams(location.search);
+  history.replaceState(null, '', location.pathname);
+  const state = params.get('state') || '';
+  const provider = state.split('-')[0];
+  const status = document.querySelector('h1');
+  try {
+    if (!['feishu','dingtalk'].includes(provider)) throw Error();
+    const response = await fetch('/api/channels/personal-'+provider+'/callback/oauth', {
+      method:'POST', credentials:'omit', headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({state,code:params.get('authCode') || params.get('code')})
+    });
+    if (!response.ok || !(await response.json()).ok) throw Error();
+    status.textContent = '验证成功，请返回电脑确认绑定';
+  } catch { status.textContent = '未完成验证，请在电脑端重新扫码'; }
+})();
+</script></body></html>

@@ -25,7 +25,7 @@ class Tool(Base):
     # v23：多文件技能包（[{path, content}]）。技能 = tools.type='skill'，文件是它的附属内容；
     # 迁移 020 用 TEXT 落列（方言无关），这里仍按 JSON 读写 → 读侧统一成 list。
     files_json: Mapped[list] = mapped_column(JSON, default=list)
-    # v23（multica 迁移）：工具/技能的通用 config（multica `skill.config`，本机 30 条全为空对象）
+    # v23（迁移）：工具/技能的通用 config（`skill.config`，本机 30 条全为空对象）
     config_json: Mapped[dict] = mapped_column(JSON, default=dict)
     # 安全闸门（null=使用全局默认值）
     gate_pre_check: Mapped[str | None] = mapped_column(Text, nullable=True)

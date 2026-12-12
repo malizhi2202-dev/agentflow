@@ -1,3 +1,5 @@
+import ReadableContent from '../components/ui/ReadableContent';
+import ExpandableText from '../components/ui/ExpandableText';
 import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, FileText, Bot, Clock, MessageSquare, ExternalLink, ChevronDown, ChevronRight, Network, Plus, ClipboardList, Search, CalendarDays, Flag, RefreshCw, Pencil, GitBranch } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts';
@@ -510,10 +512,10 @@ export default function ProjectDetail({ projectId, onBack, onSelectTask, onNavig
   if (!project) return <div style={{ padding: 40, color: 'var(--text-weak)' }}>加载中...</div>;
 
   return (
-    <div style={{ padding: 24, height: '100%', minHeight: 0, overflow: 'auto', ...(tab === 'chat' ? { display: 'flex', flexDirection: 'column' as const } : {}) }}>
+    <div className="flow-project" style={{ padding: 24, height: '100%', minHeight: 0, overflow: 'auto', ...(tab === 'chat' ? { display: 'flex', flexDirection: 'column' as const } : {}) }}>
       {/* 头部 */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 16, flexShrink: 0, flexWrap: 'wrap' }}>
-        <button onClick={onBack} style={{ padding: 6, background: 'none', border: 'none', cursor: 'pointer', color: 'var(--color-text-secondary)' }}><ArrowLeft size={18} /></button>
+        <button className="btn btn-icon" aria-label="返回" onClick={onBack}><ArrowLeft size={18} /></button>
         <FileText size={20} color="var(--color-primary)" />
         <h1 style={{ fontFamily: 'var(--font-display)', fontSize: 22, fontWeight: 600, margin: 0, flex: '1 1 160px', minWidth: 0, overflowWrap: 'anywhere' }}>{project.name}</h1>
         <span className="chip">负责人 · {project.lead_name || boundAgent?.name || (project.lead_kind && project.lead_id ? `${project.lead_kind} ${project.lead_id}` : '未设置')}</span>
@@ -549,13 +551,11 @@ export default function ProjectDetail({ projectId, onBack, onSelectTask, onNavig
 
       {/* Tab 内容 */}
       {tab === 'overview' && (
-        <div id="project-panel-overview" role="tabpanel" aria-labelledby="project-tab-overview" style={{ display: 'flex', flexDirection: 'column', gap: 16, maxWidth: 640 }}>
+        <div id="project-panel-overview" role="tabpanel" aria-labelledby="project-tab-overview">
           {/* 需求 */}
           <div style={{ background: 'var(--bg-surface, #ffffff)', borderRadius: 12, padding: 16, border: '1px solid var(--border-default, #d2cec3)' }}>
             <h3 style={{ fontSize: 13, fontWeight: 600, margin: '0 0 8px 0', display: 'flex', alignItems: 'center', gap: 6 }}><FileText size={14} /> 需求文档</h3>
-            <div style={{ fontSize: 13, color: 'var(--color-text)', lineHeight: 1.6, whiteSpace: 'pre-wrap', maxHeight: 200, overflow: 'auto' }}>
-              {project.parsed_summary || project.requirement_raw || '暂无需求'}
-            </div>
+            <ExpandableText content={project.parsed_summary || project.requirement_raw || '暂无需求'} />
           </div>
 
           {/* Planning lifecycle is separate from runtime execution status. */}
@@ -640,7 +640,7 @@ export default function ProjectDetail({ projectId, onBack, onSelectTask, onNavig
         <section id="project-panel-tasks" role="tabpanel" aria-labelledby="project-tab-tasks" className="project-task-page">
           <header className="project-task-heading">
             <div className="project-task-title">
-              <div><h2>项目任务</h2><p>任务、负责人和执行进度集中在这里。</p></div>
+              <div><h2>项目任务</h2><p>查看负责人和进度。</p></div>
             </div>
             <div className="project-task-actions">
               <span className="project-task-total">符合条件 {taskTotal} 项</span>
@@ -652,7 +652,7 @@ export default function ProjectDetail({ projectId, onBack, onSelectTask, onNavig
           </header>
 
           {showTaskComposer && <div className="project-task-composer">
-            <div className="project-task-composer-copy"><strong>新建项目任务</strong><span>创建后可在任务详情中查看运行记录与相关属性。</span></div>
+            <div className="project-task-composer-copy"><strong>新建项目任务</strong><span>创建后可查看运行记录。</span></div>
             <div className="project-task-composer-fields">
               <input className="input" aria-label="任务标题" placeholder="任务标题" value={taskTitle} onChange={(e) => setTaskTitle(e.target.value)} />
               <input className="input" aria-label="任务说明" placeholder="补充说明（可选）" value={taskDescription} onChange={(e) => setTaskDescription(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') void createProjectTask(); }} />
@@ -1031,7 +1031,7 @@ export default function ProjectDetail({ projectId, onBack, onSelectTask, onNavig
                 </div>
                 <div style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', fontSize: 12, color: 'var(--color-text)' }}>
                   {sceneRun.output != null
-                    ? (typeof sceneRun.output === 'string' ? sceneRun.output : JSON.stringify(sceneRun.output, null, 2))
+                    ? <ReadableContent content={typeof sceneRun.output === 'string' ? sceneRun.output : JSON.stringify(sceneRun.output, null, 2)} />
                     : sceneRun.error || (sceneRun.status === 'queued'
                       ? '运行已加入队列，关联的运行时上线后会继续处理。'
                       : sceneRun.status === 'running' ? '场景正在执行，完成后会显示结果。' : '本次运行没有返回文本结果。')}

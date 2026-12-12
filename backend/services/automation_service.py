@@ -1199,7 +1199,7 @@ def replay_delivery(db: Session, auto_id: int, delivery_id: int,
     if len(replay_key) > 255:
         raise AutomationError("Idempotency-Key 超过 255 字节")
     if not replay_key:
-        # Match Mutica: omitted/blank keys get a fresh request-scoped key, so
+        # Omitted/blank keys get a fresh request-scoped key, so
         # a later keyless call remains an explicit new replay.
         replay_key = secrets.token_urlsafe(24)
 

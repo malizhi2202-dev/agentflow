@@ -281,10 +281,10 @@ def list_reviews(db: Session, memory_id: int | None = None,
     return [r.to_dict() for r in q.order_by(PromotionReview.id.desc()).limit(limit).all()]
 
 
-def list_memories(db: Session, layer: str | None = None, status: str | None = None,
+def visible_memories(db: Session, layer: str | None = None, status: str | None = None,
                   domain: str | None = None, life_status: str | None = None,
                   limit: int | None = 100, owner_id: str | None = None,
-                  project_id: int | None = None, agent_id: int | None = None) -> list[dict]:
+                  project_id: int | None = None, agent_id: int | None = None) -> list[Memory]:
     q = db.query(Memory)
     if owner_id is not None:
         q = q.filter((Memory.owner_id == owner_id) | (Memory.visibility == "public"))
@@ -301,11 +301,20 @@ def list_memories(db: Session, layer: str | None = None, status: str | None = No
     if life_status:
         q = q.filter(Memory.life_status == life_status)
     rows = q.order_by(Memory.id.desc()).limit(limit).all()
-    from services.memory_source_access import source_is_readable
-    return [memory_dict_for_user(memory, owner_id, db=db) for memory in rows
+    from services.memory_source_access import SourceReadBatch, source_is_readable
+    batch = SourceReadBatch(db, memories=rows) if owner_id else None
+    return [memory for memory in rows
             if owner_id is None or source_is_readable(db, owner_id,
                 conversation_id=memory.source_conversation_id, run_id=memory.source_run_id,
-                source_ref=memory.source_ref)]
+                source_ref=memory.source_ref, _batch=batch)]
+
+
+def list_memories(db: Session, layer: str | None = None, status: str | None = None,
+                  domain: str | None = None, life_status: str | None = None,
+                  limit: int | None = 100, owner_id: str | None = None,
+                  project_id: int | None = None, agent_id: int | None = None) -> list[dict]:
+    rows = visible_memories(db, layer, status, domain, life_status, limit, owner_id, project_id, agent_id)
+    return [memory_dict_for_user(row, owner_id, db=db) for row in rows]
 
 
 def memory_is_usable_by(memory: Memory, user_id: str, *,

@@ -1,4 +1,4 @@
-"""工具库多文件技能包（v23 · multica 迁移）：content_md 与 files_json 的落库、校验与回读。
+"""工具库多文件技能包（v23 · 迁移）：content_md 与 files_json 的落库、校验与回读。
 
 背景：`tools.type='skill'` 是技能，`content_md` 是主 SKILL.md 正文，`files_json` 是附带文件
 `[{path, content}]`。迁移前 create/update **都不落 content_md**（前端提交后被丢），所以这里

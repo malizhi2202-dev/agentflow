@@ -163,7 +163,7 @@ export default function WorkspacePluginPackageLibrary({ workspaceId, canManage }
   }
 
   async function publishLocal() {
-    if (!localName.trim()) { setError('请输入 MULTICA_PLUGIN_DIR 下的插件目录名'); return; }
+    if (!localName.trim()) { setError('请输入 AGENTFLOW_PLUGIN_DIR 下的插件目录名'); return; }
     setBusy(true); setError('');
     try {
       await readResponse(await fetch(`${path}/local`, {
@@ -430,13 +430,13 @@ export default function WorkspacePluginPackageLibrary({ workspaceId, canManage }
       <div className="workspace-plugin-local-publish">
         <label className="workspace-settings-field">本地插件目录名
           <input className="input" aria-label="本地插件目录名" value={localName}
-            placeholder="MULTICA_PLUGIN_DIR 下的目录" disabled={busy}
+            placeholder="AGENTFLOW_PLUGIN_DIR 下的目录" disabled={busy}
             onChange={event => setLocalName(event.target.value)} />
         </label>
         <button type="button" className="btn btn-ghost btn-sm" disabled={busy}
           onClick={() => void publishLocal()}><Upload size={13} />从本地发布</button>
       </div>
-      <small className="workspace-plugin-library__limit">ZIP 最大 2 MiB；本地来源由服务端 MULTICA_PLUGIN_DIR 配置。</small>
+      <small className="workspace-plugin-library__limit">ZIP 最大 2 MiB；本地来源由服务端 AGENTFLOW_PLUGIN_DIR 配置。</small>
     </div>}
     {preview && <div className="workspace-plugin-preview-backdrop">
       <section className="workspace-plugin-preview" role="dialog" aria-modal="true" aria-labelledby="plugin-preview-title">

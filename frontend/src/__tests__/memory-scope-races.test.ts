@@ -17,3 +17,22 @@ describe('memory scoped requests', () => {
     expect(useRsi.getState().reviews.map(row => row.id)).toEqual([2]);
   });
 });
+
+it('keeps the current page visible during a same-scope refresh and coalesces duplicate reads', async () => {
+  const query = { project_id: 8, limit: 20, offset: 20 };
+  const read = vi.mocked(safeFetch);
+  read.mockReset();
+  read.mockResolvedValueOnce({ ok: true, status: 200, data: { memories: [{ id: 81 }], total: 25 } });
+  await useRsi.getState().fetchMemories(query);
+  let finish!: (value: any) => void;
+  read.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  const pending = useRsi.getState().fetchMemories(query);
+  void useRsi.getState().fetchMemories(query);
+  expect(read).toHaveBeenCalledTimes(2);
+  expect(useRsi.getState().memoriesLoading).toBe(true);
+  expect(useRsi.getState().memories[0].id).toBe(81);
+  finish({ ok: true, status: 200, data: { memories: [{ id: 82 }], total: 25 } });
+  await pending;
+  expect(useRsi.getState().memories[0].id).toBe(82);
+  expect(useRsi.getState().memoriesLoading).toBe(false);
+});

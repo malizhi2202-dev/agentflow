@@ -1,0 +1,32 @@
+.af-contacts, .af-peer { color: #194c43; overflow-wrap:anywhere; }
+.af-contacts h4, .af-contacts [role=status], .af-contact-row, .af-contact-main, .af-peer header, .af-peer footer {display:flex; align-items:center; gap:8px;}
+.af-contacts h4 {margin:14px 6px 6px; font-size:12px; color:#346858;justify-content:space-between}
+.af-contact-row {gap:1px; border-radius:12px; padding:4px;}
+.af-contact-row:hover, .af-contact-row:focus-within {background:#cdebdc}
+.af-contact-row button,.af-private-link {border:0; background:transparent; cursor:pointer;color:#426e65; padding:6px; border-radius:8px;}
+.af-contact-row button:hover,.af-private-link:hover {background:#bce2d2; color:#074e3b}
+.af-contact-row button[aria-pressed=true]{color:#a26206}
+.af-contact-row .af-contact-main {flex:1; min-width:0;text-align:left;color:#123e34;padding:4px 0;}
+.af-contact-main i {display:grid;place-items:center;background:#d6efe5; border:1px solid #b6dbca; border-radius:11px;width:32px;height:32px;flex:none}
+.af-contact-main span {display:grid;min-width:0;gap:3px}
+.af-contact-main b,.af-contact-main small {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.af-contact-main b {font-size:13px}
+.af-contacts small,.af-peer small {font-size:11px;color:#48695f}
+.af-contacts form,.af-contacts label {display:grid;gap:10px;min-width:0;font-size:13px}
+.af-contacts form {padding:8px}
+.af-contacts form input {width:100%;min-width:0}
+.af-contacts [role=status],.af-contacts [role=alert],.af-peer [role=alert] {font-size:13px;padding:12px}
+.contacts-spin {animation:af-contacts-turn .9s linear infinite}
+@keyframes af-contacts-turn {to{transform:rotate(360deg)}}
+.af-peer {flex:1;display:flex;flex-direction:column;min-height:0;height:100%;background:linear-gradient(145deg,#e0f3ea,#eef7f2)}
+.af-peer header,.af-peer footer {padding:14px;background:#d4ede3;flex-wrap:wrap}
+.af-peer [role=log] {flex:1;min-height:0;overflow-y:auto;padding:16px}
+.af-peer [role=log] p {text-align:center;color:#426e65;font-size:13px;margin-top:12vh}
+.af-peer article {white-space:pre-wrap;width:fit-content;max-width:78%;border-radius:4px 16px 16px;background:#f6fffa;padding:10px 14px;margin:10px 0;font-size:14px;line-height:1.55}
+.af-peer article.is-mine {margin-left:auto;background:#106552;color:white;border-radius:16px 4px 16px 16px}
+.af-peer article small {display:block;margin-top:4px}
+.af-peer .is-mine small {color:#c1ece1}
+.af-peer footer textarea {flex:1;min-width:120px;resize:vertical;min-height:54px;max-height:160px}
+.af-private-link {font-size:12px;padding:2px 6px;background:#d7eee5}
+.group-context-member > span:nth-child(2){min-width:0;overflow-wrap:anywhere;flex:1}
+.group-context-member > button{flex:none}

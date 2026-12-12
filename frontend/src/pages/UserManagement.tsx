@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Plus, Shield } from 'lucide-react';
+import PersonalChannels from '../components/PersonalChannels';
 import { useAuth, UserInfo, authHeaders } from '../stores/auth';
 import { invalidateCache } from '../utils/requestDedup';
 import ConfirmDialog from '../components/ConfirmDialog';
@@ -430,6 +431,7 @@ export default function UserManagement() {
                   ))}
                 </div>
               )}
+              <PersonalChannels key={editingUser.id} uid={editingUser.id} admin={isAdmin} />
               {editError && <div role="alert" style={{ color: 'var(--danger)', fontSize: 12 }}>{editError}</div>}
             </div>
             <div className="modal-footer">

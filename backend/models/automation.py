@@ -22,7 +22,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from models import Base
 
-# 触发器两类 + 保留 v14 的 api 作第三类（原型 ⑨：multica 只有两类，api 是我方自扩展）
+# 兼容 v14 的 API 触发器
 # D6：三型——api 型是我方自扩展通道（设计 §6.31 B「收口成本限定在 kind 枚举一处」）
 TRIGGER_KINDS = ("schedule", "webhook", "api")
 # 执行模式两档：留痕在任务上 ⟂ 只进运行史

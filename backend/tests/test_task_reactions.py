@@ -1,4 +1,4 @@
-"""Task-level emoji reactions match Mutica issue reactions (separate from comments)."""
+"""Task-level emoji reactions match issue reactions (separate from comments)."""
 import unittest
 
 from models.collab import WorkItemReaction

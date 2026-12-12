@@ -10,7 +10,7 @@ _scanner = get_file_scanner()
 
 
 @router.get("/api/health")
-async def health_check():
+def health_check():
     issues = []
     for c in _scanner.scan():
         change_dir = os.path.join(get_specs_dir(), c.id)

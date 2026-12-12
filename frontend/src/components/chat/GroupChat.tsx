@@ -3,6 +3,8 @@ import { Bot, Users, MessageSquare, Briefcase, Files, Inbox, Trash2 } from 'luci
 import { useGroupChat } from '../../stores/groupChat';
 import { groupRequest, useChat } from '../../stores/chat';
 import { subscribeGroupEvents, type GroupConnection } from '../../utils/groupChatEvents';
+import VoiceCall from './VoiceCall';
+import { Phone } from 'lucide-react';
 import GroupComposer from './GroupComposer';
 import GroupMembers from './GroupMembers';
 import GroupWorkPanel from './GroupWorkPanel';
@@ -12,10 +14,12 @@ import GroupMyActionsPanel from './GroupMyActionsPanel';
 import type { AgentLite, GroupConversation, GroupMessage } from './types';
 import './group-chat.css';
 
-export default function GroupChat({ group, userId, agents, onBack }: {
+export default function GroupChat({ group, userId, agents, onBack, onPrivate }: {
+  onPrivate?: (key:string,call?:boolean)=>void;
   group: GroupConversation; userId: string; agents: (AgentLite & { owner_id?: string })[]; onBack: () => void;
 }) {
   const state = useGroupChat();
+  const [inviteAgents,setInviteAgents]=useState(false);
   const [showMembers, setShowMembers] = useState(false);
   const [activeTab, setActiveTab] = useState<'chat' | 'work' | 'materials' | 'actions'>('chat');
   const [reply, setReply] = useState<GroupMessage | null>(null);
@@ -25,7 +29,7 @@ export default function GroupChat({ group, userId, agents, onBack }: {
   const [deleting, setDeleting] = useState(false);
   const scroller = useRef<HTMLDivElement>(null);
   const savedScrollTop = useRef(0);
-  const openMembers = () => { savedScrollTop.current = scroller.current?.scrollTop || 0; setShowMembers(true); };
+  const openMembers = () => { setInviteAgents(false);savedScrollTop.current = scroller.current?.scrollTop || 0; setShowMembers(true); };
   const locateWorkSource = async (messageId: number) => {
     setAtBottom(false);
     setActiveTab('chat');
@@ -97,7 +101,7 @@ export default function GroupChat({ group, userId, agents, onBack }: {
       void state.markRead(latestId);
   }, [latestId, state.syncCursor, state.ready, foreground, atBottom, showMembers, activeTab, state.markRead]);
 
-  if (showMembers) return <GroupMembers group={group} userId={userId} agents={agents}
+  if (showMembers) return <GroupMembers initialAgentInvite={inviteAgents} group={group} userId={userId} agents={agents}
     onChanged={() => { void useChat.getState().loadGroups(); }}
     onLeave={() => { useChat.getState().forgetGroup(group.id); onBack(); }}
     onBack={() => { setShowMembers(false); void state.sync(); }} backLabel="返回群聊" />;
@@ -106,7 +110,16 @@ export default function GroupChat({ group, userId, agents, onBack }: {
     <header className="group-chat-heading"><div><h2>{group.title}</h2>
       <p className="group-muted">{safeMembers.filter(member => member.member_kind === 'user').length} 位人类 · {' '}
         {safeMembers.filter(member => member.member_kind === 'agent').length} 位 Agent · 群成员可见</p></div>
-      <div className="group-member-actions"><button className="btn btn-sm" onClick={openMembers}>成员</button>
+      <div className="group-member-actions">
+        <VoiceCall name={group.title} scope={{group:group.id}} messages={safeMessages}
+          disabled={!state.ready || state.groupId!==group.id} privateCall={key=>onPrivate?.(key,true)}
+          targets={safeMembers.filter(m=>m.member_kind==='agent'&&m.agent_id).map(m=>({
+            id:m.id,agentId:m.agent_id!,name:mentionName(m.id),
+            enabled:(state.grants||[]).some(g=>g.agent_id===m.agent_id&&g.status==='authorized')
+          }))}/>
+        {(group.owner_id===userId||safeMembers.some(m=>m.user_id===userId&&m.role==='admin')) &&
+          <button className="btn btn-sm" onClick={()=>{openMembers();setInviteAgents(true);}}>添加 Agent</button>}
+        <button className="btn btn-sm" onClick={openMembers}>成员</button>
         {group.owner_id === userId && <button className="btn btn-ghost btn-sm" disabled={deleting}
           onClick={() => void deleteGroup()} aria-label="删除群"><Trash2 size={14} />删除群</button>}
         <button className="btn btn-ghost btn-sm" onClick={onBack}>返回会话列表</button></div></header>
@@ -131,7 +144,7 @@ export default function GroupChat({ group, userId, agents, onBack }: {
       {state.directoryError && <p className="group-muted" role="status">{state.directoryError}</p>}
       <div ref={scroller} className="group-message-scroll" role="log" aria-label="群消息记录" aria-live="off"
         onScroll={() => { const node = scroller.current; if (node) setAtBottom(node.scrollHeight - node.scrollTop - node.clientHeight < 48); }}>
-        {state.loading && <p role="status">正在加载群消息…</p>}
+        {state.loading && <p role="status"><span className="af-busy-label">群消息加载中…</span></p>}
         {state.hasOlder && <button className="btn btn-ghost group-history" disabled={state.loadingOlder} onClick={async () => {
           const node = scroller.current; const height = node?.scrollHeight || 0; const top = node?.scrollTop || 0;
           setAtBottom(false); await state.loadOlder();
@@ -146,6 +159,8 @@ export default function GroupChat({ group, userId, agents, onBack }: {
             <span className={`group-avatar ${message.role === 'agent' ? 'agent' : 'user'}`} aria-hidden="true">
               {message.role === 'agent' ? <Bot size={18} /> : <Users size={18} />}</span>
             <div className="group-message-body"><div className="group-byline"><strong title={message.sender_user_id || `Agent ${message.agent_id}`}>{author(message)}</strong>
+              {onPrivate && !mine && (message.role==='user'?message.sender_user_id:message.role==='agent' && message.agent_id) &&
+                <button className="af-private-link" onClick={()=>onPrivate(message.role+':'+(message.role==='user'?message.sender_user_id:message.agent_id))}>私聊</button>}
               <span className="chip">{message.role === 'agent' ? 'Agent' : message.role === 'user' ? '人类' : '系统'}{mine ? ' · 我' : ''}</span>
               <time dateTime={message.created_at}>{new Date(message.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</time></div>
               <div className="group-message-bubble">
@@ -183,7 +198,11 @@ export default function GroupChat({ group, userId, agents, onBack }: {
       {state.members.map(member => <div className="group-context-member" key={member.id}>
         <span className={`group-avatar ${member.member_kind}`}>{member.member_kind === 'agent' ? <Bot size={16} /> : <Users size={16} />}</span>
         <span>{mentionName(member.id)}<small className="group-muted">{member.member_kind === 'agent' ? 'Agent' : '人类'} · {' '}
-          {member.role === 'owner' ? '群主' : member.role === 'admin' ? '管理员' : '成员'}</small></span></div>)}
+          {member.role === 'owner' ? '群主' : member.role === 'admin' ? '管理员' : '成员'}</small></span>
+        {onPrivate && member.user_id!==userId && <button aria-label={'与'+mentionName(member.id)+'私密语音'} title="私密语音" className="af-private-link"
+          onClick={()=>onPrivate(member.member_kind+':'+(member.member_kind==='user'?member.user_id:member.agent_id),true)}><Phone size={14}/></button>}
+        {onPrivate && member.user_id!==userId && <button className="btn btn-sm" aria-label={'与'+mentionName(member.id)+'私聊'}
+          onClick={()=>onPrivate(member.member_kind+':'+(member.member_kind==='user'?member.user_id:member.agent_id))}>私聊</button>}</div>)}
       <button className="btn btn-sm" onClick={openMembers}>管理成员与授权</button>
       <div className="group-unread-summary"><h3>我的未读</h3><p>{state.unread.unread_count} 条</p>
         <p className="group-muted">阅读到最新消息时，更新你的已读位置。</p></div>

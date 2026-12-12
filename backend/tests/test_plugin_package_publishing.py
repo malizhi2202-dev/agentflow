@@ -30,7 +30,7 @@ def _bundle(version="1.0.0", *, manifest_override=None, extra_entries=None):
     }
     out = io.BytesIO()
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as archive:
-        archive.writestr("multica.plugin.json", json.dumps(manifest))
+        archive.writestr("agentflow.plugin.json", json.dumps(manifest))
         archive.writestr("ui/main.js", "console.log('published');")
         archive.writestr("README.md", "not part of the published artifact")
         for name, content in (extra_entries or {}).items():
@@ -193,7 +193,7 @@ class PluginPackagePublishingTests(AuthHarness, unittest.TestCase):
                 handle.write(_bundle_manifest_text())
             with open(os.path.join(plugin_dir, "ui", "main.js"), "w", encoding="utf-8") as handle:
                 handle.write("console.log('local');")
-            with patch.dict(os.environ, {"MULTICA_PLUGIN_DIR": local_root}):
+            with patch.dict(os.environ, {"AGENTFLOW_PLUGIN_DIR": local_root}):
                 path = f"/api/workspaces/{self.workspace}/plugins/packages/local"
                 first = self.alice.post(path, json={"name": "example"})
                 second = self.alice.post(path, json={"name": "example"})
@@ -202,7 +202,7 @@ class PluginPackagePublishingTests(AuthHarness, unittest.TestCase):
             self.assertEqual("1.0.0", first.json()["versions"][0]["version"])
             self.assertEqual("1.0.0+dev.1", second.json()["versions"][0]["version"])
 
-            with patch.dict(os.environ, {"MULTICA_PLUGIN_DIR": local_root}):
+            with patch.dict(os.environ, {"AGENTFLOW_PLUGIN_DIR": local_root}):
                 escaped = self.alice.post(path, json={"name": "../outside"})
             self.assertEqual(400, escaped.status_code, escaped.text)
 

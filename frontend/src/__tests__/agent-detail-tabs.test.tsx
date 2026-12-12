@@ -128,6 +128,7 @@ describe('v26 详情壳 · 栏与入口', () => {
       'GET /api/tasks': { body: { tasks: [], total: 0 } },
     }, { status: 200, body: {} });
     render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: /智能体与能力/ }));
     fireEvent.click(await screen.findByRole('button', { name: 'Agent' }));
     fireEvent.click(await screen.findByText('审查助手'));
     // 覆盖态挂的是 v26 新壳：六栏 tab-bar 出现且落概览

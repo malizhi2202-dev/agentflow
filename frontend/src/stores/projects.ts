@@ -27,18 +27,22 @@ export interface ProjectResource {
 }
 
 interface ProjectsState {
-  projects: Project[]; loading: boolean;
+  projects: Project[]; loading: boolean; loadError: boolean;
   fetchProjects: () => Promise<void>;
   createProject: (data: any) => Promise<Project | null>;
   deleteProject: (id: number) => Promise<boolean>;
 }
 
 export const useProjects = create<ProjectsState>((set) => ({
-  projects: [], loading: false,
+  projects: [], loading: false, loadError: false,
   fetchProjects: async () => {
-    set({ loading: true });
+    set({ loading: true, loadError: false });
     const result = await safeFetch('/api/projects');
-    set({ projects: (result.ok && result.data ? result.data.projects : []) || [], loading: false });
+    if (!result.ok || !Array.isArray(result.data?.projects)) {
+      set({ loading: false, loadError: true });
+      return;
+    }
+    set({ projects: result.data.projects, loading: false, loadError: false });
   },
   createProject: async (payload) => {
     const res = await fetch('/api/projects', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });

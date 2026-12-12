@@ -67,7 +67,7 @@ export default function EdgeEditor({ edgeId, source, target, config: initialConf
 
   return (
     <div style={{
-      position: 'absolute', right: 0, top: 0, bottom: 0, width: 340,
+      position: 'absolute', right: 0, top: 0, bottom: 0, width: 340, maxWidth: '100%', boxSizing: 'border-box',
       background: 'var(--bg-card)', borderLeft: '1px solid var(--border)',
       boxShadow: 'var(--shadow-md)', zIndex: 50, overflow: 'auto',
       transition: 'transform 200ms var(--ease)',

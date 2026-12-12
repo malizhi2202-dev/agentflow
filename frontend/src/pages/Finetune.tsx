@@ -512,12 +512,12 @@ export default function Finetune() {
       {/* 原型 6 个下划线子标签 */}
       <div className="underline-tabs" role="tablist" aria-label="微调工厂子页签" style={{ overflowX: 'auto', whiteSpace: 'nowrap' }}>
         {([
-          ['recipe', '🎯 选择模型与三源配方'],
-          ['batches', `微调批次与三指标门禁 (${batches.length})`],
-          ['consents', '会话与记忆授权红线'],
-          ['history', '历史样例与人工金标'],
+          ['recipe', '模型与数据源'],
+          ['batches', `微调批次 (${batches.length})`],
+          ['consents', '数据授权'],
+          ['history', '样例标注'],
           ['evalsets', `冻结评测集 (${evaluationSets.length})`],
-          ['versions', '决策模型版本切换'],
+          ['versions', '模型版本'],
         ] as const).map(([key, label]) => (
           <button
             key={key}
@@ -1066,7 +1066,7 @@ export default function Finetune() {
             ))}
             {evaluationSets.length === 0 && <span className="muted" style={{ fontSize: 12 }}>当前域还没有补充评测集。</span>}
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(180px, 1fr) 2fr auto', gap: 8, alignItems: 'start' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 180px), 1fr))', gap: 8, alignItems: 'start' }}>
             <input aria-label="评测集名称" className="input" placeholder="评测集名称"
               maxLength={Math.max(1, 128 - `decision-eval:${currentUserId || ''}:`.length)}
               value={evaluationSetName} onChange={(event) => setEvaluationSetName(event.target.value)} />

@@ -36,7 +36,7 @@ class ConversationNotArchivedError(RuntimeError):
     """External channel history must be archived before irreversible deletion."""
 
 def _derive_conversation_title(content: str) -> str:
-    """Mirror Mutica's deterministic first-line title derivation."""
+    """Mirror deterministic first-line title derivation."""
     for line in content.split("\n"):
         if not line.strip():
             continue
@@ -855,7 +855,7 @@ class ChatService:
                     attack_hit=attack_hit, channel_type=channel_type, resumed=True, actor=actor,
                 )
         else:
-            # Use Mutica's deterministic first-message title policy. The row
+            # Use deterministic first-message title policy. The row
             # lock + empty-history check ensures later turns never replace a
             # manual rename.
             # Lock the row and require no prior user message so later turns can

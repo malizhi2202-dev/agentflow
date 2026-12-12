@@ -41,7 +41,7 @@ export function IntegrationsSection({ agentId, isNew }: { agentId?: number; isNe
 /* ───────────────────────────── 10 · 技能 ───────────────────────────── */
 
 /**
- * 技能绑定（v23 · multica `agent_skill` 迁移落点）。
+ * 技能绑定（v23 · `agent_skill` 迁移落点）。
  * 口径：**绑定 ≠ 授权** —— 绑定只表示「这个 Agent 可以用这个技能」，调用权仍按执行与安全闸门判定。
  * 数据全部来自真端点，没有一条是页面造的示例。
  */

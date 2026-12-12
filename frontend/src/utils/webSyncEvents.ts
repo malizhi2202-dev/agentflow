@@ -9,6 +9,26 @@ const EVENT_NAMES: WebSyncEvent[] = [
 
 /** ChangeLog hints only; pages refetch authoritative state with normal ACL checks. */
 export function subscribeToWebSync(onEvent: (event: WebSyncEvent) => void): () => void {
+  let stop: (() => void) | undefined;
+  let paused = false;
+  const sync = () => {
+    if (document.hidden) {
+      paused = true;
+      stop?.();
+      stop = undefined;
+    } else if (!stop) {
+      stop = openWebSync(onEvent, paused);
+    }
+  };
+  sync();
+  document.addEventListener('visibilitychange', sync);
+  return () => {
+    document.removeEventListener('visibilitychange', sync);
+    stop?.();
+  };
+}
+
+function openWebSync(onEvent: (event: WebSyncEvent) => void, resume: boolean): () => void {
   if (typeof EventSource === 'undefined') return () => {};
   let closed = false;
   let cursor = 0;
@@ -34,6 +54,7 @@ export function subscribeToWebSync(onEvent: (event: WebSyncEvent) => void): () =
     try {
       if (reset) cursor = await readCursor();
       if (closed) return;
+      if (resume) { resume = false; onEvent('resync'); }
       const stream = createSyncEventSource(`/api/watch?since=${cursor}&max_polls=600`);
       source = stream;
       for (const name of EVENT_NAMES) {
