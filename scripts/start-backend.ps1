@@ -13,6 +13,23 @@ foreach ($line in Get-Content -LiteralPath $configFile -Encoding UTF8) {
 }
 if (-not $env:DATABASE_URL) { throw 'DATABASE_URL is required' }
 $pythonPath = Join-Path $backendRoot '.venv\Scripts\python.exe'
+# Optional portable cache installed for this user. A cache outage must not block login.
+if ($env:AF_LOCAL_CONTEXT_REDIS -eq '1' -and $env:LOCALAPPDATA) {
+    try {
+        $cacheRoot = Join-Path $env:LOCALAPPDATA 'AgentFlow\cache-redis'
+        $server = Get-ChildItem -LiteralPath $cacheRoot -Filter 'redis-server.exe' -File -Recurse |
+            Where-Object { Test-Path -LiteralPath (Join-Path $_.DirectoryName 'agentflow.conf') } |
+            Select-Object -First 1
+        if ($server -and -not (Get-NetTCPConnection -LocalPort 6379 -State Listen -ErrorAction SilentlyContinue)) {
+            if ((Get-FileHash -LiteralPath $server.FullName).Hash -ne $env:AF_LOCAL_REDIS_SHA256) {
+                throw 'Unexpected Redis binary'
+            }
+            Start-Process -FilePath $server.FullName -ArgumentList 'agentflow.conf' -WorkingDirectory $server.DirectoryName -WindowStyle Hidden
+        }
+    } catch {
+        Write-Warning 'Local Redis unavailable. Context reads will use the local cache and MySQL.'
+    }
+}
 if ($Background) {
     $logRoot = Join-Path $backendRoot 'data'
     New-Item -ItemType Directory -Force -Path $logRoot | Out-Null

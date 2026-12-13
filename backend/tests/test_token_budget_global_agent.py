@@ -8,7 +8,7 @@ from services.token_budgets import reserve,progress
 
 
 class GlobalAgentBudgetTests(unittest.TestCase):
-    def test_global_agent_lifetime_is_shared_across_workspaces_and_refreshes_old_sessions(self):
+    def test_global_agent_daily_is_shared_across_workspaces_and_refreshes_old_sessions(self):
         engine=reset_mysql_test_engine()
         with Session(engine) as seed:
             agent=Agent(owner_id='alice',name='Global',model_provider='custom',model_name='test',api_key_encrypted='',
@@ -24,4 +24,4 @@ class GlobalAgentBudgetTests(unittest.TestCase):
             progress(second,'second-workspace',30);second.commit()
             rows=second.query(TokenBudgetAccount).filter_by(scope_type='agent').all()
             self.assertEqual(len(rows),1)
-            self.assertEqual((rows[0].used_tokens,rows[0].reserved_tokens),(150,150))
+            self.assertEqual((rows[0].used_tokens,rows[0].reserved_tokens),(50,150))

@@ -826,6 +826,18 @@ class ExecutorClaimTests(AuthHarness, unittest.TestCase):
         self.assertEqual(primary_claim.json()["claim"]["run_id"], self.run.run_id)
 
     def test_remote_task_claim_includes_live_caller_authorized_skills_and_agent_memory(self):
+        self._check_claim_skills(can_fetch=False)
+
+    def test_remote_claim_fetches_skill_contents_only_on_demand(self):
+        with open(self.users_file, encoding="utf-8") as src:
+            data = json.load(src)
+        alice = next(user for user in data["users"] if user["id"] == "alice")
+        alice["custom_permissions"] = ["project:read"]
+        with open(self.users_file, "w", encoding="utf-8") as dst:
+            json.dump(data, dst)
+        self._check_claim_skills(can_fetch=True)
+
+    def _check_claim_skills(self, can_fetch):
         from models.agent_memory import AgentMemory
         from models.agent_tool import AgentTool
         from models.teams import Team, TeamAgentMember, TeamMember
@@ -866,13 +878,29 @@ class ExecutorClaimTests(AuthHarness, unittest.TestCase):
         self.assertEqual(response.status_code, 200, response.text)
         prompt = response.json()["claim"]["prompt"]
         self.assertIn("Repository conventions", prompt)
-        self.assertIn("Always run the focused test suite", prompt)
         self.assertIn("references/TESTING.md", prompt)
-        self.assertIn("pytest -q backend/tests/test_api.py", prompt)
         self.assertIn("repo architecture", prompt)
         self.assertIn("backend/services package", prompt)
         self.assertIn("Summarize member work", prompt)
         self.assertIn("<team_actions>", prompt)
+        if not can_fetch:
+            self.assertNotIn("read_skill_file", prompt)
+            self.assertIn("Always run the focused test suite", prompt)
+            self.assertIn("pytest -q backend/tests/test_api.py", prompt)
+            return
+        self.assertNotIn("Always run the focused test suite", prompt)
+        self.assertNotIn("pytest -q backend/tests/test_api.py", prompt)
+        claim = response.json()["claim"]
+        self.assertIn("read_skill_file", [tool["name"] for tool in claim["tool_catalog"]])
+        for path, expected in (("SKILL.md", skill.content_md),
+                               ("references/TESTING.md", skill.files_json[0]["content"])):
+            result = self.alice_client.post(
+                f"/api/executor/runs/{self.run.run_id}/tools",
+                headers={"X-Run-Token": claim["run_token"],
+                         "X-Fencing-Token": str(claim["fencing_token"])},
+                json={"name": "read_skill_file", "arguments": {"skill_id": skill.id, "path": path}})
+            self.assertEqual(result.status_code, 200, result.text)
+            self.assertEqual(result.json()["result"]["content"], expected)
 
     def test_claim_provides_caller_scoped_tool_catalog_and_run_tool_rechecks_caller(self):
         catalog = [{"name": "list_projects", "description": "列项目", "mode": "read",
@@ -882,7 +910,8 @@ class ExecutorClaimTests(AuthHarness, unittest.TestCase):
                 "/api/executor/claim", headers=self._auth(self.alice_executor))
         self.assertEqual(claim_response.status_code, 200, claim_response.text)
         claim = claim_response.json()["claim"]
-        self.assertIn('"name": "list_projects"', claim["prompt"])
+        self.assertEqual(claim["tool_catalog"], catalog)
+        self.assertNotIn('"properties"', claim["prompt"])
         headers = {**self._auth(self.alice_executor),
                    "X-Run-Token": claim["run_token"],
                    "X-Fencing-Token": str(claim["fencing_token"])}

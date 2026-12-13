@@ -62,7 +62,7 @@ PAT_RENEW_INTERVAL_SECONDS = 3 * 24 * 60 * 60
 PAT_RENEW_TIMEOUT_SECONDS = 15
 _DATABASE_ENV_PREFIXES = (
     "DATABASE_", "DB_", "MYSQL_", "MARIADB_", "POSTGRES_", "POSTGRESQL_",
-    "PG", "REDIS_", "MONGO", "ELASTICSEARCH_",
+    "PG", "REDIS_", "CONTEXT_REDIS_", "CONTEXT_CACHE_KEY", "CONTEXT_SENTINEL_PASSWORD", "ENCRYPTION_KEY", "MONGO", "ELASTICSEARCH_",
 )
 _DATABASE_ENV_NAMES = frozenset({
     "AGENTFLOW_TEST_DATABASE_URL", "SQLALCHEMY_DATABASE_URI",
@@ -135,6 +135,7 @@ def _run(argv: list[str]) -> tuple[str, str]:
     """跑一次探测命令：返回 (stdout, error)。非零退出/超时/不可执行都落 error。"""
     try:
         proc = subprocess.run(argv, capture_output=True, text=True,
+                              encoding='utf-8', errors='replace',
                               timeout=PROBE_TIMEOUT, env=_probe_env())
     except FileNotFoundError:
         return "", "命令不存在"

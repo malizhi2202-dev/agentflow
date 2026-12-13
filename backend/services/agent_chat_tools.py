@@ -126,15 +126,24 @@ def _queue_feedback(db, latest):
     if not latest or latest.status != 'queued':
         return None
     target = db.get(Agent, latest.agent_id) if latest.agent_id else None
-    if target and target.total_tokens_used >= target.token_hard_limit:
-        return {'state':'agent_token_budget_exhausted', 'agent_id':target.id,
-            'message':'负责人Token额度已达到硬上限；需有权配置者明确调整额度后才会自动继续。重复启动或轮询不会解除额度门禁，不得绕过。'}
-    for line in (latest.summary or '').splitlines():
+    from services.token_budgets import agent_room,NATIVE_MINIMUM
+    # A different claim may reserve the remaining budget after this run was
+    # blocked. Prefer the scheduler's recorded reason over that later estimate.
+    summary = latest.summary or ''
+    recorded_wait = None
+    for line in summary.splitlines():
         for marker, state in (('[write_scope_wait]','waiting_write_scope'),
                               ('[dependency_wait]','dependency_wait'),
                               ('[resource_effect_wait]','resource_effect_wait')):
             if line.startswith(marker):
-                return {'state':state, 'message':line[len(marker):].strip()}
+                recorded_wait = {'state':state, 'message':line[len(marker):].strip()}
+    if recorded_wait and '[agent_token_budget_exhausted]' not in summary:
+        return recorded_wait
+    if target and agent_room(db,target)<NATIVE_MINIMUM:
+        return {'state':'agent_token_budget_exhausted', 'agent_id':target.id,
+            'message':'负责人今日剩余额度不足以启动任务，额度释放或北京时间零点恢复后自动继续。'}
+    if recorded_wait:
+        return recorded_wait
     if not current_id:
         return None
     current = db.query(WorkItemRun).filter_by(run_id=current_id, status='running').first()
@@ -358,6 +367,20 @@ def _execute_scene_node_tool(name: str, arguments: dict, *, user: dict, agent: A
 
 class AmbiguousSceneMention(ValueError):
     """An explicit scene mention did not identify exactly one visible scene."""
+
+
+def prompt_catalog(catalog):
+    """Text transports need signatures, not a second wire-format JSON Schema."""
+    lines = ['参数格式：名称:类型，? 表示可选，| 表示可选值。']
+    for tool in catalog:
+        schema = tool.get('parameters') or {}
+        required = schema.get('required', [])
+        args = []
+        for key, field in schema.get('properties', {}).items():
+            kind = '|'.join(map(str, field.get('enum', []))) or field.get('type', 'any')
+            args.append(f"{key}{'' if key in required else '?'}:{kind}")
+        lines.append(f"{tool['name']}({','.join(args)}) [{tool.get('mode','')}] {tool.get('description','')}")
+    return '\n'.join(lines)
 
 
 def capabilities(user: dict) -> list[dict]:

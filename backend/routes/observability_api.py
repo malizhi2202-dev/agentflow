@@ -52,6 +52,44 @@ def skill_budgets(request:Request,db:Session=Depends(get_db),limit:int=Query(20,
         'policy':{},'accounting':'Per invocation; overlapping task usage is not an extra charge.'}
 
 
+@router.put('/budgets/policy')
+def save_budget_policy(payload:dict,request:Request,db:Session=Depends(get_db)):
+    from auth import is_admin
+    from models.token_budget import WorkspaceTokenPolicy
+    from services import token_budgets as policy
+    from time_utils import utcnow
+    actor=_user(request,db)
+    if not is_admin(actor):
+        raise HTTPException(403,'仅管理员可修改预算')
+    wid=actor['workspace_id']
+    policy.lock(db,wid)
+    settings=policy.policy_for(db,wid)
+    if not payload or set(payload)-set(settings):
+        raise HTTPException(400,'预算参数无效')
+    for key,value in payload.items():
+        if type(value) is not int or not (0 if key=='interactive_percent' else 1)<=value<=10**12:
+            raise HTTPException(400,'预算必须为有效整数')
+    settings.update(payload)
+    p=settings
+    if not (p['agent_concurrency']<=p['concurrency']<=64 and p['interactive_percent']<=50
+            and p['refill_tokens']<=p['minute_tokens'] and p['agent_refill']<=p['agent_burst']
+            and policy.NATIVE_MINIMUM<=p['run_initial']<=p['run_max']
+            and 1024<=p['output_tokens']<=p['compact_at_tokens']
+            and p['compact_at_tokens']+p['output_tokens']<=p['context_tokens']<=2000000
+            and p['output_tokens']<=p['loop_tokens']<=p['run_max']
+            and p['max_loops']<=500 and p['tool_calls']<=100 and p['stall_limit']<=100):
+        raise HTTPException(400,'请检查并发、补充速率、单轮预算与上下文预留，任务初始额度不能低于启动门槛')
+    row=db.get(WorkspaceTokenPolicy,wid)
+    if row is None:
+        row=WorkspaceTokenPolicy(workspace_id=wid)
+        db.add(row)
+    row.settings=p
+    row.updated_at=utcnow()
+    row.updated_by=actor['id']
+    db.commit()
+    return {'policy':p}
+
+
 @router.get('/budgets')
 def budgets(request:Request,db:Session=Depends(get_db),limit:int=Query(20,ge=1,le=100),offset:int=Query(0,ge=0),
             scope:str=Query('all',pattern='^(all|workspace|background_memory|project|task|agent|conversation)$')):
@@ -64,6 +102,8 @@ def budgets(request:Request,db:Session=Depends(get_db),limit:int=Query(20,ge=1,l
         and_(TokenBudgetAccount.scope_type=='agent',TokenBudgetAccount.owner_id==actor['id'])))
     if not is_admin(actor):
         query=query.filter(TokenBudgetAccount.owner_id==actor['id'])
+    settings=policy.policy_for(db,actor['workspace_id'])
+    query=query.filter(TokenBudgetAccount.key.like('v2:%:'+policy.day_id()))
     if scope!='all':
         query=query.filter(TokenBudgetAccount.scope_type==scope)
     rows=[]
@@ -98,9 +138,18 @@ def budgets(request:Request,db:Session=Depends(get_db),limit:int=Query(20,ge=1,l
             if exc.status_code==404:
                 continue
             raise
-        rows.append({'scope':row.scope_type,'scope_id':row.scope_id,'name':label,'limit_tokens':row.limit_tokens,
+        cap=settings.get(row.scope_type+'_tokens',row.limit_tokens)
+        if row.scope_type=='agent':
+            cap=agent.token_hard_limit
+        elif row.scope_type=='workspace':
+            cap=settings['daily_tokens']
+        elif row.scope_type=='conversation':
+            cap=settings['session_tokens']
+        elif row.scope_type=='task':
+            cap=policy._setting('TOKEN_BUDGET_TASK_'+row.scope_id,settings['task_tokens'])
+        rows.append({'scope':row.scope_type,'scope_id':row.scope_id,'name':label,'limit_tokens':cap,
             'used_tokens':row.used_tokens,'reserved_tokens':row.reserved_tokens,
-            'remaining_tokens':max(0,row.limit_tokens-row.used_tokens-row.reserved_tokens)})
+            'remaining_tokens':max(0,cap-row.used_tokens-row.reserved_tokens)})
     leases=db.query(TokenBudgetReservation).filter_by(workspace_id=actor['workspace_id'])
     if not is_admin(actor):
         leases=leases.filter_by(owner_id=actor['id'])
@@ -113,14 +162,18 @@ def budgets(request:Request,db:Session=Depends(get_db),limit:int=Query(20,ge=1,l
     if not is_admin(actor):
         charges=charges.filter(TokenBudgetReservation.owner_id==actor['id'])
     recent=int(charges.scalar())
+    from services.context_cache import cache
     return {'items':rows[offset:offset+limit],'total':len(rows),'limit':limit,'offset':offset,
         'active_executions':leases.filter_by(status='active').count(),'usage_unknown_executions':leases.filter_by(status='unknown').count(),
         'reported_tokens_last_60s':recent,'avg_reported_tokens_per_second_60s':recent/60,
-        'policy':{'daily_tokens':policy.DAILY_LIMIT,'hour_tokens':policy.HOUR_LIMIT,'minute_tokens':policy.MINUTE_LIMIT,
-            'concurrency':policy.MAX_CONCURRENCY,'project_tokens':policy.PROJECT_LIMIT,'task_tokens':policy.TASK_LIMIT,
-            'session_tokens':policy.SESSION_LIMIT,'native_initial_tokens':400000,'native_minimum_tokens':policy.NATIVE_MINIMUM,'native_maximum_tokens':1600000,
-            'background_memory_tokens':2000000,'native_output_control':'runtime_capability_dependent'},
-        'accounting':'New policy ledger; existing Agent cumulative baseline retained. Dimension rows overlap; do not sum them.'}
+        'can_manage':is_admin(actor),'budget_date':policy.day_id(),
+        'context_cache':cache.report() if is_admin(actor) else None,
+        'unknown_reserved_tokens':int(leases.filter_by(status='unknown').with_entities(
+            func.coalesce(func.sum(func.greatest(0,TokenBudgetReservation.allocated_tokens-TokenBudgetReservation.observed_tokens)),0)).scalar()),
+        'policy':{**settings,'native_initial_tokens':settings['run_initial'],'native_minimum_tokens':policy.NATIVE_MINIMUM,
+            'native_maximum_tokens':settings['run_max'],'background_memory_tokens':policy.MEMORY_DAILY_LIMIT,
+            'native_output_control':'runtime_capability_dependent'},
+        'accounting':'Asia/Shanghai daily accounts. Dimensions overlap, do not sum them.'}
 
 
 def _user(request,db):

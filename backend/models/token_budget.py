@@ -5,6 +5,14 @@ from models import Base
 from time_utils import utcnow
 
 
+class WorkspaceTokenPolicy(Base):
+    __tablename__ = 'workspace_token_policies'
+    workspace_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    settings: Mapped[dict] = mapped_column(JSON, default=dict)
+    updated_at: Mapped[object] = mapped_column(DateTime, default=utcnow)
+    updated_by: Mapped[str] = mapped_column(String(64))
+
+
 class TokenBudgetMutex(Base):
     __tablename__ = 'token_budget_mutexes'
     workspace_id: Mapped[int] = mapped_column(Integer, primary_key=True)

@@ -65,11 +65,52 @@ class ChatTriageRuntimeTests(AuthHarness, unittest.TestCase):
         message = self.db.query(Message).filter_by(id=result["agent_message"]["id"]).one()
         self.assertEqual(message.decision_json["intent"], "direct_answer")
 
+    def test_history_keeps_recent_turns_and_saves_only_older_messages(self):
+        from services.context_compaction import brief_history
+        history = [{'role':'assistant', 'content':str(i) * 2000} for i in range(9)]
+        with patch('services.context_compaction.save_checkpoint', return_value='id') as save:
+            result = brief_history(history)
+            self.assertEqual(save.call_args.args[0]['messages'], history[:-4])
+            self.assertEqual(result[1:], history[-4:])
+            self.assertIn('get_context_checkpoint', result[0]['content'])
+        with patch('services.context_compaction.save_checkpoint', return_value=None):
+            self.assertEqual(brief_history(history), history)
+
+    def test_long_skill_is_discovered_without_sending_body(self):
+        from models.tool import Tool
+        from models.agent_tool import AgentTool
+        skill = Tool(owner_id='alice', name='审查手册', type='skill', status='active',
+                     visibility='public', content_md='BIG_SKILL_CANARY' * 500)
+        self.db.add(skill)
+        self.db.flush()
+        self.db.add(AgentTool(agent_id=self.agent.id, tool_id=skill.id))
+        self.db.commit()
+        _, messages = self._send_with_intent('workspace_action')
+        system = messages[0]['content']
+        self.assertIn('审查手册', system)
+        self.assertIn('read_skill_file', system)
+        self.assertNotIn('BIG_SKILL_CANARY', system)
+        _, messages = self._send_with_intent('direct_answer')
+        self.assertNotIn('BIG_SKILL_CANARY', messages[0]['content'])
+
+    def test_cli_transports_share_compact_catalog(self):
+        for runtime in ('codex', 'dsh', 'hermes', 'claude_code'):
+            with self.subTest(runtime=runtime):
+                self.agent.runtime = runtime
+                self.db.commit()
+                _, messages = self._send_with_intent('workspace_action')
+                system = messages[0]['content']
+                self.assertIn('create_project(', system)
+                self.assertIn('read_skill_file(', system)
+                self.assertNotIn('"properties":', system)
+                self.assertEqual(messages[-1]['content'], '请创建项目')
+
     def test_workspace_action_triage_keeps_only_caller_authorized_tools(self):
         _result, messages = self._send_with_intent("workspace_action")
         system = messages[0]["content"]
         self.assertIn("工作区功能：", system)
-        self.assertIn('"name": "create_project"', system)
+        self.assertIn('create_project(', system)
+        self.assertNotIn('"properties":', system)
 
     def test_scene_triage_guides_model_to_scene_tool(self):
         _result, messages = self._send_with_intent("scene_invocation")
@@ -101,7 +142,7 @@ class ChatTriageRuntimeTests(AuthHarness, unittest.TestCase):
                 self.agent.id, "请创建项目", "alice", self.db, actor=self.actor,
                 use_decision_model=True,
             )
-        self.assertIn('"name": "create_project"', captured["system"])
+        self.assertIn('create_project(', captured["system"])
         self.assertEqual(result["agent_message"]["decision"]["kind"], "chat_triage")
         self.assertEqual(result["agent_message"]["decision"]["status"], "fallback")
         self.assertEqual(result["agent_message"]["decision"]["fallback_reason"], "low_confidence")

@@ -109,7 +109,8 @@ def _caller_and_task(db, run, item, agent):
         caller = user_in_workspace(db, caller, item.workspace_id)
         _visible(db, caller, item.id)
         from services.chat_service import _project_context
-        project_context = _project_context(db, item.project_id, caller_id, actor=caller)
+        # Validate access here, render once with its fingerprint in _run_prompt.
+        project_context = _project_context(db, item.project_id, caller_id, actor=caller, access_only=True)
     except (HTTPException, ValueError):
         return None, None
     return caller, project_context
@@ -260,12 +261,13 @@ def _run_prompt(db, item, run, project_context: str, agent, caller: dict,
     tool_catalog = tool_catalog if tool_catalog is not None else _tool_catalog_for_run(caller, run)
     _append_prompt_source(source_manifest, "tool_catalog", agent.id, tool_catalog)
     if tool_catalog:
-        prompt += "\n\n当前调用者可用的工作区工具（调用时服务端会再次校验权限）：\n" + json.dumps(
-            tool_catalog, ensure_ascii=False)
+        # Native transports already receive the complete authenticated schemas separately.
         if agent.runtime in ("dsh", "codex"):
             prompt += ("\n这些是本次运行通过原生工具接口提供的 AgentFlow 工具；需要时直接调用，"
                        f"不要把工具请求伪装成普通文本。每次运行最多调用 {tool_budget} 个工具。")
         else:
+            from services.agent_chat_tools import prompt_catalog
+            prompt += '\n当前调用者可用的工作区工具（调用时重新鉴权）：\n' + prompt_catalog(tool_catalog)
             prompt += ('\n确需调用工具时，整条回复仅输出 JSON：'
                        '{"tool_call":{"name":"工具名","arguments":{}}}。'
                        f"每次运行最多调用 {tool_budget} 个工具；收到服务端返回的工具结果后继续完成任务。")
@@ -308,7 +310,7 @@ def _run_prompt(db, item, run, project_context: str, agent, caller: dict,
     if source_manifest is not None and item.project_id:
         from services.chat_service import _project_context
         project_sources: list[dict] = []
-        _project_context(db, item.project_id, caller_id, source_manifest=project_sources,
+        contexts[0] = _project_context(db, item.project_id, caller_id, source_manifest=project_sources,
                          actor=caller, source_snapshot=project_context_snapshot)
         source_manifest.extend(project_sources)
     elif source_manifest is not None:
@@ -316,11 +318,17 @@ def _run_prompt(db, item, run, project_context: str, agent, caller: dict,
     if caller_id:
         from services.agent_execution_context import skill_context, memory_knowledge_context
         query = "\n".join((item.title or "", item.description or "", run.summary or "", comment_inputs))
-        skill_text = skill_context(db, agent.id, caller_id, catalog_only=True)
+        can_read_skills = any(tool.get("name") == "read_skill_file" for tool in tool_catalog)
+        skill_sources = [] if source_manifest is not None else None
+        skill_text = skill_context(
+            db, agent.id, caller_id, catalog_only=can_read_skills,
+            source_manifest=skill_sources,
+            include_file_contents=not can_read_skills,
+            text_only_query=None if can_read_skills else query)
         if source_manifest is not None:
-            from services.agent_execution_context import mounted_skills
-            skill_ids = [skill.id for skill in mounted_skills(db, agent.id, caller_id)]
-            _append_prompt_source(source_manifest, "mounted_skills", skill_ids, skill_text)
+            skill_ids = [source["source_id"] for source in skill_sources]
+            version = skill_text if can_read_skills else [skill_text, skill_sources]
+            _append_prompt_source(source_manifest, "mounted_skills", skill_ids, version)
         rsi_sources: list[dict] = []
         memory_sources: list[dict] = []
         memory_text = memory_knowledge_context(
@@ -797,12 +805,13 @@ def claim_next(db, executor) -> dict | None:
                                         str(resource_id): by_resource[resource_id]
                                         for resource_id in sorted(resource_ids)
                                     }
-        if agent.total_tokens_used >= agent.token_hard_limit:
+        from services.token_budgets import agent_room,NATIVE_MINIMUM
+        if agent_room(db,agent)<NATIVE_MINIMUM:
             marker = '[agent_token_budget_exhausted]'
             if marker not in (run.summary or ''):
                 from models.execution_event import ExecutionEvent
                 latest = db.query(ExecutionEvent.sequence).filter_by(run_id=run.run_id).order_by(ExecutionEvent.sequence.desc()).first()
-                message = '负责人Token额度已达到硬上限；等待有权配置者明确调整额度。不得绕过；调整后本排队运行可自动继续。'
+                message = '负责人今日可用额度不足以启动任务，额度恢复后自动继续。'
                 run.summary = ((run.summary or '') + '\n' + marker + ' ' + message)[:MAX_RESULT_CHARS]
                 db.add(ExecutionEvent(run_id=run.run_id, sequence=(latest[0] if latest else 0)+1,
                     event_type='warning', payload_json=json.dumps({'code':'agent_token_budget_exhausted', 'text':message}, ensure_ascii=False), created_at=now))
@@ -1259,9 +1268,6 @@ def _remote_prompt_sources_current(db, run_id: str, executor_id: str, *,
             return False
         current_sources: list[dict] = []
         project_snapshot = next((row for row in prompt_sources if row.get('source_type') == 'chat_project_context' and 'entry_ids' in row), None)
-        if project_snapshot is not None:
-            from services.chat_service import _project_context
-            project_context = _project_context(fresh, item.project_id, caller['id'], actor=caller, source_snapshot=project_snapshot)
         current_prompt = _run_prompt(fresh, item, run, project_context, agent, caller,
                                      source_manifest=current_sources, project_context_snapshot=project_snapshot)
         saved_prompt_hash = next(

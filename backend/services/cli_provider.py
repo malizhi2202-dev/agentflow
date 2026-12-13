@@ -197,18 +197,11 @@ class CliProvider(BaseProvider):
         from services.token_budgets import current_budget
         budget = current_budget()
         if budget:
-            from services.context_compaction import compact_messages, save_checkpoint
-            messages, checkpoint = compact_messages(messages,trigger_tokens=budget['compact_at_tokens'])
-            if checkpoint:
-                save_checkpoint(checkpoint)
+            from services.context_compaction import prepare_budget_messages
+            messages = prepare_budget_messages(messages, budget)
         prompt = "\n\n".join(
             f"[{m.get('role', 'user')}] {m.get('content', '')}" for m in messages
         )
-        if budget:
-            from services.token_budgets import BudgetDenied
-            estimated=(len(prompt.encode('utf-8'))+2)//3
-            if estimated+budget['output_tokens']>min(budget['context_tokens'],budget['remaining_tokens']):
-                raise BudgetDenied('上下文和收尾预留超过本次预算；请按检查点按需读取资料，未启动CLI推理')
         if self.kind in ("codex", "claude_code"):
             # Chat-only CLI calls must not inherit the platform repo as their workspace.
             with tempfile.TemporaryDirectory(prefix=f"agentflow-{self.kind}-") as cwd:

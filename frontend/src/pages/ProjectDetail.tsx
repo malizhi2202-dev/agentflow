@@ -606,7 +606,7 @@ export default function ProjectDetail({ projectId, onBack, onSelectTask, onNavig
                   <Bot size={16} color="var(--color-primary)" />
                   <div>
                     <div style={{ fontSize: 14, fontWeight: 600, fontFamily: 'var(--font-mono)', color: 'var(--color-text)' }}>{boundAgent.name}</div>
-                    <div style={{ fontSize: 11, color: 'var(--text-dim)', marginTop: 2 }}>{boundAgent.model_name} · {boundAgent.runtime} · token 上限: {(boundAgent.token_hard_limit || 0).toLocaleString()}</div>
+                    <div style={{ fontSize: 11, color: 'var(--text-dim)', marginTop: 2 }}>{boundAgent.model_name} · {boundAgent.runtime} · Token 日上限  {(boundAgent.token_hard_limit || 0).toLocaleString()}</div>
                   </div>
                 </div>
 
@@ -835,7 +835,7 @@ export default function ProjectDetail({ projectId, onBack, onSelectTask, onNavig
                   <div>
                     <div style={{ fontSize: 16, fontWeight: 600, color: 'var(--color-text)' }}>{boundAgent.name}</div>
                     <div style={{ fontSize: 11, fontFamily: 'var(--font-mono)', color: 'var(--text-dim)', marginTop: 2 }}>
-                      {boundAgent.model_name} · {boundAgent.runtime} · token 上限: {(boundAgent.token_hard_limit || 0).toLocaleString()}
+                      {boundAgent.model_name} · {boundAgent.runtime} · Token 日上限  {(boundAgent.token_hard_limit || 0).toLocaleString()}
                     </div>
                   </div>
                 </div>

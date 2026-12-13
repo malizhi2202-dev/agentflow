@@ -429,16 +429,16 @@ export function ExecutionSection({ data, patch }: { data: any; patch: (p: any) =
   return (
     <Section
       id="sec5" no={5} title="执行设置"
-      note="设置本 Agent 单次运行的 token 预算。"
+      note="每日额度按北京时间零点恢复，历史消耗保留。"
     >
       <div style={F.grid2}>
         <div>
-          <label style={F.label} htmlFor="agent-token-soft">Token 软上限（超出告警，不中断）</label>
+          <label style={F.label} htmlFor="agent-token-soft">Token 软上限（每日提醒）</label>
           <input id="agent-token-soft" type="number" aria-label="Token 软上限" value={data.token_soft_limit ?? ''}
             onChange={function (e) { patch({ token_soft_limit: parseInt(e.target.value, 10) || 0 }); }} style={F.full} />
         </div>
         <div>
-          <label style={F.label} htmlFor="agent-token-hard">Token 硬上限（触达即中断该 run）</label>
+          <label style={F.label} htmlFor="agent-token-hard">Token 硬上限（每日可分配额度）</label>
           <input id="agent-token-hard" type="number" aria-label="Token 硬上限" value={data.token_hard_limit ?? ''}
             onChange={function (e) { patch({ token_hard_limit: parseInt(e.target.value, 10) || 0 }); }} style={F.full} />
         </div>

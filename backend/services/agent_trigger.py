@@ -36,7 +36,8 @@ def trigger_agent_run(agent_id: int, owner_id: str, is_admin: bool = False,
         agent = q.first()
         if not agent:
             return None
-        if agent.total_tokens_used >= agent.token_hard_limit:
+        from services.token_budgets import agent_room
+        if agent_room(db,agent)<=0:
             raise AgentRunError(f"Token 已达硬限制 ({agent.token_hard_limit})")
 
         agent.status = "running"

@@ -1263,7 +1263,13 @@ def api_list_memory_documents(project_id: int, request: Request,
         # Only the first offset+limit of each ordered source can occur in the merged page.
         window = offset + limit
         rows = [dict(row.to_dict(), **document_metadata(row), material_type='file') for row in query.order_by(MemorySpaceDocument.updated_at.desc(), MemorySpaceDocument.id.desc()).limit(window)]
-        rows += [dict(id=-row.id, entry_id=row.id, name=row.title, filename='', extension='', size_bytes=len(row.content.encode('utf-8')), status='available', chunk_count=0, content=row.content, category='summary', source_kind='project', material_type='text', updated_at=row.updated_at.isoformat() if row.updated_at else '') for row in entries.order_by(MemorySpaceEntry.updated_at.desc(), MemorySpaceEntry.id.desc()).limit(window)]
+        from services.context_cache import versioned_rows
+        actor = _workspace_user(request)
+        page_entries = versioned_rows(
+            entries.order_by(MemorySpaceEntry.updated_at.desc(), MemorySpaceEntry.id.desc()).limit(window),
+            MemorySpaceEntry.content, (MemorySpaceEntry.title, MemorySpaceEntry.updated_at),
+            (actor.get('workspace_id'), space.id, actor['id']))
+        rows += [dict(id=-row.id, entry_id=row.id, name=row.title, filename='', extension='', size_bytes=len(row.content.encode('utf-8')), status='available', chunk_count=0, content=row.content, category='summary', source_kind='project', material_type='text', updated_at=row.updated_at.isoformat() if row.updated_at else '') for row in page_entries]
         rows.sort(key=lambda row: (row.get('updated_at') or '', row['material_type'], abs(row['id'])), reverse=True)
         return {'documents': rows[offset:offset + limit], 'total': total, 'limit': limit, 'offset': offset}
     total = query.count()
@@ -1340,7 +1346,12 @@ def api_list_memory_document_chunks(project_id: int, document_id: int, request: 
         raise HTTPException(status_code=404, detail="文件资料不存在")
     query = db.query(MemorySpaceDocumentChunk).filter_by(document_id=document.id)
     total = query.count()
-    rows = query.order_by(MemorySpaceDocumentChunk.chunk_index).offset(offset).limit(limit).all()
+    from services.context_cache import versioned_rows
+    actor = _workspace_user(request)
+    rows = versioned_rows(
+        query.order_by(MemorySpaceDocumentChunk.chunk_index).offset(offset).limit(limit),
+        MemorySpaceDocumentChunk.content, (MemorySpaceDocumentChunk.chunk_index,),
+        (actor.get('workspace_id'), space.id, actor['id']))
     return {"chunks": [{"id": row.id, "chunk_index": row.chunk_index, "content": row.content} for row in rows],
             "total": total, "limit": limit, "offset": offset}
 

@@ -375,7 +375,7 @@ function TokensZone({ probes }: { probes: AgentStatus[] }) {
   return (
     <div>
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12, marginBottom: 14 }}>
-        <MiniStat label="总 Token 消耗" value={totalTokens.toLocaleString()} color="#5cb878" />
+        <MiniStat label="今日含预留" value={totalTokens.toLocaleString()} color="#5cb878" />
         <MiniStat
           label="平均每探针"
           value={probes.length ? Math.round(totalTokens / probes.length).toLocaleString() : '0'}
@@ -414,7 +414,7 @@ function TokensZone({ probes }: { probes: AgentStatus[] }) {
                 {probe.agent_name}
               </span>
               <span style={{ fontSize: 10, fontFamily: 'var(--font-mono, monospace)', color: 'var(--text-dim)' }}>
-                {(probe.tokens_used || 0).toLocaleString()} / {(probe.token_soft_limit || 0).toLocaleString()}
+                {(probe.tokens_used || 0).toLocaleString()} / {(probe.token_hard_limit || 0).toLocaleString()}
                 {(probe.token_hard_limit || 0) > 0 && (
                   <span style={{ color: '#9ca3af' }}>
                     {' '}（硬限制 {(probe.token_hard_limit || 0).toLocaleString()}）

@@ -113,7 +113,7 @@ export default function AgentBuilder({ onSelect }: Props) {
                   <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                     <span className="chip ai">{agent.runtime || '未配置运行时'}</span>
                     <span className="chip">{agent.project_count ?? 0} 个项目</span>
-                    <span className="chip mono">已用 {agent.total_tokens_used?.toLocaleString() || 0} tokens</span>
+                    <span className="chip mono">历史累计 {agent.total_tokens_used?.toLocaleString() || 0} tokens</span>
                   </div>
 
                   {capabilities.length > 0 && (

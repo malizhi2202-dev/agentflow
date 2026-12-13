@@ -301,7 +301,7 @@ def _team_context_source_rows_fence(*, agent_id: int, caller_id: str,
 
 def _memory_source_change_reason(db: Session, *, agent_id: int, agent_owner_id: str,
                                 caller_id: str, sources: list[dict], query: str,
-                                actor: dict | None) -> str:
+                                actor: dict | None, pinned=False) -> str:
     if not sources:
         return ""
     from models.agent_memory import AgentMemory
@@ -361,6 +361,13 @@ def _memory_source_change_reason(db: Session, *, agent_id: int, agent_owner_id: 
         return project_use_access[project.id]
 
     def mismatch(source: dict, rendered: dict) -> bool:
+        # Membership, expiry, deletion, source identity and index generations
+        # are checked separately and remain mandatory even during inference.
+        if pinned and source.get("source_type") in {
+            "agent_memory", "knowledge_chunk", "mounted_knowledge_chunk",
+            "memory_space_entry", "memory_space_document_chunk",
+        }:
+            return False
         return _sha256_fragment(rendered) != source.get("version_sha256")
 
     try:
@@ -416,9 +423,15 @@ def _memory_source_change_reason(db: Session, *, agent_id: int, agent_owner_id: 
                 try:
                     _project_context(db, int(source["project_id"]), caller_id,
                                      source_manifest=current_manifest, actor=permission_actor,
-                                     query=query)
+                                     query=query, source_snapshot=source if pinned and source.get('project_base_sha256') else None)
                 except ValueError:
                     return "当前项目已撤权或不可用"
+                if pinned and source.get('project_base_sha256') and current_manifest:
+                    # Ordinary edits may wait for the next turn. Disappearance
+                    # of a previously visible entry/chunk must still revoke.
+                    if all(current_manifest[0].get(k) == source.get(k) for k in
+                           ('project_base_sha256', 'entry_ids', 'document_chunk_ids')):
+                        continue
                 if (not current_manifest
                         or current_manifest[0].get("version_sha256")
                         != source.get("version_sha256")):
@@ -684,7 +697,8 @@ def assert_execution_memory_current(*, agent_id: int, agent_owner_id: str,
                                     caller_id: str, rsi_sources: list[dict],
                                     memory_sources: list[dict] | None = None,
                                     query: str = "", actor: dict | None = None,
-                                    db_bind=None, check_identity: bool = True) -> None:
+                                    db_bind=None, check_identity: bool = True,
+                                    pin_content: bool = False) -> None:
     """Stop at the next interruptible point if a memory source or run fence changed."""
     from services.execution_control import (ExecutionCancelled, current_cancel_event,
                                             current_scene_node, current_task_run)
@@ -813,6 +827,7 @@ def assert_execution_memory_current(*, agent_id: int, agent_owner_id: str,
             reason = _memory_source_change_reason(
                 db, agent_id=agent_id, agent_owner_id=agent_owner_id,
                 caller_id=caller_id, sources=memory_sources, query=query, actor=current_actor,
+                pinned=pin_content and scene_context is None and task_run_id is None,
             )
             source_revoked = bool(reason)
 

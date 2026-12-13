@@ -156,7 +156,7 @@ def record_call(db, *, context: TraceContext, source_key: str, kind: str, name: 
                     total_tokens=total if total is not None else null(),
                     cache_read_tokens=counts['cache_read_tokens'], cache_write_tokens=counts['cache_write_tokens'],
                     cost_usd_ticks=counts['cost_usd_ticks'], duration_ms=duration_ms,
-                    status=status, tool_name="", timestamp=now)
+                    status=status, tool_name="chat" if kind == "model" and name == "chat" else "", timestamp=now)
                 db.add(metric)
                 db.flush()
             result = {"span_id": span.id, "metric_id": metric.id if metric else None, "idempotent": False}
@@ -187,7 +187,7 @@ def observe_call(session_factory, *, context, source_key, kind, name, call, mini
                     workload='memory' if name in ('memory_extraction','public_skill_extraction') else 'model'
                     reservation = token_budgets.reserve(db, context, budget_key,initial=32000 if workload=='memory' else 64000,
                         kind=workload,minimum=minimum_budget_tokens)
-                    policy = token_budgets.execution_policy(reservation)
+                    policy = token_budgets.execution_policy(reservation,db)
                     db.commit()
                 break
             except token_budgets.BudgetDenied as exc:
@@ -221,8 +221,10 @@ def observe_call(session_factory, *, context, source_key, kind, name, call, mini
             measured = None
             if isinstance(failure, token_budgets.BudgetDenied):
                 measured=0  # Explicit preflight refusal: provider was not started.
+            stats = getattr(failure, 'provider_usage', None)
             if isinstance(result,tuple) and len(result)==2 and isinstance(result[1],dict):
                 stats=result[1]
+            if isinstance(stats, dict):
                 incoming=stats.get('prompt_tokens',stats.get('input_tokens'))
                 outgoing=stats.get('completion_tokens',stats.get('output_tokens'))
                 if type(incoming) is int and incoming>=0 and type(outgoing) is int and outgoing>=0:

@@ -45,7 +45,7 @@ PROTECTED_CUSTOM_ENV = frozenset({
 })
 _DATABASE_ENV_PREFIXES = (
     "DATABASE_", "DB_", "MYSQL_", "MARIADB_", "POSTGRES_", "POSTGRESQL_",
-    "PG", "REDIS_", "MONGO", "ELASTICSEARCH_",
+    "PG", "REDIS_", "CONTEXT_REDIS_", "CONTEXT_CACHE_KEY", "CONTEXT_SENTINEL_PASSWORD", "ENCRYPTION_KEY", "MONGO", "ELASTICSEARCH_",
 )
 _DATABASE_ENV_NAMES = frozenset({
     "AGENTFLOW_TEST_DATABASE_URL", "SQLALCHEMY_DATABASE_URI",
@@ -461,8 +461,8 @@ class CodexAppServer:
             remaining = deadline - time.monotonic()
             if remaining <= 0:
                 return None
-            if self.proc.poll() is not None:
-                raise RuntimeError(f"Codex app-server 已退出（{self.proc.returncode}）")
+            # A process may exit with complete frames still queued in stdout.
+            # Drain those frames before reporting EOF.
             if os.name == 'nt':
                 import ctypes
                 from ctypes import wintypes
@@ -473,6 +473,8 @@ class CodexAppServer:
                     ctypes.c_void_p, ctypes.POINTER(wintypes.DWORD), ctypes.c_void_p]
                 handle = msvcrt.get_osfhandle(self.proc.stdout.fileno())
                 if not peek(handle, None, 0, None, ctypes.byref(available), None):
+                    if ctypes.get_last_error() == 109:  # ERROR_BROKEN_PIPE
+                        raise RuntimeError("Codex app-server 已关闭输出流")
                     raise ctypes.WinError(ctypes.get_last_error())
                 if not available.value:
                     time.sleep(min(.01, remaining))
@@ -540,7 +542,8 @@ class CodexAppServer:
         interrupt_deadline: float | None = None
         status = "unknown"
         while True:
-            budget_stop=getattr(self,'budget_policy',{}).get('action')=='stop'
+            guard = getattr(self, 'loop_guard', None)
+            budget_stop = getattr(self,'budget_policy',{}).get('action')=='stop' or bool(guard and guard.reason)
             if (on_tick() or budget_stop) and not interrupt_sent:
                 if budget_stop:
                     self.budget_paused=True
@@ -559,11 +562,18 @@ class CodexAppServer:
                     # interruption. Bound shutdown and let the caller acknowledge cancel.
                     return "".join(output).strip(), "interrupted", usage
                 continue
+            if guard and message.get('method') in ('item/agentMessage/delta', 'item/plan/delta'):
+                params = message.get('params') or {}
+                if params.get('turnId', turn_id) == turn_id and isinstance(params.get('delta'), str):
+                    guard.delta(params['delta'])
             parsed = codex_app_server_message(message)
             if 'runtime provisioning service is unavailable' in json.dumps(message, ensure_ascii=False):
                 transport_failed = True
             if message.get('method') == 'item/completed':
                 item = (message.get('params') or {}).get('item') or {}
+                if guard and item.get('type') in ('commandExecution','mcpToolCall','dynamicToolCall','fileChange','webSearch'):
+                    fields = {k:v for k,v in item.items() if k not in ('id','durationMs','startedAt','completedAt')}
+                    guard.tool(hashlib.sha256(json.dumps(fields, sort_keys=True, default=str).encode()).digest())
                 if item.get('type') == 'commandExecution':
                     if item.get('exitCode') == 0:
                         command_succeeded = True
@@ -605,6 +615,11 @@ class CodexAppServer:
                             else:
                                 usage.pop(target, None)
                     if totals:
+                        if guard:
+                            previous = getattr(self, '_usage_total', None)
+                            last = message['params']['tokenUsage'].get('last')
+                            if previous is not None or isinstance(last, dict):
+                                guard.observe(totals, previous if previous is not None else {}, last)
                         self._usage_total = totals
                     callback=getattr(self,'on_usage',None)
                     if callback and usage:
@@ -1632,6 +1647,7 @@ def execute_claim(api: str, executor_id: str, executor_token: str, raw_claim: di
                                 data['progress_fingerprint']=fingerprint
                             event('usage',data)
                             app_server.budget_policy=dict(budget_policy)
+                    app_server.loop_guard = budget_contract.RunGuard(budget_policy) if budget_policy else None
                     app_server.on_usage=report_budget_usage if budget_policy else None
                     app_server.on_progress=(lambda fingerprint:setattr(app_server,'last_progress_fingerprint',fingerprint)) if budget_policy else None
                     usage_complete = {key: True for key in ('input_tokens', 'output_tokens', 'cache_read_tokens')}
@@ -1646,6 +1662,11 @@ def execute_claim(api: str, executor_id: str, executor_token: str, raw_claim: di
                                 usage_totals[key] = min(10**12, usage_totals.get(key, 0) + turn_usage[key])
                             else:
                                 usage_complete[key] = False
+                        if getattr(app_server, 'budget_paused', False) or (app_server.loop_guard and app_server.loop_guard.reason):
+                            app_server.budget_paused = True
+                            if app_server.loop_guard and app_server.loop_guard.reason:
+                                event('warning', {'text': '执行预算触发检查点：' + app_server.loop_guard.reason})
+                            break
                         tool_call = parse_platform_tool_call(summary)
                         if not tool_call:
                             for text in text_chunks(summary):

@@ -69,6 +69,50 @@ describe('ConversationCenter', () => {
     expect(screen.queryByLabelText('输入私信')).toBeNull();
   });
 
+  it.each(['协作群', '通讯录'])('从%s返回单聊可直接选择 Agent，旧会话不再占用面板', async (source) => {
+    const previous = useAuth.getState().currentUser;
+    const previousChat = useChat.getState();
+    useAuth.setState({currentUser: {id:'alice', name:'Alice', role:'member'} as any});
+    useChat.setState({userId:'alice', currentGroupId:null});
+    const fallback = mockFetch.getMockImplementation();
+    mockFetch.mockImplementation((url: string, init?: RequestInit) => {
+      if (url === '/api/agents') return Promise.resolve(jsonResponse({agents:[
+        {id:2, name:'审查助手', runtime:'custom', status:'running'},
+      ]}));
+      if (url === '/api/chat/groups') return Promise.resolve(jsonResponse([
+        {id:42, kind:'group', workspace_id:1, title:'项目群'},
+      ]));
+      if (url === '/api/chat/conversations' && init?.method === 'POST') {
+        return Promise.resolve(jsonResponse({id:77, agent_id:2, owner_id:'alice', channel_type:'web'}));
+      }
+      return fallback(url, init);
+    });
+    const view = render(<ConversationCenter/>);
+    try {
+      await flushImmediateEffects();
+      fireEvent.click(screen.getByRole('button',{name:source}));
+      if (source === '协作群') {
+        fireEvent.click(await screen.findByRole('button',{name:'项目群'}));
+        expect(screen.getByLabelText('群聊')).toBeInTheDocument();
+      } else {
+        fireEvent.click(await screen.findByLabelText('打开王明'));
+        expect(await screen.findByLabelText('输入私信')).toBeInTheDocument();
+      }
+      fireEvent.click(screen.getByRole('button',{name:'单聊'}));
+      expect(screen.queryByLabelText('群聊')).toBeNull();
+      expect(screen.queryByLabelText('输入私信')).toBeNull();
+      expect(screen.getByLabelText('搜索 Agent')).toBeInTheDocument();
+      fireEvent.click(await screen.findByRole('button',{name:'审查助手'}));
+      expect(await screen.findByTestId('chat-window')).toBeInTheDocument();
+      expect(useChat.getState().currentConversationId).toBe(77);
+      expect(useChat.getState().currentAgentId).toBe(2);
+    } finally {
+      view.unmount();
+      useAuth.setState({currentUser:previous});
+      useChat.setState(previousChat);
+    }
+  });
+
   // FT-12: 渲染标题
   it('renders labelled conversation sidebar', async () => {
     render(<ConversationCenter />);

@@ -12,8 +12,16 @@ from models.agent_tool import AgentTool
 from models.tool import Tool
 from models.teams import TeamMember
 from models.agent_memory import AgentMemory
+from services.context_cache import versioned_rows
 from models.knowledge_source import KnowledgeSource
 from models.knowledge_mount import AgentKnowledgeSourceMount
+
+
+def _memory_rows(query, agent, caller_id):
+    return versioned_rows(query, AgentMemory.value, (
+        AgentMemory.key, AgentMemory.memory_type, AgentMemory.priority, AgentMemory.updated_at,
+        AgentMemory.agent_id, AgentMemory.owner_id, AgentMemory.domain_id,
+    ), (getattr(agent, 'workspace_id', None), agent.id, caller_id))
 
 
 def tool_access_filter(db: Session, caller_id: str):
@@ -56,6 +64,8 @@ def _skill_source_fingerprint(skill: Tool) -> str:
 def skill_context(db: Session, agent_id: int, caller_id: str, *,
                   include_file_contents: bool = False,
                   catalog_only: bool = False,
+                  inline_budget: int = 0,
+                  text_only_query: str | None = None,
                   source_manifest: list[dict] | None = None) -> str:
     skills = mounted_skills(db, agent_id, caller_id)
     if not skills:
@@ -78,6 +88,9 @@ def skill_context(db: Session, agent_id: int, caller_id: str, *,
             # Track full content changes without treating every mounted role's
             # instructions as simultaneously active in the model context.
             row['version_sha256']=_skill_source_fingerprint(skill)
+            if content and len(content) <= inline_budget:
+                row['instructions'] = content
+                inline_budget -= len(content)
         else:
             row['instructions']=content[:12000]
         catalog.append(row)
@@ -88,6 +101,27 @@ def skill_context(db: Session, agent_id: int, caller_id: str, *,
                 "agent_id": int(agent_id),
                 "version_sha256": _skill_source_fingerprint(skill),
             })
+    if text_only_query is not None and not catalog_only:
+        # A text-only channel cannot fetch files or gain tools through this shortcut.
+        # Keep small mounts and explicitly requested skills, avoiding unrelated manuals.
+        if sum(len(row.get('instructions', '')) for row in catalog) > 3000:
+            catalog = [row for row in catalog if len(row.get('instructions', '')) <= 600
+                       or (row['name'] and row['name'].casefold() in text_only_query.casefold())]
+            if not catalog:
+                return ''
+        if include_file_contents:
+            # Keep the complete source fingerprint for lease checks even if
+            # only a short excerpt fits in the text-only transport.
+            remaining = 3000
+            for row in catalog:
+                row["instructions"] = row["instructions"][:remaining]
+                remaining -= len(row["instructions"])
+            for row in catalog:
+                for attachment in row["files"]:
+                    attachment["content"] = attachment["content"][:remaining]
+                    remaining -= len(attachment["content"])
+        return "\n\n当前相关挂载技能（仅供参考，本轮不可调用工作区工具）：\n" + json.dumps(
+            catalog, ensure_ascii=False, separators=(',', ':'))
     heading = ("当前授权的技能目录（正文与附件按需通过read_skill_file读取）：\n" if catalog_only else
                "当前授权的挂载技能（含有限长度的附属文件内容）：\n" if include_file_contents else
                "当前授权的挂载技能（按需使用；附属文件通过 read_skill_file 读取）：\n")
@@ -128,7 +162,6 @@ def _mounted_knowledge_documents(db: Session, agent, caller_id: str, terms: set[
                                 source_manifest: list[dict] | None = None) -> str:
     """Retrieve indexed chunks from explicitly mounted, currently readable sources."""
     from models.agent import Agent
-    from models.agent_memory import AgentMemory
     from services.knowledge_mounts import source_is_available
 
     mounts = db.query(AgentKnowledgeSourceMount).filter_by(agent_id=agent.id).all()
@@ -157,13 +190,13 @@ def _mounted_knowledge_documents(db: Session, agent, caller_id: str, terms: set[
     chunk_domain_filter = AgentMemory.domain_id.is_(None)
     if source_domain_ids:
         chunk_domain_filter = or_(chunk_domain_filter, AgentMemory.domain_id.in_(source_domain_ids))
-    chunks = db.query(AgentMemory).filter(
+    chunks = _memory_rows(db.query(AgentMemory).filter(
         AgentMemory.agent_id.in_(source_agent_domains),
         AgentMemory.owner_id.in_({source.owner_id for source in sources}),
         AgentMemory.memory_type == "document",
         (AgentMemory.expires_at.is_(None) | (AgentMemory.expires_at > utcnow())),
         chunk_domain_filter,
-    ).order_by(AgentMemory.priority.desc(), AgentMemory.updated_at.desc()).limit(3000).all()
+    ).order_by(AgentMemory.priority.desc(), AgentMemory.updated_at.desc()).limit(3000), agent, caller_id)
     ranked = []
     for chunk in chunks:
         try:
@@ -222,9 +255,10 @@ def _project_task_context(db: Session, project, caller_id: str, actor: dict | No
     comments_by_task: dict[int, list] = {}
     task_ids = [task.id for task in visible_tasks]
     if task_ids:
-        comments = db.query(WorkItemComment).filter(
+        comments = versioned_rows(db.query(WorkItemComment).filter(
             WorkItemComment.work_item_id.in_(task_ids), WorkItemComment.deleted_at.is_(None)
-        ).order_by(WorkItemComment.id.desc()).limit(1000).all()
+        ).order_by(WorkItemComment.id.desc()).limit(1000), WorkItemComment.body,
+            (WorkItemComment.work_item_id,), (project.workspace_id, project.id, caller_id))
         for comment in comments:
             rows = comments_by_task.setdefault(comment.work_item_id, [])
             if len(rows) < 20:
@@ -322,9 +356,11 @@ def _mounted_project_spaces(db: Session, agent, caller_id: str, terms: set[str],
         tasks = [] if compact else _project_task_context(db, project, caller_id, permission_actor, terms,
                                       source_manifest=space_sources,
                                       memory_space_id=space.id)
-        entries = db.query(MemorySpaceEntry).filter(
+        entries = versioned_rows(db.query(MemorySpaceEntry).filter(
             MemorySpaceEntry.memory_space_id == space.id
-        ).order_by(MemorySpaceEntry.updated_at.desc(), MemorySpaceEntry.id.desc()).limit(100).all()
+        ).order_by(MemorySpaceEntry.updated_at.desc(), MemorySpaceEntry.id.desc()).limit(100),
+            MemorySpaceEntry.content, (MemorySpaceEntry.title, MemorySpaceEntry.updated_at),
+            (project.workspace_id, space.id, caller_id))
         ranked_entries = []
         for entry in entries:
             entry_haystack = f"{entry.title} {entry.content}".casefold()
@@ -339,12 +375,13 @@ def _mounted_project_spaces(db: Session, agent, caller_id: str, terms: set[str],
             _append_memory_source_fingerprint(space_sources, "memory_space_entry", entry.id,
                                               rendered, memory_space_id=space.id,
                                               project_id=project.id)
-        document_rows = db.query(MemorySpaceDocument, MemorySpaceDocumentChunk).join(
+        document_rows = versioned_rows(db.query(MemorySpaceDocument, MemorySpaceDocumentChunk).join(
             MemorySpaceDocumentChunk, MemorySpaceDocumentChunk.document_id == MemorySpaceDocument.id
         ).filter(MemorySpaceDocument.memory_space_id == space.id,
                  MemorySpaceDocument.status == "indexed").order_by(
                      MemorySpaceDocument.updated_at.desc(), MemorySpaceDocumentChunk.chunk_index
-                 ).limit(1000).all()
+                 ).limit(1000), MemorySpaceDocumentChunk.content, (MemorySpaceDocumentChunk.chunk_index,),
+                 (project.workspace_id, space.id, caller_id), parent=MemorySpaceDocument)
         ranked_chunks = []
         from services.project_knowledge_pipeline import source_is_current, PREFIX
         for document, chunk in document_rows:
@@ -511,13 +548,13 @@ def memory_knowledge_context(db: Session, agent, caller_id: str, query: str,
     now = utcnow()
     domain_filter = ((AgentMemory.domain_id == agent.domain_id) | AgentMemory.domain_id.is_(None)
                      if agent.domain_id is not None else AgentMemory.domain_id.is_(None))
-    memories = db.query(AgentMemory).filter(
+    memories = _memory_rows(db.query(AgentMemory).filter(
         AgentMemory.agent_id == agent.id,
         AgentMemory.owner_id == caller_id,
         AgentMemory.memory_type != "document",
         domain_filter,
         (AgentMemory.expires_at.is_(None) | (AgentMemory.expires_at > now)),
-    ).order_by(AgentMemory.priority.desc(), AgentMemory.updated_at.desc()).limit(100).all()
+    ).order_by(AgentMemory.priority.desc(), AgentMemory.updated_at.desc()).limit(100), agent, caller_id)
 
     memory_rows = []
     for row in memories:
@@ -542,13 +579,13 @@ def memory_knowledge_context(db: Session, agent, caller_id: str, query: str,
     ).order_by(KnowledgeSource.updated_at.desc()).limit(50).all()
     source_names = {source.id: source.name for source in sources}
     sources_by_id = {source.id: source for source in sources}
-    chunks = db.query(AgentMemory).filter(
+    chunks = _memory_rows(db.query(AgentMemory).filter(
         AgentMemory.agent_id == agent.id,
         AgentMemory.owner_id == caller_id,
         AgentMemory.memory_type == "document",
         domain_filter,
         (AgentMemory.expires_at.is_(None) | (AgentMemory.expires_at > now)),
-    ).order_by(AgentMemory.priority.desc(), AgentMemory.updated_at.desc()).limit(1000).all()
+    ).order_by(AgentMemory.priority.desc(), AgentMemory.updated_at.desc()).limit(1000), agent, caller_id)
     document_rows = []
     for row in chunks:
         try:

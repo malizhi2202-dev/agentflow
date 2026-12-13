@@ -161,6 +161,8 @@ def api_agent_rate_limits(agent_id: int, request: Request = None, db: Session = 
     if not ag:
         raise HTTPException(status_code=404, detail="Agent 不存在")
 
+    from services.token_budgets import agent_today
+    used,held=agent_today(db,ag)
     # 计算最近 1 分钟的 token 消耗速率
     from models.metrics import SessionMetric
     since = utcnow() - timedelta(minutes=1)
@@ -194,8 +196,9 @@ def api_agent_rate_limits(agent_id: int, request: Request = None, db: Session = 
             "token_soft_limit": ag.token_soft_limit,
             "token_hard_limit": ag.token_hard_limit,
             "total_tokens_used": ag.total_tokens_used,
-            "remaining": max(0, ag.token_hard_limit - ag.total_tokens_used),
-            "usage_percent": round(ag.total_tokens_used / max(1, ag.token_hard_limit) * 100, 1),
+            "today_used":used,"reserved_tokens":held,
+            "remaining": max(0, ag.token_hard_limit-used-held),
+            "usage_percent": round((used+held) / max(1, ag.token_hard_limit) * 100, 1),
         },
         "rate_1min": {
             "tokens": recent_tokens,

@@ -1255,7 +1255,8 @@ def execute_queued_task_run(run_id: str, task_id: int, agent_id: int) -> None:
                 db, run, "任务发起用户已无权调用此 Agent，运行未执行。",
             )
             return
-        if agent.total_tokens_used >= agent.token_hard_limit:
+        from services.token_budgets import agent_room
+        if agent_room(db,agent)<=0:
             raise RuntimeError(f"Agent 已达到 token 硬限制（{agent.token_hard_limit}）")
         from services.llm_providers import get_provider
         get_provider(agent.model_provider, getattr(agent, "runtime", None))

@@ -14,8 +14,38 @@ from typing import Any
 import httpx
 
 
+def _output_limit(explicit=None):
+    from services.token_budgets import current_budget, BudgetDenied
+    budget = current_budget()
+    if not budget:
+        return explicit
+    cap = min(budget['output_tokens'], budget['remaining_tokens'],
+              budget.get('loop_tokens', budget['remaining_tokens']))
+    if cap <= 0:
+        raise BudgetDenied('输出额度不足，未发起模型请求')
+    return min(cap, explicit) if explicit is not None else cap
+
+
+def _bounded_payload(provider, payload):
+    limit = _output_limit(payload.get('max_tokens'))
+    if limit is not None:
+        payload.pop('max_tokens', None)
+        field = ('max_completion_tokens' if provider.BASE_URL.rstrip('/') == 'https://api.openai.com/v1'
+                 else 'max_tokens')
+        payload[field] = limit
+    return payload
+
+
+class IncompleteToolReply(ValueError):
+    def __init__(self, data):
+        super().__init__("模型回复被截断或拦截，未执行不完整的工具请求")
+        self.provider_usage = _response_usage(data)
+
+
 def _response_usage(data):
     usage = dict(data.get('usage') or {})
+    if any(c.get('finish_reason') == 'length' for c in data.get('choices') or []):
+        usage['output_truncated'] = True
     if isinstance(data.get('model'), str) and data['model'].strip():
         usage['model'] = data['model'].strip()[:128]
     details = usage.get('prompt_tokens_details')
@@ -68,12 +98,12 @@ class NativeToolProvider:
         if api_key:
             headers["Authorization"] = f"Bearer {api_key}"
         with httpx.Client(timeout=httpx.Timeout(_bounded_timeout(120.0, timeout_seconds))) as client:
-            response = client.post(f"{self.BASE_URL}/chat/completions", json=payload, headers=headers)
+            response = client.post(f"{self.BASE_URL}/chat/completions", json=_bounded_payload(self, payload), headers=headers)
             response.raise_for_status()
             data = response.json()
         choice = data["choices"][0]
         if choice.get("finish_reason") in ("length", "content_filter"):
-            raise ValueError("模型回复被截断或拦截，未执行不完整的工具请求")
+            raise IncompleteToolReply(data)
         message = choice["message"]
         calls = message.get("tool_calls") or []
         if not isinstance(calls, list) or len(calls) > 32:
@@ -123,7 +153,7 @@ class OpenAIProvider(NativeToolProvider, BaseProvider):
         with httpx.Client(timeout=httpx.Timeout(_bounded_timeout(60.0, timeout_seconds))) as client:
             resp = client.post(
                 f"{self.BASE_URL}/chat/completions",
-                json={"model": model_name, "messages": messages},
+                json=_bounded_payload(self, {"model": model_name, "messages": messages}),
                 headers=headers,
             )
             resp.raise_for_status()
@@ -164,7 +194,7 @@ class OllamaProvider(NativeToolProvider, BaseProvider):
         with httpx.Client(timeout=httpx.Timeout(_bounded_timeout(120.0, timeout_seconds))) as client:
             resp = client.post(
                 f"{self.BASE_URL}/chat/completions",
-                json=payload,
+                json=_bounded_payload(self, payload),
             )
             resp.raise_for_status()
             data = resp.json()
@@ -217,7 +247,7 @@ class AnthropicProvider(BaseProvider):
         kwargs: dict[str, Any] = {
             "model": model_name,
             "messages": chat_messages,
-            "max_tokens": 4096,
+            "max_tokens": _output_limit(4096),
         }
         if system_prompt:
             kwargs["system"] = system_prompt
@@ -260,7 +290,7 @@ class HermesProvider(BaseProvider):
         with httpx.Client(timeout=httpx.Timeout(_bounded_timeout(120.0, timeout_seconds))) as client:
             resp = client.post(
                 f"{base_url}/v1/chat/completions",
-                json={"model": model_name, "messages": messages},
+                json=_bounded_payload(self, {"model": model_name, "messages": messages}),
                 headers=headers,
             )
             resp.raise_for_status()
@@ -293,7 +323,7 @@ class DeepSeekProvider(NativeToolProvider, BaseProvider):
         with httpx.Client(timeout=httpx.Timeout(_bounded_timeout(120.0, timeout_seconds))) as client:
             resp = client.post(
                 f"{self.BASE_URL}/chat/completions",
-                json={"model": model_name, "messages": messages},
+                json=_bounded_payload(self, {"model": model_name, "messages": messages}),
                 headers=headers,
             )
             resp.raise_for_status()
@@ -356,6 +386,9 @@ class GeminiProvider(BaseProvider):
             "timeout": _bounded_timeout(300.0, timeout_seconds), "retry": None,
         }}
                         if timeout_seconds is not None else {})
+        limit = _output_limit()
+        if limit is not None:
+            send_options['generation_config'] = {'max_output_tokens': limit}
         response = chat_session.send_message(current_message, **send_options)
 
         reply = response.text
@@ -390,7 +423,7 @@ class CodexProvider(BaseProvider):
         with httpx.Client(timeout=httpx.Timeout(_bounded_timeout(180.0, timeout_seconds))) as client:
             resp = client.post(
                 f"{self.BASE_URL}/chat/completions",
-                json={"model": model_name, "messages": messages},
+                json=_bounded_payload(self, {"model": model_name, "messages": messages}),
                 headers=headers,
             )
             resp.raise_for_status()

@@ -62,6 +62,21 @@ export default function ConversationCenter({ initialConversationId, onInitialCon
   const [groupCreateError, setGroupCreateError] = useState<string | null>(null);
   const createGroupButton = useRef<HTMLButtonElement>(null);
   const [conversationSearch, setConversationSearch] = useState('');
+  const contactRequest = useRef(0);
+  function switchChatScope(next: typeof chatScopeFilter) {
+    ++contactRequest.current;
+    setChatScopeFilter(next);
+    setConversationSearch('');
+    setContactError('');
+    setShowGroupCreate(false);
+    setAgentSearch('');
+    setShowAgentPicker(next === 'direct');
+    if (next === 'direct') {
+      setPeerChoice(null);
+      setVoiceInvite('');
+      if (currentGroupId !== null) selectGroup(null);
+    }
+  }
   const query = conversationSearch.trim().toLowerCase();
   const matches = query ? conversations.filter(c => [c.title, agents.find(a => a.id === c.agent_id)?.name]
     .some(value => value?.toLowerCase().includes(query))) : conversations;
@@ -77,6 +92,7 @@ export default function ConversationCenter({ initialConversationId, onInitialCon
   const sameScope = ()=>getActiveWorkspaceId()===activeWorkspaceId && useChat.getState().userId===userId;
   async function openContact(item:Contact) {
     if (!sameScope()) return;
+    const request = ++contactRequest.current;
     setContactError('');
     setShowAgentPicker(false);
     setShowGroupCreate(false);
@@ -89,7 +105,7 @@ export default function ConversationCenter({ initialConversationId, onInitialCon
     const id = Number(item.ref);
     if (item.kind==='group') {
       if (!visibleGroups.some(g=>g.id===id)) await loadGroups();
-      if (!sameScope()) return;
+      if (!sameScope() || request !== contactRequest.current) return;
       selectGroup(id);
       if(useChat.getState().currentGroupId!==id) setContactError('无法打开该群，请刷新通讯录');
       return;
@@ -314,7 +330,7 @@ export default function ConversationCenter({ initialConversationId, onInitialCon
                   type="button"
                   className={`tab-btn${chatScopeFilter === k ? ' active' : ''}`}
                   style={{ flex: 1, minWidth:0, paddingInline:2, whiteSpace:'nowrap', justifyContent: 'center', fontSize: 12 }}
-                  onClick={() => {setChatScopeFilter(k);setConversationSearch('');setContactError('');}}
+                  onClick={() => switchChatScope(k)}
                 >
                   {label}
                 </button>
@@ -387,7 +403,7 @@ export default function ConversationCenter({ initialConversationId, onInitialCon
                   conversations={conversationPagination.items}
                   agents={agents}
                   currentConversationId={currentConversationId}
-                  onSelect={conv => { setPeerChoice(null);setShowGroupCreate(false); selectConversation(conv); }}
+                  onSelect={conv => { setPeerChoice(null);setShowGroupCreate(false);setShowAgentPicker(false); selectConversation(conv); }}
                   preferenceScope={conversationListScope}
                 />
                 <Pagination {...conversationPagination} pageSize={20} onPageChange={conversationPagination.setPage} />

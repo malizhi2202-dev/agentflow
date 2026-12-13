@@ -113,6 +113,17 @@ class RuntimeExecutorClientTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError,'protocol frame'):
             app._read_message(1)
 
+    def test_protocol_drains_final_frame_after_process_exit(self):
+        import subprocess
+        app = executor.CodexAppServer.__new__(executor.CodexAppServer)
+        app._buffer = b''
+        with subprocess.Popen([sys.executable, '-c', 'print(\'{"id":42}\')'],
+                              stdout=subprocess.PIPE) as app.proc:
+            self.assertEqual(app.proc.wait(timeout=10), 0)
+            self.assertEqual(app._read_message(2), {'id': 42})
+            with self.assertRaises(RuntimeError):
+                app._read_message(2)
+
     def test_codex_protocol_metadata_can_exceed_user_output_limit(self):
         import subprocess
         app=executor.CodexAppServer.__new__(executor.CodexAppServer)
@@ -189,6 +200,32 @@ class RuntimeExecutorClientTests(unittest.TestCase):
             self.assertEqual(app.request('initialize', {}), {})
         self.assertEqual(len(ticks), 2)
         self.assertTrue(all(call.args[0] <= 0.5 for call in read.call_args_list))
+
+    def test_output_cap_interrupts_before_provider_usage(self):
+        import io
+        from services.runtime_budget_adapter import contract
+        app = executor.CodexAppServer.__new__(executor.CodexAppServer)
+        app.thread_id, app.cwd, app.thinking_level, app.service_tier = 'th', '.', '', ''
+        app._next_id, app._notifications = 0, []
+        app.proc = SimpleNamespace(stdin=io.BytesIO())
+        app.request = lambda *args: {'turn': {'id':'round'}}
+        app.loop_guard = contract().RunGuard({'output_tokens': 2})
+        messages = [
+            {'method':'item/agentMessage/delta','params':{'delta':'你'}},
+            {'method':'item/agentMessage/delta','params':{'delta':'好'}},
+            {'method':'thread/tokenUsage/updated','params':{'tokenUsage':{'total':{'inputTokens':11,'outputTokens':5}}}},
+            {'method':'turn/completed','params':{'turn':{'id':'round','status':'interrupted'}}}]
+        def read(timeout):
+            if len(messages) == 2:
+                self.assertEqual(json.loads(app.proc.stdin.getvalue())['method'],'turn/interrupt')
+            return messages.pop(0)
+        app._read_message = read
+        with patch.object(contract(), 'visible_tokens', side_effect=len):
+            _, status, usage = app.run_turn('goal',lambda text:None,lambda:False)
+        self.assertEqual(status, 'interrupted')
+        self.assertTrue(app.budget_paused)
+        self.assertEqual(usage, {'input_tokens':11,'output_tokens':5})
+        self.assertEqual(app.proc.stdin.getvalue().count(b'turn/interrupt'), 1)
 
     def test_budget_steers_only_supported_entry_and_preserves_real_usage(self):
         import io
@@ -1257,11 +1294,16 @@ class RuntimeExecutorClientTests(unittest.TestCase):
             "DB_PASSWORD": "generic-db-password",
             "PGPASSWORD": "postgres-password",
             "REDIS_URL": "redis://user:password@127.0.0.1/0",
+            "CONTEXT_REDIS_URL": "redis://localhost/1",
+            "CONTEXT_CACHE_KEY": "context-test",
+            "CONTEXT_SENTINEL_PASSWORD": "sentinel-test",
+            "ENCRYPTION_KEY": "test",
             "APP_MODE": "acceptance",
         }
         database_keys = {
             "DATABASE_URL", "AGENTFLOW_TEST_DATABASE_URL", "MYSQL_PWD",
-            "DB_PASSWORD", "PGPASSWORD", "REDIS_URL",
+            "DB_PASSWORD", "PGPASSWORD", "REDIS_URL", "CONTEXT_REDIS_URL",
+            "CONTEXT_CACHE_KEY", "CONTEXT_SENTINEL_PASSWORD", "ENCRYPTION_KEY",
         }
 
         for runtime in ("dsh", "codex"):

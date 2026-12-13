@@ -1,5 +1,92 @@
 """Runtime-neutral policy translation. Missing capability means unsupported."""
 import json
+import hashlib
+import os
+import tempfile
+from functools import lru_cache
+from pathlib import Path
+
+
+@lru_cache(maxsize=1)
+def local_encoding():
+    """Never fetch a vocabulary on a live request, including on offline workers."""
+    cache = os.getenv('TIKTOKEN_CACHE_DIR', os.getenv('DATA_GYM_CACHE_DIR',
+                      os.path.join(tempfile.gettempdir(), 'data-gym-cache')))
+    url = b'https://openaipublic.blob.core.windows.net/encodings/o200k_base.tiktoken'
+    try:
+        if not cache:
+            return None
+        path = Path(cache) / hashlib.sha1(url).hexdigest()
+        if hashlib.sha256(path.read_bytes()).hexdigest() != '446a9538cb6c348e3516120d7c08b09f57c36495e2acfffe59a5bf8b0cfb1a2d':
+            return None
+        import tiktoken
+        return tiktoken.get_encoding('o200k_base')
+    except (ImportError, OSError, ValueError):
+        return None
+
+
+def visible_tokens(text):
+    encoding = local_encoding()
+    if encoding is None:
+        return len(text.encode('utf-8'))
+    return len(encoding.encode_ordinary(text))
+
+
+class RunGuard:
+    """Count changed usage receipts across turns, excluding resumed thread history."""
+    def __init__(self, policy):
+        self.policy = policy
+        self.loops = self.tools = self.repeats = 0
+        self.previous = self.reason = None
+        self._reset_output()
+
+    def _reset_output(self):
+        self.fragments = []
+        self.pending_bytes = self.counted = 0
+
+    def delta(self, text):
+        """Re-encode across chunk boundaries only when new bytes could reach the cap."""
+        if self.reason or not text:
+            return
+        cap = min(self.policy.get(k, 10**12) for k in
+                  ('output_tokens', 'loop_tokens', 'remaining_tokens', 'skill_remaining_tokens'))
+        self.fragments.append(text)
+        self.pending_bytes += len(text.encode('utf-8'))
+        if self.counted + self.pending_bytes >= cap:
+            self.counted = visible_tokens(''.join(self.fragments))
+            self.pending_bytes = 0
+            if self.counted >= cap:
+                self.reason = 'output_tokens'
+
+    def observe(self, totals, previous, last):
+        if not totals or totals == previous or self.reason:
+            return
+        if not isinstance(last, dict):
+            last = {}
+        size = 0
+        for key, source in (('input_tokens','inputTokens'), ('output_tokens','outputTokens')):
+            value = last.get(source)
+            if type(value) is not int:
+                value = totals.get(key, 0) - (previous or {}).get(key, 0)
+            size += max(0, value)
+        if not size:
+            return
+        self._reset_output()
+        self.loops += 1
+        self.tools = 0
+        if size > self.policy.get('loop_tokens', 10**12):
+            self.reason = 'loop_tokens'
+        elif self.loops >= self.policy.get('max_loops', 10**12):
+            self.reason = 'max_loops'
+
+    def tool(self, fingerprint):
+        self.tools += 1
+        self.repeats = self.repeats + 1 if fingerprint == self.previous else 1
+        self.previous = fingerprint
+        if self.repeats >= self.policy.get('stall_limit', 10**12):
+            self.reason = 'stall_limit'
+        elif self.tools >= self.policy.get('tool_calls', 10**12):
+            self.reason = 'tool_calls'
 
 
 def probe_capabilities(argv,runtime,entrypoint,*,env=None,run=None):

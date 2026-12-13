@@ -5,6 +5,23 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[2]/'scripts'))
 
 
 class RuntimeBudgetContractTests(unittest.TestCase):
+    def test_run_guard_tracks_deltas_and_identical_tools(self):
+        from runtime_budget_contract import RunGuard
+        guard = RunGuard(dict(loop_tokens=100, max_loops=2))
+        totals = {'input_tokens':50000}
+        guard.observe(totals, {}, {'inputTokens':10})
+        guard.observe(totals, totals, {'inputTokens':10})
+        self.assertIsNone(guard.reason)
+        guard.observe({'input_tokens':50090}, totals, {})
+        self.assertEqual(guard.reason, 'max_loops')
+        guard = RunGuard(dict(loop_tokens=100))
+        guard.observe({'input_tokens':50101}, totals, {})
+        self.assertEqual(guard.reason, 'loop_tokens')
+        guard = RunGuard(dict(stall_limit=2))
+        for key in ('a', 'b', 'b'):
+            guard.tool(key)
+        self.assertEqual(guard.reason,'stall_limit')
+
     def test_entry_points_do_not_share_unsupported_flags(self):
         from runtime_budget_contract import discover_capabilities, cli_budget_args
         caps=discover_capabilities('claude_code','print','--max-turns --max-budget-usd --output-format')

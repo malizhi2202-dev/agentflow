@@ -119,6 +119,11 @@ def list_probes(request: Request, db: Session = Depends(get_db)):
         if p.created_at:
             entry["last_heartbeat"] = p.created_at.isoformat()
 
+    if agents_map:
+        from services.token_budgets import Account, daily_key
+        by_key = {daily_key(None, 'agent', aid): entry for aid, entry in agents_map.items()}
+        for account in db.query(Account).filter(Account.key.in_(list(by_key))).all():
+            by_key[account.key]['tokens_used'] = account.used_tokens + account.reserved_tokens
     return list(agents_map.values())
 
 

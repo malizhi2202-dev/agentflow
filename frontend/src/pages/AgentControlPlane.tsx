@@ -213,7 +213,7 @@ function AgentListTab({
             <th>运行状态</th>
             <th>健康检查</th>
             <th>模型</th>
-            <th>Token 用量</th>
+            <th>今日含预留</th>
             <th>最近探测</th>
           </tr>
         </thead>
@@ -1130,7 +1130,7 @@ function DetailPanel({
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           <div>
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10, marginBottom: 4 }}>
-              <span style={{ color: 'var(--text-secondary)' }}>Token 用量</span>
+              <span style={{ color: 'var(--text-secondary)' }}>今日含预留</span>
               <span style={{ fontFamily: 'var(--font-mono)', color: 'var(--text)' }}>
                 {(agent.tokens_used ?? 0).toLocaleString()} / {(agent.token_hard_limit ?? 0).toLocaleString()}
               </span>

@@ -54,14 +54,84 @@ def _task_limit(task_id):
     return _setting(f'TOKEN_BUDGET_TASK_{int(task_id)}',TASK_LIMIT)
 
 
+def day_start(now=None):
+    offset = datetime.timedelta(hours=8)
+    return ((now or utcnow()) + offset).replace(hour=0, minute=0, second=0, microsecond=0) - offset
+
+
+def day_id(now=None):
+    return ((now or utcnow()) + datetime.timedelta(hours=8)).strftime('%Y%m%d')
+
+
+def policy_for(db,wid):
+    from models.token_budget import WorkspaceTokenPolicy
+    settings=dict(daily_tokens=DAILY_LIMIT, hour_tokens=HOUR_LIMIT, minute_tokens=MINUTE_LIMIT,
+        refill_tokens=min(4000000,MINUTE_LIMIT), agent_hour=4000000, agent_burst=1000000,
+        agent_refill=500000, agent_concurrency=2, concurrency=MAX_CONCURRENCY,
+        project_tokens=PROJECT_LIMIT, task_tokens=TASK_LIMIT, session_tokens=SESSION_LIMIT,
+        run_initial=400000, run_max=1600000, loop_tokens=128000, max_loops=40,
+        context_tokens=65536, compact_at_tokens=45000, output_tokens=6000,
+        interactive_percent=15, tool_calls=15, stall_limit=5)
+    record=db.get(WorkspaceTokenPolicy,wid)
+    if record:
+        settings.update(record.settings)
+    return settings
+
+
+def daily_key(wid,scope,identity,day=None):
+    if scope=='agent':
+        return f'v2:agent:{identity}:{day or day_id()}'
+    return f'v2:{wid}:{scope}:{identity}:{day or day_id()}'
+
+
+def _legacy_match(keys,scope,identity,wid):
+    if scope in ('workspace','background_memory'):
+        return any(k.startswith(f'w:{wid}:{scope}:') for k in keys)
+    key=f'agent:{identity}:lifetime' if scope=='agent' else f'w:{wid}:{scope}:{identity}'
+    return key in keys
+
+
+def _today(db,wid,scope,identity,limit,owner):
+    # First use after the upgrade carries today's measured usage, never the lifetime baseline.
+    day=day_id()
+    key=daily_key(wid,scope,identity,day)
+    if scope=='agent':
+        from models.agent import Agent
+        db.query(Agent.id).filter_by(id=int(identity)).with_for_update().first()
+    account=db.query(Account).filter_by(key=key).populate_existing().with_for_update().first()
+    if not account:
+        charges=db.query(Charge.tokens,Reservation.account_keys).join(Reservation,Reservation.key==Charge.reservation_key).filter(
+            (Charge.workspace_id==wid) if scope!='agent' else True,Charge.created_at>=day_start()).all()
+        used=sum(count for count,keys in charges if _legacy_match(keys,scope,identity,wid))
+        account=Account(key=key,workspace_id=wid,owner_id=owner,scope_type=scope,
+            scope_id=day if scope in ('workspace','background_memory') else identity,
+            limit_tokens=limit,used_tokens=used,reserved_tokens=0)
+        db.add(account)
+        db.flush()
+    account.limit_tokens=limit
+    return account
+
+
+def agent_today(db,agent,wid=None):
+    wid=wid or agent.workspace_id
+    account=db.get(Account,daily_key(wid,'agent',agent.id),populate_existing=True)
+    return (account.used_tokens,account.reserved_tokens) if account else (0,0)
+
+
+def agent_room(db,agent):
+    used,held=agent_today(db,agent)
+    return max(0,agent.token_hard_limit-used-held)
+
+
 def _accounts(db, context,kind='model'):
     from models.agent import Agent
-    day = utcnow().strftime('%Y%m%d')
-    scopes = [('workspace',day,DAILY_LIMIT,'*',0)]
+    p=policy_for(db,context.workspace_id)
+    scopes = [('workspace','all',p['daily_tokens'],'*',0)]
     if kind=='memory':
-        scopes.append(('background_memory',day,MEMORY_DAILY_LIMIT,'*',0))
-    for kind, identity, limit in [('project',context.project_id,PROJECT_LIMIT),
-            ('task',context.task_id,_task_limit(context.task_id) if context.task_id else TASK_LIMIT),('conversation',context.conversation_id,SESSION_LIMIT)]:
+        scopes.append(('background_memory','all',MEMORY_DAILY_LIMIT,'*',0))
+    for kind,identity,limit in [('project',context.project_id,p['project_tokens']),
+            ('task',context.task_id,_setting(f'TOKEN_BUDGET_TASK_{context.task_id}',p['task_tokens'])),
+            ('conversation',context.conversation_id,p['session_tokens'])]:
         if identity:
             from models.project import Project
             from models.collab import WorkItem
@@ -80,36 +150,85 @@ def _accounts(db, context,kind='model'):
             if not task or task.workspace_id != context.workspace_id or task.project_id != context.project_id:
                 raise BudgetDenied('任务父链跨越预算范围')
             seen.add(task.id)
-            scopes.append(('task',str(task.id),_task_limit(task.id),task.creator_id,0))
+            scopes.append(('task',str(task.id),_setting(f'TOKEN_BUDGET_TASK_{task.id}',p['task_tokens']),task.creator_id,0))
     agent = db.get(Agent,context.agent_id) if context.agent_id else None
     if agent:
-        scopes.append(('agent',str(agent.id),agent.token_hard_limit,agent.owner_id,agent.total_tokens_used))
-    rows=[]
-    for kind,identity,limit,owner,baseline in scopes:
-        key=f'agent:{identity}:lifetime' if kind=='agent' else f'w:{context.workspace_id}:{kind}:{identity}'
-        from sqlalchemy.dialects.mysql import insert
-        stmt=insert(Account).values(key=key,workspace_id=context.workspace_id,owner_id=owner,scope_type=kind,
-            scope_id=identity,limit_tokens=limit,used_tokens=baseline,reserved_tokens=0)
-        db.execute(stmt.on_duplicate_key_update(key=stmt.inserted.key))
-        row=_account(db,key)
-        row.limit_tokens=limit
-        rows.append(row)
-    return rows
+        scopes.append(('agent',str(agent.id),agent.token_hard_limit,agent.owner_id,0))
+    return [_today(db,context.workspace_id,scope,identity,limit,owner)
+            for scope,identity,limit,owner,_ in scopes]
 
 
-def _window_room(db, workspace_id):
+def _bucket_room(events,now,capacity,rate):
+    # Replay the recent debits in order. Do not discard overages reported by a provider.
+    balance=capacity
+    previous=None
+    for when,tokens in events:
+        if previous is not None:
+            balance=min(capacity,balance+max(0,(when-previous).total_seconds())*rate/60)
+        balance-=tokens
+        previous=when
+    if previous is not None:
+        balance=min(capacity,balance+max(0,(now-previous).total_seconds())*rate/60)
+    return int(balance)
+
+
+def _window_room(db,workspace_id,agent_id=None,kind='model',*,extending=False):
     now=utcnow()
-    pending_rows=db.query(Reservation).filter(
-        Reservation.workspace_id==workspace_id,Reservation.status.in_(('active','unknown')),
-        Reservation.allocated_tokens>Reservation.observed_tokens).populate_existing().with_for_update().all()
-    pending=sum(r.allocated_tokens-r.observed_tokens for r in pending_rows)
-    rooms=[]
-    for seconds,limit in ((60,MINUTE_LIMIT),(3600,HOUR_LIMIT)):
-        charges=db.query(Charge).filter(Charge.workspace_id==workspace_id,
-            Charge.created_at>=now-datetime.timedelta(seconds=seconds)).with_for_update().all()
-        used=sum(c.tokens for c in charges)
-        rooms.append(limit-int(used)-int(pending))
-    return min(rooms)
+    p=policy_for(db,workspace_id)
+    cutoff=now-datetime.timedelta(hours=1)
+    rows=db.query(Reservation).filter(Reservation.workspace_id==workspace_id,
+        ((Reservation.status=='active') | ((Reservation.status=='unknown') & (Reservation.updated_at>cutoff)))
+        ).populate_existing().with_for_update().all()
+    charges=db.query(Charge.created_at,Charge.tokens,Reservation.account_keys).join(
+        Reservation,Reservation.key==Charge.reservation_key).filter(Charge.workspace_id==workspace_id,
+        Charge.created_at>cutoff).order_by(Charge.created_at).all()
+    def belongs(keys):
+        return any(k.startswith(f'v2:agent:{agent_id}:') or k==f'agent:{agent_id}:lifetime' for k in keys)
+    def room(agent=False):
+        events=[(t,n) for t,n,keys in charges if not agent or belongs(keys)]
+        hourly=p['agent_hour' if agent else 'hour_tokens']
+        burst=p['agent_burst' if agent else 'minute_tokens']
+        refill=p['agent_refill' if agent else 'refill_tokens']
+        held=0
+        for r in rows:
+            if agent and not belongs(r.account_keys):
+                continue
+            remaining=max(0,r.allocated_tokens-r.observed_tokens)
+            if r.status=='active':
+                held+=remaining
+            elif remaining:
+                events.append((r.updated_at,remaining))
+        events.sort()
+        if kind in ('native','memory'):
+            hourly-=hourly*p['interactive_percent']//100
+            burst-=burst*p['interactive_percent']//100
+        return min(hourly-sum(n for _,n in events),_bucket_room(events,now,burst,refill))-held
+    if agent_id and sum(r.status=='active' and belongs(r.account_keys) for r in rows)>=p['agent_concurrency'] and not extending:
+        raise BudgetDenied('该 Agent 并发已满，等待执行槽',reason='concurrency')
+    return min(room(),room(True)) if agent_id else room()
+
+
+def _prepare_day(db,wid):
+    # Import today's legacy holds once. Never renew the age of an unknown hold.
+    rows = db.query(Reservation).filter(Reservation.workspace_id == wid,
+        (Reservation.status == 'active') | ((Reservation.status == 'unknown') &
+        (Reservation.updated_at >= day_start()))).populate_existing().with_for_update()
+    now = utcnow()
+    for row in rows:
+        if (row.status == 'active' and row.kind != 'native'
+                and row.updated_at < now - datetime.timedelta(minutes=15)):
+            row.status = 'unknown'
+        if row.status == 'active' or (row.updated_at >= day_start(now)
+                                      and any(not k.startswith('v2:') for k in row.account_keys)):
+            _roll_day(db,row)
+    db.flush()
+
+
+def _daily_room(accounts,kind,p):
+    def available(a):
+        protected=a.limit_tokens*p['interactive_percent']//100 if kind in ('native','memory') and a.scope_type=='workspace' else 0
+        return a.limit_tokens-protected-a.used_tokens-a.reserved_tokens
+    return min(available(a) for a in accounts)
 
 
 def reserve(db, context, key, *, initial=64000, maximum=None, kind='model', minimum=None):
@@ -124,12 +243,8 @@ def reserve(db, context, key, *, initial=64000, maximum=None, kind='model', mini
     if type(maximum) is not int or maximum<initial:
         raise ValueError('执行上限不能低于初始预算')
     lock(db,context.workspace_id)
-    stale=db.query(Reservation).filter(Reservation.workspace_id==context.workspace_id,
-        Reservation.status=='active',Reservation.kind!='native',
-        Reservation.updated_at<utcnow()-datetime.timedelta(minutes=15)).with_for_update().all()
-    for abandoned in stale:
-        abandoned.status='unknown'  # Release the execution slot, retain its funds.
-    db.flush()
+    p=policy_for(db,context.workspace_id)
+    _prepare_day(db,context.workspace_id)
     previous=db.get(Reservation,key)
     if previous:
         raise BudgetDenied('该执行预算已有回执，禁止自动重放')
@@ -138,19 +253,19 @@ def reserve(db, context, key, *, initial=64000, maximum=None, kind='model', mini
         Reservation.workspace_id==context.workspace_id,Reservation.status=='active',
         Reservation.kind.in_(('native','memory'))).with_for_update().all())
     memory_active=len(db.query(Reservation).filter_by(workspace_id=context.workspace_id,status='active',kind='memory').with_for_update().all())
-    if (active>=MAX_CONCURRENCY
-            or (kind in ('native','memory') and background_active>=max(1,MAX_CONCURRENCY-1))
+    if (active>=p['concurrency']
+            or (kind in ('native','memory') and background_active>=max(1,p['concurrency']-1))
             or (kind=='memory' and memory_active>=1)):
         raise BudgetDenied('预算并发已满，等待执行槽',reason='concurrency')
     accounts=_accounts(db,context,kind)
-    cumulative_room=min(a.limit_tokens-a.used_tokens-a.reserved_tokens for a in accounts)
-    window_room=_window_room(db,context.workspace_id)
+    cumulative_room=_daily_room(accounts,kind,p)
+    window_room=_window_room(db,context.workspace_id,context.agent_id,kind)
     room=min(cumulative_room,window_room)
     if room<initial:
         if kind in ('model','memory') and room>=floor:
             initial=int(room)
         else:
-            raise BudgetDenied('累计额度或滑动窗口余量不足，等待预算，不清零用量',reason='window' if window_room<cumulative_room else 'cumulative')
+            raise BudgetDenied('短时额度不足，等待令牌补充或小时窗口恢复' if window_room<cumulative_room else '今日可分配额度不足，北京时间次日零点恢复',reason='window' if window_room<cumulative_room else 'cumulative')
     row=Reservation(key=key,workspace_id=context.workspace_id,owner_id=context.owner_id,
         account_keys=[a.key for a in accounts],kind=kind,status='active',allocated_tokens=initial,
         maximum_tokens=maximum,observed_tokens=0,progress_count=0,granted_progress=0)
@@ -181,36 +296,29 @@ def _observe(db,row,total):
         account.used_tokens+=delta
         account.reserved_tokens=max(0,account.reserved_tokens-released)
     charge_key=hashlib.sha256(f'{row.key}:{total}'.encode()).hexdigest()
-    db.add(Charge(key=charge_key,workspace_id=row.workspace_id,reservation_key=row.key,tokens=delta))
+    db.add(Charge(created_at=utcnow(),key=charge_key,workspace_id=row.workspace_id,reservation_key=row.key,tokens=delta))
     row.observed_tokens=total
     row.updated_at=utcnow()
     db.flush()
 
 
 def _roll_day(db,row):
-    for scope,limit in (('workspace',DAILY_LIMIT),('background_memory',MEMORY_DAILY_LIMIT)):
-        current=f'w:{row.workspace_id}:{scope}:{utcnow().strftime("%Y%m%d")}'
-        old=next((k for k in row.account_keys if f':{scope}:' in k),None)
-        if not old or old==current:
-            continue
-        remaining=max(0,row.allocated_tokens-row.observed_tokens)
-        previous_remaining=remaining
-        previous=_account(db,old)
-        previous.reserved_tokens=max(0,previous.reserved_tokens-remaining)
-        account=db.query(Account).filter_by(key=current).populate_existing().with_for_update().first()
-        if not account:
-            account=Account(key=current,workspace_id=row.workspace_id,owner_id='*',scope_type=scope,
-                scope_id=utcnow().strftime('%Y%m%d'),limit_tokens=limit,used_tokens=0,reserved_tokens=0)
-            db.add(account);db.flush()
-        remaining=min(remaining,max(0,account.limit_tokens-account.used_tokens-account.reserved_tokens))
-        row.allocated_tokens=row.observed_tokens+remaining
-        for account_key in row.account_keys:
-            if account_key!=old:
-                existing=_account(db,account_key)
-                existing.reserved_tokens=max(0,existing.reserved_tokens-(previous_remaining-remaining))
-        account.reserved_tokens+=remaining
-        row.account_keys=[current if k==old else k for k in row.account_keys]
-        db.flush()
+    today=day_id()
+    if all(k.startswith('v2:') and k.endswith(':'+today) for k in row.account_keys):
+        return
+    remaining=max(0,row.allocated_tokens-row.observed_tokens)
+    keys=[]
+    for key in row.account_keys:
+        old=_account(db,key)
+        scope=old.scope_type
+        identity='all' if scope in ('workspace','background_memory') else old.scope_id
+        current=_today(db,row.workspace_id,scope,identity,old.limit_tokens,old.owner_id)
+        if current.key!=old.key:
+            old.reserved_tokens=max(0,old.reserved_tokens-remaining)
+            current.reserved_tokens+=remaining
+        keys.append(current.key)
+    row.account_keys=keys
+    db.flush()
 
 
 def progress(db,key,total=None,*,useful_progress=False,fingerprint=None):
@@ -227,7 +335,9 @@ def progress(db,key,total=None,*,useful_progress=False,fingerprint=None):
             row.progress_fingerprints=(fingerprints+[fingerprint])[-128:]
     if row.observed_tokens>=int(row.allocated_tokens*.8) and row.progress_count>row.granted_progress:
         accounts=[_account(db,k) for k in row.account_keys]
-        room=min([a.limit_tokens-a.used_tokens-a.reserved_tokens for a in accounts]+[_window_room(db,row.workspace_id)])
+        p=policy_for(db,row.workspace_id)
+        aid=next((int(a.scope_id) for a in accounts if a.scope_type=='agent'),None)
+        room=min(_daily_room(accounts,row.kind,p),_window_room(db,row.workspace_id,aid,row.kind,extending=True))
         extra=min(max(1,row.allocated_tokens//2),row.maximum_tokens-row.allocated_tokens,max(0,room))
         if extra>0:
             row.allocated_tokens+=extra
@@ -236,12 +346,12 @@ def progress(db,key,total=None,*,useful_progress=False,fingerprint=None):
                 account.reserved_tokens+=extra
     db.flush()
     from services.skill_execution_budget import apply_active
-    return apply_active(db,row,execution_policy(row))
+    return apply_active(db,row,execution_policy(row,db))
 
 
 def settle(db,key,total):
     row=_row(db,key)
-    if row is None or row.status=='settled':
+    if row is None or row.status=='settled' or (row.status=='unknown' and total is None):
         return
     _roll_day(db,row)
     if total is not None:
@@ -280,11 +390,14 @@ def reconcile_finished_native(db):
     return len(rows)
 
 
-def execution_policy(row):
+def execution_policy(row,db):
+    p=policy_for(db,row.workspace_id)
     return {'reservation_key':row.key,'allocated_tokens':row.allocated_tokens,
         'used_tokens':row.observed_tokens,'maximum_tokens':row.maximum_tokens,
         'remaining_tokens':max(0,row.allocated_tokens-row.observed_tokens),
-        'context_tokens':65536,'compact_at_tokens':45000,'output_tokens':min(6000,max(1024,(row.allocated_tokens-row.observed_tokens)//4)),
+        'context_tokens':p['context_tokens'],'compact_at_tokens':p['compact_at_tokens'],
+        'loop_tokens':p['loop_tokens'],'max_loops':p['max_loops'],'tool_calls':p['tool_calls'],'stall_limit':p['stall_limit'],
+        'output_tokens':min(p['output_tokens'],max(1024,(row.allocated_tokens-row.observed_tokens)//4)),
         'action':'stop' if row.observed_tokens>=row.allocated_tokens else 'checkpoint' if row.observed_tokens>=row.allocated_tokens*.8 else 'continue',
         'control_precision':'provider_usage_events_not_per_token_hard_cutoff'}
 
@@ -293,15 +406,17 @@ def reserve_native(db,run,item,agent):
     from services.observability import run_context
     context=run_context(db,run,item)
     lock(db,context.workspace_id)
+    _prepare_day(db,context.workspace_id)
+    p=policy_for(db,context.workspace_id)
     accounts=_accounts(db,context,'native')
-    cumulative_room=min(a.limit_tokens-a.used_tokens-a.reserved_tokens for a in accounts)
-    window_room=_window_room(db,context.workspace_id)
+    cumulative_room=_daily_room(accounts,'native',p)
+    window_room=_window_room(db,context.workspace_id,context.agent_id,'native')
     room=min(cumulative_room,window_room)
-    initial=min(400000,max(0,agent.token_hard_limit-agent.total_tokens_used))
+    initial=p['run_initial']
     initial=min(initial,max(0,room))
     if initial<NATIVE_MINIMUM:
-        reason='window' if window_room<NATIVE_MINIMUM and cumulative_room>=NATIVE_MINIMUM else 'cumulative'
+        reason='window' if window_room<NATIVE_MINIMUM and cumulative_room>=NATIVE_MINIMUM else 'daily'
         raise BudgetDenied('剩余额度不足以完成任务上下文准备；等待足够执行额度，避免反复空转交接',reason=reason)
     row=reserve(db,context,'native:'+run.run_id,initial=initial,
-        maximum=min(1600000,max(initial,agent.token_hard_limit-agent.total_tokens_used)),kind='native')
-    return execution_policy(row)
+        maximum=p['run_max'],kind='native')
+    return execution_policy(row,db)

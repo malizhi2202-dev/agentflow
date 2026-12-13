@@ -23,6 +23,23 @@ class NativeToolProviderTests(unittest.TestCase):
         self.assertEqual(payload['tools'][0]['function']['name'], 'get_task')
         self.assertEqual(payload['tool_choice'], 'auto')
 
+    def test_budget_forwarded_before_generation_and_stricter_cap_kept(self):
+        from services.llm_providers import OpenAIProvider, _bounded_payload
+        from services.token_budgets import _execution_budget, BudgetDenied
+        policy = dict(output_tokens=6000, remaining_tokens=3500, loop_tokens=4000)
+        token = _execution_budget.set(policy)
+        try:
+            _, _, payload = self.call({'content': 'ok'})
+            self.assertEqual(payload['max_tokens'], 3500)
+            provider = OpenAIProvider()
+            self.assertEqual(_bounded_payload(provider, {'max_tokens': 500}),
+                             {'max_completion_tokens': 500})
+            policy['remaining_tokens'] = 0
+            with self.assertRaises(BudgetDenied):
+                self.call({'content':'must not call'})
+        finally:
+            _execution_budget.reset(token)
+
     def test_malformed_native_arguments_are_rejected(self):
         with self.assertRaises(ValueError):
             self.call({'content': None, 'tool_calls': [

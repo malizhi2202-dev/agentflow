@@ -86,6 +86,81 @@ class TestAgentExecutionContext(AuthHarness, unittest.TestCase):
         self.db.commit()
         return row
 
+    def test_identical_persistent_memory_skips_write_and_ttl_renews(self):
+        from types import SimpleNamespace
+        from routes.agent_knowledge_api import upsert_memory, list_memories, search_memory
+        req = SimpleNamespace(state=SimpleNamespace(user={'id':'alice','active':True}))
+        data = {'key':'sticky', 'value':'pref'}
+        saved = upsert_memory(self.agent.id, data, req, self.db)['memory']
+        row = self.db.get(AgentMemory, saved['id'])
+        old = datetime.datetime(2023, 1, 1)
+        row.updated_at = old
+        self.db.commit()
+        upsert_memory(self.agent.id, data, req, self.db)
+        self.assertEqual(row.updated_at, old)
+        self.assertEqual(list_memories(self.agent.id, req, self.db)[0]['value'], 'pref')
+        self.assertEqual(search_memory(self.agent.id, {'query':'sticky'}, req, self.db)['total'], 1)
+        upsert_memory(self.agent.id, dict(data, ttl_seconds=120), req, self.db)
+        self.assertGreater(row.updated_at, old)
+        self.assertIsNotNone(row.expires_at)
+
+    def test_memory_cache_live_revision_and_delete(self):
+        from services.context_cache import TextCache
+        row = self._memory('cache', 'first', memory_type='preference')
+        def read():
+            return memory_knowledge_context(self.db, self.agent, 'alice', 'cache')
+        cache = TextCache()
+        with patch('services.context_cache.cache', cache):
+            self.assertIn('first', read())
+            self.assertIn('first', read())
+            self.assertGreater(cache.report()['local_hits'], 0)
+            row.value = 'second'
+            self.db.commit()
+            self.assertIn('second', read())
+            self.assertNotIn('first', read())
+            self.db.delete(row)
+            self.db.commit()
+            self.assertNotIn('second', read())
+
+    def test_next_tool_loop_reads_new_memory_and_keeps_previous_snapshot(self):
+        row = self._memory('pref', 'pref-before', memory_type='preference')
+        key = row.id
+        project = Project(owner_id='alice', name='loop-test')
+        self.db.add(project)
+        self.db.flush()
+        space = MemorySpace(project_id=project.id, owner_id='alice', name='loop-space')
+        self.db.add(space)
+        self.db.flush()
+        entry = MemorySpaceEntry(memory_space_id=space.id, owner_id='alice',
+                                 title='projects', content='reference-before')
+        self.db.add(entry)
+        self.db.commit()
+        entry_id = entry.id
+        calls = []
+        def generate(agent, messages, *args, **kwargs):
+            calls.append(messages[0]['content'])
+            if len(calls) == 1:
+                with self.Session() as writer:
+                    writer.get(AgentMemory, key).value = 'pref-after'
+                    writer.get(MemorySpaceEntry, entry_id).content = 'reference-after'
+                    writer.commit()
+                return '{"tool_call":{"name":"list_projects","arguments":{}}}', {}
+            return 'ok', {}
+        actor = dict(id='alice', active=True, role='member', custom_permissions=['project:read'])
+        with patch('services.chat_service._generate', side_effect=generate), \
+             patch('services.agent_chat_tools.execute', return_value={'projects':[]}):
+            result = ChatService().send_message(self.agent.id, 'list projects', 'alice', self.db, actor=actor, project_id=project.id)
+        self.assertEqual(result['agent_message']['status'], 'done', result['agent_message']['content'])
+        self.assertEqual(len(calls), 2)
+        self.assertIn('pref-before', calls[0])
+        self.assertNotIn('pref-before', calls[1])
+        self.assertIn('pref-after', calls[1])
+        self.assertIn('reference-before', calls[0])
+        self.assertNotIn('reference-before', calls[1])
+        self.assertIn('reference-after', calls[1])
+        snapshots = self.db.query(RSIMemoryRunSnapshot).filter_by(agent_message_id=result['agent_message']['id']).all()
+        self.assertEqual(len({s.memory_context_sha256 for s in snapshots}), 2)
+
     def test_owner_chat_receives_relevant_mounted_document_and_live_memory_only(self):
         wanted = self._source("报销制度")
         other = self._source("部署手册")

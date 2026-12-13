@@ -17,10 +17,14 @@ class ProbeSemanticsTests(unittest.TestCase):
                 db=Mock()
                 db.query.return_value.all.return_value=[probe]
                 db.query.return_value.filter.return_value.first.return_value=agent
+                from services.token_budgets import daily_key
+                db.query.return_value.filter.return_value.all.return_value=[
+                    SimpleNamespace(key=daily_key(None,'agent',7),used_tokens=123,reserved_tokens=77)]
                 with patch('routes.control_plane_api._user',return_value={'id':'root'}), patch('routes.control_plane_api.is_admin',return_value=True):
                     row=list_probes(Mock(),db)[0]
                 self.assertEqual(row['status'],'standby')
                 self.assertEqual(row['health'],health)
+                self.assertEqual(row['tokens_used'],200)
                 self.assertEqual(row['runtime'],'codex')
 
     def test_unimplemented_actions_reject_after_authorization_without_success_audit(self):

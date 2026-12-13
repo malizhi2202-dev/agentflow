@@ -868,6 +868,15 @@ def get_source_status(agent_id: int, source_id: int, request: Request, db: Sessi
 # 跨渠道记忆 CRUD
 # ═══════════════════════════════════════════
 
+def _memory_page(query, agent_id, owner_id, request):
+    from services.context_cache import versioned_rows
+    fields = tuple(getattr(AgentMemory, c.key) for c in AgentMemory.__table__.columns
+                   if c.key not in ('id', 'value'))
+    rows = versioned_rows(query, AgentMemory.value, fields,
+                          (_user(request).get('workspace_id'), agent_id, owner_id))
+    return [AgentMemory.to_dict(row) for row in rows]
+
+
 @router.get("/{agent_id}/memory")
 def list_memories(
     agent_id: int,
@@ -909,8 +918,9 @@ def list_memories(
     if cleaned:
         db.commit()
 
-    memories = q.order_by(AgentMemory.priority.desc(), AgentMemory.updated_at.desc()).limit(limit).all()
-    return [m.to_dict() for m in memories]
+    return _memory_page(
+        q.order_by(AgentMemory.priority.desc(), AgentMemory.updated_at.desc()).limit(limit),
+        agent_id, owner_id, request)
 
 
 @router.post("/{agent_id}/memory")
@@ -953,7 +963,10 @@ def upsert_memory(agent_id: int, payload: dict, request: Request, db: Session = 
         existing.ttl_seconds = ttl
         existing.expires_at = (utcnow() + datetime.timedelta(seconds=ttl)) if ttl else None
         existing.session_id = payload.get("session_id", existing.session_id)
-        existing.updated_at = utcnow()
+        # A repeated permanent value must not churn the version or retrieval order.
+        # Explicit TTL writes still renew their expiry.
+        if ttl or db.is_modified(existing, include_collections=False):
+            existing.updated_at = utcnow()
         mem = existing
     else:
         mem = AgentMemory(
@@ -1060,10 +1073,11 @@ def search_memory(agent_id: int, payload: dict, request: Request, db: Session = 
     if cleaned:
         db.commit()
 
-    results = q.order_by(AgentMemory.priority.desc()).limit(limit).all()
+    results = _memory_page(q.order_by(AgentMemory.priority.desc()).limit(limit),
+                           agent_id, owner_id, request)
     return {
         "query": q_text,
-        "results": [m.to_dict() for m in results],
+        "results": results,
         "total": len(results),
     }
 

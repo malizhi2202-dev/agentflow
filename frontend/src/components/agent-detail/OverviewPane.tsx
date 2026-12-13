@@ -152,8 +152,8 @@ export default function OverviewPane({ agent, goto }: {
         {tokenUsage ? (
           <div style={card}>
             <p style={cardTitle}>Token 用量</p>
-            <p style={{ ...tiny, fontFamily: "var(--font-mono)" }}>{tokenUsage.total_tokens_used} / {tokenUsage.token_hard_limit} · {tokenUsage.usage_percent}%</p>
-            <p style={{ fontSize: 10, color: 'var(--text-dim)', margin: '4px 0 0' }}>Cost($) 无单价表，不造。软/硬上限在 设置→通用 的「5 · 执行设置」。</p>
+            <p style={{ ...tiny, fontFamily: "var(--font-mono)" }}>今日含预留 {(tokenUsage.today_used ?? 0) + (tokenUsage.reserved_tokens ?? 0)} / {tokenUsage.token_hard_limit} · {tokenUsage.usage_percent}%</p>
+            <p style={{ fontSize: 10, color: 'var(--text-dim)', margin: '4px 0 0' }}>今日已用 {tokenUsage.today_used ?? 0} · 预留 {tokenUsage.reserved_tokens ?? 0} · 历史累计 {tokenUsage.total_tokens_used}</p>
             {gotoLink('set', 'gen', '去设置 → 通用 ▸')}
           </div>
         ) : null}

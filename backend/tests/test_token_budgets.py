@@ -78,6 +78,56 @@ class TokenBudgetTests(unittest.TestCase):
         self.addCleanup(self.db.close)
         self.context = TraceContext(trace_id='b'*32, owner_id='alice', workspace_id=1)
 
+    def test_daily_agent_and_unknown_age_out_without_erasing_history(self):
+        import datetime
+        from dataclasses import replace
+        from unittest.mock import patch
+        from models.agent import Agent
+        from services import token_budgets as b
+        agent=Agent(id=3,owner_id='alice',workspace_id=1,name='daily',runtime='codex',model_provider='cli',
+                    model_name='test',api_key_encrypted='',total_tokens_used=5000000,token_hard_limit=1000)
+        self.db.add(agent)
+        self.db.flush()
+        ctx=replace(self.context,agent_id=3)
+        now=datetime.datetime(2026,12,10,15,58)
+        with patch.object(b,'utcnow',return_value=now):
+            b.reserve(self.db,ctx,'unknown:1',initial=950)
+            b.settle(self.db,'unknown:1',None)
+            with self.assertRaises(b.BudgetDenied):
+                b.reserve(self.db,ctx,'unknown:2',initial=100)
+        with patch.object(b,'utcnow',return_value=now+datetime.timedelta(hours=2)):
+            self.assertEqual(b._window_room(self.db,1),b.MINUTE_LIMIT)
+            b.reserve(self.db,ctx,'daily:new',initial=900)
+            b.settle(self.db,'daily:new',70)
+            self.assertEqual(b.agent_today(self.db,agent),(70,0))
+            self.assertEqual(agent.total_tokens_used,5000000)
+            self.assertEqual(self.db.get(b.Reservation,'unknown:1').status,'unknown')
+
+    def test_legacy_receipts_only_import_today_once(self):
+        from services import token_budgets as b
+        old = b.Account(key='w:1:workspace:20261101',workspace_id=1,owner_id='*',
+                        scope_type='workspace',scope_id='20261101',limit_tokens=5000000,
+                        used_tokens=90000,reserved_tokens=100)
+        self.db.add(old)
+        self.db.add(b.Reservation(key='old',workspace_id=1,owner_id='alice',account_keys=[old.key],
+            kind='model',status='unknown',allocated_tokens=130,observed_tokens=30,
+            maximum_tokens=130,progress_count=0,granted_progress=0))
+        self.db.flush()
+        self.db.add(b.Charge(key='old:30',workspace_id=1,reservation_key='old',tokens=30,created_at=b.utcnow()))
+        self.db.flush()
+        for _ in range(2):
+            b._prepare_day(self.db,1)
+            current=b._accounts(self.db,self.context)[0]
+            self.assertEqual((current.used_tokens,current.reserved_tokens),(30,100))
+        self.assertEqual(old.used_tokens,90000)
+
+    def test_bucket_refill_and_capacity(self):
+        import datetime
+        from services.token_budgets import _bucket_room
+        now=datetime.datetime(2026,12,10,12)
+        self.assertEqual(_bucket_room([(now-datetime.timedelta(seconds=30),90)],now,100,60),40)
+        self.assertEqual(_bucket_room([(now-datetime.timedelta(seconds=150),90)],now,100,60),100)
+
     def test_reserve_settle_idempotent_and_return_unused(self):
         from services.token_budgets import reserve, settle
         from models.token_budget import TokenBudgetAccount
@@ -183,10 +233,10 @@ class TokenBudgetTests(unittest.TestCase):
         from unittest.mock import patch
         from services.token_budgets import reserve, progress
         from models.token_budget import TokenBudgetAccount
-        with patch('services.token_budgets.utcnow',return_value=datetime.datetime(2026,12,10,23,59)):
+        with patch('services.token_budgets.utcnow',return_value=datetime.datetime(2026,12,10,15,59)):
             reserve(self.db,self.context,'test:midnight',initial=100)
             progress(self.db,'test:midnight',30)
-        with patch('services.token_budgets.utcnow',return_value=datetime.datetime(2026,12,11,0,1)):
+        with patch('services.token_budgets.utcnow',return_value=datetime.datetime(2026,12,10,16,1)):
             progress(self.db,'test:midnight',50)
         old=self.db.query(TokenBudgetAccount).filter_by(scope_id='20261210',scope_type='workspace').one()
         new=self.db.query(TokenBudgetAccount).filter_by(scope_id='20261211',scope_type='workspace').one()

@@ -117,8 +117,11 @@ class AlertService:
             for ag in db.query(Agent).all():
                 if ag.token_hard_limit <= 0:
                     continue
-                usage_pct = ag.total_tokens_used / ag.token_hard_limit * 100
-                if usage_pct < 90:
+                from services.token_budgets import agent_today
+                used,held=agent_today(db,ag)
+                usage_pct = (used+held) / ag.token_hard_limit * 100
+                threshold = ag.token_soft_limit or int(ag.token_hard_limit * .9)
+                if used + held < min(threshold, ag.token_hard_limit):
                     continue
                 if self._has_open_alert(db, "token_exceeded", "agent", ag.id):
                     continue
@@ -127,8 +130,8 @@ class AlertService:
                     severity="critical" if usage_pct >= 95 else "warning",
                     title=f"Agent {ag.name} Token 用量告警",
                     message=(
-                        f"Agent「{ag.name}」Token 用量已达 {usage_pct:.1f}%"
-                        f"（{ag.total_tokens_used}/{ag.token_hard_limit}），请及时关注。"
+                        f"Agent「{ag.name}」今日 Token 用量含预留已达 {usage_pct:.1f}%"
+                        f"（{used+held}/{ag.token_hard_limit}），请及时关注。"
                     ),
                     entity_type="agent",
                     entity_id=ag.id,
