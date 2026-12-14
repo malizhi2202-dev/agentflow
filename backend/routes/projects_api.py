@@ -44,6 +44,109 @@ def _workspace_user(request: Request) -> dict:
 router = APIRouter(prefix="/api/projects", tags=["projects"], dependencies=[Depends(_workspace_context)])
 
 
+def _delivery_owner(db, project_id, request, *, lock=False):
+    user = _workspace_user(request)
+    query = db.query(Project).filter_by(id=project_id, owner_id=user['id'], workspace_id=user['workspace_id'])
+    if not (query.with_for_update() if lock else query).first():
+        raise HTTPException(404, '项目不存在')
+    return dict(project_id=project_id, workspace_id=user['workspace_id'], owner=user['id'])
+
+
+@router.get('/{project_id}/delivery')
+def delivery_history(project_id: int, request: Request, db: Session = Depends(get_db)):
+    from models.delivery import DeliveryDecision, DeliveryPolicy
+    from models.delivery import DeliveryIncident
+    from services.delivery_incidents import CHECKS
+    from routes.tasks_api import _visible
+    scope = _delivery_owner(db, project_id, request)
+    policy = db.query(DeliveryPolicy).filter_by(**scope).first()
+    rows = db.query(DeliveryDecision).filter_by(**scope).order_by(DeliveryDecision.run_id.desc()).limit(40)
+    records = []
+    for row in rows:
+        try:
+            item = _visible(db, _workspace_user(request), row.task_id)
+        except HTTPException:
+            continue
+        if item.project_id == project_id:
+            from services.delivery_recovery import plan_for
+            from time_utils import utcnow
+            record = {k:getattr(row,k) for k in ('run_id','task_id','agent_id','action','report',
+                                                        'attempt','skill_id','lesson','verified_scene_id','created_at')}
+            plan = row.report.get('recovery')
+            if not plan and row.action not in ('review','continue'):
+                plan = plan_for(row.report,row.action)
+                if plan:
+                    plan['status'] = 'suggested'
+            if plan:
+                if plan.get('status') in ('pending','started') and (utcnow()-row.created_at).total_seconds() >= 120:
+                    plan = {**plan,'status':'fallback'}
+                record['report'] = {**row.report,'recovery':plan}
+            records.append(record)
+    incidents = db.query(DeliveryIncident).filter_by(**scope).order_by(DeliveryIncident.run_id.desc()).limit(40)
+    for row in incidents:
+        if row.category not in CHECKS:
+            continue
+        try:
+            item = _visible(db, _workspace_user(request), row.task_id)
+        except HTTPException:
+            continue
+        if item.project_id == project_id:
+            label,_,check = CHECKS[row.category]
+            records.append(dict(incident=row.key,run_id=row.run_id,task_id=row.task_id,agent_id=row.agent_id,
+                action=label,skill_id=row.skill_id,lesson=row.lesson,
+                verified_scene_id=(row.reflection or {}).get('verified_scene_id'),
+                report={'lesson':(row.reflection or {}).get('text'), 'check':check,
+                        'model':(row.reflection or {}).get('model'), 'source_run':(row.reflection or {}).get('run')}))
+    from services.delivery_coordination import settings
+    from services.delivery_health import live
+    return {'enabled': bool(policy and policy.enabled), 'auto_learn':bool(policy and policy.auto_learn),
+            'live':live(db,scope,_workspace_user(request)) if policy and policy.enabled else [],
+            'coordination':settings(db,scope),'records': records}
+
+
+@router.put('/{project_id}/delivery')
+def delivery_setting(project_id: int, body: dict, request: Request, db: Session = Depends(get_db)):
+    from models.delivery import DeliveryPolicy, DeliveryDecision
+    from services.agent_execution_context import mounted_skills, _skill_source_fingerprint
+    from routes.tasks_api import _visible
+    scope = _delivery_owner(db, project_id, request, lock=True)
+    if not has_permission(_workspace_user(request),'project:write'):
+        raise HTTPException(403,'需要项目写入权限')
+    if 'experts' in body:
+        from services.delivery_coordination import configure
+        configure(db,scope,body)
+    elif type(body.get('enabled')) is bool:
+        policy = db.get(DeliveryPolicy, project_id)
+        if not policy:
+            policy = DeliveryPolicy(**scope)
+            db.add(policy)
+        policy.owner = scope['owner']
+        policy.workspace_id = scope['workspace_id']
+        policy.enabled = body['enabled']
+        policy.auto_learn = policy.enabled and body.get('auto_learn') is True
+    elif type(body.get('run_id')) is int and body.get('lesson') in ('published','withdrawn'):
+        if 'incident' in body:
+            from models.delivery import DeliveryIncident
+            if not isinstance(body['incident'],str):
+                raise HTTPException(422,'无效记录')
+            row = db.query(DeliveryIncident).filter_by(**scope,key=body['incident']).with_for_update().first()
+        else:
+            row = db.query(DeliveryDecision).filter_by(**scope, run_id=body['run_id']).with_for_update().first()
+        if not row or not row.skill_id or _visible(db, _workspace_user(request), row.task_id).project_id != project_id:
+            raise HTTPException(404, '未找到候选经验')
+        if body['lesson'] == 'published':
+            if row.lesson != 'pending' or not any(
+                s.id == row.skill_id and _skill_source_fingerprint(s) == row.skill_version
+                for s in mounted_skills(db, row.agent_id, scope['owner'])
+            ):
+                raise HTTPException(409, 'Skill 已变化或经验已处理')
+        row.lesson = body['lesson']
+    else:
+        raise HTTPException(422, '无效操作')
+    db.commit()
+    return {'ok':True}
+
+
 _MEMORY_ALLOWED_EXTENSIONS = {".pdf", ".docx", ".txt", ".md", ".py", ".js", ".json"}
 _MEMORY_MAX_UPLOAD_SIZE = 10 * 1024 * 1024
 _PROJECT_PLANNING_STATUSES = {"planned", "in_progress", "paused", "completed", "cancelled"}

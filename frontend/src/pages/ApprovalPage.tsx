@@ -19,7 +19,7 @@ export default function ApprovalPage() {
   const [approvals, setApprovals] = useState<Approval[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedApproval, setSelectedApproval] = useState<Approval | null>(null);
-  const [mobileDetailOpen, setMobileDetailOpen] = useState(false);
+  const [detailId, setDetailId] = useState<number | null>(null);
   const [responseText, setResponseText] = useState('');
   const [responseStatus, setResponseStatus] = useState<'approved' | 'rejected'>('approved');
   const [submitting, setSubmitting] = useState(false);
@@ -104,12 +104,15 @@ export default function ApprovalPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           status: finalStatus,
+          confirm_run: target.form_data?.delivery_run,
           response_data: { comment: responseText, timestamp: new Date().toISOString() },
         }),
       });
       if (res.ok) {
-        setMessage(finalStatus === 'approved' ? '✅ 已批准' : '❌ 已拒绝');
-        setMobileDetailOpen(false);
+        const receipt = await res.json();
+        const resumed = receipt.approval?.response_data?.run_id;
+        setMessage(finalStatus === 'approved' ? (resumed ? '已批准，原任务已入队 · 运行 #' + resumed : '✅ 已批准') : '❌ 已拒绝');
+        setDetailId(null);
         setResponseText('');
         invalidateCache();
         fetchApprovals();
@@ -129,9 +132,11 @@ export default function ApprovalPage() {
     if (page > pageCount) setPage(pageCount);
   }, [page, pageCount]);
 
-  const selectItem = (item: Approval) => {
+  const selectItem = (item: Approval, status: 'approved' | 'rejected' = 'approved') => {
+    setResponseText('');
+    setResponseStatus(status);
     setSelectedApproval(item);
-    setMobileDetailOpen(true);
+    setDetailId(item.id);
   };
 
   const renderDetailPane = (item: Approval) => (
@@ -167,7 +172,14 @@ export default function ApprovalPage() {
 
       <div>
         <span style={{ fontSize: 12, fontWeight: 600, display: 'block', marginBottom: 6 }}>申请上下文与参数明细</span>
-        {item.form_data && Object.keys(item.form_data).length > 0 ? (
+        {item.form_data?.delivery_run ? <div style={{display:'grid',gap:8,overflowWrap:'anywhere'}}>
+          <strong>{String(item.form_data.summary)}</strong>
+          <span>项目 #{String(item.form_data.project)} · 来源运行 #{String(item.form_data.delivery_run)}</span>
+          <span>申请资源　{String(item.form_data.resource)}</span>
+          <span>操作　{String(item.form_data.action)}</span>
+          <span>原因　{String(item.form_data.reason)}</span>
+          <small>{item.form_data.mode==='dependencies'?'仅追加所列依赖，保留原有资源限制和验收条件。':item.form_data.mode==='memory'?'仅在本轮向原 Agent 提供该条记忆摘要。':'请先在对应系统处理权限，批准只会恢复原任务，不会修改系统权限。'} 续跑会使用模型额度。</small>
+        </div> : item.form_data && Object.keys(item.form_data).length > 0 ? (
           <pre style={{
             margin: 0, padding: 10, fontSize: 11.5, fontFamily: 'var(--font-mono)',
             background: 'var(--bg-sidebar, #f9f8f5)', border: '1px solid var(--border)', borderRadius: 8,
@@ -230,7 +242,8 @@ export default function ApprovalPage() {
               onClick={() => void handleRespond()}
               disabled={submitting}
             >
-              {submitting ? '提交中...' : '确认提交'}
+              {submitting ? '提交中...' : item.form_data?.delivery_run && responseStatus==='approved'
+                ? (item.form_data.mode==='dependencies'?'追加依赖并排队':item.form_data.mode==='memory'?'授权读取并恢复一次':'已处理权限，恢复一次') : '确认提交'}
             </button>
           </div>
         </div>
@@ -309,7 +322,7 @@ export default function ApprovalPage() {
       ) : approvals.length === 0 ? (
         <div className="card card-pad" style={{ textAlign: 'center', padding: 44, color: 'var(--text-muted)' }}>
           <ShieldCheck size={32} style={{ opacity: 0.35, marginBottom: 8 }} />
-          <p style={{ fontSize: 13.5, margin: 0 }}>{total === 0 ? '当前筛选下暂无审批请求' : '没有符合条件的审批请求'}</p>
+          <p style={{ fontSize: 13.5, margin: 0 }}>{total === 0 && !search.trim() ? '暂无审批请求' : '没有符合条件的审批请求'}</p>
         </div>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -371,15 +384,15 @@ export default function ApprovalPage() {
                           type="button"
                           className="btn btn-sm btn-primary"
                           disabled={submitting}
-                          onClick={() => void handleRespond('approved', a)}
+                          onClick={() => a.form_data?.delivery_run ? selectItem(a) : void handleRespond('approved', a)}
                         >
-                          批准
+                          {a.form_data?.delivery_run ? '核对申请' : '批准'}
                         </button>
                         <button
                           type="button"
                           className="btn btn-sm btn-danger-soft"
                           disabled={submitting}
-                          onClick={() => { setResponseStatus('rejected'); selectItem(a); }}
+                          onClick={() => selectItem(a, 'rejected')}
                         >
                           拒绝
                         </button>
@@ -395,14 +408,14 @@ export default function ApprovalPage() {
       )}
 
       {/* 原型审批表单详情弹窗（支持桌面与移动端统一查看与审批） */}
-      {mobileDetailOpen && selectedApproval && (
+      {selectedApproval && detailId === selectedApproval.id && (
         <div
           className="modal-mask open"
           role="dialog"
           aria-modal="true"
           aria-label="审批表单详情"
           style={{ position: 'fixed', inset: 0, background: 'rgba(20, 19, 17, 0.36)', backdropFilter: 'blur(2px)', zIndex: 90, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}
-          onClick={() => setMobileDetailOpen(false)}
+          onClick={() => setDetailId(null)}
         >
           <div
             className="card card-pad"
@@ -411,7 +424,7 @@ export default function ApprovalPage() {
           >
             <div className="section-header" style={{ marginBottom: 12, paddingBottom: 10, borderBottom: '1px solid var(--border-subtle)' }}>
               <span className="section-title">审批表单详情 · APR-{selectedApproval.id}</span>
-              <button type="button" className="btn btn-ghost btn-sm" aria-label="关闭审批详情" onClick={() => setMobileDetailOpen(false)}>
+              <button type="button" className="btn btn-ghost btn-sm" aria-label="关闭审批详情" onClick={() => setDetailId(null)}>
                 <X size={15} /> 关闭
               </button>
             </div>

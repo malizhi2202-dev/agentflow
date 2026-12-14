@@ -13,6 +13,24 @@ afterEach(() => {
 });
 
 describe('ApprovalPage', () => {
+  it('opens a scoped delivery request before granting a single run', async () => {
+    const submitted: unknown[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === 'POST') {
+        submitted.push(JSON.parse(String(init.body)));
+        return jsonResponse({approval:{response_data:{run_id:901}}});
+      }
+      return jsonResponse({approvals:[{id:4,agent_id:17,owner_id:'alice',task_id:'63',
+        created_at:'2026-12-13T10:00:00',status:'pending',form_data:{delivery_run:900,
+          mode:'memory',resource:'本项目记忆 #7',action:'读取摘要',summary:'验证计划',project:10}}],total:1});
+    }));
+    render(<ApprovalPage />);
+    fireEvent.click(await screen.findByText('核对申请'));
+    expect(submitted).toHaveLength(0);
+    expect(screen.getByText(/本项目记忆 #7/)).toBeInTheDocument();
+    fireEvent.click(screen.getByText('授权读取并恢复一次'));
+    await waitFor(() => expect(submitted).toEqual([expect.objectContaining({status:'approved',confirm_run:900})]));
+  });
   it('requests the selected status and uses server pagination for search results', async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const url = new URL(String(input), window.location.origin);

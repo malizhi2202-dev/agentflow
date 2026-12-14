@@ -245,6 +245,37 @@ def _execute_scene_node_tool(name: str, arguments: dict, *, user: dict, agent: A
         _set_scene_node_outcome_unknown(db, context, receipt.id, error)
         raise SceneToolOutcomeUnknown(error)
 
+    from models.orchestration import SceneRun, SceneNodeRun
+    scene_run = db.get(SceneRun,context['scene_run_id'])
+    resume = (scene_run.input_json or {}).get('resume_existing') if scene_run else None
+    if isinstance(resume,dict) and name not in ('get_task','get_project','list_tasks'):
+        from models.collab import WorkItem, WorkItemRun
+        task_id = resume.get('task_id')
+        if (name != 'start_task' or type(task_id) is not int or set(arguments) != {'task_id'}
+                or _id(arguments,'task_id') != task_id or type(resume.get('run_id')) is not int):
+            raise ToolDenied('只允许使用原执行者启动指定任务，参数仅限 task_id')
+        task = db.query(WorkItem).filter_by(id=task_id,project_id=scene_run.project_id,
+            workspace_id=scene_run.workspace_id).with_for_update().first()
+        previous = db.query(WorkItemRun).filter_by(work_item_id=task_id).order_by(WorkItemRun.id.desc()).first()
+        if (not task or task.status!='blocked' or task.assignee_kind!='agent' or not previous
+                or previous.id!=resume['run_id'] or str(previous.agent_id)!=task.assignee_id
+                or previous.originator_id!=scene_run.caller_id or previous.status!='succeeded'):
+            raise ToolDenied('原任务或执行者已变化，不重复派发')
+    restriction = (scene_run.input_json or {}).get('single_replacement') if scene_run else None
+    if isinstance(restriction,dict) and name not in ('list_agents','get_task','get_project','list_tasks'):
+        from models.collab import WorkItem
+        task_id = restriction.get('task_id')
+        target = str(arguments.get('assignee_id',''))
+        if (name != 'start_task' or type(task_id) is not int or _id(arguments,'task_id') != task_id
+                or arguments.get('assignee_kind') != 'agent' or not target.isascii() or not target.isdigit()
+                or int(target) in restriction.get('excluded',[]) or int(target)==agent.id):
+            raise ToolDenied('本次只允许查询或通过 start_task 在原任务上换一名新执行者')
+        task = db.get(WorkItem,task_id)
+        if (not task or task.project_id != scene_run.project_id or task.workspace_id != scene_run.workspace_id
+                or task.status != 'blocked' or str(task.assignee_id) != str(restriction.get('previous_agent_id'))
+                or db.query(SceneNodeToolReceipt.id).join(SceneNodeRun,SceneNodeRun.id==SceneNodeToolReceipt.scene_node_run_id
+                ).filter(SceneNodeRun.scene_run_id==scene_run.id,SceneNodeToolReceipt.tool_name=='start_task').first()):
+            raise ToolDenied('原任务已变化或已执行本次换人，禁止再次派发')
     prior_receipt = db.query(SceneNodeToolReceipt.id).filter_by(
         scene_node_run_id=node.id,
     ).first()
@@ -538,10 +569,46 @@ def _validate_call(name: str, arguments: dict, user: dict) -> dict:
     return definition
 
 
+def _check_delivery_delegation(db, name, arguments):
+    if name not in ('create_task','assign_task','start_task','create_subtask_from_comment'):
+        return
+    from services.execution_control import current_task_run
+    from services.delivery import enabled
+    from models.collab import WorkItem, WorkItemRun
+    from models.orchestration import SceneRun, SceneNodeRun, SceneNodeToolReceipt
+    rid = current_task_run()
+    if not rid:
+        return
+    run = db.query(WorkItemRun).filter_by(run_id=rid).first()
+    item = db.get(WorkItem, run.work_item_id) if run else None
+    if not item or not enabled(db, item, run):
+        return
+    root = db.query(WorkItemRun).filter(
+        WorkItemRun.work_item_id == item.id, WorkItemRun.id <= run.id,
+        ~WorkItemRun.run_id.startswith('recovery-'), ~WorkItemRun.run_id.startswith('budget-'),
+        ~WorkItemRun.run_id.startswith('retry-access-')
+    ).order_by(WorkItemRun.id.desc()).first()
+    receipts = db.query(SceneRun.input_json, SceneNodeToolReceipt.result_json).join(
+        SceneNodeRun, SceneNodeRun.scene_run_id == SceneRun.id).join(
+        SceneNodeToolReceipt, SceneNodeToolReceipt.scene_node_run_id == SceneNodeRun.id).filter(
+        SceneRun.project_id == item.project_id, SceneRun.workspace_id == item.workspace_id,
+        SceneRun.caller_id == run.originator_id, SceneNodeToolReceipt.tool_name == 'start_task',
+        SceneNodeToolReceipt.status == 'completed')
+    if root and any(isinstance((data or {}).get('single_replacement'), dict)
+                    and data['single_replacement'].get('task_id') == item.id
+                    and ((result or {}).get('run') or {}).get('id') == root.id
+                    for data, result in receipts):
+        raise ToolDenied('替补执行者仅可执行原任务，不能再派发或改派。需要上游处理时以 blocked 返回具体缺项。')
+    if name == 'create_task' and (arguments.get('project_id') is None
+                                  or _id(arguments, 'project_id') != item.project_id):
+        raise ToolDenied(f'自主交付派发必须明确传入原项目 project_id={item.project_id}，未创建任务')
+
+
 def _execute_impl(name: str, arguments: dict, *, user: dict, agent: Agent, db: Session,
                   source_message_id: int | None = None) -> dict:
     """固定白名单调用；不接收任意 URL、SQL、代码或提权目标。"""
     _validate_call(name, arguments, user)
+    _check_delivery_delegation(db, name, arguments)
     try:
         if name=='stop_task_run':
             from routes.tasks_api import stop_task_run

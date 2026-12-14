@@ -423,14 +423,19 @@ def _memory_source_change_reason(db: Session, *, agent_id: int, agent_owner_id: 
                 try:
                     _project_context(db, int(source["project_id"]), caller_id,
                                      source_manifest=current_manifest, actor=permission_actor,
-                                     query=query, source_snapshot=source if pinned and source.get('project_base_sha256') else None)
+                                     query=query, require_current_files=not pinned,
+                                     # Validate only the material supplied to this turn.
+                                     # Indexing a new hit must not cancel an active scene.
+                                     source_snapshot=source if source.get('project_base_sha256') else None)
                 except ValueError:
                     return "当前项目已撤权或不可用"
-                if pinned and source.get('project_base_sha256') and current_manifest:
+                if source.get('project_base_sha256') and current_manifest:
                     # Ordinary edits may wait for the next turn. Disappearance
                     # of a previously visible entry/chunk must still revoke.
-                    if all(current_manifest[0].get(k) == source.get(k) for k in
+                    if any(current_manifest[0].get(k) != source.get(k) for k in
                            ('project_base_sha256', 'entry_ids', 'document_chunk_ids')):
+                        return "当前项目上下文已更新，请重新发起运行"
+                    if pinned:
                         continue
                 if (not current_manifest
                         or current_manifest[0].get("version_sha256")

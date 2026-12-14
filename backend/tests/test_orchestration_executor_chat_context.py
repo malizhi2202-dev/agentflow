@@ -1330,6 +1330,77 @@ spec:
         self.db.refresh(node)
         self.assertEqual(node.status, "succeeded")
 
+    def test_project_scene_waits_on_own_dispatch_then_resumes_only_reviewer(self):
+        from models.collab import WorkItem, WorkItemRun
+        from models.orchestration import SceneNodeToolReceipt
+        from services.orchestration_executor import (
+            execute_queued_scene_run, pending_scene_run_ids, _dispatched_tasks_pending)
+        graph = self.scene.yaml_raw.replace("  entrypoints:", f"    - name: 复核\n      spec: {{agent_id: {self.agent.id}}}\n  entrypoints:")
+        graph = graph.replace("outputs: [检查员]", "outputs: [复核]").replace(
+            "routes: []", "routes: [{from: 检查员, to: 复核, type: sequential}]")
+        run = SceneRun(scene_id=self.scene.id, caller_id="alice", status="queued",
+                       project_id=self.project_id, scene_yaml_snapshot=graph,
+                       input_json={"wait_for_dispatched_tasks": True}, node_outputs_json={"检查员": "已派发"})
+        item = WorkItem(title="任务", project_id=self.project_id, creator_id="alice")
+        self.db.add_all([run, item])
+        self.db.flush()
+        node = SceneNodeRun(scene_run_id=run.id, node_name="检查员", agent_id=self.agent.id,
+                            status="succeeded", output_text="已派发")
+        job = WorkItemRun(work_item_id=item.id, run_id="check-job", originator_id="alice", status="running")
+        self.db.add_all([node, job])
+        self.db.flush()
+        self.db.add(SceneNodeToolReceipt(scene_node_run_id=node.id, execution_key="test",
+            arguments_sha256="test", tool_name="start_task", status="completed",
+            result_json={"run": {"id": job.id}}))
+        self.db.commit()
+        self.assertTrue(_dispatched_tasks_pending(self.db, run, ["检查员"]))
+        self.assertFalse(_dispatched_tasks_pending(self.db, run, ["其他"]))
+        with patch("services.chat_service._generate", return_value=("已核对", {})) as generate, \
+             patch("services.decision_inference.classify_chat_intent", return_value=None):
+            execute_queued_scene_run(run.id, session_factory=self.Session)
+            self.db.refresh(run)
+            self.assertEqual(run.status, "queued", run.error)
+            self.assertNotIn(run.id, pending_scene_run_ids(self.db))
+            generate.assert_not_called()
+            job.status = "failed"
+            self.db.commit()
+            self.assertIn(run.id, pending_scene_run_ids(self.db))
+            execute_queued_scene_run(run.id, session_factory=self.Session)
+            self.db.refresh(run)
+            self.assertEqual(run.output_json, "已核对", run.error)
+            self.assertEqual(generate.call_count, 1)
+
+    def test_scene_negative_constraint_does_not_force_creation(self):
+        from services.orchestration_executor import _execute_scene_steps
+        run = SceneRun(scene_id=self.scene.id, caller_id="alice", status="running",
+                       lease_owner="worker", scene_yaml_snapshot=self.scene.yaml_raw,
+                       input_json={"request": "恢复原任务，不要重复建任务"}, node_outputs_json={})
+        self.db.add(run)
+        self.db.commit()
+        with patch("services.chat_service._generate", return_value=("已核对原任务", {})) as generate, \
+             patch("services.decision_inference.classify_chat_intent", return_value=None):
+            result = _execute_scene_steps(self.db, self.scene, "alice", run.input_json, run)
+        self.assertEqual(generate.call_count, 1)
+        self.assertEqual(result["output"], "已核对原任务")
+
+    def test_incomplete_scene_call_requires_fresh_valid_request(self):
+        from services.orchestration_executor import _execute_scene_steps
+        from models.project import Project
+        run = SceneRun(scene_id=self.scene.id, caller_id="alice", status="running",
+                       lease_owner="worker", scene_yaml_snapshot=self.scene.yaml_raw,
+                       input_json={"request": "建项目"}, node_outputs_json={})
+        self.db.add(run)
+        self.db.commit()
+        def request(name):
+            return json.dumps({"tool_call": {"name": "create_project", "arguments": {"name": name}}})
+        replies = [(request("partial")[:-1], {}), (request("confirmed"), {}), ("完成", {})]
+        with patch("services.chat_service._generate", side_effect=replies), \
+             patch("services.decision_inference.classify_chat_intent", return_value=None):
+            result = _execute_scene_steps(self.db, self.scene, "alice", run.input_json, run)
+        self.assertEqual(result["output"], "完成")
+        self.assertEqual(self.db.query(Project).filter_by(name="partial").count(), 0)
+        self.assertEqual(self.db.query(Project).filter_by(name="confirmed").count(), 1)
+
     def test_provider_interruption_retries_same_durable_node_messages(self):
         from services.orchestration_executor import _execute_scene_steps
 

@@ -164,6 +164,7 @@ from models.task_group_binding import TaskGroupBinding  # noqa: E402, F401
 from models.l0_checkpoint import L0Checkpoint  # noqa: E402, F401
 from models.memory_pipeline import MemoryRunCheckpoint, MaterializationCursor, MemoryLineage  # noqa: E402, F401
 from models.skill_draft import SkillDraft  # noqa: E402, F401
+from models.delivery import DeliveryPolicy, DeliveryDecision  # noqa: E402, F401
 from models.token_budget import TokenBudgetAccount, TokenBudgetReservation, TokenBudgetCharge, TokenBudgetMutex, TokenContextCheckpoint, TokenSkillInvocation  # noqa: E402, F401
 from models.task_execution_policy import TaskExecutionPolicy  # noqa: E402, F401
 from models.execution_progress_outbox import ExecutionProgressOutbox  # noqa: E402, F401

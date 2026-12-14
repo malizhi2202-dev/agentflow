@@ -298,19 +298,19 @@ def has_evidence(evidence: list | None) -> bool:
 def change_status(db: Session, item: WorkItem, user: str, new_status: str,
                   evidence: list[dict] | None = None,
                   wake_parent: bool = True,
-                  position: float | None = None) -> dict:
+                  position: float | None = None, *, delivery_help=None) -> dict:
     """Serialize task transitions with any in-flight run publication."""
     from services.team_activity import serialize_active_work_item_runs
     with serialize_task_order(db, [item.status, new_status]):
         with serialize_active_work_item_runs(db, [item.id]):
             return _change_status_locked(db, item, user, new_status, evidence,
-                                         wake_parent, position)
+                                         wake_parent, position, delivery_help)
 
 
 def _change_status_locked(db: Session, item: WorkItem, user: str, new_status: str,
                           evidence: list[dict] | None = None,
                           wake_parent: bool = True,
-                          position: float | None = None) -> dict:
+                          position: float | None = None, delivery_help=None) -> dict:
     """状态转移（唯一入口）。
 
     返回 `{'warnings': [...], 'archived_notifications': N, 'evidence_warned': bool,
@@ -395,6 +395,10 @@ def _change_status_locked(db: Session, item: WorkItem, user: str, new_status: st
     if evidence_warned:
         notify(db, item, "evidence_missing", actor=user, action_required=True,
                body=EVIDENCE_WARNING)
+    elif effective_new == "blocked" and delivery_help:
+        notify(db,item,"human_wait",actor=user,action_required=True,
+               mentions=[delivery_help['owner']], body=delivery_help['body'],
+               title=f"交付需要处理 · {item.title}"[:240])
     elif effective_new == "in_review":
         notify(db, item, "review_requested", actor=user, action_required=True)
     else:
@@ -437,7 +441,22 @@ def finalize_run_and_task_review(db: Session, run: WorkItemRun, item: WorkItem,
     ).first()
     if (run.status == "succeeded" and not no_action and item.status == "in_progress"
             and not active and not incomplete_child):
-        change_status(db, item, f"agent:{agent_id}", "in_review")
+        from services.delivery import supervise
+        decision = supervise(db, item, run)
+        if decision == 'continue':
+            db.commit()
+        elif decision in (None, 'review', 'feedback'):
+            change_status(db, item, f"agent:{agent_id}", "in_review")
+        else:
+            from models.delivery import DeliveryDecision
+            db.flush()
+            verdict = db.get(DeliveryDecision,run.id)
+            plan = verdict.report.get('recovery',{})
+            label = plan.get('label') or {'limit':'续跑次数已用完','missing_report':'回执格式无效',
+                'missing_evidence':'缺少验收证据'}.get(decision,'需人工确认')
+            next_step = plan.get('strategy','请核对项目监督记录中的阻塞原因，确认解除后再恢复原任务。')
+            change_status(db,item,f"agent:{agent_id}","blocked",delivery_help={
+                'owner':run.originator_id,'body':f"任务 #{item.id} 第 {verdict.attempt} 轮 · {label}。{next_step}"})
     else:
         db.commit()
     try:
@@ -1149,7 +1168,7 @@ def execute_queued_task_run(run_id: str, task_id: int, agent_id: int) -> None:
                 db.rollback()
             return
         run.summary = '\n'.join(line for line in (run.summary or '').splitlines()
-            if not line.startswith(('[dependency_wait]', '[resource_effect_wait]')))
+            if not line.startswith(('[dependency_wait]', '[resource_effect_wait]', '[consult_wait]')))
         claimed = db.query(WorkItemRun).filter(
             WorkItemRun.id == run.id, WorkItemRun.status == "queued",
             WorkItemRun.cancel_requested_at.is_(None),
@@ -1260,7 +1279,8 @@ def execute_queued_task_run(run_id: str, task_id: int, agent_id: int) -> None:
             raise RuntimeError(f"Agent 已达到 token 硬限制（{agent.token_hard_limit}）")
         from services.llm_providers import get_provider
         get_provider(agent.model_provider, getattr(agent, "runtime", None))
-        if item.status == "todo":
+        from services.delivery import resume_review
+        if item.status == "todo" or resume_review(db,item,run):
             item.status = "in_progress"
             item.updated_at = _now()
         if item.parent_id:
@@ -1271,6 +1291,10 @@ def execute_queued_task_run(run_id: str, task_id: int, agent_id: int) -> None:
         db.commit()
         from services.chat_service import ChatService
         from services.chat_service import _project_context
+        if item.project_id and project.owner_id == actor_id:
+            from services.project_file_knowledge import index_task_documents
+            index_task_documents(db, project, actor_id, f"{item.title}\n{item.description or ''}")
+            db.commit()
         _project_context(db, item.project_id, actor_id, actor=actor)
         comment_inputs = comment_trigger_context(db, run)
         is_reply_followup = run.run_id.startswith("reply-") and bool(run.summary)
@@ -1295,6 +1319,8 @@ def execute_queued_task_run(run_id: str, task_id: int, agent_id: int) -> None:
         prompt += ("\n\n上下文使用规则：项目背景仅在与任务直接相关时使用；记忆、资料和历史任务也只作辅助信息。"
                    "不要重复或输出无关上下文；优先按本轮明确要求给出必要结果。")
         prompt += comment_source_context_prompt(db, item)
+        from services.delivery import guidance
+        prompt += guidance(db, item, run)
         from services.team_agent_actions import visible_context, apply_run_actions
         prompt += child_results_context(db, item, actor)
         team_context = visible_context(db, item, agent, caller_id=actor_id)
@@ -1369,7 +1395,8 @@ def execute_queued_task_run(run_id: str, task_id: int, agent_id: int) -> None:
             cancelled = bool(stopped or run.cancel_requested_at)
             outcome = "failed" if message.get("status") == "error" or response.get("error") else "succeeded"
             from services.team_agent_actions import ACTION_BLOCK
-            visible_reply = ACTION_BLOCK.sub("", run.summary).strip()
+            from services.delivery import public_reply
+            visible_reply = public_reply(ACTION_BLOCK.sub("", run.summary).strip())
             if cancelled:
                 if stopped and not run.cancel_requested_at:
                     run.cancel_requested_at = _now()
@@ -1885,7 +1912,7 @@ def record_run(db: Session, item: WorkItem, run_id: str, status: str = "queued",
                evidence: list[dict] | None = None,
                originator_id: str | None = None,
                trigger_comment_ids: list[int] | None = None,
-               leader_team_id_override: int | None = None) -> WorkItemRun:
+               leader_team_id_override: int | None = None, *, defer_commit: bool = False) -> WorkItemRun:
     if status not in ("queued", "running", "succeeded", "failed"):
         raise ValueError(f"未知运行状态: {status}")
     from services.workspaces import lock_workspace_for_admission
@@ -1920,6 +1947,9 @@ def record_run(db: Session, item: WorkItem, run_id: str, status: str = "queued",
                               payload={"id": run.id})
     from services.execution_progress_outbox import enqueue
     enqueue(db, run)
+    if defer_commit:
+        db.flush()
+        return run
     db.commit()
     db.refresh(run)
     if status == 'queued':

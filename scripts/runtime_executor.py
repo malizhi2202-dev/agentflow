@@ -17,6 +17,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from contextlib import contextmanager
 import time
 import urllib.error
 import urllib.parse
@@ -64,6 +65,10 @@ PROTECTED_RUNTIME_OPTIONS = {
 
 class ExecutorProtocolError(RuntimeError):
     pass
+
+
+class RuntimeExecutableMissing(FileNotFoundError):
+    """Process creation failed before the first provider request."""
 
 
 class RuntimeContainmentError(RuntimeError):
@@ -381,7 +386,10 @@ class CodexAppServer:
             spawn_options["pass_fds"] = pass_fds
         self.budget_capabilities=budget_capabilities or []
         self.budget_policy={}
-        self.proc = _spawn_runtime_process([*(launch_prefix or [binary]), *(budget_options or []), "app-server"], spawn_options, popen=popen)
+        try:
+            self.proc = _spawn_runtime_process([*(launch_prefix or [binary]), *(budget_options or []), "app-server"], spawn_options, popen=popen)
+        except FileNotFoundError as exc:
+            raise RuntimeExecutableMissing("本机运行时程序或工作目录不存在") from exc
         self.thread_id = thread_id
         self.cwd = cwd
         self.model_name = model_name
@@ -534,6 +542,7 @@ class CodexAppServer:
             raise RuntimeError("Codex app-server 未返回 turn id")
         output: list[str] = []
         output_bytes = 0
+        final_answer = None
         usage: dict[str, int] = {}
         previous_usage = getattr(self, '_usage_total', {})
         usage_baseline = dict(previous_usage) if isinstance(previous_usage, dict) else None
@@ -571,15 +580,26 @@ class CodexAppServer:
                 transport_failed = True
             if message.get('method') == 'item/completed':
                 item = (message.get('params') or {}).get('item') or {}
+                if item.get('type') in ('commandExecution','fileChange','mcpToolCall','dynamicToolCall'):
+                    self.observed_tool = True
+                # Do not feed interim progress announcements back into the
+                # next checkpoint as if they were the final handoff.
+                if (item.get("type") == "agentMessage" and item.get("phase") == "final_answer"
+                        and (message.get("params") or {}).get("turnId") == turn_id
+                        and isinstance(item.get("text"), str) and item["text"].strip()):
+                    if len(item["text"].encode("utf-8")) > MAX_OUTPUT_BYTES:
+                        raise RuntimeError("Codex app-server 输出超过 1 MB 限制")
+                    final_answer = item["text"].strip()
                 if guard and item.get('type') in ('commandExecution','mcpToolCall','dynamicToolCall','fileChange','webSearch'):
                     fields = {k:v for k,v in item.items() if k not in ('id','durationMs','startedAt','completedAt')}
                     guard.tool(hashlib.sha256(json.dumps(fields, sort_keys=True, default=str).encode()).digest())
+                if item.get('type') == 'fileChange' and item.get('status') == 'completed' and item.get('changes'):
+                    callback = getattr(self,'on_progress',None)
+                    if callback:
+                        callback(hashlib.sha256(json.dumps(item['changes'],sort_keys=True,default=str).encode()).hexdigest())
                 if item.get('type') == 'commandExecution':
                     if item.get('exitCode') == 0:
                         command_succeeded = True
-                        callback=getattr(self,'on_progress',None)
-                        if callback:
-                            callback(hashlib.sha256(json.dumps({k:item.get(k) for k in ('command','exitCode','aggregatedOutput')},sort_keys=True,default=str).encode()).hexdigest())
                     detail = str(item.get('aggregatedOutput') or '')
                     if 'runtime provisioning service is unavailable' in detail:
                         transport_failed = True
@@ -593,7 +613,10 @@ class CodexAppServer:
                 status = parsed[1]
                 if transport_failed and not command_succeeded:
                     status = 'failed'
-                return "".join(output).strip(), status, usage
+                text = "".join(output).strip()
+                if status == "completed" and final_answer and not parse_platform_tool_call(final_answer):
+                    text = final_answer
+                return text, status, usage
             elif message.get("method") == "thread/tokenUsage/updated":
                 # `last` describes only the latest model response, not all
                 # native tool/model steps in this task turn. Thread totals are
@@ -859,6 +882,23 @@ def _dsh_model_patch(model_name: str) -> str:
     )
 
 
+def unverified_tool_gap(text: str) -> bool:
+    """Ask for a capability check only on an unsupported partial handoff."""
+    if not text or 'AF_RESULT ' not in text:
+        return False
+    try:
+        report = json.loads(text.rsplit('AF_RESULT ', 1)[1])
+    except ValueError:
+        return False
+    if not isinstance(report, dict) or report.get('state') != 'partial' or report.get('evidence') or report.get('access'):
+        return False
+    reason = str(report.get('reason') or '')
+    if re.search(r'拒绝|权限|禁止|取消|暂停|denied|forbidden',reason,re.I):
+        return False
+    return bool(re.search(r'终端|命令工具|文件工具|设备控制工具|shell|terminal',reason,re.I)
+                and re.search(r'不可用|无法|没有|未提供|缺少|不具备|unavailable|no access',reason,re.I))
+
+
 def parse_platform_tool_call(text: str) -> tuple[str, dict] | None:
     """Accept only the complete, strict JSON envelope used by ChatService."""
     if not isinstance(text, str):
@@ -875,6 +915,29 @@ def parse_platform_tool_call(text: str) -> tuple[str, dict] | None:
             or not isinstance(call.get("arguments"), dict)):
         return None
     return call["name"], call["arguments"]
+
+
+def _windows_codex_binary(path: str | None) -> str:
+    """Use the native npm package for CreateProcess, never run a prompt via cmd."""
+    found = shutil.which("codex", path=path)
+    if not found:
+        return "codex"
+    launcher = Path(found)
+    if launcher.suffix.lower() == ".exe":
+        return str(launcher)
+    if launcher.suffix.lower() == ".cmd":
+        import platform
+        arch = {"amd64": "x64", "arm64": "arm64"}.get(platform.machine().lower())
+        if arch:
+            triplet = "x86_64" if arch == "x64" else "aarch64"
+            root = launcher.parent / "node_modules" / "@openai"
+            vendor = Path(f"codex-win32-{arch}") / "vendor" / f"{triplet}-pc-windows-msvc"
+            for base in (root / "codex" / "node_modules" / "@openai", root):
+                for folder in ("bin", "codex"):
+                    native = base / vendor / folder / "codex.exe"
+                    if native.is_file():
+                        return str(native)
+    return "codex"
 
 
 def build_cli_argv(runtime: str, prompt: str, cwd: str, env: dict | None = None, *,
@@ -914,6 +977,8 @@ def build_cli_argv(runtime: str, prompt: str, cwd: str, env: dict | None = None,
         binary = (profile_spec["binary_path"] if profile_spec else
                   env.get("AF_RUNTIME_CLI_CODEX_BIN", "codex").strip() or "codex")
         fixed_args = profile_spec["fixed_args"] if profile_spec else []
+        if os.name == "nt" and not profile_spec and binary == "codex":
+            binary = _windows_codex_binary(env.get("PATH"))
         if binary == "codex" and not shutil.which(binary, path=env.get("PATH")):
             candidates = [os.path.expanduser("~/.local/bin/codex"), *glob.glob(
                 os.path.expanduser("~/.vscode-server/extensions/openai.chatgpt-*/bin/linux-x86_64/codex"))]
@@ -943,6 +1008,10 @@ def build_child_env(runtime: str, env: dict | None = None, custom_env=None) -> d
     """Keep runtime permissions anchored to the per-run checkout."""
     source = os.environ if env is None else env
     child = dict(source, NO_COLOR="1", TERM="dumb")
+    # A minimal per-runtime environment still needs Windows crypto providers.
+    if os.name == 'nt' and 'SYSTEMROOT' in os.environ and not any(
+            key.upper() == 'SYSTEMROOT' for key in child):
+        child['SYSTEMROOT'] = os.environ['SYSTEMROOT']
     for key in ('CODEX_APP_RUNTIME_CLI_PATH', 'CODEX_APP_TOOLS_PIPE_PATH',
                 'CODEX_INTERNAL_ORIGINATOR_OVERRIDE', 'CODEX_SESSION_ID',
                 'CODEX_THREAD_ID', 'CODEX_TOOL_CALL_ID',
@@ -1241,6 +1310,24 @@ def _kill_process(proc: ScopedRuntimeProcess) -> None:
             proc.wait()
 
 
+@contextmanager
+def _run_directory():
+    tmp = tempfile.TemporaryDirectory(prefix="agentflow-run-")
+    try:
+        yield tmp.name
+    finally:
+        # Windows may briefly retain a child cwd handle after process exit.
+        # Only retry disposal of our temporary directory, never the actual run.
+        for attempt in range(5):
+            try:
+                tmp.cleanup()
+                break
+            except PermissionError as exc:
+                if getattr(exc, 'winerror', None) != 32 or attempt == 4:
+                    raise
+                time.sleep(.05 * 2**attempt)
+
+
 def execute_claim(api: str, executor_id: str, executor_token: str, raw_claim: dict,
                   *, env: dict | None = None, popen=subprocess.Popen,
                   protocol=post_json, on_heartbeat=None,
@@ -1381,7 +1468,7 @@ def execute_claim(api: str, executor_id: str, executor_token: str, raw_claim: di
     try:
         if shutting_down():
             raise ExecutorShutdownRequested(SHUTDOWN_STOP_REASON)
-        with tempfile.TemporaryDirectory(prefix="agentflow-run-") as temp_cwd, \
+        with _run_directory() as temp_cwd, \
                 tempfile.TemporaryFile() as stdout_file, tempfile.TemporaryFile() as stderr_file:
             cwd = temp_cwd
             resources = claim.get("project_resources") or []
@@ -1483,6 +1570,12 @@ def execute_claim(api: str, executor_id: str, executor_token: str, raw_claim: di
                         local_directory_lock = None
                         return waiting_result
                     event("started", {"text": "已获取本机目录锁，将在绑定目录原地执行"})
+                    if not claim.get("execution_write_scope"):
+                        execution_prompt += (
+                            "\n\n执行器已核验本次任务的本地项目绑定并取得目录锁。"
+                            "当前工作目录（.）就是本任务绑定的项目根目录，空目录也有效。"
+                            "项目查询接口不回传本地绝对路径不代表未绑定。"
+                            "仅在当前目录内按任务权限操作，仍须遵守只读要求及更细的写入限制。")
                 else:
                     if workspace_checkout.get("mode") == "multi_worktree":
                         event("started", {"text": f"已检出 {len(workspace_items(workspace_checkout))} 个项目仓库到独立工作区"})
@@ -1624,6 +1717,7 @@ def execute_claim(api: str, executor_id: str, executor_token: str, raw_claim: di
                             return False
 
                     def call_platform_tool(params: dict) -> dict:
+                        app_server.observed_tool = True
                         name = params.get("tool")
                         arguments = params.get("arguments")
                         if not isinstance(name, str) or not isinstance(arguments, dict):
@@ -1645,6 +1739,7 @@ def execute_claim(api: str, executor_id: str, executor_token: str, raw_claim: di
                             fingerprint=getattr(app_server,'last_progress_fingerprint',None)
                             if fingerprint:
                                 data['progress_fingerprint']=fingerprint
+                                data['progress_kind']='artifact'
                             event('usage',data)
                             app_server.budget_policy=dict(budget_policy)
                     app_server.loop_guard = budget_contract.RunGuard(budget_policy) if budget_policy else None
@@ -1668,6 +1763,19 @@ def execute_claim(api: str, executor_id: str, executor_token: str, raw_claim: di
                                 event('warning', {'text': '执行预算触发检查点：' + app_server.loop_guard.reason})
                             break
                         tool_call = parse_platform_tool_call(summary)
+                        if (not tool_call and _turn_index == 0 and turn_status == 'completed'
+                                and budget_policy and budget_policy.get('action') not in ('stop','checkpoint')
+                                and resources and not getattr(app_server,'observed_tool',False)
+                                and unverified_tool_gap(summary) and not shutting_down()):
+                            event('warning', {'text':'报告缺少工具但未观察到调用，仅请求一次只读能力核实。'})
+                            if budget_policy.get('action') in ('checkpoint','stop'):
+                                app_server.budget_paused = True
+                                break
+                            execution_prompt = (
+                                '执行器未收到本轮工具尝试。请区分工作区业务工具与运行时原生能力。'
+                                '仅在原授权内只读核实可用能力，不重放操作，不绕过权限。'
+                                '可用则依据原任务继续；如确实缺失，回执列明缺少的能力与实际错误。')
+                            continue
                         if not tool_call:
                             for text in text_chunks(summary):
                                 event("text", {"text": text})
@@ -1894,6 +2002,12 @@ def execute_claim(api: str, executor_id: str, executor_token: str, raw_claim: di
         if task_workspace_lock:
             task_workspace_lock.release()
         raise
+    except RuntimeExecutableMissing as exc:
+        # Only an unstarted process has a provable zero. Missing usage
+        # after startup (including lost connections) stays unknown.
+        process_error = f"本机 CLI 启动失败：{exc}"
+        usage = {"input_tokens": 0, "output_tokens": 0}
+        summary = ""
     except ExecutorShutdownRequested as exc:
         process_error = str(exc)
         summary = ""

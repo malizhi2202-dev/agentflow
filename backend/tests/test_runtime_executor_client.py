@@ -107,6 +107,60 @@ class FakeTaskWorkspaceLockGroup(FakeTaskWorkspaceLock):
 
 
 class RuntimeExecutorClientTests(unittest.TestCase):
+    def setUp(self):
+        if os.name != 'nt':
+            return
+        # Windows does not interpret test shebangs. Keep the real Job and pipes.
+        spawn = executor._spawn_runtime_process
+
+        def launch(argv, options, **kwargs):
+            path = Path(argv[0])
+            if path.is_file() and path.suffix.lower() != '.exe':
+                with path.open('rb') as stream:
+                    if stream.readline(256).startswith(b'#!/usr/bin/env python3'):
+                        argv = [sys.executable, *argv]
+            if argv[0] == sys.executable:
+                options = dict(options, env={**options['env'], 'PYTHONIOENCODING':'utf-8'})
+            return spawn(argv, options, **kwargs)
+
+        launcher = patch.object(executor, '_spawn_runtime_process', launch)
+        launcher.start()
+        self.addCleanup(launcher.stop)
+
+    def test_sharing_violation_retries_only_cleanup(self):
+        error = PermissionError('directory in use')
+        error.winerror = 32
+        with patch.object(executor.tempfile, 'TemporaryDirectory') as factory:
+            directory = factory.return_value
+            directory.cleanup.side_effect = [error, None]
+            with executor._run_directory() as cwd:
+                self.assertEqual(cwd, directory.name)
+            factory.assert_called_once()
+            self.assertEqual(directory.cleanup.call_count, 2)
+
+    def test_unverified_tool_gap_excludes_evidence_and_permission_denial(self):
+        report = dict(state='partial', reason='当前没有可用的终端或文件工具', evidence='')
+        def gap(**updates):
+            return executor.unverified_tool_gap('说明\nAF_RESULT ' + json.dumps({**report,**updates}))
+        self.assertTrue(gap())
+        self.assertFalse(gap(evidence='actual error'))
+        self.assertFalse(gap(access={'operation':'read'}))
+        self.assertFalse(gap(reason='终端权限被拒绝，无法访问'))
+        self.assertFalse(gap(reason='未能完成验收'))
+        self.assertFalse(gap(state='blocked'))
+        self.assertFalse(executor.unverified_tool_gap('AF_RESULT {'))
+
+    def test_windows_npm_launcher_resolves_native_codex(self):
+        with tempfile.TemporaryDirectory() as temp:
+            shim = Path(temp) / "codex.CMD"
+            native = (Path(temp) / "node_modules/@openai/codex/node_modules/@openai"
+                      / "codex-win32-x64/vendor/x86_64-pc-windows-msvc/bin/codex.exe")
+            with patch.object(shutil, "which", return_value=str(shim)), patch("platform.machine", return_value="AMD64"):
+                self.assertEqual(executor._windows_codex_binary(temp), "codex")
+                native.parent.mkdir(parents=True)
+                native.touch()
+                self.assertEqual(executor._windows_codex_binary(temp), str(native))
+
     def test_codex_protocol_rejects_oversized_complete_frame_before_decoding(self):
         app=executor.CodexAppServer.__new__(executor.CodexAppServer)
         app._buffer=b'x'*8000001+b'\n'
@@ -165,6 +219,20 @@ class RuntimeExecutorClientTests(unittest.TestCase):
             self.assertEqual(executor.load_codex_thread(path, 'tools', require_usage_checkpoint=True), 'thread-id')
             self.assertEqual(executor.load_codex_usage(path, 'tools'), totals)
             self.assertIsNone(executor.load_codex_usage(path, 'changed-tools'))
+    def test_checkpoint_only_uses_explicit_final_answer_from_current_turn(self):
+        app = executor.CodexAppServer.__new__(executor.CodexAppServer)
+        app.thread_id, app.cwd, app.thinking_level, app.service_tier = "thread", ".", "", ""
+        app.request = lambda *args: {"turn": {"id": "current"}}
+        for turn, expected in (("current", "结果"), ("other", "进度结果")):
+            app._notifications = [
+                {"method": "item/agentMessage/delta", "params": {"delta": "进度"}},
+                {"method": "item/agentMessage/delta", "params": {"delta": "结果"}},
+                {"method": "item/completed", "params": {"turnId": turn, "item": {
+                    "type": "agentMessage", "phase": "final_answer", "text": "结果"}}},
+                {"method": "turn/completed", "params": {"turn": {"id": "current", "status": "completed"}}},
+            ]
+            self.assertEqual(app.run_turn("goal", lambda text: None, lambda: False)[0], expected)
+
     def test_codex_turn_usage_uses_cumulative_total_deltas_not_last_response(self):
         app = executor.CodexAppServer.__new__(executor.CodexAppServer)
         app.thread_id, app.cwd, app.thinking_level, app.service_tier = 'usage-thread', '.', '', ''
@@ -249,6 +317,20 @@ class RuntimeExecutorClientTests(unittest.TestCase):
         self.assertEqual(sent['method'],'turn/steer')
         self.assertEqual(sent['params']['expectedTurnId'],'budget-turn')
         self.assertTrue(app.budget_paused)
+
+    def test_only_missing_process_before_start_returns_zero_usage(self):
+        def protocol(_api, path, payload, _headers):
+            return payload if path.endswith("/complete") else {"ok": True}
+        for target, expected in (("_spawn_runtime_process", {"input_tokens": 0, "output_tokens": 0}),
+                                 ("CodexAppServer", None)):
+            with self.subTest(target=target), patch.object(executor, target, side_effect=FileNotFoundError()):
+                result = executor.execute_claim(
+                    "http://isolated", "exec-1", "secret", {
+                        "run_id": "missing-bin", "run_token": "token", "fencing_token": 1,
+                        "agent": {"runtime": "codex"}, "prompt": "test", "task": {"id": 1},
+                    }, env={"AF_RUNTIME_CODEX_EXECUTION_MODE": "app-server"}, protocol=protocol)
+                self.assertEqual(result["status"], "failed")
+                self.assertEqual(result.get("usage"), expected)
 
     def test_app_server_preserves_profile_wrapper_and_budget_argv(self):
         import io
@@ -351,6 +433,7 @@ class RuntimeExecutorClientTests(unittest.TestCase):
         stop_scope.assert_called_once_with("fake-systemctl", "fake.scope", {})
         self.assertEqual(child.wait_calls, 1)
 
+    @unittest.skipUnless(sys.platform == 'linux', 'requires Linux systemd isolation')
     def test_scope_launch_keyboard_interrupt_stops_scope_before_propagating(self):
         def interrupted_popen(*_args, **_kwargs):
             raise KeyboardInterrupt("interrupted while attaching the runtime scope")
@@ -471,6 +554,7 @@ class RuntimeExecutorClientTests(unittest.TestCase):
             return {"operation": None}
 
         fake_workspace = SimpleNamespace(
+            LocalDirectoryLock=FakeTaskWorkspaceLock,
             create_file_in_local_directory=lambda *args: writes.append(args),
         )
         with patch.dict(sys.modules, {"runtime_workspace": fake_workspace}):
@@ -499,6 +583,7 @@ class RuntimeExecutorClientTests(unittest.TestCase):
             return {"ok": True}
 
         fake_workspace = SimpleNamespace(
+            LocalDirectoryLock=FakeTaskWorkspaceLock,
             create_file_in_local_directory=lambda *args: writes.append(args),
         )
         with patch.dict(sys.modules, {"runtime_workspace": fake_workspace}):
@@ -544,7 +629,7 @@ class RuntimeExecutorClientTests(unittest.TestCase):
             writes.append(args)
             return {"ok": True}
 
-        fake_workspace = SimpleNamespace(create_file_in_local_directory=fake_write)
+        fake_workspace = SimpleNamespace(LocalDirectoryLock=FakeTaskWorkspaceLock, create_file_in_local_directory=fake_write)
         with patch.object(executor, "_begin_shutdown_sensitive_operation",
                           side_effect=begin_then_signal_before_call), \
                 patch.dict(sys.modules, {"runtime_workspace": fake_workspace}):
@@ -559,6 +644,7 @@ class RuntimeExecutorClientTests(unittest.TestCase):
         self.assertEqual(calls[-1][0], "/api/executor/project-file-operations/file-op-inflight/complete")
         self.assertIn("result", calls[-1][1])
 
+    @unittest.skipUnless(sys.platform == 'linux', 'requires Linux systemd isolation')
     def test_codex_exec_cleans_setsid_descendant_after_leader_exits(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
@@ -590,6 +676,7 @@ class RuntimeExecutorClientTests(unittest.TestCase):
             finally:
                 _cleanup_detached_child(self, child_pid_file)
 
+    @unittest.skipUnless(sys.platform == 'linux', 'requires Linux systemd isolation')
     def test_codex_exec_cleans_setsid_descendant_after_cancel(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
@@ -625,6 +712,7 @@ class RuntimeExecutorClientTests(unittest.TestCase):
             finally:
                 _cleanup_detached_child(self, child_pid_file)
 
+    @unittest.skipUnless(sys.platform == 'linux', 'requires Linux systemd isolation')
     def test_codex_exec_cleans_setsid_descendant_after_heartbeat_outage(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
@@ -660,6 +748,7 @@ class RuntimeExecutorClientTests(unittest.TestCase):
             finally:
                 _cleanup_detached_child(self, child_pid_file)
 
+    @unittest.skipUnless(sys.platform == 'linux', 'requires Linux systemd isolation')
     def test_codex_exec_cleans_setsid_descendant_after_early_cli_failure(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
@@ -930,12 +1019,13 @@ class RuntimeExecutorClientTests(unittest.TestCase):
             self.assertEqual(completion["summary"], "本机 Codex 完成")
             self.assertEqual(completion["usage"], {
                 "input_tokens": 11, "output_tokens": 7, "cache_read_tokens": 4,
-                "aggregation": "thread_total_delta"})
+                "aggregation": "thread_total_delta", "model": "codex-model-7", "model_source": "requested"})
             session_files = list((root / "sessions").glob("*.json"))
             self.assertEqual(len(session_files), 1)
             self.assertEqual(json.loads(session_files[0].read_text()), {"thread_id": "thread-safe-1",
                 "usage_total": {"input_tokens":11, "output_tokens":7, "cache_read_tokens":4}})
-            self.assertEqual(session_files[0].stat().st_mode & 0o777, 0o600)
+            if os.name == 'posix':
+                self.assertEqual(session_files[0].stat().st_mode & 0o777, 0o600)
             resumed = executor.execute_claim("http://127.0.0.1", "exec-1", "secret", {
                 "run_id": "app-server-resumed-run", "run_token": "token-2", "fencing_token": 7,
                 "agent": {"id": 7, "runtime": "codex", "model_name": "codex-model-7",
@@ -1168,8 +1258,8 @@ class RuntimeExecutorClientTests(unittest.TestCase):
             directory = Path(temp) / "private-project"
             directory.mkdir()
             cli = Path(temp) / "codex-path-output"
-            cli.write_text("#!/usr/bin/env python3\n"
-                           "print('{\\\"type\\\":\\\"item.completed\\\",\\\"item\\\":{\\\"type\\\":\\\"agent_message\\\",\\\"text\\\":\\\"Done: " + str(directory) + "/README\\\"}}')\n",
+            event = {"type":"item.completed", "item":{"type":"agent_message","text":f"Done: {directory}/README"}}
+            cli.write_text("#!/usr/bin/env python3\n" + f"print({json.dumps(event)!r})\n",
                            encoding="utf-8")
             cli.chmod(0o700)
             from tests.test_runtime_workspace import workspace
@@ -1192,6 +1282,7 @@ class RuntimeExecutorClientTests(unittest.TestCase):
                         "AF_RUNTIME_WORKSPACE_ROOT": str(Path(temp) / "runtime")}, protocol=protocol)
             serialized = json.dumps(calls, ensure_ascii=False)
             self.assertNotIn(str(directory), serialized)
+            self.assertNotIn(json.dumps(str(directory))[1:-1], serialized)
             self.assertIn("项目本机目录", serialized)
 
     def test_builds_allowlisted_cli_argv_without_shell_interpolation(self):
@@ -1219,12 +1310,12 @@ class RuntimeExecutorClientTests(unittest.TestCase):
     def test_workspace_profile_launch_uses_resolved_command_and_fixed_args(self):
         profile = {
             "id": "profile-1", "runtime_type": "codex", "protocol_family": "codex",
-            "binary_path": "/opt/company codex", "fixed_args": ["--tenant", "team-a"],
+            "binary_path": str(ROOT / "company codex"), "fixed_args": ["--tenant", "team-a"],
         }
         argv = executor.build_cli_argv(
             "codex", "do work", "/tmp/work", {}, runtime_profile=profile,
         )
-        self.assertEqual(argv[:3], ["/opt/company codex", "--tenant", "team-a"])
+        self.assertEqual(argv[:3], [str(ROOT / "company codex"), "--tenant", "team-a"])
         self.assertEqual(argv[argv.index("--sandbox") + 1], "workspace-write")
         self.assertEqual(argv[-1], "do work")
 

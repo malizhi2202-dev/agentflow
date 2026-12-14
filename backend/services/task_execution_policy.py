@@ -69,6 +69,9 @@ def save_policy(db, item, payload):
 
 
 def admission_reason(db, item, run_id=None, *, current_read=True):
+    from services.delivery_recovery import waiting
+    if waiting(db,item,run_id):
+        return 'consult_wait', '等待项目负责人只读诊断，最长两分钟'
     policy = db.get(TaskExecutionPolicy,item.id)
     if policy is None:
         return None

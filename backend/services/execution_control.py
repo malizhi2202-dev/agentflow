@@ -119,13 +119,14 @@ def current_dynamic_context_sources() -> list[dict]:
 @contextmanager
 def scene_node_scope(*, scene_run_id: int, scene_node_run_id: int,
                      agent_message_id: int, lease_owner: str | None,
-                     recovery: bool):
+                     recovery: bool, attempt: int = 0):
     context = {
         "scene_run_id": int(scene_run_id),
         "scene_node_run_id": int(scene_node_run_id),
         "agent_message_id": int(agent_message_id),
         "lease_owner": lease_owner,
         "recovery": bool(recovery),
+        "attempt": attempt,
         "replayed_receipt": False,
     }
     token = _scene_node.set(context)

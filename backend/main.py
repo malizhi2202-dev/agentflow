@@ -304,7 +304,8 @@ def _task_dispatch_pending(db, capacity: int) -> list[tuple[str, int, int]]:
     from models.collab import WorkItem
     from services.task_execution_policy import admission_reason
     pending = []
-    for run in queued:
+    from services.delivery_coordination import rank_queue
+    for run in rank_queue(db,queued):
         item = db.get(WorkItem, run.work_item_id)
         if item is not None and admission_reason(db, item, run.run_id, current_read=False) is None:
             pending.append((run.run_id, run.work_item_id, int(run.agent_id)))
@@ -320,12 +321,49 @@ async def _task_dispatch_loop():
     from services.dispatch_wakeup import signal
 
     inflight: set[asyncio.Task] = set()
+    next_incident_check = 0
+    incident_job = None
+    next_consult = 0
+    consult_job = None
+    def consult_project():
+        from services.delivery_recovery import consult_once
+        try:
+            consult_once(SessionLocal)
+        except Exception as exc:
+            print(f"[delivery] 项目诊断暂不可用 {type(exc).__name__}")
+    def collect_incidents():
+        from services.delivery_incidents import collect, reflect_once
+        from services.delivery_health import reconcile_failures
+        from services.orchestration_executor import recover_dispatch_handoffs
+        try:
+            with SessionLocal() as db:
+                recover_dispatch_handoffs(db)
+                collect(db)
+            with SessionLocal() as db:
+                reconcile_failures(db)
+            from services.delivery_reassessment import scan_upgrades
+            with SessionLocal() as db:
+                scan_upgrades(db)
+            from services.delivery_receipts import scan_receipts
+            with SessionLocal() as db:
+                scan_receipts(db)
+            reflect_once(SessionLocal)
+        except Exception as exc:
+            print(f"[delivery] 经验归纳失败，将在下轮重试 {type(exc).__name__}")
+
     def poll(capacity):
         with SessionLocal() as db:
             return _task_dispatch_pending(db, capacity)
     while True:
         try:
             dispatch_version = signal.version()
+            now = asyncio.get_running_loop().time()
+            if now >= next_consult and (consult_job is None or consult_job.done()):
+                next_consult = now + 5
+                consult_job = asyncio.create_task(asyncio.to_thread(consult_project))
+            if now >= next_incident_check and (incident_job is None or incident_job.done()):
+                next_incident_check = now + 60
+                incident_job = asyncio.create_task(asyncio.to_thread(collect_incidents))
             from services.execution_progress_outbox import deliver_pending
             await asyncio.to_thread(deliver_pending, SessionLocal)
             inflight = {task for task in inflight if not task.done()}
@@ -337,6 +375,10 @@ async def _task_dispatch_loop():
                 )))
             await asyncio.to_thread(signal.wait, dispatch_version, .5)
         except asyncio.CancelledError:
+            if consult_job:
+                consult_job.cancel()
+            if incident_job:
+                incident_job.cancel()
             for task in inflight:
                 task.cancel()
             await asyncio.gather(*inflight, return_exceptions=True)

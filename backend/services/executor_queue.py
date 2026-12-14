@@ -206,7 +206,8 @@ def _run_prompt(db, item, run, project_context: str, agent, caller: dict,
              '也不要为核验自身终态递归创建补验任务。前序已终态运行可按实际回执评审。'
              '历史失败记录不会因修复被改为成功；恢复结论必须注明后续可比运行或修复验证的实际覆盖，'
              '未覆盖项如实保留，不能伪称恢复，也不要自行扩张原任务的验收范围。')
-    prompt+=('\n\n门禁资料与阻断恢复：缺少TASK.md任务块、显式auto字段或评审记录时，'
+    prompt+=('\n\n门禁资料与阻断恢复：仅当当前任务或实际挂载技能明确要求时才应用对应文档门禁。'
+             '存量项目先复用已有设计和证据，不要凭本段创建额外要求。若明确要求但缺少TASK.md任务块、显式auto字段或评审记录时，'
              '记录具体缺项并由原项目总控/上游任务拆分角色使用已挂载技能补齐和实际评审；'
              '门禁格式必须符合该技能的读取契约：要求XML时应有对应<task>及<auto>等字段，'
              '仅表格、PASS摘要或YAML auto不能替代技能要求的XML任务块；平台任务编号与任务块编号须明确对应。'
@@ -289,6 +290,10 @@ def _run_prompt(db, item, run, project_context: str, agent, caller: dict,
     if delivery_info:
         from services.local_project_runtime import execution_contract
         contract = execution_contract(delivery_info)
+        if agent.runtime in ('codex','dsh'):
+            contract += ('本轮在绑定的原生 CLI 执行器中运行。AgentFlow 的业务工具列表不包含 CLI 自带的终端或文件工具。'
+                         '先通过当前运行时实际提供的命令工具只读核对工作目录与工具链，再按权限继续。'
+                         '不能仅根据平台工具列表判断终端不可用；若实测不可用，记录尝试和具体报错，不得绕过沙箱。')
         prompt += contract
         _append_prompt_source(source_manifest, 'autonomous_delivery', item.project_id, contract)
     from services.collab_service import comment_trigger_context
@@ -357,7 +362,9 @@ def _run_prompt(db, item, run, project_context: str, agent, caller: dict,
     contexts.append(team_text)
 
     contexts = [context for context in contexts if context]
-    remaining = max(0, MAX_PROMPT_CHARS - len(prompt))
+    from services.delivery import guidance
+    supervision = guidance(db, item, run)
+    remaining = max(0, MAX_PROMPT_CHARS - len(prompt) - len(supervision))
     rendered = []
     for index, context in enumerate(contexts):
         slots = len(contexts) - index
@@ -368,6 +375,9 @@ def _run_prompt(db, item, run, project_context: str, agent, caller: dict,
         rendered.append(context)
         remaining -= len(context)
     prompt = prompt + "".join(rendered)
+    if supervision:
+        _append_prompt_source(source_manifest, 'delivery_guidance', item.id, supervision)
+        prompt += supervision
     _append_prompt_source(source_manifest, "remote_prompt", run.run_id, prompt)
     return prompt
 
@@ -580,6 +590,14 @@ def _execute_tool_locked(db, executor, run_id: str, run_token: str, fencing_toke
     latest = db.query(ExecutionEvent.sequence).filter_by(run_id=run_id).order_by(
         ExecutionEvent.sequence.desc()).first()
     event_payload = {"name": name, "is_error": bool(result.get("error"))}
+    if not event_payload['is_error'] and not dynamic_sources and calls == 2 and tool_budget > 3:
+        from services.delivery_coordination import lead_checkpoint
+        hint = lead_checkpoint(db, _item, current_run, name, calls, tool_budget - calls - 1,
+                               any(t['name']=='create_task' for t in capabilities(current_caller)))
+        if hint and 'delivery_checkpoint' not in result:
+            enriched = {**result, 'delivery_checkpoint':hint}
+            if len(json.dumps(enriched,ensure_ascii=False).encode('utf-8')) <= 20_000:
+                result = enriched
     if not result.get('error') and name in ('project_runtime','comment_task','set_task_status','create_task'):
         from services.token_budgets import progress
         progress(db,'native:'+run_id,useful_progress=True,
@@ -688,7 +706,8 @@ def claim_next(db, executor) -> dict | None:
                  # teardown takes the parent lock before deleting run/lease rows;
                  # taking child locks here first would invert that lock order.
                  .limit(100).all())
-    for run, item, agent in candidates:
+    from services.delivery_coordination import rank_queue
+    for run, item, agent in rank_queue(db,candidates,native=True):
         runtime = _runtime_for_agent(db, executor, agent)
         if not runtime:
             continue
@@ -817,6 +836,9 @@ def claim_next(db, executor) -> dict | None:
                     event_type='warning', payload_json=json.dumps({'code':'agent_token_budget_exhausted', 'text':message}, ensure_ascii=False), created_at=now))
                 db.commit()
             continue
+        from services.delivery_recovery import waiting
+        if waiting(db,item,run.run_id):
+            continue
         tool_catalog = _tool_catalog_for_run(caller, run)
         # Fully render all prompt context before mutating the queued run or taking
         # its lease. A broken source resolver must not strand a running lease.
@@ -879,7 +901,7 @@ def claim_next(db, executor) -> dict | None:
                 db.rollback()
             continue
         run.summary = '\n'.join(line for line in (run.summary or '').splitlines()
-            if not line.startswith(('[dependency_wait]', '[resource_effect_wait]')))
+            if not line.startswith(('[dependency_wait]', '[resource_effect_wait]', '[consult_wait]')))
         blocker = conflicting_run(db, executor.id, run.run_id, scoped_resources(project_resources,write_subdirectory))
         if blocker:
             marker = '[write_scope_wait]'
@@ -897,6 +919,29 @@ def claim_next(db, executor) -> dict | None:
         if '[write_scope_wait]' in (run.summary or ''):
             run.summary = '\n'.join(line for line in run.summary.splitlines()
                                     if not line.startswith('[write_scope_wait]'))
+        if len(prompt_snapshot) > MAX_PROMPT_CHARS:
+            # Mandatory instructions alone cannot fit. Do not issue a lease
+            # or reserve tokens for a request the daemon must reject.
+            from services.collab_service import _publish_run_update
+            from models.execution_event import ExecutionEvent
+            message = (f'任务必需指令共 {len(prompt_snapshot)} 字符，超过执行器上限 {MAX_PROMPT_CHARS}。'
+                       '未启动执行，请缩短任务或 Agent 指令。')
+            changed = db.query(WorkItemRun).filter(
+                WorkItemRun.id == run.id, WorkItemRun.status == 'queued',
+                WorkItemRun.cancel_requested_at.is_(None),
+            ).update(dict(status='failed',finished_at=now,summary=message),synchronize_session=False)
+            if not changed:
+                db.rollback()
+                continue
+            db.refresh(run)
+            last = db.query(ExecutionEvent.sequence).filter_by(run_id=run.run_id).order_by(
+                ExecutionEvent.sequence.desc()).first()
+            db.add(ExecutionEvent(run_id=run.run_id,sequence=(last[0] if last else 0)+1,
+                event_type='failed',payload_json=json.dumps(dict(code='prompt_too_long',summary=message),
+                ensure_ascii=False),created_at=now))
+            _publish_run_update(db,run,run.originator_id or 'system')
+            db.commit()
+            continue
         token = secrets.token_urlsafe(40)
         worker_id = f"executor:{executor.id}"
         changed = db.query(WorkItemRun).filter(
@@ -950,7 +995,9 @@ def claim_next(db, executor) -> dict | None:
         except IntegrityError:
             db.rollback()
             continue
-        if item.status == "todo" or (item.status=='blocked' and (run.summary or '').startswith('[budget_handoff]')):
+        from services.delivery import resume_review
+        if (item.status == "todo" or (item.status=='blocked' and (run.summary or '').startswith('[budget_handoff]'))
+                or resume_review(db,item,run)):
             from services.collab_service import change_status
             change_status(db, item, f"agent:{agent.id}", "in_progress")
         db.refresh(run)
@@ -1350,6 +1397,9 @@ def _safe_event_data(event_type: str, data) -> dict:
         fingerprint=data.get('progress_fingerprint')
         if isinstance(fingerprint,str) and re.fullmatch('[0-9a-f]{64}',fingerprint):
             usage['progress_fingerprint']=fingerprint
+            from services.delivery_health import milestone
+            if milestone(data):
+                usage['progress_kind']=data['progress_kind']
         for key in ("input_tokens", "output_tokens", "total_tokens"):
             value = data.get(key)
             if isinstance(value, int) and not isinstance(value, bool) and 0 <= value <= 10**12:
@@ -1433,13 +1483,15 @@ def append_event(db, executor, run_id: str, run_token: str, fencing_token: int,
         from services.token_budgets import progress
         measured=(safe_data['input_tokens']+safe_data['output_tokens']
             if 'input_tokens' in safe_data and 'output_tokens' in safe_data else None)
-        fingerprint=safe_data.get('progress_fingerprint')
+        from services.delivery_health import milestone
+        fingerprint=milestone(safe_data)
         budget_policy=progress(db,'native:'+run_id,measured,useful_progress=bool(fingerprint),fingerprint=fingerprint)
     else:
         budget_policy=None
-        if event_type in ('workspace_checkpoint','workspace_diff') or (event_type=='tool_result' and safe_data.get('name')=='native_command' and not safe_data.get('is_error')):
+        from services.delivery_health import workspace_change
+        if digest := workspace_change(event_type,safe_data):
             from services.token_budgets import progress
-            progress(db,'native:'+run_id,useful_progress=True,fingerprint=hashlib.sha256(encoded.encode()).hexdigest())
+            progress(db,'native:'+run_id,useful_progress=True,fingerprint=digest)
     lease.lease_expires_at = now + datetime.timedelta(seconds=LEASE_SECONDS)
     run.heartbeat_at = now
     try:
@@ -1556,7 +1608,8 @@ def _complete_run_locked(db, executor, run_id: str, run_token: str, fencing_toke
         if final_status == "succeeded":
             from services.observability import bind_context, run_context
             from services.team_agent_actions import ACTION_BLOCK, apply_run_actions
-            visible_reply = ACTION_BLOCK.sub("", summary).strip()
+            from services.delivery import public_reply
+            visible_reply = public_reply(ACTION_BLOCK.sub("", summary).strip())
             from services.team_activity import record_reply_evaluation, has_no_action_evaluation
             try:
                 with execution_scope(threading.Event(), task_run_id=run.run_id), bind_context(run_context(db, run, item)):
@@ -1615,6 +1668,7 @@ def _complete_run_locked(db, executor, run_id: str, run_token: str, fencing_toke
     terminal_sequence = (latest[0] if latest else 0) + 1
     budget_paused=((result.get('budget_checkpoint') is True or tool_checkpoint)
         and caller is not None and not run.cancel_requested_at)
+    checkpoint_active = budget_paused and item.status == 'in_progress'
     if budget_paused:
         run.status='cancelled'
         run.cancel_reason='budget_checkpoint'
@@ -1643,26 +1697,37 @@ def _complete_run_locked(db, executor, run_id: str, run_token: str, fencing_toke
     from services.observability import record_run_usage
     record_run_usage(db, run, item, usage_source=('executor_run_total'
         if usage.get('aggregation') == 'thread_total_delta' else 'executor_run'))
-    finalize_run_and_task_review(
-        db, run, item, agent.id, no_action=has_no_action_evaluation(db, run),
-    )
     continuation=None
-    if budget_paused and measured is not None and item.status not in ('done','cancelled'):
+    if checkpoint_active and item.status=='blocked':
+        from services.delivery_health import checkpoint_reason, signal_pause, read_summary
+        db.flush()
         pauses=db.query(WorkItemRun).filter_by(work_item_id=item.id,cancel_reason='budget_checkpoint').count()
         from services.token_budgets import _task_limit
         from models.token_budget import TokenBudgetReservation
         reservation=db.get(TokenBudgetReservation,'native:'+run_id)
         ceiling=max(6,min(32,(_task_limit(item.id)+399999)//400000))
-        productive=bool(measured>0 and reservation and reservation.progress_count>0)
-        if pauses<=6 or (pauses<=ceiling and productive):
+        productive=bool(measured and measured>0 and reservation and reservation.progress_count>0)
+        reason=checkpoint_reason(db,item,run,measured,reservation)
+        if not reason and measured is not None and (pauses<=6 or (pauses<=ceiling and productive)):
             from services.collab_service import record_run
             from services.observability import bind_context,run_context
             import uuid
             with bind_context(run_context(db,run,item)):
+                lookups = read_summary(db,run)
+                if lookups:
+                    lookups += '已核实且未变化的内容沿用交接，不要从头遍历。仅对缺失或需实时确认的事实重新查询。\n'
+                from services.delivery_health import dispatch_handoff
+                lookups = dispatch_handoff(db, item, run) + lookups
                 followup=record_run(db,item,'budget-'+str(run.id)+'-'+uuid.uuid4().hex,
                     agent_id=agent.id,originator_id=run.originator_id,
                     leader_team_id_override=run.leader_team_id if run.is_leader_run else None,
-                    summary='[budget_handoff]\n'+summary[-4000:])
+                    summary='[budget_handoff]\n'+lookups+summary[-max(1,3960-len(lookups)):],defer_commit=True)
+            followup.action_scope_id = run.action_scope_id or run.run_id
             continuation=followup.run_id
+        else:
+            signal_pause(db,item,run,reason or '已达到预算续跑上限，请核实交付进度。')
+    finalize_run_and_task_review(
+        db, run, item, agent.id, no_action=has_no_action_evaluation(db, run),
+    )
     return {"ok": True, "status": run.status, "run_id": run_id, "idempotent": False,
             'budget_paused':budget_paused,'continuation_run_id':continuation}

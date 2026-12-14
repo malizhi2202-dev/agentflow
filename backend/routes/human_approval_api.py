@@ -75,6 +75,8 @@ def create_approval_request(agent_id: int, payload: dict, request: Request, db: 
                           and agent.visibility != "public")):
         raise HTTPException(status_code=404, detail="Agent 不存在")
     task_id = _approval_task_id(db, user, agent.id, payload.get("task_id"))
+    if isinstance(payload.get('form_data'),dict) and 'delivery_run' in payload['form_data']:
+        raise HTTPException(422,'交付授权只能由监督器创建')
 
     approval = HumanApproval(
         agent_id=agent_id,
@@ -152,12 +154,14 @@ def list_approvals(
 def respond_approval(approval_id: int, payload: dict, request: Request, db: Session = Depends(get_db)):
     """人工提交审批响应，Agent 恢复执行."""
     owner_id = _uid(request)
+    from services.workspaces import lock_workspace_for_admission
+    lock_workspace_for_admission(db,_user(request)['workspace_id'])
 
     approval = db.query(HumanApproval).filter(
         HumanApproval.id == approval_id,
         HumanApproval.owner_id == owner_id,
         HumanApproval.workspace_id == _user(request)["workspace_id"],
-    ).first()
+    ).with_for_update().populate_existing().first()
     if not approval:
         raise HTTPException(status_code=404, detail="审批请求不存在")
     if approval.task_id:
@@ -174,8 +178,17 @@ def respond_approval(approval_id: int, payload: dict, request: Request, db: Sess
     if response_status not in ("approved", "rejected"):
         raise HTTPException(status_code=400, detail="status 必须为 approved 或 rejected")
 
+    resumed = None
+    if (isinstance(approval.form_data,dict) and 'delivery_run' in approval.form_data
+            and response_status == 'approved'):
+        from services.delivery_access import resume
+        if not isinstance(payload.get('response_data',{}),dict):
+            raise HTTPException(422,'审批备注格式无效')
+        resumed = resume(db,approval,_user(request),payload,request)
     approval.status = response_status
     approval.response_data = payload.get("response_data", {})
+    if resumed:
+        approval.response_data = {'run_id':resumed,'comment':str((payload.get('response_data') or {}).get('comment',''))[:500]}
     approval.resolved_at = utcnow()
     declarative.append_change(db, "approval", str(approval.id), owner_id, "update",
                               payload={"id": approval.id})

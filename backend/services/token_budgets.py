@@ -416,7 +416,8 @@ def reserve_native(db,run,item,agent):
     initial=min(initial,max(0,room))
     if initial<NATIVE_MINIMUM:
         reason='window' if window_room<NATIVE_MINIMUM and cumulative_room>=NATIVE_MINIMUM else 'daily'
-        raise BudgetDenied('剩余额度不足以完成任务上下文准备；等待足够执行额度，避免反复空转交接',reason=reason)
+        scope = '短时窗口' if reason == 'window' else '当日额度'
+        raise BudgetDenied(f'{scope}可分配 {initial:,} Token，启动至少需要 {NATIVE_MINIMUM:,}，额度恢复后自动重试',reason=reason)
     row=reserve(db,context,'native:'+run.run_id,initial=initial,
         maximum=p['run_max'],kind='native')
     return execution_policy(row,db)

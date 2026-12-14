@@ -146,7 +146,17 @@ def indexed_text(relative, text):
                 '\n'.join(symbols + routes) + '\n\nOriginal source:\n' + text)
     return text
 
-def run_once(db, project_id, max_files=2):
+def index_task_documents(db, project, actor_id, request):
+    """Close the gap before periodic indexing, without granting any new file access."""
+    if not project or project.owner_id != actor_id:
+        return
+    names = set(re.findall(r'(?<![\w./\\-])[A-Za-z0-9_.-]+\.md(?![A-Za-z0-9_./\\-])', request))
+    requested = names.intersection(FILES)
+    if requested:
+        run_once(db, project.id, max_files=3, only_paths=requested)
+
+
+def run_once(db, project_id, max_files=2, *, only_paths=None):
     counts = dict(indexed=0, unchanged=0, rejected=0, failed=0, deferred=0)
     project = db.get(Project, project_id)
     if not project or not owner_authorized(db, project):
@@ -154,7 +164,8 @@ def run_once(db, project_id, max_files=2):
     space = db.query(MemorySpace).filter_by(project_id=project.id).with_for_update().first()
     if not space or space.owner_id != project.owner_id:
         return counts
-    paths = candidate_files(db, project)
+    paths = (candidate_files(db, project) if only_paths is None else
+             [path for path in FILES if path in only_paths])
     for relative in paths:
         source = read_source(db, project, relative)
         if not source:

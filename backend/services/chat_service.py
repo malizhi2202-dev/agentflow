@@ -141,6 +141,12 @@ def _generate(agent, messages: list[dict], api_key: str, tools: list | None = No
             return provider.chat_with_options(messages, api_key, agent.model_name, options,
                                               **provider_options)
         from services.cli_provider import CLI_KINDS, CliProvider
+        from services.execution_control import current_scene_node
+        if (current_scene_node() and isinstance(provider, CliProvider)
+                and provider.kind in ("codex", "claude_code")):
+            # Scene decisions use the platform tool protocol. Local execution
+            # belongs to the separately authorized project task executor.
+            provider = CliProvider(kind=provider.kind, inference_only=True)
         model_name = agent.model_name or ("" if runtime in CLI_KINDS else "gpt-3.5-turbo")
         provider_options = {}
         if deadline_monotonic is not None:
@@ -250,6 +256,7 @@ def _project_context(db: Session, project_id: int | None, owner_id: str,
                      source_manifest: list[dict] | None = None,
                      actor: dict | None = None,
                      query: str = "", source_snapshot: dict | None = None,
+                     require_current_files: bool = False,
                      access_only: bool = False) -> str:
     if project_id is None:
         return ""
@@ -409,7 +416,7 @@ def _project_context(db: Session, project_id: int | None, owner_id: str,
                 if document.file_path.startswith(PREFIX):
                     from services.project_file_knowledge import file_snapshot_readable
                     valid = (file_snapshot_readable(db, document, project, owner_id)
-                        if source_snapshot is not None and '/file/' in document.file_path
+                        if source_snapshot is not None and not require_current_files and '/file/' in document.file_path
                         else source_is_current(db, document, project, owner_id))
                     if not valid:
                         continue
@@ -1455,6 +1462,13 @@ class ChatService:
             except Exception:
                 trace_context = None
             if trace_context:
+                from services.execution_control import current_scene_node
+                scene_node = current_scene_node()
+                if scene_node and scene_node["agent_message_id"] == agent_message_id:
+                    # A recovered node reuses the message and tool receipts,
+                    # but each new model attempt needs a distinct reservation.
+                    from dataclasses import replace
+                    trace_context = replace(trace_context, attempt=scene_node["attempt"])
                 trace_context, trace_agent_handle = start_scope(snapshot_session_factory,
                     context=trace_context, source_key=f'message-v2:{agent_message_id}:attempt:{trace_context.attempt}:agent',
                     name='agent_chat')
@@ -1549,13 +1563,36 @@ class ChatService:
                 seen_calls: set[str] = set()
                 attempted = 0
                 task_retry = False
-                explicit_task_request = bool(re.search(r'(创建|新建|建)(一个|个|条)?任务', content))
+                protocol_retry = False
+                # The scene envelope includes upstream reports and negative
+                # constraints. Neither is a direct user request to create work.
+                explicit_task_request = channel_type != "scene" and bool(
+                    re.search(r'(创建|新建|建)(一个|个|条)?任务', content))
                 tool_limit = min(12, chat_policy.get('tool_calls', 12))
+                review_retry = False
                 for _ in range(tool_limit + 1):
                     if usage.get('output_truncated'):
                         break
                     native = usage.get("_native_tools") is True
                     native_calls = usage.get("tool_calls", []) if native else []
+                    if (channel_type == 'scene' and not review_retry and not attempted and tool_limit
+                            and not native_calls and not (reply or '').lstrip().startswith('{')
+                            and any(t.get('name') == 'get_task' for t in catalog)):
+                        try:
+                            envelope = json.loads(content)
+                        except (TypeError, ValueError):
+                            envelope = None
+                        if isinstance(envelope, dict) and envelope.get('review_tasks') and envelope.get('read_protocol'):
+                            review_retry = True
+                            messages.extend([{'role':'assistant','content':reply or ''},
+                                {'role':'user','content':'本轮没有收到任何查询请求。请按 read_protocol '
+                                 '查询 review_tasks 对应的任务，再依据真实回执独立判断。不要执行写操作。'}])
+                            reply, usage = invoke(generate, guard=assert_execution_context_current,
+                                                  wait_guard=assert_execution_context_waiting)
+                            model_calls += 1
+                            for key in total_usage:
+                                total_usage[key] += usage.get(key, 0)
+                            continue
                     if native:
                         if not native_calls:
                             if _tool_call(reply):
@@ -1567,6 +1604,21 @@ class ChatService:
                     else:
                         call = _tool_call(reply)
                         if not call:
+                            if channel_type == "scene" and re.match(r'^\s*\{\s*"tool_call"\s*:', reply or ""):
+                                # Never infer missing arguments or replay a partial write.
+                                if protocol_retry:
+                                    raise ValueError("场景工具请求格式错误，未执行")
+                                protocol_retry = True
+                                messages.extend([
+                                    {"role": "assistant", "content": reply},
+                                    {"role": "user", "content": "刚才的工具请求不是完整 JSON，未执行。请重新输出一个完整的 tool_call JSON 对象，核对括号和参数，不要附加说明。"},
+                                ])
+                                reply, usage = invoke(generate, guard=assert_execution_context_current,
+                                                      wait_guard=assert_execution_context_waiting)
+                                model_calls += 1
+                                for key in total_usage:
+                                    total_usage[key] += usage.get(key, 0)
+                                continue
                             if explicit_task_request and not task_retry and attempted == 0 and any(
                                     row.get('name') == 'create_task' for row in catalog):
                                 task_retry = True

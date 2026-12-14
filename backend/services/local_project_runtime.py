@@ -163,6 +163,23 @@ def browser_executable():
                  if (path := shutil.which(name))), None)
 
 
+def android_target(project) -> bool:
+    return bool(project and re.search(r'(?i)(?<![a-z])android(?![a-z])|安卓',
+                                      f'{project.name} {project.requirement_raw or ""}'))
+
+
+ANDROID_UI_REVIEW = (
+    '移动端可用性验收（仅涉及界面交付时适用）：按用户目标组织导航，'
+    '不能把多个独立流程、编辑表单和全部历史堆在一张长滚动页。'
+    '列表中主操作应易辨认，次要操作按需展开，删除等破坏性操作须可确认或撤销。'
+    '在授权模拟器上核对实际应用前台包名和当前构建，图库、桌面及旧截图不能证明当前版本可用。'
+    '核查多条记录、键盘弹出和返回时能否找到并完成主要操作，检查遮挡、误触、输入丢失和操作反馈。'
+    '留下对应版本的页面截图、操作前后状态及结果。复核须说明核对了哪些证据。'
+    '流程混杂、关键操作不可达或误删风险未解决时不通过；缺少证据时明确列出缺口。'
+    '只读复核或仅测试的任务不得因此扩大修改权限。'
+)
+
+
 def project_info(db, user: dict, project_id: int) -> dict:
     from models.project import Project
     from models.project_resource import ProjectResource
@@ -183,12 +200,28 @@ def project_info(db, user: dict, project_id: int) -> dict:
     if project_id > 900:
         raise ValueError('本机项目端口分配已满')
     return {'project_id': project_id, 'directory': str(directory), 'python': _python(),
+            'android_target': android_target(project),
             'browser_executable': browser_executable(),
             'backend_port': 8200 + project_id, 'frontend_port': 4200 + project_id,
             'inference_url': f'http://127.0.0.1:8000/api/local-project-inference/{project_id}'}
 
 
 def execution_contract(info: dict) -> str:
+    if info.get('android_target'):
+        return ('\n\n自主交付执行契约：以项目原始需求和平台工作项为准。'
+                '按实际阶段应用规约。新开发和改源码遵守实施门禁；已有安装包的黑盒验证属于测试阶段，'
+                '不以开发阶段的 .specs、TASK.md、auto、设计文档或开发投票为前置。仅限原任务已授权的设备和测试数据。'
+                '不得伪造评审、测试或修改原有验收条件。'
+                'Android 客户端不要求网页托管。以真实安装包、构建记录、设备和测试证据为准。'
+                '只允许使用任务授权的模拟器，禁止操作个人设备。'
+                '实现或自测任务：先定位上次未通过或缺证据的第一项，在本轮实际执行新的验证。'
+                '已有产物和历史报告只代表起点，环境检查、重复构建、列出待测项均不能代替执行。'
+                '异步操作按最终可观察结果验收，操作受理或任务登记不能代替实际结果。'
+                '操作失败应查看实际设备状态，查明原因，在权限和门禁允许范围内修复再回归。'
+                '仍能继续时不要停下交接；确实受阻时记录本轮尝试、实际错误及解除条件。'
+                '仅复核任务保持只读，不代替实现者修改。'
+                '团队自行协调实现、测试、修复与复核，未通过不得报告完成。'
+                f'{ANDROID_UI_REVIEW}可用 Python：{info["python"]}。\n')
     return ('\n\n自主交付执行契约（用户明确要求各Agent自行协作完成）：\n'
         '平台工作项是本次正式任务依据。缺少TASK、DESIGN、UI-DESIGN、STATE等材料时，'
         '由负责人或当前角色先自行分析并在本项目生成必要材料，再实现；不得要求用户代补或伪造专家投票。'

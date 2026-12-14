@@ -7,6 +7,28 @@ from unittest.mock import patch
 
 
 class LocalProjectRuntimeTests(unittest.TestCase):
+    def test_ui_review_is_specific_to_android(self):
+        from services.local_project_runtime import android_target, execution_contract, ANDROID_UI_REVIEW
+        for name in ('中文Android应用','安卓客户端','Android App'):
+            self.assertTrue(android_target(SimpleNamespace(name=name, requirement_raw=None)))
+        self.assertFalse(android_target(SimpleNamespace(name='报表', requirement_raw='web')))
+        self.assertNotIn(ANDROID_UI_REVIEW, execution_contract(dict(
+            python='python',project_id=1,backend_port=8201,frontend_port=4201)))
+        self.assertIn(ANDROID_UI_REVIEW, execution_contract(dict(python='python', android_target=True)))
+        for check in ('长滚动页','误触','键盘弹出','实际应用前台包名','确认或撤销','不得因此扩大修改权限'):
+            self.assertIn(check, ANDROID_UI_REVIEW)
+
+    def test_android_contract_does_not_require_web_hosting(self):
+        from services.local_project_runtime import execution_contract
+        text = execution_contract({'python': 'python', 'android_target': True})
+        self.assertIn('模拟器', text)
+        self.assertIn('在本轮实际执行新的验证', text)
+        self.assertIn('已有安装包的黑盒验证属于测试阶段', text)
+        self.assertIn('任务登记不能代替实际结果', text)
+        self.assertIn('仅复核任务保持只读', text)
+        self.assertNotIn('FastAPI', text)
+        self.assertNotIn('action=start', text)
+
     def test_delivery_contract_owns_initial_account_preparation(self):
         from services.local_project_runtime import execution_contract
         text=execution_contract({'python':'python','project_id':9,'backend_port':8209,'frontend_port':4209})

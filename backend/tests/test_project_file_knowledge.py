@@ -9,6 +9,16 @@ from models.workspace import WorkspaceMember
 from models.memory_space import MemorySpace, MemorySpaceDocument
 
 class ProjectFileKnowledgeTests(unittest.TestCase):
+    def test_review_indexes_only_named_owner_documents(self):
+        from services.project_file_knowledge import index_task_documents
+        project = Project(id=10, name='test', owner_id='alice')
+        with patch('services.project_file_knowledge.run_once') as index:
+            index_task_documents(None, project, 'bob', 'UI-DESIGN.md')
+            index_task_documents(None, project, 'alice', '../README.md private.md package.json')
+            index.assert_not_called()
+            index_task_documents(None, project, 'alice', '评审 UI-DESIGN.md（只读）')
+            index.assert_called_once_with(None, 10, max_files=3, only_paths={'UI-DESIGN.md'})
+
     def test_agent_requirements_and_test_reports_are_automatically_discovered(self):
         from services.project_file_knowledge import run_once, read_source
         with tempfile.TemporaryDirectory() as directory, Session(reset_mysql_test_engine()) as db:

@@ -1,4 +1,5 @@
 import ReadableContent from '../components/ui/ReadableContent';
+import DeliveryPanel from './DeliveryPanel';
 import ExpandableText from '../components/ui/ExpandableText';
 import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, FileText, Bot, Clock, MessageSquare, ExternalLink, ChevronDown, ChevronRight, Network, Plus, ClipboardList, Search, CalendarDays, Flag, RefreshCw, Pencil, GitBranch } from 'lucide-react';
@@ -39,7 +40,7 @@ type ProjectPlanningDraft = {
   due_date: string;
 };
 const SCENE_RUN_LABELS: Record<string, string> = {
-  queued: '等待运行时上线', running: '运行中', succeeded: '已完成',
+  queued: '已排队', running: '运行中', succeeded: '执行结束',
   failed: '失败', cancelled: '已取消',
 };
 
@@ -257,16 +258,43 @@ export default function ProjectDetail({ projectId, onBack, onSelectTask, onNavig
     setProjectSceneId(orchId == null ? null : Number(orchId));
   }, [projectId, orchId]);
 
-  const refreshSceneRuns = async (sceneId: number) => {
-    const response = await fetch(`/api/orchestration/${sceneId}/runs?limit=10&offset=0`);
+  const refreshSceneRuns = async (sceneId: number, signal?: AbortSignal) => {
+    const response = await fetch(`/api/orchestration/${sceneId}/runs?limit=10&offset=0`, {signal});
     const data = await response.json();
     if (!response.ok) throw new Error(data.detail || '场景运行历史读取失败');
-    setSceneRuns(Array.isArray(data.runs) ? data.runs : []);
+    if (signal?.aborted) return;
+    const rows = (Array.isArray(data.runs) ? data.runs : []).filter((row:any) => row.project_id == null || row.project_id === projectId);
+    setSceneRuns(rows);
+    setSceneRun((current:any) => rows.find((row:any)=>row.id === (current?.run_id ?? current?.id))
+      ?? rows.find((row:any)=>row.project_id === projectId) ?? current);
   };
+
+  useEffect(() => {
+    setSceneRun(null);
+    setSceneRuns([]);
+  }, [projectId,projectSceneId]);
+
+  useEffect(() => {
+    if (tab !== 'orchestration' || projectSceneId == null || sceneBusy ||
+        !['running','queued'].includes(sceneRun?.status)) return;
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout>;
+    const poll = async () => {
+      try {
+        if (!document.hidden) await refreshSceneRuns(projectSceneId, controller.signal);
+      } catch {
+        if (!controller.signal.aborted) setSceneError('运行记录同步失败，稍后自动重试');
+      }
+      if (!controller.signal.aborted) timer = setTimeout(poll, 5000);
+    };
+    timer = setTimeout(poll, 5000);
+    return () => { controller.abort(); clearTimeout(timer); };
+  }, [projectId,projectSceneId,tab,sceneRun?.status,sceneBusy]);
 
   useEffect(() => {
     if (tab !== 'orchestration') return;
     let cancelled = false;
+    const controller = new AbortController();
     setSceneError('');
     fetch('/api/orchestration').then(async (response) => {
       const data = await response.json();
@@ -278,11 +306,11 @@ export default function ProjectDetail({ projectId, onBack, onSelectTask, onNavig
       if (!cancelled) setSceneCanUseProject(response.ok);
     }).catch(() => { if (!cancelled) setSceneCanUseProject(false); });
     if (projectSceneId != null) {
-      refreshSceneRuns(projectSceneId).catch((error: any) => {
+      refreshSceneRuns(projectSceneId,controller.signal).catch((error: any) => {
         if (!cancelled) setSceneError(error.message || '场景运行历史读取失败');
       });
     } else setSceneRuns([]);
-    return () => { cancelled = true; };
+    return () => { cancelled = true; controller.abort(); };
   }, [tab, projectId, projectSceneId]);
 
   const saveProjectScene = async () => {
@@ -979,6 +1007,7 @@ export default function ProjectDetail({ projectId, onBack, onSelectTask, onNavig
 
       {tab === 'orchestration' && (
         <div id="project-panel-orchestration" role="tabpanel" aria-labelledby="project-tab-orchestration" style={{ display: 'flex', flexDirection: 'column', gap: 16, maxWidth: 900 }}>
+          {project.owner_id === currentUser?.id && <DeliveryPanel key={projectId} projectId={projectId} />}
           <section style={{ ...panel, display: 'grid', gap: 12 }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
               <div>
@@ -1033,7 +1062,7 @@ export default function ProjectDetail({ projectId, onBack, onSelectTask, onNavig
                   {sceneRun.output != null
                     ? <ReadableContent content={typeof sceneRun.output === 'string' ? sceneRun.output : JSON.stringify(sceneRun.output, null, 2)} />
                     : sceneRun.error || (sceneRun.status === 'queued'
-                      ? '运行已加入队列，关联的运行时上线后会继续处理。'
+                      ? '场景已排队，正在等待调度。'
                       : sceneRun.status === 'running' ? '场景正在执行，完成后会显示结果。' : '本次运行没有返回文本结果。')}
                 </div>
               </div>}

@@ -184,7 +184,7 @@ def observe_call(session_factory, *, context, source_key, kind, name, call, mini
         while True:
             try:
                 with session_factory() as db:
-                    workload='memory' if name in ('memory_extraction','public_skill_extraction') else 'model'
+                    workload='memory' if name in ('memory_extraction','public_skill_extraction','delivery_reflection') else 'model'
                     reservation = token_budgets.reserve(db, context, budget_key,initial=32000 if workload=='memory' else 64000,
                         kind=workload,minimum=minimum_budget_tokens)
                     policy = token_budgets.execution_policy(reservation,db)

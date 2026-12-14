@@ -51,6 +51,17 @@ class ExecutorEventTests(AuthHarness, unittest.TestCase):
         self.db.expire_all()
         self.assertEqual(self.db.get(WorkItem,self.item.id).status,'done')
 
+    def test_budget_checkpoint_respects_manual_block(self):
+        self.item.status='blocked'
+        self.db.commit()
+        response=self.alice.post('/api/executor/runs/'+self.run.run_id+'/complete',
+            headers=self.run_headers(),json={'status':'failed','budget_checkpoint':True,
+                'summary':'checkpoint', 'usage':{'input_tokens':1000,'output_tokens':1}})
+        self.assertEqual(response.status_code,200,response.text)
+        self.assertIsNone(response.json()['continuation_run_id'])
+        self.db.refresh(self.item)
+        self.assertEqual(self.item.status,'blocked')
+
     def test_budget_continuation_preserves_explicit_leader_review_role(self):
         from models.teams import Team,TeamMember,TeamAgentMember
         from models.collab import WorkItemRun
@@ -139,6 +150,34 @@ class ExecutorEventTests(AuthHarness, unittest.TestCase):
         self.assertEqual(self.db.query(WorkItemRun).filter_by(work_item_id=self.item.id,status='queued').count(),1)
         again=self.alice.post(f'/api/executor/runs/{self.run.run_id}/complete',headers=self.run_headers(),json=result)
         self.assertEqual(again.status_code,200,again.text)
+
+    def test_supervised_lead_receives_one_discovery_hint_through_tools_endpoint(self):
+        from models.project import Project
+        from models.delivery import DeliveryPolicy
+        project = Project(owner_id='alice',workspace_id=self.item.workspace_id,name='test',
+                          requirement_raw='',lead_kind='agent',lead_id=str(self.agent.id))
+        self.db.add(project)
+        self.db.flush()
+        self.db.add(DeliveryPolicy(project_id=project.id, workspace_id=self.item.workspace_id,
+                                   owner='alice',enabled=True))
+        self.item.project_id = self.run.project_id_snapshot = project.id
+        self.db.commit()
+        catalog = [{'name':'list_projects'},{'name':'create_task'}]
+        with patch('services.executor_queue._remote_prompt_sources_current',return_value=True), \
+                patch('services.local_project_runtime.project_info',return_value={}), \
+                patch('services.local_project_runtime.task_tool_budget',return_value=(8,True)), \
+                patch('services.agent_chat_tools.capabilities',return_value=catalog), \
+                patch('services.agent_chat_tools.execute',return_value={'projects':[]}) as invoked:
+            for n in range(1,5):
+                response = self.alice.post(f'/api/executor/runs/{self.run.run_id}/tools',
+                    headers=self.run_headers(),json={'name':'list_projects','arguments':{}})
+                self.assertEqual(response.status_code,200,response.text)
+                data = response.json()['result']
+                self.assertEqual(data.get('projects'),[],data)
+                self.assertEqual('delivery_checkpoint' in data,n == 3,data)
+                if n == 3:
+                    self.assertEqual(data['delivery_checkpoint']['remaining_tool_calls'],5)
+            self.assertEqual([c.args[0] for c in invoked.call_args_list],['list_projects']*4)
 
     def test_last_allowed_tool_marks_checkpoint_without_requiring_rejected_call(self):
         with patch('services.executor_queue._remote_prompt_sources_current',return_value=True), \
@@ -638,6 +677,25 @@ class ExecutorEventTests(AuthHarness, unittest.TestCase):
                          (self.agent.id, self.item.id, self.runtime.id))
         self.assertEqual(metric.usage_source, 'executor_run')
 
+    def test_direct_dispatch_handoff_excludes_archived_tasks(self):
+        from services.observability import run_context, bind_context, record_call
+        from services.collab_service import create_item, record_run
+        from services.delivery_health import dispatch_handoff
+        from time_utils import utcnow
+        context = run_context(self.db, self.run, self.item)
+        tool = record_call(self.db, context=context, source_key='test:dispatch', kind='tool',
+                           name='create_task', status='success', duration_ms=1)
+        task = create_item(self.db, creator='alice', title='private text', status='todo',
+                           assignee_kind='agent', assignee_id=str(self.agent.id), triage_state='triaged')
+        with bind_context(context.child(tool['span_id'])):
+            record_run(self.db, task, 'handoff-child', agent_id=self.agent.id, originator_id='alice')
+        message = dispatch_handoff(self.db, self.item, self.run)
+        self.assertIn(f'ID {task.id}。', message)
+        self.assertNotIn(task.title, message)
+        task.archived_at = utcnow()
+        self.db.flush()
+        self.assertEqual(dispatch_handoff(self.db, self.item, self.run), '')
+
     def test_child_run_keeps_durable_dispatch_link_to_triggering_tool(self):
         import json
         from services.observability import TraceContext, bind_context, record_call
@@ -768,6 +826,30 @@ class ExecutorEventTests(AuthHarness, unittest.TestCase):
             self.assertTrue(_remote_prompt_sources_current(self.db, run.run_id, self.executor_data['executor']['id']))
             file.unlink()
             self.assertFalse(_remote_prompt_sources_current(self.db, run.run_id, self.executor_data['executor']['id']))
+
+    def test_supervision_fits_daemon_prompt_limit(self):
+        from services.executor_queue import _run_prompt, MAX_PROMPT_CHARS
+        guide='交付监督'*400
+        with patch('services.delivery.guidance',return_value=guide):
+            prompt=_run_prompt(self.db,self.item,self.run,'资料'*20000,self.agent,
+                               dict(id='alice',workspace_id=self.item.workspace_id),tool_catalog=[])
+        self.assertEqual(len(prompt),MAX_PROMPT_CHARS)
+        self.assertTrue(prompt.endswith(guide))
+
+    def test_impossible_prompt_fails_before_lease(self):
+        from services.collab_service import create_item, record_run
+        from models.collab import WorkItemRunLease
+        task=create_item(self.db,creator='alice',title='oversized',assignee_kind='agent',
+                         assignee_id=str(self.agent.id),status='todo',triage_state='triaged')
+        run=record_run(self.db,task,'oversized',agent_id=self.agent.id,originator_id='alice')
+        with patch('services.delivery.guidance',return_value='必'*20001):
+            response=self.alice.post('/api/executor/claim',headers=self.executor_headers())
+        self.assertEqual(response.status_code,200,response.text)
+        self.assertIsNone(response.json()['claim'])
+        self.db.refresh(run)
+        self.assertEqual(run.status,'failed')
+        self.assertIn('超过执行器上限',run.summary)
+        self.assertIsNone(self.db.query(WorkItemRunLease).filter_by(work_item_id=task.id).first())
 
     def test_claim_persists_private_prompt_and_fingerprints_without_exposing_them(self):
         import hashlib
@@ -1003,7 +1085,10 @@ class ExecutorEventTests(AuthHarness, unittest.TestCase):
         self.db.refresh(run)
         sources = json.loads(run.prompt_sources_json)
         self.assertIn('remote skill',claim['prompt'])
-        self.assertNotIn('Use this skill.',claim['prompt'])
+        # Catalog readers fetch on demand. Text-only callers receive small
+        # authorized mounts inline. Revocation must fence both paths.
+        can_fetch = any(t['name']=='read_skill_file' for t in claim['tool_catalog'])
+        self.assertEqual('Use this skill.' in claim['prompt'], not can_fetch)
         self.assertTrue(any(row["source_type"] == "mounted_skills"
                             and skill.id in row["source_ids"] for row in sources))
 

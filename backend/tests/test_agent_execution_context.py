@@ -856,6 +856,36 @@ class TestAgentExecutionContext(AuthHarness, unittest.TestCase):
                              "报销文档块内容", "报销任务补充说明"):
             self.assertNotIn(private_text, serialized_manifest)
 
+    def test_scene_project_snapshot_ignores_new_hits_but_checks_used_content(self):
+        from services.chat_service import _project_context
+        from services.memory_run_snapshots import _memory_source_change_reason
+        project = Project(owner_id="alice", name="学习")
+        self.db.add(project)
+        self.db.flush()
+        space = MemorySpace(project_id=project.id, owner_id="alice", name="学习空间")
+        self.db.add(space)
+        self.db.commit()
+        sources = []
+        def check():
+            return _memory_source_change_reason(
+                self.db, agent_id=self.agent.id, agent_owner_id="alice", caller_id="alice",
+                sources=sources, query="", actor={"id": "alice", "role": "member"}, pinned=False)
+        _project_context(self.db, project.id, "alice", source_manifest=sources)
+        entry = MemorySpaceEntry(memory_space_id=space.id, owner_id="alice",
+                                 title="笔记", content="新增")
+        self.db.add(entry)
+        self.db.commit()
+        self.assertEqual(check(), "")
+        sources.clear()
+        _project_context(self.db, project.id, "alice", source_manifest=sources)
+        self.assertEqual(sources[0]["entry_ids"], [entry.id])
+        entry.content = "修改"
+        self.db.commit()
+        self.assertTrue(check())
+        self.db.delete(entry)
+        self.db.commit()
+        self.assertTrue(check())
+
     def test_cancelled_before_provider_entry_does_not_record_a_memory_use(self):
         from services.execution_control import ExecutionCancelled
         actor = {"id": "alice", "role": "member", "active": True, "custom_permissions": []}
