@@ -1,3 +1,4 @@
+import { useTranslation } from '../../language';
 import { Cloud, Mail, Plus, Settings2, Users, X } from 'lucide-react';
 import type React from 'react';
 
@@ -34,17 +35,18 @@ export default function MobileMoreSheet({
   onOpenSettings,
   onCreateWorkspace,
 }: Props) {
+  const t = useTranslation();
   if (!open) return null;
 
   return (
-    <div className="af-drawer-overlay" role="dialog" aria-modal="true" aria-label="全部功能与工作区" onClick={onClose}>
+    <div className="af-drawer-overlay" role="dialog" aria-modal="true" aria-label={t('全部功能与工作区', 'Features and workspace')} onClick={onClose}>
       <div className="af-drawer" onClick={(e) => e.stopPropagation()}>
         <div className="af-modal-head" style={{ padding: '12px 16px', marginBottom: 0 }}>
           <div>
-            <h3 style={{ margin: 0, fontSize: 15 }}>全部功能</h3>
+            <h3 style={{ margin: 0, fontSize: 15 }}>{t('全部功能', 'All features')}</h3>
             {workspaceSwitcher}
           </div>
-          <button type="button" className="btn btn-ghost btn-sm" aria-label="关闭全部菜单" onClick={onClose}>
+          <button type="button" className="btn btn-ghost btn-sm" aria-label={t('关闭全部菜单', 'Close menu')} onClick={onClose}>
             <X size={16} />
           </button>
         </div>
@@ -52,22 +54,22 @@ export default function MobileMoreSheet({
         <div className="af-drawer-body">
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 14 }}>
             <button type="button" className="btn btn-sm" onClick={() => { onClose(); onOpenSync(); }}>
-              <Cloud size={13} /> 同步服务端
+              <Cloud size={13} /> {t('同步服务端', 'Sync server')}
             </button>
             {onCreateWorkspace && (
               <button type="button" className="btn btn-sm" onClick={() => { onClose(); onCreateWorkspace(); }}>
-                <Plus size={13} /> 新建工作区
+                <Plus size={13} /> {t('新建工作区', 'New workspace')}
               </button>
             )}
             <button type="button" className="btn btn-sm" onClick={() => { onClose(); onOpenInvitations(); }}>
-              <Mail size={13} /> 邀请
+              <Mail size={13} /> {t('邀请', 'Invites')}
             </button>
             <button type="button" className="btn btn-sm" onClick={() => { onClose(); onOpenMembers(); }}>
-              <Users size={13} /> 成员
+              <Users size={13} /> {t('成员', 'Members')}
             </button>
             {onOpenSettings && (
               <button type="button" className="btn btn-sm" onClick={() => { onClose(); onOpenSettings(); }}>
-                <Settings2 size={13} /> 设置
+                <Settings2 size={13} /> {t('设置', 'Settings')}
               </button>
             )}
           </div>

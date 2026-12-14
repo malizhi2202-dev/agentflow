@@ -1,3 +1,4 @@
+import { useTranslation } from '../language';
 import { useEffect, useState, useCallback, useRef } from 'react';
 import {
   Activity, RefreshCw, Clock,
@@ -187,6 +188,7 @@ function AgentListTab({
   selectedAgent: number | null;
   onSelectAgent: (id: number) => void;
 }) {
+  const uiText = useTranslation();
   const sorted = probes.slice().sort(function(a, b) {
     const pa = STATUS_PRIORITY[a.status] ?? 99;
     const pb = STATUS_PRIORITY[b.status] ?? 99;
@@ -209,12 +211,12 @@ function AgentListTab({
       <table className="clean-table">
         <thead>
           <tr>
-            <th>Agent 名称</th>
-            <th>运行状态</th>
-            <th>健康检查</th>
-            <th>模型</th>
-            <th>今日含预留</th>
-            <th>最近探测</th>
+            <th>{uiText('Agent 名称', 'Agent name')}</th>
+            <th>{uiText('运行状态', 'Run status')}</th>
+            <th>{uiText('健康检查', 'Health check')}</th>
+            <th>{uiText('模型', 'Model')}</th>
+            <th>{uiText('今日含预留', 'Today incl. reservations')}</th>
+            <th>{uiText('最近探测', 'Last probe')}</th>
           </tr>
         </thead>
         <tbody>
@@ -236,6 +238,7 @@ function AgentListTab({
 }
 
 function QueueTab({ queue }: { queue: QueueItem[] }) {
+  const uiText = useTranslation();
   if (queue.length === 0) {
     return (
       <div style={{ textAlign: 'center', padding: 60, color: 'var(--text-muted)' }}>
@@ -266,13 +269,13 @@ function QueueTab({ queue }: { queue: QueueItem[] }) {
       <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
         <thead>
           <tr style={{ borderBottom: '1px solid var(--border-strong)', background: 'var(--bg-input)' }}>
-            <th style={th}>任务</th>
-            <th style={th}>能力标签</th>
-            <th style={th}>域</th>
-            <th style={th}>状态</th>
-            <th style={th}>优先级</th>
-            <th style={th}>租约持有者</th>
-            <th style={th}>入队时间</th>
+            <th style={th}>{uiText('任务', 'Task')}</th>
+            <th style={th}>{uiText('能力标签', 'Capabilities')}</th>
+            <th style={th}>{uiText('域', 'Domain')}</th>
+            <th style={th}>{uiText('状态', 'Status')}</th>
+            <th style={th}>{uiText('优先级', 'Priority')}</th>
+            <th style={th}>{uiText('租约持有者', 'Lease holder')}</th>
+            <th style={th}>{uiText('入队时间', 'Queued at')}</th>
           </tr>
         </thead>
         <tbody>
@@ -281,7 +284,7 @@ function QueueTab({ queue }: { queue: QueueItem[] }) {
               <tr key={`queue-${item.id}`} style={{ borderBottom: '1px solid var(--border)' }}>
                 <td style={{ ...td, fontFamily: 'var(--font-mono)', fontSize: 10 }}>{item.task_id}</td>
                 <td style={td}>{item.label || '-'}</td>
-                <td style={td}>{item.domain_id != null ? '#' + item.domain_id : '未分类'}</td>
+                <td style={td}>{item.domain_id != null ? '#' + item.domain_id : uiText('未分类', 'Uncategorized')}</td>
                 <td style={td}><span style={statusStyle(item.status)}>{statusLabel(item.status)}</span></td>
                 <td style={{ ...td, fontFamily: 'var(--font-mono)' }}>
                   <span style={{
@@ -309,6 +312,7 @@ function QueueTab({ queue }: { queue: QueueItem[] }) {
 }
 
 function ReconcileTab({ entries }: { entries: ReconcileEntry[] }) {
+  const uiText = useTranslation();
   if (entries.length === 0) {
     return (
       <div style={{ textAlign: 'center', padding: 60, color: 'var(--text-muted)' }}>
@@ -325,11 +329,11 @@ function ReconcileTab({ entries }: { entries: ReconcileEntry[] }) {
         <thead>
           <tr style={{ borderBottom: '1px solid var(--border-strong)', background: 'var(--bg-input)' }}>
             <th style={th}>ID</th>
-            <th style={th}>目标</th>
-            <th style={th}>结果</th>
-            <th style={th}>消息</th>
-            <th style={th}>操作者</th>
-            <th style={th}>时间</th>
+            <th style={th}>{uiText('目标', 'Target')}</th>
+            <th style={th}>{uiText('结果', 'Result')}</th>
+            <th style={th}>{uiText('消息', 'Message')}</th>
+            <th style={th}>{uiText('操作者', 'Actor')}</th>
+            <th style={th}>{uiText('时间', 'Time')}</th>
           </tr>
         </thead>
         <tbody>
@@ -392,6 +396,7 @@ function CapabilityGroupRow({
   routeLoading: boolean;
   scaleLoading: boolean;
 }) {
+  const uiText = useTranslation();
   const healthyCount = agents.filter(function(a) { return isAgentHealthy(a.status); }).length;
   const totalCount = agents.length;
 
@@ -491,10 +496,10 @@ function CapabilityGroupRow({
               <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 11 }}>
                 <thead>
                   <tr style={{ background: 'var(--bg-input)' }}>
-                    <th style={{ ...th, paddingLeft: 10 }}>Agent 名称</th>
-                    <th style={th}>状态</th>
-                    <th style={th}>模型</th>
-                    <th style={th}>运行时</th>
+                    <th style={{ ...th, paddingLeft: 10 }}>{uiText('Agent 名称', 'Agent name')}</th>
+                    <th style={th}>{uiText('状态', 'Status')}</th>
+                    <th style={th}>{uiText('模型', 'Model')}</th>
+                    <th style={th}>{uiText('运行时', 'Runtime')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -580,6 +585,7 @@ function DomainAccordionRow({
   routeLoading: boolean;
   scaleLoading: boolean;
 }) {
+  const uiText = useTranslation();
   // 按 capability 分组 agents
   const capabilityGroups = (function() {
     const groups: Record<string, Agent[]> = {};
@@ -639,7 +645,7 @@ function DomainAccordionRow({
           background: 'var(--bg-input)', padding: '2px 8px', borderRadius: 10,
           fontWeight: 500,
         }}>
-          {agentCount} 个 Agent
+          {agentCount} {uiText('个 Agent', 'agents')}
         </span>
         {!isDefault && onDelete && (
           <button
@@ -652,7 +658,7 @@ function DomainAccordionRow({
             }}
           >
             <Trash2 size={12} />
-            删除
+            {uiText('删除', 'Delete')}
           </button>
         )}
       </div>
@@ -663,7 +669,7 @@ function DomainAccordionRow({
           {domainId !== null && <DomainPolicyCard domainId={domainId} />}
           {agentsLoading ? (
             <div style={{ textAlign: 'center', padding: 16, color: 'var(--text-muted)', fontSize: 12 }}>
-              加载中...
+              {uiText('加载中...', 'Loading…')}
             </div>
           ) : Object.keys(capabilityGroups).length === 0 ? (
             <div style={{ textAlign: 'center', padding: 16, color: 'var(--text-muted)', fontSize: 12 }}>
@@ -698,6 +704,7 @@ function DomainAccordionRow({
 }
 
 function DomainTreeTab() {
+  const uiText = useTranslation();
   const { domains, fetchDomains, createDomain, deleteDomain, autoRoute, queueCounts, routeToAgent, scaleAgents, fetchQueueCounts } = useDomains();
   const { fetchAgentsByDomain } = useAgents();
 
@@ -922,7 +929,7 @@ function DomainTreeTab() {
             }}
           >
             <h4 style={{ fontSize: 15, fontWeight: 600, margin: '0 0 16px' }}>
-              新建隔离域
+              {uiText('新建隔离域', 'New isolation domain')}
             </h4>
             <input
               autoFocus
@@ -946,7 +953,7 @@ function DomainTreeTab() {
                   cursor: 'pointer', color: 'var(--text-secondary)', fontSize: 12,
                 }}
               >
-                取消
+                {uiText('取消', 'Cancel')}
               </button>
               <button
                 onClick={handleCreate}
@@ -955,7 +962,7 @@ function DomainTreeTab() {
                   border: 'none', borderRadius: 4, cursor: 'pointer', fontSize: 12,
                 }}
               >
-                创建
+                {uiText('创建', 'Create')}
               </button>
             </div>
           </div>
@@ -981,7 +988,7 @@ function DomainTreeTab() {
             }}
           >
             <h4 style={{ fontSize: 15, fontWeight: 600, margin: '0 0 8px', color: 'var(--red)' }}>
-              ⚠ 确认删除
+              {uiText('⚠ 确认删除', '⚠ Confirm deletion')}
             </h4>
             <p style={{ fontSize: 13, color: 'var(--text-secondary)', margin: '0 0 16px', lineHeight: 1.6 }}>
               删除该域后，域内所有 Agent 将自动回归默认域（domain_id 置为 NULL）。
@@ -996,7 +1003,7 @@ function DomainTreeTab() {
                   cursor: 'pointer', color: 'var(--text-secondary)', fontSize: 12,
                 }}
               >
-                取消
+                {uiText('取消', 'Cancel')}
               </button>
               <button
                 onClick={function() { handleDelete(deleteConfirm); }}
@@ -1005,7 +1012,7 @@ function DomainTreeTab() {
                   border: 'none', borderRadius: 4, cursor: 'pointer', fontSize: 12,
                 }}
               >
-                确认删除
+                {uiText('确认删除', 'Confirm deletion')}
               </button>
             </div>
           </div>
@@ -1027,6 +1034,7 @@ function DetailPanel({
   onAction: (action: 'reschedule' | 'restart' | 'pause') => void;
   actionLoading: string | null; // action name or null
 }) {
+  const uiText = useTranslation();
   const tokenHardPct = agent.token_hard_limit > 0
     ? Math.min(100, Math.round(agent.tokens_used / agent.token_hard_limit * 100))
     : 0;
@@ -1061,7 +1069,7 @@ function DetailPanel({
       <div style={{ height: 1, background: 'var(--border)' }} />
 
       <div className="card" style={{ padding: 12 }}>
-        <div style={{ fontSize: 12, fontWeight: 600 }}>最近探测</div>
+        <div style={{ fontSize: 12, fontWeight: 600 }}>{uiText('最近探测', 'Last probe')}</div>
         <div style={{ color: getHealthColor(agent.health) }}>{getHealthLabel(agent.health)}</div>
         <div>{agent.last_heartbeat ? new Date(agent.last_heartbeat).toLocaleString('zh-CN') : '无记录'}</div>
         <div className="muted">探针结果独立于执行状态；未配置探针不能判断存活。</div>
@@ -1075,15 +1083,15 @@ function DetailPanel({
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11 }}>
-            <span style={{ color: 'var(--text-secondary)' }}>模型</span>
+            <span style={{ color: 'var(--text-secondary)' }}>{uiText('模型', 'Model')}</span>
             <span style={{ fontFamily: 'var(--font-mono)', color: 'var(--blue)' }}>{agent.model_name}</span>
           </div>
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11 }}>
-            <span style={{ color: 'var(--text-secondary)' }}>运行时</span>
+            <span style={{ color: 'var(--text-secondary)' }}>{uiText('运行时', 'Runtime')}</span>
             <span style={{ fontFamily: 'var(--font-mono)' }}>{agent.runtime}</span>
           </div>
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11 }}>
-            <span style={{ color: 'var(--text-secondary)' }}>运行状态</span>
+            <span style={{ color: 'var(--text-secondary)' }}>{uiText('运行状态', 'Run status')}</span>
             <span style={{ color: getStatusConfig(agent.status).color }}>{getStatusConfig(agent.status).label}</span>
           </div>
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11 }}>
@@ -1130,7 +1138,7 @@ function DetailPanel({
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           <div>
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10, marginBottom: 4 }}>
-              <span style={{ color: 'var(--text-secondary)' }}>今日含预留</span>
+              <span style={{ color: 'var(--text-secondary)' }}>{uiText('今日含预留', 'Today incl. reservations')}</span>
               <span style={{ fontFamily: 'var(--font-mono)', color: 'var(--text)' }}>
                 {(agent.tokens_used ?? 0).toLocaleString()} / {(agent.token_hard_limit ?? 0).toLocaleString()}
               </span>
@@ -1168,7 +1176,7 @@ function DetailPanel({
       {/* 操作按钮 */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-          操作
+          {uiText('操作', 'Actions')}
         </div>
 
         <button
@@ -1232,6 +1240,7 @@ function DetailPanel({
 }
 
 function ClusterStrip({ cluster }: { cluster: ClusterStatus | null }) {
+  const uiText = useTranslation();
   if (!cluster) return null;
   const leaseNames: Record<string, string> = {
     'cron-scheduler': '定时任务',
@@ -1258,7 +1267,7 @@ function ClusterStrip({ cluster }: { cluster: ClusterStatus | null }) {
         </div>
         <div className="panel" style={{ padding: 10 }}><strong>运行配置</strong>
           <div style={{ marginTop: 6 }}>选主租约 · {cluster.lease_ttl_seconds ?? 30} 秒</div>
-          <div style={{ marginTop: 6, color: 'var(--text-muted)' }}>进程内任务 · {(cluster.process_local || []).length ? cluster.process_local.join('、') : '无'}</div>
+          <div style={{ marginTop: 6, color: 'var(--text-muted)' }}>进程内任务 · {(cluster.process_local || []).length ? cluster.process_local.join('、') : uiText('无', 'None')}</div>
         </div>
       </div>
     </details>
@@ -1267,6 +1276,7 @@ function ClusterStrip({ cluster }: { cluster: ClusterStatus | null }) {
 
 // ── 主页面 ──
 export default function AgentControlPlane() {
+  const uiText = useTranslation();
   const isAdmin = useAuth((state) => state.isAdmin);
   const {
     probes, queue, reconcile, cluster, selectedAgent, loading,
@@ -1359,7 +1369,7 @@ export default function AgentControlPlane() {
           title={isAdmin ? '刷新控制面数据' : '刷新你拥有的 Agent 状态'}
         >
           <RefreshCw size={13} style={loading ? { animation: 'spin 1s linear infinite' } : undefined} />
-          刷新
+          {uiText('刷新', 'Refresh')}
         </button>
       </div>
 

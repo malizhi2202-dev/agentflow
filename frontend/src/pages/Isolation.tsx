@@ -1,3 +1,4 @@
+import { useTranslation } from '../language';
 /**
  * 执行隔离策略（原型 6.26 · `/admin/isolation`）
  *
@@ -26,6 +27,7 @@ const TIER_LABEL: Record<string, string> = {
 };
 
 export default function Isolation() {
+  const uiText = useTranslation();
   const [c, setC] = useState<Contract | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [probe, setProbe] = useState<{ tier: string; ok: boolean; detail: string } | null>(null);
@@ -69,7 +71,7 @@ export default function Isolation() {
           <span className="section-title">当前默认档</span>
           <span className="chip info mono">{c?.defaults?.tier ? (TIER_LABEL[c.defaults.tier] || c.defaults.tier) : '—'}</span>
           {c?.defaults && <span className="chip mono">TTL {c.defaults.ttl_seconds ?? 0}s</span>}
-          {c?.defaults && <span className="chip mono">egress {c.defaults.egress_allowlist?.length ?? 0} 条</span>}
+          {c?.defaults && <span className="chip mono">egress {c.defaults.egress_allowlist?.length ?? 0} {uiText('条', 'records')}</span>}
           <span className="grow" />
           <button className="btn btn-ghost btn-sm" onClick={load} disabled={loading}>
             <RefreshCw size={13} /> 重探契约
@@ -90,7 +92,7 @@ export default function Isolation() {
         <span className="section-title">档位清单</span>
         <table className="tbl compact" aria-label="隔离档位">
           <thead>
-            <tr><th>档位</th><th>可用</th><th>网络围栏</th><th>校验</th></tr>
+            <tr><th>{uiText('档位', 'Tier')}</th><th>{uiText('可用', 'Available')}</th><th>{uiText('网络围栏', 'Network restrictions')}</th><th>{uiText('校验', 'Validation')}</th></tr>
           </thead>
           <tbody>
             {(c?.tiers || []).map((t) => {
@@ -100,7 +102,7 @@ export default function Isolation() {
                 <tr key={t}>
                   <td>{TIER_LABEL[t] || t}<div className="chip mono" style={{ marginTop: 2 }}>{t}</div></td>
                   <td>{available
-                    ? <span className="chip ok"><ShieldCheck size={11} /> 可用</span>
+                    ? <span className="chip ok"><ShieldCheck size={11} /> {uiText('可用', 'Available')}</span>
                     : <span className="chip bad"><ShieldOff size={11} /> 未实现（选即失败）</span>}</td>
                   <td>{egress ? <span className="chip ok">enforced</span> : <span className="chip warn">none</span>}</td>
                   <td>

@@ -1,3 +1,4 @@
+import { useTranslation } from '../../language';
 import { useEffect, useState } from 'react';
 import { Check, Mail, X } from 'lucide-react';
 
@@ -14,6 +15,7 @@ interface Invitation {
 export default function WorkspaceInvitationsDialog({
   onClose, onAccepted,
 }: { onClose: () => void; onAccepted: (workspaceId: number) => void }) {
+  const uiText = useTranslation();
   const [invitations, setInvitations] = useState<Invitation[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
@@ -60,7 +62,7 @@ export default function WorkspaceInvitationsDialog({
       <header className="workspace-member-dialog__header">
         <div className="workspace-member-dialog__title-icon"><Mail size={18} /></div>
         <div className="workspace-member-dialog__heading">
-          <h2 id="workspace-invitations-title">工作区邀请</h2>
+          <h2 id="workspace-invitations-title">{uiText('工作区邀请', 'Workspace invitations')}</h2>
           <p>确认后即可加入对应工作区</p>
         </div>
         <button type="button" className="btn btn-ghost btn-sm" aria-label="关闭邀请列表" onClick={onClose}>
@@ -75,7 +77,7 @@ export default function WorkspaceInvitationsDialog({
               <div className="workspace-member-dialog__avatar"><Mail size={14} /></div>
               <div className="workspace-member-dialog__identity">
                 <strong>{invitation.workspace_name || '工作区'}</strong>
-                <span>{invitation.inviter_name || '工作区管理员'} 邀请你成为{invitation.role === 'admin' ? '管理员' : '成员'} · {invitation.invitee_email}</span>
+                <span>{invitation.inviter_name || '工作区管理员'} 邀请你成为{invitation.role === 'admin' ? uiText('管理员', 'Admin') : uiText('成员', 'Members')} · {invitation.invitee_email}</span>
               </div>
               <button type="button" className="btn btn-primary btn-sm" disabled={busy !== null}
                 onClick={() => void settle(invitation, 'accept')} aria-label={`接受 ${invitation.workspace_name || '工作区'} 邀请`}>
@@ -83,7 +85,7 @@ export default function WorkspaceInvitationsDialog({
               </button>
               <button type="button" className="btn btn-ghost btn-sm" disabled={busy !== null}
                 onClick={() => void settle(invitation, 'decline')} aria-label={`拒绝 ${invitation.workspace_name || '工作区'} 邀请`}>
-                拒绝
+                {uiText('拒绝', 'Reject')}
               </button>
             </div>)}
       </section>

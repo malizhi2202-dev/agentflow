@@ -1,3 +1,4 @@
+import { useTranslation } from '../language';
 import { useAuth } from '../stores/auth';
 import { User, Shield, LogOut } from 'lucide-react';
 
@@ -7,6 +8,7 @@ interface Props {
 }
 
 export default function UserArea({ collapsed, onNavigateProfile }: Props) {
+  const uiText = useTranslation();
   const { currentUser, isAdmin, logout } = useAuth();
   const curName = currentUser?.name || '...';
   const initial = curName.trim().slice(0, 1).toUpperCase() || 'U';
@@ -18,8 +20,8 @@ export default function UserArea({ collapsed, onNavigateProfile }: Props) {
           type="button"
           onClick={onNavigateProfile}
           className="btn btn-ghost btn-icon"
-          aria-label="用户中心"
-          title={`${curName} · 用户中心`}
+          aria-label={uiText('用户中心', 'Profile')}
+          title={`${curName} · ${uiText('用户中心', 'Profile')}`}
         >
           <span className="avatar-human" style={{ width: 24, height: 24, fontSize: 11 }}>{initial}</span>
         </button>
@@ -28,8 +30,8 @@ export default function UserArea({ collapsed, onNavigateProfile }: Props) {
           onClick={logout}
           className="btn btn-ghost btn-icon"
           style={{ color: 'var(--text-muted)' }}
-          aria-label="登出"
-          title="登出"
+          aria-label={uiText('登出', 'Sign out')}
+          title={uiText('登出', 'Sign out')}
         >
           <LogOut size={14} />
         </button>
@@ -51,8 +53,8 @@ export default function UserArea({ collapsed, onNavigateProfile }: Props) {
           justifyContent: 'flex-start',
           gap: 8,
         }}
-        aria-label="用户中心"
-        title="用户中心"
+        aria-label={uiText('用户中心', 'Profile')}
+        title={uiText('用户中心', 'Profile')}
       >
         <span className="avatar-human">{initial}</span>
         <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', minWidth: 0, flex: 1, lineHeight: 1.25 }}>
@@ -61,7 +63,7 @@ export default function UserArea({ collapsed, onNavigateProfile }: Props) {
           </span>
           <span style={{ fontSize: 10.5, color: isAdmin ? 'var(--accent)' : 'var(--text-muted)', display: 'inline-flex', alignItems: 'center', gap: 3 }}>
             {isAdmin ? <Shield size={10} /> : <User size={10} />}
-            {isAdmin ? '管理员' : '成员'}
+            {isAdmin ? uiText('管理员', 'Admin') : uiText('成员', 'Member')}
           </span>
         </span>
       </button>
@@ -71,8 +73,8 @@ export default function UserArea({ collapsed, onNavigateProfile }: Props) {
         onClick={logout}
         className="btn btn-ghost btn-icon"
         style={{ color: 'var(--text-muted)', flexShrink: 0 }}
-        aria-label="登出"
-        title="登出"
+        aria-label={uiText('登出', 'Sign out')}
+        title={uiText('登出', 'Sign out')}
       >
         <LogOut size={14} />
       </button>

@@ -1,3 +1,4 @@
+import { useTranslation } from '../language';
 import { NamedFilter } from '../components/monitor/MonitorFilters';
 import MemoryL0Sources from '../components/knowledge/MemoryL0Sources';
 import MemoryLineageInspector from '../components/knowledge/MemoryLineageInspector';
@@ -56,6 +57,7 @@ function useWrite() {
 /* ───────────────── 治理折叠区（开关 + 熔断）───────────────── */
 
 function GovernanceFold({ open, onToggle }: { open: boolean; onToggle: () => void }) {
+  const uiText = useTranslation();
   const { switches, breakers, noiseFloor, govError, fetchGovernance, setSwitch, resetBreaker,
     tripBreaker } = useRsi();
   const { err, run } = useWrite();
@@ -104,7 +106,7 @@ function GovernanceFold({ open, onToggle }: { open: boolean; onToggle: () => voi
                   }}
                   aria-pressed={sw.enabled}
                 >
-                  {sw.label || sw.category}：{sw.enabled ? '运行中' : '已暂停'}
+                  {sw.label || sw.category}：{sw.enabled ? uiText('运行中', 'Running') : uiText('已暂停', 'Paused')}
                 </button>
               ))}
             </div>
@@ -172,6 +174,7 @@ function GovernanceFold({ open, onToggle }: { open: boolean; onToggle: () => voi
 /* ───────────────── 记忆写入表单 ───────────────── */
 
 function WriteForm({ onDone }: { onDone: () => void }) {
+  const uiText = useTranslation();
   const proposeMemory = useRsi((s) => s.proposeMemory);
   const { err, setErr, run } = useWrite();
   const [layer, setLayer] = useState<string>('L1');
@@ -219,17 +222,17 @@ function WriteForm({ onDone }: { onDone: () => void }) {
   };
 
   return (
-    <section aria-label="写入记忆" className="card card-pad" style={{ display: 'flex', flexDirection: 'column', gap: 8, borderColor: 'var(--accent-border)' }}>
+    <section aria-label={uiText('写入记忆', 'Add memory')} className="card card-pad" style={{ display: 'flex', flexDirection: 'column', gap: 8, borderColor: 'var(--accent-border)' }}>
       <div className="grid-4">
         <div className="field">
-          <label htmlFor="m-layer" className="field-label">层级</label>
-          <select id="m-layer" aria-label="记忆层级" className="input" value={layer} onChange={(e) => setLayer(e.target.value)}>
+          <label htmlFor="m-layer" className="field-label">{uiText('层级', 'Level')}</label>
+          <select id="m-layer" aria-label={uiText('记忆层级', 'Memory level')} className="input" value={layer} onChange={(e) => setLayer(e.target.value)}>
             {LAYERS.map((l) => <option key={l} value={l}>{l}</option>)}
           </select>
         </div>
         <div className="field">
           <label htmlFor="m-kind" className="field-label">kind</label>
-          <select id="m-kind" aria-label="记忆类型" className="input" value={kind} onChange={(e) => setKind(e.target.value)}>
+          <select id="m-kind" aria-label={uiText('记忆类型', 'Memory type')} className="input" value={kind} onChange={(e) => setKind(e.target.value)}>
             <option value="positive">positive（正知识）</option>
             <option value="negative">negative（负知识）</option>
           </select>
@@ -282,8 +285,8 @@ function WriteForm({ onDone }: { onDone: () => void }) {
           拿不准（confounded：宁可标不确定也不假装成立）
         </label>
         <div style={{ display: 'flex', gap: 6 }}>
-          <button className="btn btn-sm" onClick={onDone}>取消</button>
-          <button className="btn btn-sm btn-primary" onClick={submit}>写入记忆</button>
+          <button className="btn btn-sm" onClick={onDone}>{uiText('取消', 'Cancel')}</button>
+          <button className="btn btn-sm btn-primary" onClick={submit}>{uiText('写入记忆', 'Add memory')}</button>
         </div>
       </div>
       {err && <div role="alert" style={{ color: 'var(--danger)', fontSize: 12 }}>{err}</div>}
@@ -295,6 +298,7 @@ function WriteForm({ onDone }: { onDone: () => void }) {
 /* ───────────────── 记忆 Tab ───────────────── */
 
 function MemoryTab({ refresh, aclKind, aclEntityId, layer, setLayer }: { refresh: number; aclKind: AclSubjectKind; aclEntityId: string; layer: string; setLayer: (layer: string) => void }) {
+  const uiText = useTranslation();
   const { memories, memoriesTotal, memoriesLoading, memoriesError, fetchMemories,
     reviews, reviewsMemoryId, reviewsError, fetchReviews,
     quarantine, candidates, fetchDecay, setMemoryVisibility } = useRsi();
@@ -363,7 +367,7 @@ function MemoryTab({ refresh, aclKind, aclEntityId, layer, setLayer }: { refresh
         <NamedFilter label="项目" options={projects} value={projectId} onChange={setProjectId} />
         <NamedFilter label="Agent" options={agents} value={agentId} onChange={setAgentId} />
         <select id="f-status" aria-label="状态筛选" className="input" style={{ height: 28, fontSize: 12 }} value={status} onChange={(e) => setStatus(e.target.value)}>
-          <option value="">全部状态</option>
+          <option value="">{uiText('全部状态', 'All statuses')}</option>
           {MEMORY_STATUSES.map((s) => <option key={s} value={s}>{memoryLabel(s)}</option>)}
         </select>
         <div className="approved-memory-visible-filters"><select id="f-layer" aria-label="层级筛选" className="input" style={{ height: 28, fontSize: 12 }} value={layer} onChange={(e) => setLayer(e.target.value)}>
@@ -388,7 +392,7 @@ function MemoryTab({ refresh, aclKind, aclEntityId, layer, setLayer }: { refresh
       {memoriesError && <div role="alert" style={{ color: 'var(--danger)', fontSize: 12 }}>{memoriesError}</div>}
 
       {/* Master-Detail Split: 左记忆列表 | 右评审账 + 检疫 + 衰减候选 */}
-      {layer !== 'L0' && memoriesLoading && <div role="status"><span className="af-busy-label">{memories.length ? '刷新中…' : '记忆加载中…'}</span></div>}
+      {layer !== 'L0' && memoriesLoading && <div role="status"><span className="af-busy-label">{memories.length ? uiText('刷新中…', 'Refreshing…') : '记忆加载中…'}</span></div>}
       {layer === 'L0' ? <MemoryL0Sources refresh={refresh} projectId={projectId} agentId={agentId} /> : <div className="approved-memory-list-detail">
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           {!memoriesLoading && memories.length === 0 && !memoriesError && (
@@ -396,7 +400,7 @@ function MemoryTab({ refresh, aclKind, aclEntityId, layer, setLayer }: { refresh
               当前筛选下暂无记忆条目。L2 / L3 仅在上游证据满足要求后自动派生，候选验证通过后生效；自动处理暂停原因与预算状态见页面处理状态。
             </div>
           )}
-          <div className="approved-memory-table-scroll"><table className="approved-memory-table"><caption className="sr-only">记忆列表</caption><thead><tr><th>场景与经验</th><th>层级</th><th>归属与来源</th><th>状态</th><th>更新时间</th><th>操作</th></tr></thead><tbody>
+          <div className="approved-memory-table-scroll"><table className="approved-memory-table"><caption className="sr-only">记忆列表</caption><thead><tr><th>{uiText('场景与经验', 'Scenarios and experience')}</th><th>{uiText('层级', 'Level')}</th><th>{uiText('归属与来源', 'Ownership and source')}</th><th>{uiText('状态', 'Status')}</th><th>{uiText('更新时间', 'Updated')}</th><th>{uiText('操作', 'Actions')}</th></tr></thead><tbody>
           {memories.map((m: Memory) => <tr key={m.id} aria-selected={selected?.id === m.id}>
             <td><button type="button" className="approved-memory-cue" onClick={() => fetchReviews(m.id)}>{m.cue || '（无 cue）'}</button><p className="secondary line-clamp-2">{m.lesson}{m.content ? ' · ' + m.content : ''}</p></td>
             <td><span className="pill pill-accent">{m.layer}</span><small title="内容域（与层正交）">{memoryLabel(m.domain)}</small>{m.confidence != null && <small>置信 {m.confidence}</small>}</td>
@@ -411,12 +415,12 @@ function MemoryTab({ refresh, aclKind, aclEntityId, layer, setLayer }: { refresh
                       disabled={!!visibilityBusy[m.id]}
                       onChange={(event) => void changeMemoryVisibility(m, event.target.value as 'private' | 'public')}
                     >
-                      <option value="private">私有</option>
-                      <option value="public">公开</option>
+                      <option value="private">{uiText('私有', 'Private')}</option>
+                      <option value="public">{uiText('公开', 'Public')}</option>
                     </select>
                   ) : (
                     <span className="pill pill-neutral" aria-label={`记忆 ${m.id} 当前公开范围`}>
-                      {(visibilityDraft[m.id] || m.visibility) === 'public' ? '公开' : '私有'}
+                      {(visibilityDraft[m.id] || m.visibility) === 'public' ? uiText('公开', 'Public') : uiText('私有', 'Private')}
                     </span>
                   )}
                   {visibilityErrors[m.id] && <span role="alert" style={{ color: 'var(--danger)', fontSize: 11 }}>{visibilityErrors[m.id]}</span>}
@@ -431,13 +435,13 @@ function MemoryTab({ refresh, aclKind, aclEntityId, layer, setLayer }: { refresh
                       aria-label={`记忆 ${m.id} 四主体权限`}
                       onClick={() => setAclMemory({ id: m.id, name: m.cue || `记忆 #${m.id}` })}
                     >
-                      <Shield size={11} /> 权限
+                      <Shield size={11} /> {uiText('权限', 'Permissions')}
                     </button>
                   </div>
 </div></td>
           </tr>)}
           </tbody></table></div>
-          <div className="section-header"><button className="btn btn-sm" disabled={memoryPage <= 1 || memoriesLoading} onClick={() => setMemoryPage(page => page - 1)}>上一页</button><span>共 {memoriesTotal ?? 0} 条 · 第 {memoryPage} / {Math.max(1, Math.ceil((memoriesTotal ?? 0) / 20))} 页</span><button className="btn btn-sm" disabled={memoryPage * 20 >= (memoriesTotal ?? 0) || memoriesLoading} onClick={() => setMemoryPage(page => page + 1)}>下一页</button></div>
+          <div className="section-header"><button className="btn btn-sm" disabled={memoryPage <= 1 || memoriesLoading} onClick={() => setMemoryPage(page => page - 1)}>{uiText('上一页', 'Previous')}</button><span>{uiText('共', 'Total')} {memoriesTotal ?? 0} 条 · 第 {memoryPage} / {Math.max(1, Math.ceil((memoriesTotal ?? 0) / 20))} {uiText('页', 'pages')}</span><button className="btn btn-sm" disabled={memoryPage * 20 >= (memoriesTotal ?? 0) || memoriesLoading} onClick={() => setMemoryPage(page => page + 1)}>{uiText('下一页', 'Next')}</button></div>
         </div>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -446,8 +450,8 @@ function MemoryTab({ refresh, aclKind, aclEntityId, layer, setLayer }: { refresh
             <div><span className="muted">经验提示（Cue）</span><p>{selected.cue || '未提供'}</p></div>
             <div><span className="muted">经验内容（Lesson）</span><p style={{ whiteSpace: 'pre-wrap' }}>{selected.lesson || selected.content || '未提供'}</p></div>
             <div>归属：{memoryLabel(selected.scope)} · {selected.owner_id || '受限'}</div>
-            <div>来源：{selected.source_ref || '未提供'}</div><div>项目：{selected.project_id ?? '未提供'} · Agent：{selected.agent_id ?? '未提供'}</div>{selected.source_context && <div><strong>来源与消息区间</strong>{selected.source_context.kind === 'run' ? <p>任务 #{String(selected.source_context.task_id ?? '未提供')} · 运行 #{String(selected.source_context.run_id ?? selected.source_run_id ?? '未提供')}</p> : <p>会话 #{String(selected.source_context.conversation_id ?? '未提供')} · 消息 #{String(selected.source_context.first_message_id ?? '—')} → #{String(selected.source_context.last_message_id ?? '—')}</p>}<p>消息位置：{String(selected.source_context.offset_start ?? '—')} → {String(selected.source_context.offset_end ?? '—')}</p><details><summary>技术来源详情</summary><pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{JSON.stringify(selected.source_context, null, 2)}</pre></details></div>}
-            <div>状态：{selected.status === 'promoted' && selected.life_status === 'active' ? '已生效' : memoryLabel(selected.status)} · {memoryLabel(selected.life_status)}</div>
+            <div>来源：{selected.source_ref || '未提供'}</div><div>项目：{selected.project_id ?? '未提供'} · Agent：{selected.agent_id ?? '未提供'}</div>{selected.source_context && <div><strong>来源与消息区间</strong>{selected.source_context.kind === 'run' ? <p>{uiText('任务 #', 'Task #')}{String(selected.source_context.task_id ?? '未提供')} · 运行 #{String(selected.source_context.run_id ?? selected.source_run_id ?? '未提供')}</p> : <p>{uiText('会话 #', 'Session #')}{String(selected.source_context.conversation_id ?? '未提供')} · 消息 #{String(selected.source_context.first_message_id ?? '—')} → #{String(selected.source_context.last_message_id ?? '—')}</p>}<p>消息位置：{String(selected.source_context.offset_start ?? '—')} → {String(selected.source_context.offset_end ?? '—')}</p><details><summary>技术来源详情</summary><pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{JSON.stringify(selected.source_context, null, 2)}</pre></details></div>}
+            <div>{uiText('状态：', 'Status:')}{selected.status === 'promoted' && selected.life_status === 'active' ? '已生效' : memoryLabel(selected.status)} · {memoryLabel(selected.life_status)}</div>
             <MemoryLineageInspector memoryId={selected.id} /><div><span className="muted">证据引用（Evidence）</span>{selected.evidence?.length ? selected.evidence.map((item, index) => <pre key={index} style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{typeof item === 'string' ? item : JSON.stringify(item, null, 2)}</pre>) : <p>没有可见证据</p>}</div>
           </section>}
           <details className="approved-memory-advanced"><summary>评审、检疫与衰减治理</summary>
@@ -465,7 +469,7 @@ function MemoryTab({ refresh, aclKind, aclEntityId, layer, setLayer }: { refresh
                   <span className={`pill ${r.verdict === 'helped' ? 'pill-success' : 'pill-danger'} mono`}>{r.verdict}</span>
                   <span className="pill pill-neutral">字段完整 {r.fields_complete ? '✓' : '✗'}</span>
                   <span className="pill pill-neutral">因果 {r.causal_check ? '✓' : '✗'}</span>
-                  <span className={`pill ${r.pollution_scan ? 'pill-danger' : 'pill-neutral'}`}>污染 {r.pollution_scan ? '有' : '无'}</span>
+                  <span className={`pill ${r.pollution_scan ? 'pill-danger' : 'pill-neutral'}`}>污染 {r.pollution_scan ? '有' : uiText('无', 'None')}</span>
                 </div>
                 <div className="muted">{r.reviewer || '—'} · {r.note || '—'}</div>
               </div>
@@ -673,6 +677,7 @@ function ProposalActions({ p }: { p: Proposal }) {
 /* ───────────────── 提案 Tab ───────────────── */
 
 function ProposalTab() {
+  const uiText = useTranslation();
   const { proposals, proposalsLoading, proposalsError, fetchProposals, surfaces, createProposal,
     fetchSurfaces, createSurface, updateSurface, deleteSurface } = useRsi();
   const isAdmin = useAuth((s) => s.isAdmin);
@@ -696,7 +701,7 @@ function ProposalTab() {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-        <span className="pill pill-neutral mono">共 {proposals.length} 条自我演化提案</span>
+        <span className="pill pill-neutral mono">{uiText('共', 'Total')} {proposals.length} 条自我演化提案</span>
         <div style={{ display: 'flex', gap: 6 }}>
           {isAdmin && (
             <button className="btn btn-sm" onClick={() => setShowSurface((v) => !v)} aria-expanded={showSurface}>
@@ -746,8 +751,8 @@ function ProposalTab() {
               <thead>
                 <tr>
                   <th>Surface</th>
-                  <th>允许修改的路径前缀</th>
-                  <th>操作</th>
+                  <th>{uiText('允许修改的路径前缀', 'Allowed path prefixes')}</th>
+                  <th>{uiText('操作', 'Actions')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -778,9 +783,9 @@ function ProposalTab() {
                                 return out;
                               }, '可改面已更新')}
                             >
-                              保存
+                              {uiText('保存', 'Save')}
                             </button>
-                            <button className="btn btn-sm" onClick={() => setEditingSurface(null)}>取消</button>
+                            <button className="btn btn-sm" onClick={() => setEditingSurface(null)}>{uiText('取消', 'Cancel')}</button>
                           </>
                         ) : (
                           <>
@@ -789,14 +794,14 @@ function ProposalTab() {
                               aria-label={`编辑可改面 ${sf.name}`}
                               onClick={() => { setEditingSurface(sf.id); setEditSurfacePaths(sf.allow_edit.join(', ')); }}
                             >
-                              编辑
+                              {uiText('编辑', 'Edit')}
                             </button>
                             <button
                               className="btn btn-sm btn-danger-soft"
                               aria-label={`删除可改面 ${sf.name}`}
                               onClick={() => run(() => deleteSurface(sf.id), '可改面已删除')}
                             >
-                              删除
+                              {uiText('删除', 'Delete')}
                             </button>
                           </>
                         )}
@@ -844,7 +849,7 @@ function ProposalTab() {
             </div>
           </div>
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6 }}>
-            <button className="btn btn-sm" onClick={() => setShowCreate(false)}>取消</button>
+            <button className="btn btn-sm" onClick={() => setShowCreate(false)}>{uiText('取消', 'Cancel')}</button>
             <button
               className="btn btn-sm btn-primary"
               disabled={!title.trim() || !surfaceName || !target.trim()}
@@ -889,6 +894,7 @@ function ProposalTab() {
 /* ───────────────── 页面 ───────────────── */
 
 export default function Memory() {
+  const uiText = useTranslation();
   const [tab, setTab] = useState<'memories' | 'proposals'>('memories');
   const [selectedLayer, setSelectedLayer] = useState('');
   const [aclKind, setAclKind] = useState<AclSubjectKind>('user');
@@ -933,7 +939,7 @@ export default function Memory() {
           ))}
         </div>
         <button className="btn btn-sm" disabled={reading && tab === 'memories'} onClick={() => { if (tab === 'memories') setRefresh(n => n + 1); else void fetchProposals(); }}>
-          {reading && tab === 'memories' ? '刷新中…' : <><RefreshCw size={13} /> 刷新</>}
+          {reading && tab === 'memories' ? uiText('刷新中…', 'Refreshing…') : <><RefreshCw size={13} /> {uiText('刷新', 'Refresh')}</>}
         </button>
       </div>
       {tab === 'memories' ? <MemoryTab refresh={refresh} aclKind={aclKind} aclEntityId={aclEntityId} layer={selectedLayer} setLayer={setSelectedLayer} /> : <ProposalTab />}

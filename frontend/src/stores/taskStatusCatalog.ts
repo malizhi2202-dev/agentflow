@@ -44,7 +44,13 @@ export const useTaskStatusCatalog = create<TaskStatusCatalogState>((set, get) =>
     || BUILTIN_STATUS_LABELS[key] || key,
 }));
 
-export function taskStatusLabel(key: string): string {
+const englishLabels: Record<string, string> = {
+  backlog: 'Backlog', todo: 'To do', in_progress: 'In progress', in_review: 'In review',
+  blocked: 'Blocked', done: 'Done', cancelled: 'Cancelled',
+};
+
+export function taskStatusLabel(key: string, translate?: (zh: string, en: string) => string): string {
+  if (translate && TASK_STATUSES.includes(key)) return translate(BUILTIN_STATUS_LABELS[key], englishLabels[key]);
   if (BUILTIN_STATUS_LABELS[key]) return BUILTIN_STATUS_LABELS[key];
   return useTaskStatusCatalog.getState().labelFor(key);
 }

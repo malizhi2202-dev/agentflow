@@ -1,3 +1,4 @@
+import { useTranslation } from '../language';
 import { useState, type FormEvent } from 'react';
 import './feedback-dialog.css';
 
@@ -7,6 +8,7 @@ interface FeedbackDialogProps {
 }
 
 export default function FeedbackDialog({ workspaceId, onClose }: FeedbackDialogProps) {
+  const uiText = useTranslation();
   const [message, setMessage] = useState('');
   const [kind, setKind] = useState('general');
   const [pending, setPending] = useState(false);
@@ -51,22 +53,22 @@ export default function FeedbackDialog({ workspaceId, onClose }: FeedbackDialogP
       <section className="feedback-dialog" role="dialog" aria-modal="true" aria-labelledby="feedback-title">
         <header className="feedback-dialog__header">
           <div>
-            <h2 id="feedback-title">产品反馈</h2>
+            <h2 id="feedback-title">{uiText('产品反馈', 'Product feedback')}</h2>
             <p>告诉我们哪里需要改进。提交后会关联你的账号以便跟进。</p>
           </div>
-          <button type="button" className="btn btn-ghost btn-sm" aria-label="关闭" onClick={onClose}>×</button>
+          <button type="button" className="btn btn-ghost btn-sm" aria-label={uiText('关闭', 'Close')} onClick={onClose}>×</button>
         </header>
         {submitted ? (
           <div className="feedback-dialog__success" role="status">
             <strong>已收到反馈</strong>
             <span>感谢你的反馈。</span>
-            <button type="button" className="btn btn-primary" onClick={onClose}>完成</button>
+            <button type="button" className="btn btn-primary" onClick={onClose}>{uiText('完成', 'Done')}</button>
           </div>
         ) : (
           <form onSubmit={submit}>
             <label className="feedback-dialog__field">
-              <span>反馈类型</span>
-              <select aria-label="反馈类型" value={kind} onChange={(event) => setKind(event.target.value)}>
+              <span>{uiText('反馈类型', 'Feedback type')}</span>
+              <select aria-label={uiText('反馈类型', 'Feedback type')} value={kind} onChange={(event) => setKind(event.target.value)}>
                 <option value="bug">问题反馈</option>
                 <option value="feature">功能建议</option>
                 <option value="general">其他</option>
@@ -74,17 +76,17 @@ export default function FeedbackDialog({ workspaceId, onClose }: FeedbackDialogP
               </select>
             </label>
             <label className="feedback-dialog__field">
-              <span>反馈内容</span>
-              <textarea aria-label="反馈内容" value={message} maxLength={10000} rows={6}
+              <span>{uiText('反馈内容', 'Feedback')}</span>
+              <textarea aria-label={uiText('反馈内容', 'Feedback')} value={message} maxLength={10000} rows={6}
                 placeholder="请描述遇到的问题或你的建议…"
                 onChange={(event) => setMessage(event.target.value)} required />
               <small>{message.length}/10000 · 当前页面路径会随反馈提交，不包含查询参数。</small>
             </label>
             {error && <p className="feedback-dialog__error" role="alert">{error}</p>}
             <footer className="feedback-dialog__actions">
-              <button type="button" className="btn btn-ghost" onClick={onClose}>取消</button>
+              <button type="button" className="btn btn-ghost" onClick={onClose}>{uiText('取消', 'Cancel')}</button>
               <button type="submit" className="btn btn-primary" disabled={pending || !message.trim()}>
-                {pending ? '正在提交…' : '提交反馈'}
+                {pending ? uiText('正在提交…', 'Submitting…') : '提交反馈'}
               </button>
             </footer>
           </form>

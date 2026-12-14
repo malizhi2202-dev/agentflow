@@ -1,3 +1,4 @@
+import { useTranslation } from '../language';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { ArrowDown, ArrowUp, Check, LoaderCircle, Pencil, Plus, RotateCcw, Tag, Trash2, X } from 'lucide-react';
 import { invalidateCache, safeFetch } from '../utils/requestDedup';
@@ -14,6 +15,7 @@ const CATEGORY_LABEL: Record<Category, string> = {
 };
 
 export default function TaskStatuses({ canManage }: { canManage: boolean }) {
+  const uiText = useTranslation();
   const [statuses, setStatuses] = useState<StatusRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -86,7 +88,7 @@ export default function TaskStatuses({ canManage }: { canManage: boolean }) {
       <div className="task-status-hero-icon"><Tag size={20} /></div>
       <div>
         <div className="task-status-eyebrow">工作区设置 · 任务流转</div>
-        <h1>任务状态</h1>
+        <h1>{uiText('任务状态', 'Task status')}</h1>
         <p>自定义状态仅用于分类，不影响派发、审批和阻塞规则。</p>
       </div>
       <div className="task-status-count"><strong>{statuses.length}</strong><span>个可用状态</span></div>
@@ -106,8 +108,8 @@ export default function TaskStatuses({ canManage }: { canManage: boolean }) {
     </form>}
 
     <section className="task-status-list" aria-label="状态目录">
-      <div className="task-status-list-head"><div><span className="task-status-eyebrow">状态目录</span><h2>流转步骤</h2></div>
-        <button className="btn btn-ghost btn-sm" type="button" disabled={loading || busy} onClick={() => void refresh(true)}><RotateCcw size={14} />刷新</button>
+      <div className="task-status-list-head"><div><span className="task-status-eyebrow">状态目录</span><h2>{uiText('流转步骤', 'Workflow steps')}</h2></div>
+        <button className="btn btn-ghost btn-sm" type="button" disabled={loading || busy} onClick={() => void refresh(true)}><RotateCcw size={14} />{uiText('刷新', 'Refresh')}</button>
       </div>
       {loading ? <div className="task-status-empty"><LoaderCircle className="spin" size={18} />正在读取状态目录…</div> :
         statuses.length === 0 ? <div className="task-status-empty">当前工作区没有可用状态</div> :
@@ -124,7 +126,7 @@ export default function TaskStatuses({ canManage }: { canManage: boolean }) {
                 <input aria-label="状态名称" value={editDraft.name} maxLength={64} onChange={(event) => setEditDraft({ ...editDraft, name: event.target.value })} />
                 <input aria-label="状态颜色" type="color" value={editDraft.color} onChange={(event) => setEditDraft({ ...editDraft, color: event.target.value })} />
                 <button type="button" aria-label="保存状态" disabled={busy} onClick={() => void saveEdit(status.key)}><Check size={15} /></button>
-                <button type="button" aria-label="取消编辑" onClick={() => setEditing(null)}><X size={15} /></button>
+                <button type="button" aria-label={uiText('取消编辑', 'Cancel edit')} onClick={() => setEditing(null)}><X size={15} /></button>
               </div> : <><strong>{status.name}</strong><span className="task-status-key">{status.key}</span></>}
               <span className={`task-status-category ${status.category}`}>{CATEGORY_LABEL[status.category]}</span>
             </div>

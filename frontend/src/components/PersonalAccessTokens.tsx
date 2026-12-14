@@ -1,3 +1,4 @@
+import { useTranslation } from '../language';
 import { useCallback, useEffect, useState } from 'react';
 import { Check, Copy, KeyRound, Plus, ShieldAlert, Trash2 } from 'lucide-react';
 import ConfirmDialog from './ConfirmDialog';
@@ -26,6 +27,7 @@ function dateLabel(value: string | null) {
 }
 
 export default function PersonalAccessTokens({ permissions }: { permissions: string[] }) {
+  const uiText = useTranslation();
   const [tokens, setTokens] = useState<PersonalAccessToken[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
@@ -141,7 +143,7 @@ export default function PersonalAccessTokens({ permissions }: { permissions: str
         <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12, marginBottom: 16 }}>
           <KeyRound size={18} style={{ color: 'var(--blue)', marginTop: 2 }} />
           <div>
-            <h2 id="pat-heading" style={{ margin: 0, fontSize: 15, color: 'var(--text)' }}>个人访问令牌</h2>
+            <h2 id="pat-heading" style={{ margin: 0, fontSize: 15, color: 'var(--text)' }}>{uiText('个人访问令牌', 'Personal access tokens')}</h2>
             <p style={{ margin: '5px 0 0', fontSize: 12, color: 'var(--text-muted)' }}>
               用于 CLI 和自动化调用。令牌只在创建时显示一次；权限不会超过当前账号，且会在每次请求时重新核对。
             </p>
@@ -149,8 +151,8 @@ export default function PersonalAccessTokens({ permissions }: { permissions: str
         </div>
 
         <div style={{ display: 'grid', gridTemplateColumns: 'minmax(180px, 1.5fr) minmax(130px, .7fr)', gap: 10 }}>
-          <label style={{ fontSize: 11, color: 'var(--text-secondary)' }}>令牌名称
-            <input className="input" aria-label="令牌名称" autoComplete="off" maxLength={128}
+          <label style={{ fontSize: 11, color: 'var(--text-secondary)' }}>{uiText('令牌名称', 'Token name')}
+            <input className="input" aria-label={uiText('令牌名称', 'Token name')} autoComplete="off" maxLength={128}
               style={inputStyle} value={name} onChange={event => setName(event.target.value)} />
           </label>
           <label style={{ fontSize: 11, color: 'var(--text-secondary)' }}>有效期
@@ -186,7 +188,7 @@ export default function PersonalAccessTokens({ permissions }: { permissions: str
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 14 }}>
           <button className="btn btn-primary btn-sm" disabled={creating || !name.trim()}
             onClick={() => void createToken()}>
-            <Plus size={13} /> {creating ? '创建中…' : '创建令牌'}
+            <Plus size={13} /> {creating ? uiText('创建中…', 'Creating…') : '创建令牌'}
           </button>
           <span role="status" style={{ fontSize: 12, color: 'var(--red)' }}>{createError}</span>
         </div>
@@ -194,8 +196,8 @@ export default function PersonalAccessTokens({ permissions }: { permissions: str
 
       <section style={sectionStyle} aria-label="已创建的个人访问令牌">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-          <h2 style={{ margin: 0, fontSize: 14, color: 'var(--text)' }}>已创建的令牌</h2>
-          <button className="btn btn-ghost btn-sm" onClick={() => void loadTokens()} disabled={loading}>刷新</button>
+          <h2 style={{ margin: 0, fontSize: 14, color: 'var(--text)' }}>{uiText('已创建的令牌', 'Existing tokens')}</h2>
+          <button className="btn btn-ghost btn-sm" onClick={() => void loadTokens()} disabled={loading}>{uiText('刷新', 'Refresh')}</button>
         </div>
         {loading ? <div role="status" style={{ fontSize: 12, color: 'var(--text-muted)' }}>正在读取令牌…</div>
           : loadError ? <div role="alert" style={{ fontSize: 12, color: 'var(--red)' }}>{loadError}</div>
@@ -227,13 +229,13 @@ export default function PersonalAccessTokens({ permissions }: { permissions: str
         {revokeError && <div role="alert" style={{ color: 'var(--red)', fontSize: 12, marginTop: 8 }}>{revokeError}</div>}
       </section>
 
-      {issuedToken && <div role="dialog" aria-modal="true" aria-label="新令牌只显示一次"
+      {issuedToken && <div role="dialog" aria-modal="true" aria-label={uiText('新令牌只显示一次', 'This token is shown only once')}
         style={{ position: 'fixed', inset: 0, zIndex: 1100, display: 'grid', placeItems: 'center', padding: 20,
           background: 'rgba(0,0,0,.48)' }}>
         <div style={{ width: 'min(520px, 100%)', padding: 22, borderRadius: 'var(--r-lg)',
           background: 'var(--bg-card)', border: '1px solid var(--border-strong)', boxShadow: 'var(--shadow-md)' }}>
           <div style={{ display: 'flex', gap: 9, alignItems: 'center', color: 'var(--yellow)', fontSize: 14, fontWeight: 700 }}>
-            <ShieldAlert size={18} /> 新令牌只显示一次
+            <ShieldAlert size={18} /> {uiText('新令牌只显示一次', 'This token is shown only once')}
           </div>
           <p style={{ color: 'var(--text-secondary)', fontSize: 12, lineHeight: 1.6 }}>
             请立即复制并保存在安全位置。关闭此窗口后将无法再次查看完整令牌。
@@ -241,7 +243,7 @@ export default function PersonalAccessTokens({ permissions }: { permissions: str
           <code style={{ display: 'block', padding: 12, borderRadius: 'var(--r-sm)', border: '1px solid var(--border)',
             color: 'var(--text)', overflowWrap: 'anywhere', userSelect: 'all' }}>{issuedToken}</code>
           <button className="btn btn-ghost btn-sm" style={{ marginTop: 10 }} onClick={() => void copyToken()}>
-            {copied ? <Check size={13} /> : <Copy size={13} />}{copied ? '已复制' : '复制令牌'}
+            {copied ? <Check size={13} /> : <Copy size={13} />}{copied ? uiText('已复制', 'Copied') : '复制令牌'}
           </button>
           <label style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 15, fontSize: 12, color: 'var(--text)' }}>
             <input type="checkbox" checked={storedConfirmed} onChange={event => setStoredConfirmed(event.target.checked)} />

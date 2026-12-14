@@ -1,3 +1,4 @@
+import { useTranslation } from '../../language';
 import { useEffect, useState } from 'react';
 import { ExternalLink, GitPullRequest, Plus, Trash2 } from 'lucide-react';
 
@@ -27,6 +28,7 @@ const STATE_LABEL: Record<string, string> = {
 };
 
 export default function TaskPrSection({ taskId, initialCount = 0, canManage }: Props) {
+  const uiText = useTranslation();
   const [prs, setPrs] = useState<PullRequestItem[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [adding, setAdding] = useState(false);
@@ -106,7 +108,7 @@ export default function TaskPrSection({ taskId, initialCount = 0, canManage }: P
     <section className="task-properties-card" aria-label="关联代码变更">
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
         <h2 style={{ margin: 0, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-          <GitPullRequest size={14} /> 关联 PR ({loaded ? prs.length : initialCount})
+          <GitPullRequest size={14} /> {uiText('关联 PR (', 'Linked PRs (')}{loaded ? prs.length : initialCount})
         </h2>
         {canManage && (
           <button
@@ -147,7 +149,7 @@ export default function TaskPrSection({ taskId, initialCount = 0, canManage }: P
             />
             <select aria-label="PR 状态" value={state} onChange={(e) => setState(e.target.value)}>
               <option value="open">开启</option>
-              <option value="draft">草稿</option>
+              <option value="draft">{uiText('草稿', 'Draft')}</option>
               <option value="merged">已合并</option>
               <option value="closed">已关闭</option>
             </select>
@@ -155,7 +157,7 @@ export default function TaskPrSection({ taskId, initialCount = 0, canManage }: P
           {error && <div role="alert" style={{ color: 'var(--danger, #b91c1c)', fontSize: 11.5 }}>{error}</div>}
           <div style={{ display: 'flex', gap: 6 }}>
             <button type="submit" className="btn btn-primary btn-sm" disabled={busy || !url.trim()}>保存关联</button>
-            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setAdding(false)}>取消</button>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setAdding(false)}>{uiText('取消', 'Cancel')}</button>
           </div>
         </form>
       )}

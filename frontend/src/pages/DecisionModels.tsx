@@ -1,3 +1,4 @@
+import { useTranslation } from '../language';
 /**
  * 决策模型目录（原型 6.23）—— P4 后接**真后端** `/api/decision-models`。
  *
@@ -60,6 +61,7 @@ const BINDINGS: { key: string; label: string }[] = [
 const HEALTH_LABEL: Record<string, string> = { healthy: 'healthy', degraded: 'degraded', unprobed: '未探测' };
 
 export default function DecisionModels() {
+  const uiText = useTranslation();
   const currentUserId = useAuth((state) => state.currentUser?.id);
   const [models, setModels] = useState<Model[]>([]);
   const [versions, setVersions] = useState<Record<number, ModelVersion[]>>({});
@@ -290,7 +292,7 @@ export default function DecisionModels() {
             <strong style={{ fontSize: 14 }}>{orchestrator.name || '内置 · 决策调度 Agent'}</strong>
             <span className="pill pill-ai">系统内置 · 自动选模</span>
             <span className={`pill ${orchestrator.enabled ? 'pill-success' : 'pill-neutral'}`}>
-              {orchestrator.enabled ? '已开启' : '已暂停'}
+              {orchestrator.enabled ? uiText('已开启', 'Enabled') : uiText('已暂停', 'Paused')}
             </span>
             <span className="pill pill-neutral mono">群路由独立授权</span>
             <span className="pill pill-neutral mono">{models.length} 个模型</span>
@@ -316,7 +318,7 @@ export default function DecisionModels() {
               <Cpu size={13} /> 环境参谋（硬件与量化建议）
             </button>
             <button type="button" className="btn btn-sm btn-ghost" onClick={load} disabled={loading}>
-              <RefreshCw size={13} /> 刷新
+              <RefreshCw size={13} /> {uiText('刷新', 'Refresh')}
             </button>
           </div>
         </div>
@@ -382,7 +384,7 @@ export default function DecisionModels() {
         {previewResult && (
           <div style={{ padding: '7px 10px', borderRadius: 8, background: 'var(--accent-soft)', border: '1px solid var(--accent-border)', fontSize: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
             <span>
-              命中 <strong className="mono">{previewResult.selected_model?.name || '直通回退'}</strong>{' '}
+              {uiText('命中', 'Hits')} <strong className="mono">{previewResult.selected_model?.name || '直通回退'}</strong>{' '}
               <span className="pill pill-accent mono">{previewBinding}</span>{' '}
               <span className="secondary">· {previewResult.reason}</span>
             </span>
@@ -398,20 +400,20 @@ export default function DecisionModels() {
       {/* 原型内联模型登记卡片 */}
       <div className="card card-pad model-registration">
         <div className="field" style={{ flex: 1, minWidth: 130 }}>
-          <label className="field-label">模型名称</label>
-          <input aria-label="模型名称" className="input" placeholder="如 qwen3-4b-guard"
+          <label className="field-label">{uiText('模型名称', 'Model name')}</label>
+          <input aria-label={uiText('模型名称', 'Model name')} className="input" placeholder="如 qwen3-4b-guard"
                  value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
         </div>
         <div className="field" style={{ width: 92 }}>
-          <label className="field-label">轨道</label>
-          <select aria-label="轨道" className="input" value={form.track} onChange={(e) => setForm({ ...form, track: e.target.value })}>
+          <label className="field-label">{uiText('轨道', 'Track')}</label>
+          <select aria-label={uiText('轨道', 'Track')} className="input" value={form.track} onChange={(e) => setForm({ ...form, track: e.target.value })}>
             <option value="local">local</option>
             <option value="cloud">cloud</option>
           </select>
         </div>
         <div className="field" style={{ width: 130 }}>
-          <label className="field-label">接入协议</label>
-          <select aria-label="接入协议" className="input" value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value })}>
+          <label className="field-label">{uiText('接入协议', 'Protocol')}</label>
+          <select aria-label={uiText('接入协议', 'Protocol')} className="input" value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value })}>
             <option value="">OpenAI 兼容</option><option value="ollama">Ollama 通用</option><option value="ollama_arch_router">Ollama · Arch 专用路由</option>
           </select>
         </div>
@@ -441,12 +443,12 @@ export default function DecisionModels() {
         <table className="clean-table" aria-label="决策模型目录">
           <thead>
             <tr>
-              <th>模型 / 轨道</th>
-              <th>职责说明</th>
-              <th>健康态 / 延迟</th>
-              <th>用途绑定</th>
-              <th>置信阈值 · 统计</th>
-              <th>操作</th>
+              <th>{uiText('模型 / 轨道', 'Model / track')}</th>
+              <th>{uiText('职责说明', 'Responsibilities')}</th>
+              <th>{uiText('健康态 / 延迟', 'Health / latency')}</th>
+              <th>{uiText('用途绑定', 'Usage bindings')}</th>
+              <th>{uiText('置信阈值 · 统计', 'Confidence threshold · Statistics')}</th>
+              <th>{uiText('操作', 'Actions')}</th>
             </tr>
           </thead>
           <tbody>
@@ -460,7 +462,7 @@ export default function DecisionModels() {
                       {m.domain_id == null ? '当前用户所有域' : domains.find((domain) => domain.id === m.domain_id)?.name || `域 #${m.domain_id}`}
                     </span>
                     {m.kind && <span className="mono muted" style={{ fontSize: 10.5 }}>{m.kind === 'ollama_arch_router' ? '专用路由 · 1.5B' : m.kind}</span>}
-                    {!m.enabled && <span className="pill pill-neutral">已停用</span>}
+                    {!m.enabled && <span className="pill pill-neutral">{uiText('已停用', 'Inactive')}</span>}
                   </div>
                 </td>
                 <td>
@@ -479,7 +481,7 @@ export default function DecisionModels() {
                       aria-label={`${m.name} 保存用途`}
                       onClick={() => void saveModelPurpose(m)}
                     >
-                      保存
+                      {uiText('保存', 'Save')}
                     </button>
                   </div>
                   <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 4 }}>
@@ -542,7 +544,7 @@ export default function DecisionModels() {
                       aria-label={`${m.name} 保存阈值`}
                       onClick={() => saveThreshold(m)}
                     >
-                      <Save size={11} /> 保存
+                      <Save size={11} /> {uiText('保存', 'Save')}
                     </button>
                   </div>}
                   <div className="mono muted" style={{ fontSize: 10.5, marginTop: 3 }}>
@@ -551,7 +553,7 @@ export default function DecisionModels() {
                 </td>
                 <td>
                   <button type="button" className="btn btn-sm btn-soft" onClick={() => reprobe(m)}>重探</button>
-                  <button type="button" className="btn btn-sm" onClick={() => void write(`/api/decision-models/${m.id}/toggle`, { enabled: !m.enabled })}>{m.enabled ? '停用' : '启用'}</button>
+                  <button type="button" className="btn btn-sm" onClick={() => void write(`/api/decision-models/${m.id}/toggle`, { enabled: !m.enabled })}>{m.enabled ? uiText('停用', 'Deactivate') : uiText('启用', 'Enable')}</button>
                 </td>
               </tr>
             ))}
@@ -580,8 +582,8 @@ export default function DecisionModels() {
                     <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                       <strong className="mono" style={{ fontSize: 12.5 }}>{version.model_name}</strong>
                       <span className={`pill ${version.state === 'production' ? 'pill-success' : version.state === 'candidate' ? 'pill-accent' : 'pill-neutral'}`}>
-                        {version.kind === 'baseline' ? '初始基线' : version.state === 'production' ? '生产中'
-                          : version.state === 'retired' ? '历史版本' : '候选'}
+                        {version.kind === 'baseline' ? '初始基线' : version.state === 'production' ? uiText('生产中', 'In production')
+                          : version.state === 'retired' ? uiText('历史版本', 'Version history') : uiText('候选', 'Candidate')}
                       </span>
                     </div>
                     <div className="muted mono" style={{ fontSize: 11, marginTop: 2 }}>
@@ -600,7 +602,7 @@ export default function DecisionModels() {
                           disabled={versionBusy === `promote-${version.id}`}
                           onClick={() => transitionVersion(model.id, version.id, 'promote')}
                         >
-                          {versionBusy === `promote-${version.id}` ? '探测中…' : '切为生产'}
+                          {versionBusy === `promote-${version.id}` ? uiText('探测中…', 'Checking…') : uiText('切为生产', 'Promote to production')}
                         </button>
                       )}
                       {version.state === 'retired' && (
@@ -610,7 +612,7 @@ export default function DecisionModels() {
                           disabled={versionBusy === `rollback-${version.id}`}
                           onClick={() => transitionVersion(model.id, version.id, 'rollback')}
                         >
-                          {versionBusy === `rollback-${version.id}` ? '恢复中…' : '回滚到此版'}
+                          {versionBusy === `rollback-${version.id}` ? uiText('恢复中…', 'Restoring…') : uiText('回滚到此版', 'Restore this version')}
                         </button>
                       )}
                     </div>
@@ -639,7 +641,7 @@ export default function DecisionModels() {
               <strong>内置决策调度 Agent 配置与审计轨迹</strong>
               <span className="grow" />
               <button className="btn btn-ghost btn-sm" aria-label="关闭决策调度抽屉" onClick={() => setOrchDrawerOpen(false)}>
-                <X size={14} /> 关闭
+                <X size={14} /> {uiText('关闭', 'Close')}
               </button>
             </div>
 
@@ -732,7 +734,7 @@ export default function DecisionModels() {
             <div className="panel" style={{ padding: 12 }}>
               <div className="toolbar" style={{ marginBottom: 6 }}>
                 <strong>模型选择与回退审计记录</strong>
-                <span className="chip mono">{auditLogs.length} 条</span>
+                <span className="chip mono">{auditLogs.length} {uiText('条', 'records')}</span>
               </div>
               {auditLogs.length === 0 ? (
                 <p className="page-note" style={{ margin: 0 }}>暂无决策记录。模型调用和回退后可在此查看。</p>
@@ -786,7 +788,7 @@ export default function DecisionModels() {
               <strong>环境参谋 · 本机硬件画像与量化方案建议</strong>
               <span className="grow" />
               <button className="btn btn-ghost btn-sm" aria-label="关闭环境参谋抽屉" onClick={() => setAdvisorDrawerOpen(false)}>
-                <X size={14} /> 关闭
+                <X size={14} /> {uiText('关闭', 'Close')}
               </button>
             </div>
             <EnvAdvisor />

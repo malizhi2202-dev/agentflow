@@ -1,3 +1,4 @@
+import { useTranslation } from '../../language';
 /**
  * 附 · 定时任务（不占 16 分区里的锚点）
  *
@@ -12,6 +13,7 @@ import { Section } from './Section';
 import { F } from './fields';
 
 export function ScheduledTasksSection({ agentId, isNew }: { agentId?: number; isNew: boolean }) {
+  const uiText = useTranslation();
   const [tasks, setTasks] = useState<any[]>([]);
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState<any>({ name: '', cron_expr: '0 9 * * *', capability: '', enabled: true });
@@ -78,13 +80,13 @@ export function ScheduledTasksSection({ agentId, isNew }: { agentId?: number; is
         {tasks.map(function (t: any) {
           return (
             <div key={t.id} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 10px', background: 'var(--bg-input)', borderRadius: 6, border: '1px solid var(--border)' }}>
-              <span className={t.enabled ? 'chip ok' : 'chip'}>{t.enabled ? '启用' : '禁用'}</span>
+              <span className={t.enabled ? 'chip ok' : 'chip'}>{t.enabled ? uiText('启用', 'Enable') : uiText('禁用', 'Disable')}</span>
               <span style={{ flex: 1, fontSize: 12, fontWeight: 500 }}>{t.name || t.capability}</span>
               <code style={{ fontSize: 10, color: 'var(--text-muted)', background: 'var(--bg-card)', padding: '2px 6px', borderRadius: 3 }}>{t.cron_expr}</code>
               <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>{t.capability}</span>
               {t.last_run ? <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>上次: {new Date(t.last_run).toLocaleString('zh-CN')}</span> : null}
               <button type="button" className="btn btn-ghost btn-sm" aria-label={'切换 ' + (t.name || t.id)}
-                onClick={function () { toggleTask(t.id, !t.enabled); }}>{t.enabled ? '禁用' : '启用'}</button>
+                onClick={function () { toggleTask(t.id, !t.enabled); }}>{t.enabled ? uiText('禁用', 'Disable') : uiText('启用', 'Enable')}</button>
               <button type="button" className="btn btn-ghost btn-sm" aria-label={'编辑定时任务 ' + (t.name || t.id)}
                 onClick={function () { setForm(t); setShowForm(true); }}>✏️</button>
               <button type="button" className="btn btn-ghost btn-sm" aria-label={'删除定时任务 ' + (t.name || t.id)}
@@ -126,13 +128,13 @@ export function ScheduledTasksSection({ agentId, isNew }: { agentId?: number; is
               <label style={{ display: 'flex', alignItems: 'center', gap: 4, cursor: 'pointer', fontSize: 12, color: 'var(--text-secondary)' }}>
                 <input type="checkbox" checked={!!form.enabled}
                   onChange={function (e) { setForm(Object.assign({}, form, { enabled: e.target.checked })); }} />
-                启用
+                {uiText('启用', 'Enable')}
               </label>
             </div>
           </div>
           <div className="toolbar">
-            <button type="button" className="btn btn-primary btn-sm" onClick={saveTask}>保存</button>
-            <button type="button" className="btn btn-ghost btn-sm" onClick={function () { setShowForm(false); }}>取消</button>
+            <button type="button" className="btn btn-primary btn-sm" onClick={saveTask}>{uiText('保存', 'Save')}</button>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={function () { setShowForm(false); }}>{uiText('取消', 'Cancel')}</button>
           </div>
         </div>
       ) : null}

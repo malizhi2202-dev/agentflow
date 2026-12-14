@@ -1,3 +1,5 @@
+import { useTaskLabels } from '../components/task/useTaskLabels';
+import { useTranslation } from '../language';
 /**
  * 任务看板（原型 6.20 `board.html` + 5 个变体）— change ui-parity · P3-3
  *
@@ -25,7 +27,7 @@ import BoardFilters, {
 } from '../components/task/BoardFilters';
 import NewTaskForm from '../components/task/NewTaskForm';
 import TaskCard from '../components/task/TaskCard';
-import { TASK_PRIORITY_LABEL, TASK_PRIORITY_OPTIONS, TRIAGE_LABEL, taskPriorityLevel } from '../components/task/axis';
+import { TASK_PRIORITY_OPTIONS,  taskPriorityLevel } from '../components/task/axis';
 import { invalidateCache } from '../utils/requestDedup';
 import { taskStatusAllowsDispatch, taskStatusLabel, useTaskStatusCatalog } from '../stores/taskStatusCatalog';
 import { taskDateFilterToApi } from '../utils/taskDateRange';
@@ -136,12 +138,12 @@ function isUnavailableParentLane(group?: BoardGroup): boolean {
   return group?.kind === 'parent' && group.label === '不可见父任务';
 }
 
-const TASK_TABLE_COLUMNS = [
-  { key: 'title', label: '任务' }, { key: 'identifier', label: '编号' }, { key: 'status', label: '状态' },
-  { key: 'triage', label: '受理' }, { key: 'priority', label: '优先级' },
-  { key: 'assignee', label: '负责人' }, { key: 'project', label: '项目' },
-  { key: 'start_date', label: '开始日期' }, { key: 'due_date', label: '截止日期' },
-  { key: 'labels', label: '标签' },
+const taskTableColumns = (t: ReturnType<typeof useTranslation>) => [
+  { key: 'title', label: t('任务', 'Task') }, { key: 'identifier', label: t('编号', 'ID') }, { key: 'status', label: t('状态', 'Status') },
+  { key: 'triage', label: t('受理', 'Triage') }, { key: 'priority', label: t('优先级', 'Priority') },
+  { key: 'assignee', label: t('负责人', 'Assignee') }, { key: 'project', label: t('项目', 'Project') },
+  { key: 'start_date', label: t('开始日期', 'Start date') }, { key: 'due_date', label: t('截止日期', 'Due date') },
+  { key: 'labels', label: t('标签', 'Labels') },
 ] as const;
 
 function positionAtIndex(tasks: Task[], index: number): number {
@@ -203,12 +205,15 @@ function appendTaskFilterParams(params: URLSearchParams, query: TaskListQuery,
 export default function Tasks({ onOpenTask = () => {}, workspaceId = null }: {
   onOpenTask?: (id: number) => void; workspaceId?: number | null;
 } = {}) {
+  const uiText = useTranslation();
+  const columnsForView = taskTableColumns(uiText);
+  const { priorityLabels, triageLabels } = useTaskLabels();
   const { fetchTasksPage, createTask, assign } = useCollab();
   const statusDefinitions = useTaskStatusCatalog((state) => state.statuses);
   const fetchStatuses = useTaskStatusCatalog((state) => state.fetchStatuses);
   const statusKeys = useMemo(() => [...new Set([...TASK_STATUSES, ...statusDefinitions.map((status) => status.key)])], [statusDefinitions]);
   const statusSignature = JSON.stringify(statusKeys);
-  const statusName = (status: string) => taskStatusLabel(status);
+  const statusName = (status: string) => taskStatusLabel(status, uiText);
   const statusStyle = (key: string) => {
     const definition = statusDefinitions.find((row) => row.key === key);
     return definition && !definition.is_system ? {
@@ -1073,10 +1078,10 @@ export default function Tasks({ onOpenTask = () => {}, workspaceId = null }: {
     if (group.kind === 'project') {
       if (group.project_id == null) return '无项目';
       const project = projects.find((entry: any) => String(entry.id) === String(group.project_id));
-      return project?.name || project?.title || group.label || `项目 #${group.project_id}`;
+      return project?.name || project?.title || group.label || `${uiText('项目 #', 'Project #')}${group.project_id}`;
     }
     if (group.kind === 'assignee') {
-      if (!group.assignee_kind || !group.assignee_id) return '未指派';
+      if (!group.assignee_kind || !group.assignee_id) return uiText('未指派', 'Unassigned');
       const collection = group.assignee_kind === 'member' ? directory.users
         : group.assignee_kind === 'agent' ? directory.agents : directory.teams;
       const actor = collection.find((entry: any) => String(entry.id) === String(group.assignee_id));
@@ -1203,7 +1208,7 @@ export default function Tasks({ onOpenTask = () => {}, workspaceId = null }: {
   const hasListRows = tableGroupBy === 'none' ? listTasks.length > 0
     : Object.values(listGroupPages).some((rows) => rows.length > 0);
   const visibleTaskTableColumns = filters.tableColumns.flatMap((key) => {
-    const column = TASK_TABLE_COLUMNS.find((item) => item.key === key);
+    const column = columnsForView.find((item) => item.key === key);
     return column ? [column] : [];
   });
   const saveTaskTableRequest = async (task: Task, path: string, body: Record<string, unknown>, method: 'PUT' | 'POST' = 'PUT') => {
@@ -1286,19 +1291,19 @@ export default function Tasks({ onOpenTask = () => {}, workspaceId = null }: {
       onDragOver={(event) => { if (boardDrag && !boardDragBusy) event.preventDefault(); }}
       onDrop={(event) => { if (group) void dropListTask(event, group, task); }}
       style={canDragListTask(task, group) ? { cursor: 'grab' } : undefined}>
-      <label className="task-select-control"><input type="checkbox" aria-label={`选择任务 ${task.id}`} checked={selectedIds.includes(task.id)} onChange={(event) => setSelectedIds((ids) => event.target.checked ? [...new Set([...ids, task.id])] : ids.filter((id) => id !== task.id))} /></label>
+      <label className="task-select-control"><input type="checkbox" aria-label={`${uiText('选择任务 ', 'Select task ')}${task.id}`} checked={selectedIds.includes(task.id)} onChange={(event) => setSelectedIds((ids) => event.target.checked ? [...new Set([...ids, task.id])] : ids.filter((id) => id !== task.id))} /></label>
       <button type="button" className="task-result-open" onClick={() => onOpenTask(task.id)}
-        aria-label={`查看任务详情：${task.title}`}>
+        aria-label={`${uiText('查看任务详情：', 'View task: ')}${task.title}`}>
         <strong>{task.title}</strong>
         <span className="task-result-meta">
           <span className={`chip status-${task.status}`} style={statusStyle(task.status)}>{statusName(task.status)}</span>
-          <span className={`chip ${task.triage_state === 'triaged' ? 'ok' : 'warn'}`}>{task.triage_state === 'triaged' ? '已受理' : '待受理'}</span>
+          <span className={`chip ${task.triage_state === 'triaged' ? 'ok' : 'warn'}`}>{task.triage_state === 'triaged' ? uiText('已受理', 'Accepted') : uiText('待受理', 'Pending')}</span>
           <span className={`chip priority-chip priority-${taskPriorityLevel(task)}`}>
-            优先级 {TASK_PRIORITY_LABEL[taskPriorityLevel(task)]}
+            {uiText('优先级', 'Priority')} {priorityLabels[taskPriorityLevel(task)]}
           </span>
-          <span className="chip">{task.assignee_kind ? `${task.assignee_kind} · ${task.assignee_id}` : '未指派'}</span>
-          {task.start_date && <span className="chip">开始 {task.start_date}</span>}
-          {task.due_date && <span className="chip">截止 {task.due_date}</span>}
+          <span className="chip">{task.assignee_kind ? `${task.assignee_kind} · ${task.assignee_id}` : uiText('未指派', 'Unassigned')}</span>
+          {task.start_date && <span className="chip">{uiText('开始', 'Start')} {task.start_date}</span>}
+          {task.due_date && <span className="chip">{uiText('截止', 'Due')} {task.due_date}</span>}
           {task.labels?.map((label) => <span key={label.id} className="chip" style={{ color: label.color, borderColor: label.color }}>{label.name}</span>)}
         </span>
         {task.description && !(filters.search?.trim() && task.match_source === 'description') &&
@@ -1309,7 +1314,7 @@ export default function Tasks({ onOpenTask = () => {}, workspaceId = null }: {
               : task.matched_snippet;
           if (!excerpt) return null;
           const sourceLabel = ({ title: '标题', description: '说明', comment: '讨论', creator: '创建者', assignee: '负责人' } as const)[task.match_source];
-          return <span className="task-result-match"><span className="task-result-match-source">命中{sourceLabel}</span>
+          return <span className="task-result-match"><span className="task-result-match-source">{uiText('命中', 'Hits')}{sourceLabel}</span>
             <span className="task-result-match-snippet">{excerpt}</span></span>;
         })()}
       </button>
@@ -1318,17 +1323,17 @@ export default function Tasks({ onOpenTask = () => {}, workspaceId = null }: {
   const renderTaskTableChoice = (task: Task, field: 'status' | 'triage_state' | 'priority_level',
                                  label: string, value: string, options: Array<[string, string]>) => (
     editingTableCell?.taskId === task.id && editingTableCell.key === field
-      ? <select aria-label={`${label}编辑：${task.title}`} autoFocus disabled={tableCellBusy} value={value}
+      ? <select aria-label={`${label}${uiText('编辑：', ' editor: ')}${task.title}`} autoFocus disabled={tableCellBusy} value={value}
           onChange={(event) => void saveTaskTableCell(task, field, event.target.value)}>
           {options.map(([option, optionLabel]) => <option key={option} value={option}>{optionLabel}</option>)}
         </select>
-      : <button type="button" className="btn btn-ghost btn-sm" aria-label={`编辑${label}：${task.title}`}
+      : <button type="button" className="btn btn-ghost btn-sm" aria-label={`${uiText('编辑', 'Edit ')}${label}${uiText('：', ': ')}${task.title}`}
           onClick={() => { setTableCellError(''); setEditingTableCell({ taskId: task.id, key: field }); }}>
           <span className={`chip ${field === 'status' ? `status-${task.status}` : field === 'priority_level' ? `priority-chip priority-${value}` : ''}`}
             style={field === 'status' ? statusStyle(task.status) : undefined}>
             {field === 'status' ? statusName(task.status)
-              : field === 'triage_state' ? TRIAGE_LABEL[task.triage_state]
-              : TASK_PRIORITY_LABEL[value as keyof typeof TASK_PRIORITY_LABEL]}
+              : field === 'triage_state' ? triageLabels[task.triage_state]
+              : priorityLabels[value as keyof typeof priorityLabels]}
           </span>
         </button>
   );
@@ -1350,14 +1355,14 @@ export default function Tasks({ onOpenTask = () => {}, workspaceId = null }: {
         style={canDragListTask(task, group) ? { cursor: 'grab' } : undefined}>{visibleTaskTableColumns.map(({ key }) => {
           if (key === 'identifier') return <td key={key}><code>{taskIdentifier(task)}</code></td>;
           if (key === 'title') return <td key={key}><div className="task-table-title-cell">
-            <input type="checkbox" aria-label={`选择任务 ${task.id}`} checked={selectedIds.includes(task.id)}
+            <input type="checkbox" aria-label={`${uiText('选择任务 ', 'Select task ')}${task.id}`} checked={selectedIds.includes(task.id)}
               onChange={(event) => setSelectedIds((ids) => event.target.checked
                 ? [...new Set([...ids, task.id])] : ids.filter((id) => id !== task.id))} />
             <span style={{ display: 'inline-flex', alignItems: 'center', paddingInlineStart: depth * 18 }}>
               {childState?.total === 0 ? <span aria-hidden="true" style={{ width: 28, display: 'inline-block' }} />
                 : <button type="button" className="btn btn-ghost btn-sm" disabled={isLoading}
-                    aria-label={isLoading ? `加载子任务中：${task.title}` : expanded ? `折叠子任务：${task.title}`
-                      : childError ? `重试加载子任务：${task.title}` : `展开子任务：${task.title}`}
+                    aria-label={isLoading ? `${uiText('加载子任务中：', 'Loading subtasks: ')}${task.title}` : expanded ? `${uiText('折叠子任务：', 'Collapse subtasks: ')}${task.title}`
+                      : childError ? `${uiText('重试加载子任务：', 'Retry subtasks: ')}${task.title}` : `${uiText('展开子任务：', 'Expand subtasks: ')}${task.title}`}
                     aria-expanded={expanded} onClick={() => {
                       if (expanded) {
                         setTableExpandedTaskIds((current) => { const next = new Set(current); next.delete(task.id); return next; });
@@ -1367,18 +1372,18 @@ export default function Tasks({ onOpenTask = () => {}, workspaceId = null }: {
                       if (!childState || children.length < childState.total || childError) void loadTableChildren(task);
                     }}>{isLoading ? '…' : expanded ? '▾' : '▸'}</button>}
               <button type="button" className="btn btn-ghost btn-sm task-table-title"
-                aria-label={`查看任务详情：${task.title}`} onClick={() => onOpenTask(task.id)}>{task.title}</button>
+                aria-label={`${uiText('查看任务详情：', 'View task: ')}${task.title}`} onClick={() => onOpenTask(task.id)}>{task.title}</button>
             </span>
           </div>{childError && <button type="button" className="btn btn-ghost btn-sm"
-            disabled={isLoading} onClick={() => void loadTableChildren(task)}>读取失败：{childError} · 重试</button>}</td>;
-          if (key === 'status') return <td key={key}>{renderTaskTableChoice(task, 'status', '状态', task.status,
+            disabled={isLoading} onClick={() => void loadTableChildren(task)}>{uiText('读取失败：', 'Load failed: ')}{childError} {uiText('· 重试', '· Retry')}</button>}</td>;
+          if (key === 'status') return <td key={key}>{renderTaskTableChoice(task, 'status', uiText('状态', 'Status'), task.status,
             statusKeys.map((status) => [status, statusName(status)]))}</td>;
-          if (key === 'triage') return <td key={key}>{renderTaskTableChoice(task, 'triage_state', '受理', task.triage_state,
-            [['needs_triage', TRIAGE_LABEL.needs_triage], ['triaged', TRIAGE_LABEL.triaged]])}</td>;
+          if (key === 'triage') return <td key={key}>{renderTaskTableChoice(task, 'triage_state', uiText('受理', 'Triage'), task.triage_state,
+            [['needs_triage', triageLabels.needs_triage], ['triaged', triageLabels.triaged]])}</td>;
           if (key === 'priority') {
             const priority = taskPriorityLevel(task);
-            return <td key={key}>{renderTaskTableChoice(task, 'priority_level', '优先级', priority,
-              TASK_PRIORITY_OPTIONS.map((option) => [option, TASK_PRIORITY_LABEL[option]]))}</td>;
+            return <td key={key}>{renderTaskTableChoice(task, 'priority_level', uiText('优先级', 'Priority'), priority,
+              TASK_PRIORITY_OPTIONS.map((option) => [option, priorityLabels[option]]))}</td>;
           }
           if (key === 'assignee') {
             const editing = editingTableCell?.taskId === task.id && editingTableCell.key === 'assignee';
@@ -1388,11 +1393,11 @@ export default function Tasks({ onOpenTask = () => {}, workspaceId = null }: {
             const currentActor = collection.find((entry: any) => String(entry.id) === String(task.assignee_id));
             return <td key={key}>{editing
               ? <>
-                <select aria-label={`负责人类型编辑：${task.title}`} disabled={tableCellBusy} value={kind}
+                <select aria-label={`${uiText('负责人类型编辑：', 'Assignee type: ')}${task.title}`} disabled={tableCellBusy} value={kind}
                   onChange={(event) => setTableAssigneeDraft({ taskId: task.id, kind: event.target.value as 'member' | 'agent' | 'team', id: '' })}>
-                  <option value="member">成员</option><option value="agent">Agent</option><option value="team">团队</option>
+                  <option value="member">{uiText('成员', 'Members')}</option><option value="agent">Agent</option><option value="team">{uiText('团队', 'Team')}</option>
                 </select>
-                <select aria-label={`负责人编辑：${task.title}`} autoFocus disabled={tableCellBusy} value={tableAssigneeDraft?.taskId === task.id ? tableAssigneeDraft.id : String(task.assignee_id || '')}
+                <select aria-label={`${uiText('负责人编辑：', 'Assignee: ')}${task.title}`} autoFocus disabled={tableCellBusy} value={tableAssigneeDraft?.taskId === task.id ? tableAssigneeDraft.id : String(task.assignee_id || '')}
                   onChange={(event) => {
                     const id = event.target.value;
                     setTableAssigneeDraft({ taskId: task.id, kind, id });
@@ -1400,49 +1405,49 @@ export default function Tasks({ onOpenTask = () => {}, workspaceId = null }: {
                       assignee_kind: id ? kind : null, assignee_id: id || null, start: false,
                     }, 'POST');
                   }}>
-                  <option value="">未指派（清除负责人）</option>
+                  <option value="">{uiText('未指派（清除负责人）', 'Unassigned (clear assignee)')}</option>
                   {collection.map((entry: any) => <option key={entry.id} value={String(entry.id)}>{entry.name || entry.title || `#${entry.id}`}</option>)}
                 </select>
               </>
-              : <button type="button" className="btn btn-ghost btn-sm" aria-label={`编辑负责人：${task.title}`}
+              : <button type="button" className="btn btn-ghost btn-sm" aria-label={`${uiText('编辑负责人：', 'Edit assignee: ')}${task.title}`}
                   onClick={() => { setTableCellError(''); setTableAssigneeDraft({ taskId: task.id, kind: taskKind, id: String(task.assignee_id || '') }); setEditingTableCell({ taskId: task.id, key: 'assignee' }); }}>
-                  {currentActor?.name || currentActor?.title || (task.assignee_id ? `${kind} · ${task.assignee_id}` : '未指派')}
+                  {currentActor?.name || currentActor?.title || (task.assignee_id ? `${kind} · ${task.assignee_id}` : uiText('未指派', 'Unassigned'))}
                 </button>}</td>;
           }
           if (key === 'project') {
             const editing = editingTableCell?.taskId === task.id && editingTableCell.key === 'project';
             const project = projects.find((entry: any) => String(entry.id) === String(task.project_id));
             return <td key={key}>{editing
-              ? <select aria-label={`项目编辑：${task.title}`} autoFocus disabled={tableCellBusy}
+              ? <select aria-label={`${uiText('项目编辑：', 'Project: ')}${task.title}`} autoFocus disabled={tableCellBusy}
                   value={task.project_id == null ? '' : String(task.project_id)}
                   onChange={(event) => void saveTaskTableRequest(task, '', {
                     project_id: event.target.value ? Number(event.target.value) : null,
                   })}>
-                  <option value="">无项目</option>
+                  <option value="">{uiText('无项目', 'No project')}</option>
                   {projects.map((entry: any) => <option key={entry.id} value={String(entry.id)}>
-                    {entry.name || entry.title || `项目 #${entry.id}`}
+                    {entry.name || entry.title || `${uiText('项目 #', 'Project #')}${entry.id}`}
                   </option>)}
                 </select>
-              : <button type="button" className="btn btn-ghost btn-sm" aria-label={`编辑项目：${task.title}`}
+              : <button type="button" className="btn btn-ghost btn-sm" aria-label={`${uiText('编辑项目：', 'Edit project: ')}${task.title}`}
                   onClick={() => { setTableCellError(''); setEditingTableCell({ taskId: task.id, key: 'project' }); }}>
-                  {project?.name || project?.title || (task.project_id ? `项目 #${task.project_id}` : '未关联')}
+                  {project?.name || project?.title || (task.project_id ? `${uiText('项目 #', 'Project #')}${task.project_id}` : uiText('未关联', 'Unlinked'))}
                 </button>}</td>;
           }
           if (key === 'start_date' || key === 'due_date') {
-            const dateLabel = key === 'start_date' ? '开始日期' : '截止日期';
+            const dateLabel = key === 'start_date' ? uiText('开始日期', 'Start date') : uiText('截止日期', 'Due date');
             const editing = editingTableCell?.taskId === task.id && editingTableCell.key === key;
             const value = task[key] || '';
             return <td key={key}>{editing
-              ? <input type="date" aria-label={`${dateLabel}编辑：${task.title}`} autoFocus disabled={tableCellBusy} value={value}
+              ? <input type="date" aria-label={`${dateLabel}${uiText('编辑：', ' editor: ')}${task.title}`} autoFocus disabled={tableCellBusy} value={value}
                   onChange={(event) => void saveTaskTableCell(task, key, event.target.value)} />
-              : <button type="button" className="btn btn-ghost btn-sm" aria-label={`编辑${dateLabel}：${task.title}`}
+              : <button type="button" className="btn btn-ghost btn-sm" aria-label={`${uiText('编辑', 'Edit ')}${dateLabel}${uiText('：', ': ')}${task.title}`}
                   onClick={() => { setTableCellError(''); setEditingTableCell({ taskId: task.id, key }); }}>{value || '—'}</button>}</td>;
           }
           const editingLabels = editingTableCell?.taskId === task.id && editingTableCell.key === 'labels';
           const availableLabels = tableLabelsByTask[task.id];
           return <td key={key}>{editingLabels
             ? availableLabels
-              ? <select multiple aria-label={`标签编辑：${task.title}`} autoFocus disabled={tableCellBusy}
+              ? <select multiple aria-label={`${uiText('标签编辑：', 'Labels: ')}${task.title}`} autoFocus disabled={tableCellBusy}
                   value={(task.labels || []).map((item) => String(item.id))}
                   onChange={(event) => {
                     const ids = Array.from(event.currentTarget.selectedOptions).map((option) => Number(option.value));
@@ -1450,8 +1455,8 @@ export default function Tasks({ onOpenTask = () => {}, workspaceId = null }: {
                   }}>
                   {availableLabels.map((item: any) => <option key={item.id} value={String(item.id)}>{item.name}</option>)}
                 </select>
-              : <span className="dim">加载标签…</span>
-            : <button type="button" className="btn btn-ghost btn-sm" aria-label={`编辑标签：${task.title}`}
+              : <span className="dim">{uiText('加载标签…', 'Loading labels…')}</span>
+            : <button type="button" className="btn btn-ghost btn-sm" aria-label={`${uiText('编辑标签：', 'Edit labels: ')}${task.title}`}
                 onClick={() => void openTaskTableLabels(task)}>{task.labels?.length ? task.labels.map((item) => item.name).join('、') : '—'}</button>}</td>;
         })}</tr>;
       const nextAncestors = new Set(ancestors).add(task.id);
@@ -1459,13 +1464,13 @@ export default function Tasks({ onOpenTask = () => {}, workspaceId = null }: {
       const loadMore = expanded && childState && children.length < childState.total
         ? [<tr key={`${task.id}-more`}><td colSpan={visibleTaskTableColumns.length} style={{ paddingInlineStart: (depth + 1) * 18 }}>
             <button type="button" className="btn btn-ghost btn-sm" disabled={isLoading}
-              onClick={() => void loadTableChildren(task)}>{isLoading ? '加载子任务…' : '加载更多子任务'}</button>
+              onClick={() => void loadTableChildren(task)}>{isLoading ? uiText('加载子任务…', 'Loading subtasks…') : uiText('加载更多子任务', 'Load more subtasks')}</button>
           </td></tr>]
         : [];
       return [row, ...descendants, ...loadMore];
     });
-  const renderTaskTable = (tasks: Task[], label = '任务表格', group?: BoardGroup) => (
-    <div className="task-table-scroll" tabIndex={0} role="region" aria-label={label + '滚动区域'}>
+  const renderTaskTable = (tasks: Task[], label = uiText('任务表格', 'Task table'), group?: BoardGroup) => (
+    <div className="task-table-scroll" tabIndex={0} role="region" aria-label={label + uiText('滚动区域', ' scroll area')}>
       <table className="tbl compact task-data-table" aria-label={label}>
         <colgroup>{visibleTaskTableColumns.map(({ key }) =>
           <col key={key} style={{ width: `${filters.tableColumnWidths[key] || 180}px` }} />)}</colgroup>
@@ -1478,15 +1483,15 @@ export default function Tasks({ onOpenTask = () => {}, workspaceId = null }: {
   return (
     <div className="page af-tasks" style={{ gap: 12 }}>
       <header className="toolbar" style={{ marginBottom: 4, justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
-        <div role="group" aria-label="任务视图" className="tabs">
+        <div role="group" aria-label={uiText('任务视图', 'Task views')} className="tabs">
           <button type="button" className={`tab-btn${view === 'board' ? ' active' : ''}`}
-            aria-pressed={view === 'board'} onClick={() => setView('board')}>看板</button>
+            aria-pressed={view === 'board'} onClick={() => setView('board')}>{uiText('看板', 'Board')}</button>
           <button type="button" className={`tab-btn${view === 'list' ? ' active' : ''}`}
-            aria-pressed={view === 'list'} onClick={() => setView('list')}>列表</button>
+            aria-pressed={view === 'list'} onClick={() => setView('list')}>{uiText('列表', 'List')}</button>
           <button type="button" className={`tab-btn${view === 'table' ? ' active' : ''}`}
-            aria-pressed={view === 'table'} onClick={() => setView('table')}>表格</button>
+            aria-pressed={view === 'table'} onClick={() => setView('table')}>{uiText('表格', 'Table')}</button>
           <button type="button" className={`tab-btn${view === 'swimlane' ? ' active' : ''}`}
-            aria-pressed={view === 'swimlane'} onClick={() => setView('swimlane')}>泳道</button>
+            aria-pressed={view === 'swimlane'} onClick={() => setView('swimlane')}>{uiText('泳道', 'Swimlanes')}</button>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
           <button
@@ -1494,15 +1499,15 @@ export default function Tasks({ onOpenTask = () => {}, workspaceId = null }: {
             onClick={refreshCurrentView}
             disabled={listLikeView ? listLoading : view === 'swimlane' ? swimlaneLoading : boardLoading}
           >
-            <RefreshCw size={13} style={{ marginRight: 4 }} />刷新
+            <RefreshCw size={13} style={{ marginRight: 4 }} />{uiText('刷新', 'Refresh')}
           </button>
-          <a href="/task-statuses" className="btn btn-sm" style={{ textDecoration: 'none' }}>任务状态</a>
+          <a href="/task-statuses" className="btn btn-sm" style={{ textDecoration: 'none' }}>{uiText('任务状态', 'Task status')}</a>
           <button
             className="btn btn-primary btn-sm"
             onClick={() => setShowCreate((v) => !v)}
             aria-expanded={showCreate}
           >
-            <Plus size={13} style={{ marginRight: 4 }} />新建任务
+            <Plus size={13} style={{ marginRight: 4 }} />{uiText('新建任务', 'New task')}
           </button>
         </div>
       </header>
@@ -1512,29 +1517,29 @@ export default function Tasks({ onOpenTask = () => {}, workspaceId = null }: {
 
       {view === 'table' && tableCellError && <div className="error" role="alert">{tableCellError}</div>}
 
-      {view === 'swimlane' && <div className="toolbar task-swimlane-controls" aria-label="泳道分组设置">
-        <strong>泳道按</strong>
-        <select className="input" aria-label="泳道分组" value={swimlaneGroupBy}
+      {view === 'swimlane' && <div className="toolbar task-swimlane-controls" aria-label={uiText('泳道分组设置', 'Swimlane settings')}>
+        <strong>{uiText('泳道按', 'Group lanes by')}</strong>
+        <select className="input" aria-label={uiText('泳道分组', 'Swimlane grouping')} value={swimlaneGroupBy}
           onChange={(event) => setSwimlaneGroupBy(event.target.value as SwimlaneGrouping)}>
-          <option value="parent">父任务</option>
-          <option value="project">项目</option>
-          <option value="assignee">负责人</option>
+          <option value="parent">{uiText('父任务', 'Parent task')}</option>
+          <option value="project">{uiText('项目', 'Project')}</option>
+          <option value="assignee">{uiText('负责人', 'Assignee')}</option>
         </select>
-        <span className="dim">按状态查看各组任务。</span>
+        <span className="dim">{uiText('按状态查看各组任务。', 'View each group by status.')}</span>
       </div>}
 
       {(view === 'table' || (view === 'list' ? hasListRows : selectableTasks.length > 0)) && <div className="toolbar task-batch-select-all">
         {view === 'table' && <details className="task-table-column-picker">
-          <summary className="btn btn-ghost btn-sm" aria-label="表格列"><Columns3 size={15} aria-hidden="true" />表格列</summary>
-          <div className="task-table-column-options" aria-label="表格列选项">
-            {TASK_TABLE_COLUMNS.map(({ key, label }) => <div key={key} className="task-table-column-option">
+          <summary className="btn btn-ghost btn-sm" aria-label={uiText('表格列', 'Columns')}><Columns3 size={15} aria-hidden="true" />{uiText('表格列', 'Columns')}</summary>
+          <div className="task-table-column-options" aria-label={uiText('表格列选项', 'Column options')}>
+            {columnsForView.map(({ key, label }) => <div key={key} className="task-table-column-option">
               <label><input type="checkbox" aria-label={label} checked={filters.tableColumns.includes(key)} disabled={key === 'title'}
                 onChange={(event) => setFilters((current) => ({ ...current,
                   tableColumns: event.target.checked
                     ? [...current.tableColumns, key]
                     : current.tableColumns.filter((column) => column !== key),
                 }))} /> {label}</label>
-              <input type="number" aria-label={`${label}列宽`} min={100} max={800} step={20}
+              <input type="number" aria-label={`${label}${uiText('列宽', ' column width')}`} min={100} max={800} step={20}
                 value={filters.tableColumnWidths[key] || 180}
                 onChange={(event) => {
                   const width = Number(event.target.value);
@@ -1542,7 +1547,7 @@ export default function Tasks({ onOpenTask = () => {}, workspaceId = null }: {
                     setFilters((current) => ({ ...current, tableColumnWidths: { ...current.tableColumnWidths, [key]: width } }));
                   }
                 }} />
-              <button type="button" className="btn btn-ghost btn-sm" aria-label={`${label}列上移`}
+              <button type="button" className="btn btn-ghost btn-sm" aria-label={`${label}${uiText('列上移', ': move column up')}`}
                 disabled={filters.tableColumns.indexOf(key) <= 1}
                 onClick={() => setFilters((current) => {
                   const columns = [...current.tableColumns]; const index = columns.indexOf(key);
@@ -1550,7 +1555,7 @@ export default function Tasks({ onOpenTask = () => {}, workspaceId = null }: {
                   [columns[index - 1], columns[index]] = [columns[index], columns[index - 1]];
                   return { ...current, tableColumns: columns };
                 })}>↑</button>
-              <button type="button" className="btn btn-ghost btn-sm" aria-label={`${label}列下移`}
+              <button type="button" className="btn btn-ghost btn-sm" aria-label={`${label}${uiText('列下移', ': move column down')}`}
                 disabled={filters.tableColumns.indexOf(key) < 1 || filters.tableColumns.indexOf(key) === filters.tableColumns.length - 1}
                 onClick={() => setFilters((current) => {
                   const columns = [...current.tableColumns]; const index = columns.indexOf(key);
@@ -1562,49 +1567,49 @@ export default function Tasks({ onOpenTask = () => {}, workspaceId = null }: {
           </div>
         </details>}
         {selectableTasks.length > 0 && <>
-        <label><input type="checkbox" aria-label="全选当前页任务" checked={allVisibleSelected}
-          onChange={(event) => setSelectedIds(event.target.checked ? selectableTasks.map((task) => task.id) : [])} /> 全选当前页</label>
-        {selectedIds.length > 0 && <button className="btn btn-ghost btn-sm" onClick={() => { setSelectedIds([]); setBatchPreview(null); }}>清除选择（{selectedIds.length}）</button>}
+        <label><input type="checkbox" aria-label={uiText('全选当前页任务', 'Select all tasks on this page')} checked={allVisibleSelected}
+          onChange={(event) => setSelectedIds(event.target.checked ? selectableTasks.map((task) => task.id) : [])} /> {uiText('全选当前页', 'Select all on this page')}</label>
+        {selectedIds.length > 0 && <button className="btn btn-ghost btn-sm" onClick={() => { setSelectedIds([]); setBatchPreview(null); }}>{uiText('清除选择（', 'Clear selection (')}{selectedIds.length}）</button>}
         </>}
       </div>}
 
-      {selectedIds.length > 0 && <section className="panel task-batch-toolbar" aria-label="批量任务操作">
-        <strong>已选择 {selectedIds.length} 条任务</strong>
-        <select aria-label="批量操作" value={batchMode} onChange={(event) => { const mode = event.target.value as typeof batchMode; setBatchMode(mode); setBatchValue(mode === 'status' ? 'todo' : mode === 'priority' ? 'high' : ''); setBatchPreview(null); setBatchDeleteConfirm(false); setBatchError(''); }}>
-          <option value="status">更改状态</option><option value="priority">更改优先级</option><option value="due_date">更改截止日期</option><option value="assignee">批量指派</option><option value="delete">删除任务</option>
+      {selectedIds.length > 0 && <section className="panel task-batch-toolbar" aria-label={uiText('批量任务操作', 'Bulk task actions')}>
+        <strong>{uiText('已选择', 'Selected')} {selectedIds.length} {uiText('条任务', 'tasks')}</strong>
+        <select aria-label={uiText('批量操作', 'Bulk action')} value={batchMode} onChange={(event) => { const mode = event.target.value as typeof batchMode; setBatchMode(mode); setBatchValue(mode === 'status' ? 'todo' : mode === 'priority' ? 'high' : ''); setBatchPreview(null); setBatchDeleteConfirm(false); setBatchError(''); }}>
+          <option value="status">{uiText('更改状态', 'Change status')}</option><option value="priority">{uiText('更改优先级', 'Change priority')}</option><option value="due_date">{uiText('更改截止日期', 'Change due date')}</option><option value="assignee">{uiText('批量指派', 'Assign in bulk')}</option><option value="delete">{uiText('删除任务', 'Delete tasks')}</option>
         </select>
-        {batchMode === 'status' && <select aria-label="批量状态" value={batchValue} onChange={(event) => setBatchValue(event.target.value)}>
+        {batchMode === 'status' && <select aria-label={uiText('批量状态', 'Bulk status')} value={batchValue} onChange={(event) => setBatchValue(event.target.value)}>
           {statusKeys.map((status) => <option key={status} value={status}>{statusName(status)}</option>)}
         </select>}
-        {batchMode === 'priority' && <select aria-label="批量优先级" value={batchValue || 'high'} onChange={(event) => setBatchValue(event.target.value)}>
-          {TASK_PRIORITY_OPTIONS.map((level) => <option key={level} value={level}>{TASK_PRIORITY_LABEL[level]}</option>)}
+        {batchMode === 'priority' && <select aria-label={uiText('批量优先级', 'Bulk priority')} value={batchValue || 'high'} onChange={(event) => setBatchValue(event.target.value)}>
+          {TASK_PRIORITY_OPTIONS.map((level) => <option key={level} value={level}>{priorityLabels[level]}</option>)}
         </select>}
-        {batchMode === 'due_date' && <input aria-label="批量截止日期" type="date" value={batchValue} onChange={(event) => setBatchValue(event.target.value)} />}
+        {batchMode === 'due_date' && <input aria-label={uiText('批量截止日期', 'Bulk due date')} type="date" value={batchValue} onChange={(event) => setBatchValue(event.target.value)} />}
         {batchMode === 'assignee' && <>
-          <select aria-label="批量负责人类型" value={assigneeKind} onChange={(event) => { setAssigneeKind(event.target.value as typeof assigneeKind); setAssigneeId(''); setBatchPreview(null); }}>
-            <option value="member">人</option><option value="agent">Agent</option><option value="team">团队</option>
+          <select aria-label={uiText('批量负责人类型', 'Bulk assignee type')} value={assigneeKind} onChange={(event) => { setAssigneeKind(event.target.value as typeof assigneeKind); setAssigneeId(''); setBatchPreview(null); }}>
+            <option value="member">{uiText('人', 'people')}</option><option value="agent">Agent</option><option value="team">{uiText('团队', 'Team')}</option>
           </select>
-          <select aria-label="批量负责人" value={assigneeId} onChange={(event) => { setAssigneeId(event.target.value); setBatchPreview(null); }}>
-            <option value="">选择负责人…</option>
+          <select aria-label={uiText('批量负责人', 'Bulk assignee')} value={assigneeId} onChange={(event) => { setAssigneeId(event.target.value); setBatchPreview(null); }}>
+            <option value="">{uiText('选择负责人…', 'Choose assignee…')}</option>
             {(assigneeKind === 'member' ? directory.users : assigneeKind === 'agent' ? directory.agents : directory.teams).map((entry: any) => <option key={entry.id} value={String(entry.id)}>{entry.name || entry.title || `#${entry.id}`}</option>)}
           </select>
         </>}
         {batchMode === 'delete'
-          ? <button type="button" className="btn btn-sm" disabled={batchBusy} onClick={() => setBatchDeleteConfirm(true)}>删除所选任务</button>
+          ? <button type="button" className="btn btn-sm" disabled={batchBusy} onClick={() => setBatchDeleteConfirm(true)}>{uiText('删除所选任务', 'Delete selected tasks')}</button>
           : batchMode === 'assignee' && assigneeKind !== 'member'
-          ? <button type="button" className="btn btn-primary btn-sm" disabled={batchBusy || !assigneeId} onClick={() => void prepareBatchAssignment()}>{batchBusy ? '检查中…' : '预览并指派'}</button>
-          : <button type="button" className="btn btn-primary btn-sm" disabled={batchBusy} onClick={() => void applyBatch()}>{batchBusy ? '处理中…' : '应用到所选任务'}</button>}
-        <button type="button" className="btn btn-ghost btn-sm" onClick={() => setSelectedIds([])}>取消</button>
+          ? <button type="button" className="btn btn-primary btn-sm" disabled={batchBusy || !assigneeId} onClick={() => void prepareBatchAssignment()}>{batchBusy ? uiText('检查中…', 'Checking…') : uiText('预览并指派', 'Preview and assign')}</button>
+          : <button type="button" className="btn btn-primary btn-sm" disabled={batchBusy} onClick={() => void applyBatch()}>{batchBusy ? uiText('处理中…', 'Processing…') : uiText('应用到所选任务', 'Apply to selected tasks')}</button>}
+        <button type="button" className="btn btn-ghost btn-sm" onClick={() => setSelectedIds([])}>{uiText('取消', 'Cancel')}</button>
         {batchError && <span role="alert" className="chip warn">{batchError}</span>}
-        {batchDeleteConfirm && <div className="task-batch-confirm" role="alertdialog" aria-label="确认永久删除任务">
-          <span>不可撤销：删除 {selectedIds.length} 条任务及评论、通知；正在运行的任务会停止，未删除的子任务将解除父级关联。</span>
-          <button type="button" className="btn btn-danger btn-sm" disabled={batchBusy} onClick={() => void deleteSelectedTasks()}>{batchBusy ? '删除中…' : '确认永久删除'}</button>
-          <button type="button" className="btn btn-ghost btn-sm" disabled={batchBusy} onClick={() => setBatchDeleteConfirm(false)}>取消删除</button>
+        {batchDeleteConfirm && <div className="task-batch-confirm" role="alertdialog" aria-label={uiText('确认永久删除任务', 'Confirm permanent deletion')}>
+          <span>{uiText('不可撤销：删除', 'Permanently delete')} {selectedIds.length} 条任务及评论、通知；正在运行的任务会停止，未删除的子任务将解除父级关联。</span>
+          <button type="button" className="btn btn-danger btn-sm" disabled={batchBusy} onClick={() => void deleteSelectedTasks()}>{batchBusy ? uiText('删除中…', 'Deleting…') : uiText('确认永久删除', 'Delete permanently')}</button>
+          <button type="button" className="btn btn-ghost btn-sm" disabled={batchBusy} onClick={() => setBatchDeleteConfirm(false)}>{uiText('取消删除', 'Cancel deletion')}</button>
         </div>}
         {batchPreview && <div className="task-batch-confirm" role="status">
-          <span>派发预览：{batchPreview.readyIds.length} 条将排队，其他 {selectedIds.length - batchPreview.readyIds.length} 条只登记负责人。</span>
-          <button type="button" className="btn btn-primary btn-sm" disabled={batchBusy || batchPreview.readyIds.length === 0} onClick={() => void confirmBatchStart()}>开始可派发任务</button>
-          <button type="button" className="btn btn-ghost btn-sm" disabled={batchBusy} onClick={() => void applyBatch(false)}>只登记负责人</button>
+          <span>{uiText('派发预览：', 'Dispatch preview: ')}{batchPreview.readyIds.length} {uiText('条将排队，其他', ' will be queued. The other ')} {selectedIds.length - batchPreview.readyIds.length} {uiText('条只登记负责人。', ' will only be assigned.')}</span>
+          <button type="button" className="btn btn-primary btn-sm" disabled={batchBusy || batchPreview.readyIds.length === 0} onClick={() => void confirmBatchStart()}>{uiText('开始可派发任务', 'Start eligible tasks')}</button>
+          <button type="button" className="btn btn-ghost btn-sm" disabled={batchBusy} onClick={() => void applyBatch(false)}>{uiText('只登记负责人', 'Assign only')}</button>
         </div>}
       </section>}
 
@@ -1642,26 +1647,26 @@ export default function Tasks({ onOpenTask = () => {}, workspaceId = null }: {
       {(view === 'board' || view === 'swimlane' || view === 'list') && boardDragNotice && <div role="status" className="page-note" style={{ marginBottom: 8 }}>{boardDragNotice}</div>}
 
       {view === 'swimlane' && !swimlaneLoading && swimlaneTotal === 0 && !swimlaneError && (
-        <p className="task-swimlane-empty">当前筛选下没有任务。</p>
+        <p className="task-swimlane-empty">{uiText('当前筛选下没有任务。', 'No tasks match your filters.')}</p>
       )}
 
       {listLikeView ? (
         <>
           {tableGroupBy === 'none' ? <>
             {view === 'table' ? renderTaskTable(listTasks) :
-              <section aria-label="任务列表" className="task-results-list">{listTasks.map((task) => renderListTask(task))}</section>}
-            <footer className="toolbar task-list-pagination" aria-label="任务列表分页">
-            <span className="dim">共 {listTotal} 条 · 每页 {listPageSize} 条</span>
+              <section aria-label={uiText('任务列表', 'Task list')} className="task-results-list">{listTasks.map((task) => renderListTask(task))}</section>}
+            <footer className="toolbar task-list-pagination" aria-label={uiText('任务列表分页', 'Task list pagination')}>
+            <span className="dim">{uiText('共', 'Total')} {listTotal} {uiText('条 · 每页', ' records · Per page')} {listPageSize} {uiText('条', 'records')}</span>
             <div className="grow" />
             <button type="button" className="btn btn-ghost btn-sm" disabled={listLoading || listPage === 0}
-              onClick={() => setListPage((page) => Math.max(0, page - 1))}>上一页</button>
-            <span className="chip">第 {listPage + 1} / {Math.max(1, Math.ceil(listTotal / listPageSize))} 页</span>
+              onClick={() => setListPage((page) => Math.max(0, page - 1))}>{uiText('上一页', 'Previous')}</button>
+            <span className="chip">{uiText('第', 'Page')} {listPage + 1} / {Math.max(1, Math.ceil(listTotal / listPageSize))} {uiText('页', 'pages')}</span>
             <button type="button" className="btn btn-ghost btn-sm"
               disabled={listLoading || (listPage + 1) * listPageSize >= listTotal}
-              onClick={() => setListPage((page) => page + 1)}>下一页</button>
+              onClick={() => setListPage((page) => page + 1)}>{uiText('下一页', 'Next')}</button>
             </footer>
           </> : <>
-            <section aria-label="分组任务列表" className="task-results-list task-grouped-results">
+            <section aria-label={uiText('分组任务列表', 'Grouped tasks')} className="task-results-list task-grouped-results">
             {listGroups.map((group) => {
               const label = groupLabel(group);
               const total = listGroupTotals[group.key] ?? group.count;
@@ -1679,38 +1684,38 @@ export default function Tasks({ onOpenTask = () => {}, workspaceId = null }: {
                     })}>
                     <span aria-hidden="true">{collapsed ? '▸' : '▾'}</span> {label}
                   </button>
-                  <span className="chip">{total} 条</span>
+                  <span className="chip">{total} {uiText('条', 'records')}</span>
                 </header>
-                {!collapsed && (view === 'table' ? renderTaskTable(listGroupPages[group.key] || [], `${label}任务表格`, group) :
+                {!collapsed && (view === 'table' ? renderTaskTable(listGroupPages[group.key] || [], `${label}${uiText('任务表格', ' task table')}`, group) :
                   <div className="task-results-list" onDragOver={(event) => {
                     if (boardDrag && !boardDragBusy && listGroupMoveUpdates(group) && !isUnavailableParentLane(group)) event.preventDefault();
                   }} onDrop={(event) => { if (listGroupMoveUpdates(group)) void dropListTask(event, group); }}>
                     {(listGroupPages[group.key] || []).map((task) => renderListTask(task, group))}
                   </div>)}
                 {!collapsed && total > listPageSize && <footer className="toolbar task-list-pagination" aria-label={`${label}任务分页`}>
-                  <span className="chip">第 {page + 1} / {Math.ceil(total / listPageSize)} 页</span><div className="grow" />
+                  <span className="chip">{uiText('第', 'Page')} {page + 1} / {Math.ceil(total / listPageSize)} {uiText('页', 'pages')}</span><div className="grow" />
                   <button type="button" className="btn btn-ghost btn-sm" disabled={listLoading || page === 0}
-                    onClick={() => setPageByListGroup((current) => ({ ...current, [group.key]: Math.max(0, page - 1) }))}>上一页</button>
+                    onClick={() => setPageByListGroup((current) => ({ ...current, [group.key]: Math.max(0, page - 1) }))}>{uiText('上一页', 'Previous')}</button>
                   <button type="button" className="btn btn-ghost btn-sm" disabled={listLoading || page >= Math.ceil(total / listPageSize) - 1}
-                    onClick={() => setPageByListGroup((current) => ({ ...current, [group.key]: page + 1 }))}>下一页</button>
+                    onClick={() => setPageByListGroup((current) => ({ ...current, [group.key]: page + 1 }))}>{uiText('下一页', 'Next')}</button>
                 </footer>}
               </section>;
             })}
             </section>
             {listGroupTotal > groupDirectoryPageSize && <footer className="toolbar task-list-pagination"
-              aria-label="列表分组分页">
-              <span className="dim">共 {listGroupTotal} 个分组</span><div className="grow" />
+              aria-label={uiText('列表分组分页', 'Group pagination')}>
+              <span className="dim">{uiText('共', 'Total')} {listGroupTotal} {uiText('个分组', 'groups')}</span><div className="grow" />
               <button type="button" className="btn btn-ghost btn-sm" disabled={listLoading || listGroupsPage === 0}
-                onClick={() => setListGroupsPage((page) => Math.max(0, page - 1))}>上一组</button>
-              <span className="chip">第 {listGroupsPage + 1} / {Math.ceil(listGroupTotal / groupDirectoryPageSize)} 组</span>
+                onClick={() => setListGroupsPage((page) => Math.max(0, page - 1))}>{uiText('上一组', 'Previous group')}</button>
+              <span className="chip">{uiText('第', 'Page')} {listGroupsPage + 1} / {Math.ceil(listGroupTotal / groupDirectoryPageSize)} {uiText('组', 'groups')}</span>
               <button type="button" className="btn btn-ghost btn-sm"
                 disabled={listLoading || (listGroupsPage + 1) * groupDirectoryPageSize >= listGroupTotal}
-                onClick={() => setListGroupsPage((page) => page + 1)}>下一组</button>
+                onClick={() => setListGroupsPage((page) => page + 1)}>{uiText('下一组', 'Next group')}</button>
             </footer>}
           </>}
         </>
       ) : view === 'swimlane' ? <>
-        {swimlaneGroups.length > 0 && <div className="task-swimlane-stack" aria-label="任务泳道">
+        {swimlaneGroups.length > 0 && <div className="task-swimlane-stack" aria-label={uiText('任务泳道', 'Task swimlanes')}>
           {orderedSwimlaneGroups.map((group) => {
             const label = groupLabel(group);
             const total = swimlaneTotals[group.key] ?? group.count;
@@ -1738,10 +1743,10 @@ export default function Tasks({ onOpenTask = () => {}, workspaceId = null }: {
                   onClick={() => toggleSwimlaneCollapse(group)}>
                   <ChevronRight size={15} className={collapsed ? '' : 'is-expanded'} />
                 </button>
-                <div className="task-swimlane-title"><strong>{label}</strong><span className="chip">{total} 条任务</span></div>
-                <span className="dim task-swimlane-hint">按状态分别分页</span>
+                <div className="task-swimlane-title"><strong>{label}</strong><span className="chip">{total} {uiText('条任务', 'tasks')}</span></div>
+                <span className="dim task-swimlane-hint">{uiText('按状态分别分页', 'Paginate by status')}</span>
                 {!pinned && <button type="button" className="task-swimlane-reorder" draggable
-                  aria-label={`拖动泳道 ${label}`} title="拖动以调整泳道顺序"
+                  aria-label={`拖动泳道 ${label}`} title={uiText('拖动以调整泳道顺序', 'Drag to reorder swimlanes')}
                   onPointerDown={(event) => beginSwimlanePointerReorder(event, group)}
                   onDragStart={(event) => beginSwimlaneReorder(event, group)}
                   onDragEnd={() => { setSwimlaneDragKey(null); setSwimlaneDropTargetKey(null); }}>
@@ -1776,18 +1781,18 @@ export default function Tasks({ onOpenTask = () => {}, workspaceId = null }: {
                           onDragEnd={() => { setBoardDrag(null); setBoardDropTargetKey(null); }}
                           onDragOver={(event) => { if (boardDrag) event.preventDefault(); }}
                           onDrop={(event) => { void dropSwimlaneTask(event, group, status, task); }} />)}
-                        {statusTasks.length === 0 && <p className="task-swimlane-column-empty">暂无</p>}
+                        {statusTasks.length === 0 && <p className="task-swimlane-column-empty">{uiText('暂无', 'None')}</p>}
                       </div>
                       {cellTotal > swimlanePageSize && <footer className="task-swimlane-pagination" aria-label={`${label} ${statusName(status)}分页`}>
                         <button type="button" className="btn btn-ghost btn-sm" disabled={swimlaneLoading || page === 0}
                           aria-label={`上一页 ${label} ${statusName(status)}`} onClick={() => setPageBySwimlane((current) => ({
                             ...current, [cellKey]: Math.max(0, page - 1),
-                          }))}>上一页</button>
-                        <span className="chip">第 {page + 1} / {Math.ceil(cellTotal / swimlanePageSize)} 页 · 显示 {statusTasks.length} 条</span>
+                          }))}>{uiText('上一页', 'Previous')}</button>
+                        <span className="chip">{uiText('第', 'Page')} {page + 1} / {Math.ceil(cellTotal / swimlanePageSize)} {uiText('页 · 显示', ' pages · Showing')} {statusTasks.length} {uiText('条', 'records')}</span>
                         <button type="button" className="btn btn-ghost btn-sm" disabled={swimlaneLoading || page >= Math.ceil(cellTotal / swimlanePageSize) - 1}
                           aria-label={`下一页 ${label} ${statusName(status)}`} onClick={() => setPageBySwimlane((current) => ({
                             ...current, [cellKey]: page + 1,
-                          }))}>下一页</button>
+                          }))}>{uiText('下一页', 'Next')}</button>
                       </footer>}
                     </section>;
                   })}
@@ -1796,28 +1801,28 @@ export default function Tasks({ onOpenTask = () => {}, workspaceId = null }: {
             </section>;
           })}
         </div>}
-        {swimlaneGroupTotal > swimlaneGroupsPageSize && <footer className="toolbar task-swimlane-group-pagination" aria-label="泳道分组分页">
-          <span className="dim">共 {swimlaneGroupTotal} 条泳道</span><div className="grow" />
+        {swimlaneGroupTotal > swimlaneGroupsPageSize && <footer className="toolbar task-swimlane-group-pagination" aria-label={uiText('泳道分组分页', 'Swimlane pagination')}>
+          <span className="dim">{uiText('共', 'Total')} {swimlaneGroupTotal} {uiText('条泳道', 'lanes')}</span><div className="grow" />
           <button type="button" className="btn btn-ghost btn-sm" disabled={swimlaneLoading || swimlaneGroupsPage === 0}
-            onClick={() => setSwimlaneGroupsPage((page) => Math.max(0, page - 1))}>上一组</button>
-          <span className="chip">第 {swimlaneGroupsPage + 1} / {Math.ceil(swimlaneGroupTotal / swimlaneGroupsPageSize)} 组</span>
+            onClick={() => setSwimlaneGroupsPage((page) => Math.max(0, page - 1))}>{uiText('上一组', 'Previous group')}</button>
+          <span className="chip">{uiText('第', 'Page')} {swimlaneGroupsPage + 1} / {Math.ceil(swimlaneGroupTotal / swimlaneGroupsPageSize)} {uiText('组', 'groups')}</span>
           <button type="button" className="btn btn-ghost btn-sm" disabled={swimlaneLoading || (swimlaneGroupsPage + 1) * swimlaneGroupsPageSize >= swimlaneGroupTotal}
-            onClick={() => setSwimlaneGroupsPage((page) => page + 1)}>下一组</button>
+            onClick={() => setSwimlaneGroupsPage((page) => page + 1)}>{uiText('下一组', 'Next group')}</button>
         </footer>}
       </> : <>
-        {boardLoading && !boardTaskTotal && <div className="af-loading" role="status">正在读取任务…</div>}
+        {boardLoading && !boardTaskTotal && <div className="af-loading" role="status">{uiText('正在读取任务…', 'Loading tasks…')}</div>}
         <div className="af-stages" aria-busy={boardLoading}>
           <div className="af-progress">
-            <strong>{boardGroupBy === 'status' ? '完成进度' : '任务分组'}</strong>
+            <strong>{boardGroupBy === 'status' ? uiText('完成进度', 'Completion progress') : uiText('任务分组', 'Task groups')}</strong>
             {boardGroupBy === 'status' && boardTaskTotal > 0 && <b>{Math.round(100 * (boardTotals.done || 0) / boardTaskTotal)}%</b>}
           </div>
-          <nav aria-label="跳转到任务分组">{boardGroups.map((group, index) =>
+          <nav aria-label={uiText('跳转到任务分组', 'Jump to task group')}>{boardGroups.map((group, index) =>
             <button type="button" key={group.key} data-stage={group.status} disabled={stacked && !boardTotals[group.key]} onClick={() => {
               setFoldedStages(old => old.filter(key => key !== group.key));
               requestAnimationFrame(() => document.getElementById('af-stage-'+index)?.scrollIntoView({ block: 'start', inline: 'start' }));
             }}><i/>{groupLabel(group)} <b>{boardTotals[group.key] || 0}</b></button>)}</nav>
           <button className="btn btn-sm" type="button" onClick={() => setStacked(v => !v)}>
-            <Columns3 size={14}/>{stacked ? '横向看板' : '分区浏览'}
+            <Columns3 size={14}/>{stacked ? uiText('横向看板', 'Horizontal board') : uiText('分区浏览', 'Stacked board')}
           </button>
         </div>
         <div data-dragging={!!boardDrag} className={'task-board-grid' + (stacked ? ' af-stacked' : '')}>
@@ -1853,22 +1858,22 @@ export default function Tasks({ onOpenTask = () => {}, workspaceId = null }: {
                 onDrop={(event) => { void dropBoardTask(event, group, task); }} />)}
             </div>
             {!folded && total > boardPageSize && <div className="toolbar" style={{ justifyContent: 'space-between', marginTop: 6 }}>
-              <button type="button" className="btn btn-ghost btn-sm" disabled={!page} onClick={() => setPageByColumn((current) => ({ ...current, [group.key]: Math.max(0, (current[group.key] || 0) - 1) }))}>上一页</button>
-              <span className="chip">第 {page + 1} / {Math.ceil(total / boardPageSize)} 页</span>
-              <button type="button" className="btn btn-ghost btn-sm" disabled={page >= Math.ceil(total / boardPageSize) - 1} onClick={() => setPageByColumn((current) => ({ ...current, [group.key]: (current[group.key] || 0) + 1 }))}>下一页</button>
+              <button type="button" className="btn btn-ghost btn-sm" disabled={!page} onClick={() => setPageByColumn((current) => ({ ...current, [group.key]: Math.max(0, (current[group.key] || 0) - 1) }))}>{uiText('上一页', 'Previous')}</button>
+              <span className="chip">{uiText('第', 'Page')} {page + 1} / {Math.ceil(total / boardPageSize)} {uiText('页', 'pages')}</span>
+              <button type="button" className="btn btn-ghost btn-sm" disabled={page >= Math.ceil(total / boardPageSize) - 1} onClick={() => setPageByColumn((current) => ({ ...current, [group.key]: (current[group.key] || 0) + 1 }))}>{uiText('下一页', 'Next')}</button>
             </div>}
           </section>
         })}
         </div>
         {boardGroupBy !== 'status' && boardGroupTotal > groupDirectoryPageSize &&
-          <footer className="toolbar task-list-pagination" aria-label="看板分组分页">
-            <span className="dim">共 {boardGroupTotal} 个分组</span><div className="grow" />
+          <footer className="toolbar task-list-pagination" aria-label={uiText('看板分组分页', 'Board group pagination')}>
+            <span className="dim">{uiText('共', 'Total')} {boardGroupTotal} {uiText('个分组', 'groups')}</span><div className="grow" />
             <button type="button" className="btn btn-ghost btn-sm" disabled={boardLoading || boardGroupsPage === 0}
-              onClick={() => setBoardGroupsPage((page) => Math.max(0, page - 1))}>上一组</button>
-            <span className="chip">第 {boardGroupsPage + 1} / {Math.ceil(boardGroupTotal / groupDirectoryPageSize)} 组</span>
+              onClick={() => setBoardGroupsPage((page) => Math.max(0, page - 1))}>{uiText('上一组', 'Previous group')}</button>
+            <span className="chip">{uiText('第', 'Page')} {boardGroupsPage + 1} / {Math.ceil(boardGroupTotal / groupDirectoryPageSize)} {uiText('组', 'groups')}</span>
             <button type="button" className="btn btn-ghost btn-sm"
               disabled={boardLoading || (boardGroupsPage + 1) * groupDirectoryPageSize >= boardGroupTotal}
-              onClick={() => setBoardGroupsPage((page) => page + 1)}>下一组</button>
+              onClick={() => setBoardGroupsPage((page) => page + 1)}>{uiText('下一组', 'Next group')}</button>
           </footer>}
       </>}
     </div>

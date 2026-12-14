@@ -1,3 +1,4 @@
+import { useTranslation } from '../../language';
 import {useEffect,useRef,useState} from 'react';
 import {Phone, PhoneOff, Mic, MicOff, Volume2, X} from 'lucide-react';
 import {groupRequest,useChat} from '../../stores/chat';
@@ -47,6 +48,7 @@ export default function VoiceCall(props:Props){
 }
 
 function CallPanel({name,scope,targets=[],messages=[],close,privateCall,agentId,disabled}:Props & {close:()=>void}){
+  const uiText = useTranslation();
   const Recognizer=api.SpeechRecognition||api.webkitSpeechRecognition;
   const group=scope && 'group' in scope?scope.group:0;
   const peer=!!scope&&!group;
@@ -281,12 +283,12 @@ function CallPanel({name,scope,targets=[],messages=[],close,privateCall,agentId,
           <select aria-label="语调" value={currentProfile.tone} onChange={e=>updateProfile(editId,currentProfile.uri,e.target.value)}>
             <option value="">自动 · {tones[toneFor(editId)%tones.length].name}</option>{tones.map(t=><option key={t.name}>{t.name}</option>)}</select>
           <button onClick={()=>say('你好，语音播放测试。',editId,'试听')} disabled={speaking}><Volume2 size={14}/>试听</button></div></>}
-        {!online&&<small>{group?'麦克风音频对房间内真人开放。':''}浏览器识别可能联网，文字会保留在{group?'群聊':'单聊'}，回复在本机朗读。</small>}
+        {!online&&<small>{group?'麦克风音频对房间内真人开放。':''}浏览器识别可能联网，文字会保留在{group?uiText('群聊', 'Group chat'):uiText('单聊', 'Direct chat')}，回复在本机朗读。</small>}
         {!Recognizer&&<p>当前浏览器不支持语音识别，可使用支持识别的浏览器或键入文字。</p>}
         {(!online||draft||problem)&&<>
           <textarea aria-label="通话字幕" rows={2} maxLength={4000} placeholder={group?'也可键入消息，例如 小明、小黑，请检查接口':'也可键入文字'} value={draft} onChange={e=>setDraft(e.target.value)}/>
           {resolved&&draft&&<small>{resolved.error||'发送给 '+choices.filter(t=>resolved.ids.includes(t.id)).map(t=>t.name).join('、')}</small>}
-          {draft&&<div className="voice-tools"><button disabled={sending||!!resolved?.error} onClick={()=>void submit(draft)}>{sending?'发送中…':group?'发送到群聊':'发送给 Agent'}</button>
+          {draft&&<div className="voice-tools"><button disabled={sending||!!resolved?.error} onClick={()=>void submit(draft)}>{sending?uiText('发送中…', 'Sending…'):group?'发送到群聊':'发送给 Agent'}</button>
           <button onClick={()=>{setDraft('');setProblem('');}}>清空</button></div>}
         </>}
         {!online&&spoken&&<p className="voice-transcript">{spoken}</p>}
@@ -294,9 +296,9 @@ function CallPanel({name,scope,targets=[],messages=[],close,privateCall,agentId,
     </div>
     <footer>
       {online?<button onClick={()=>{media.current?.getAudioTracks().forEach(track=>track.enabled=muted);setMuted(!muted);}}>
-        {muted?<Mic size={16}/>:<MicOff size={16}/>}{muted?'取消静音':'静音'}</button>:
+        {muted?<Mic size={16}/>:<MicOff size={16}/>}{muted?'取消静音':uiText('静音', 'Mute')}</button>:
         <button className="connect" disabled={busy||sending||!!draft.trim()||(!Recognizer&&(!scope||selected.length>0))} onClick={()=>void connect()}><Phone size={16}/>开始通话</button>}
-      <button className="hangup" onClick={close}><PhoneOff size={16}/>{online||busy?'挂断':'关闭'}</button>
+      <button className="hangup" onClick={close}><PhoneOff size={16}/>{online||busy?'挂断':uiText('关闭', 'Close')}</button>
     </footer>
   </dialog>;
 }

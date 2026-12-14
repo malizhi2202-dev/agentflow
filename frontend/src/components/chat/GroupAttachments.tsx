@@ -1,3 +1,4 @@
+import { useTranslation } from '../../language';
 import { useEffect, useRef, useState } from 'react';
 import { Download, FileText, Film, Music, Image as ImageIcon } from 'lucide-react';
 import type { GroupAttachment } from './types';
@@ -36,6 +37,7 @@ function MediaPreview({ kind, url, filename, onError }: {
   return kind === 'audio' ? <audio {...props} /> : <video {...props} playsInline />;
 }
 function FileCard({ attachment, conversationId }: { attachment: GroupAttachment; conversationId: number }) {
+  const uiText = useTranslation();
   const [previewFailed, setPreviewFailed] = useState(false);
   const [failedMediaUrl, setFailedMediaUrl] = useState<string | null>(null);
   const url = safeUrl(attachment, conversationId);
@@ -60,7 +62,7 @@ function FileCard({ attachment, conversationId }: { attachment: GroupAttachment;
         {url && failedMediaUrl === url && <small role="status" className="group-muted">播放不可用，可尝试下载</small>}
         {attachment.status === 'deleted' && <small role="status" className="group-muted">已删除</small>}</span>
       {url ? <a className="btn btn-ghost btn-sm" href={url} download={attachment.filename}
-        aria-label={`下载 ${attachment.filename}`}><Download size={16} /> 下载</a>
+        aria-label={`下载 ${attachment.filename}`}><Download size={16} /> {uiText('下载', 'Download')}</a>
         : attachment.status !== 'deleted' && <span className="group-muted">附件不可用</span>}
     </div>
   </div>;

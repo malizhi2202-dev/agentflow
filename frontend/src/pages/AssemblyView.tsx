@@ -1,9 +1,11 @@
+import { useTranslation } from '../language';
 import { useEffect, useState } from 'react';
 import { Link2, Plus, Trash2, GitBranch, Users, Shield } from 'lucide-react';
 
 interface Binding { id: number; workflow_id: number; workflow_name: string; node_id: string; role_id: number; role_name: string; mode: string; }
 
 export default function AssemblyView() {
+  const uiText = useTranslation();
   const [bindings, setBindings] = useState<Binding[]>([]);
   const [loading, setLoading] = useState(true);
   const [showCreate, setShowCreate] = useState(false);
@@ -39,14 +41,14 @@ export default function AssemblyView() {
     setBindings(bindings.filter(b => b.id !== id));
   };
 
-  if (loading) return <div style={{ padding: 40, color: 'var(--text-weak)' }}>加载中...</div>;
+  if (loading) return <div style={{ padding: 40, color: 'var(--text-weak)' }}>{uiText('加载中...', 'Loading…')}</div>;
 
   return (
     <div style={{ padding: 24, height: '100%', overflow: 'auto' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 16 }}>
-        <h1 style={{ fontFamily: 'var(--font-display)', fontSize: 24, fontWeight: 600, margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}><Link2 size={22} color="var(--color-primary)" /> 角色×工作流 组装</h1>
+        <h1 style={{ fontFamily: 'var(--font-display)', fontSize: 24, fontWeight: 600, margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}><Link2 size={22} color="var(--color-primary)" /> {uiText('角色×工作流 组装', 'Roles and workflows')}</h1>
         <button onClick={() => { setShowCreate(true); setForm({ workflow_id: 0, node_id: '', role_id: 0, mode: 'review' }); }} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '8px 16px', background: 'var(--color-primary)', color: '#fff', border: 'none', borderRadius: 4, cursor: 'pointer', fontSize: 13 }}>
-          <Plus size={14} /> 新建绑定
+          <Plus size={14} /> {uiText('新建绑定', 'New binding')}
         </button>
       </div>
 
@@ -71,7 +73,7 @@ export default function AssemblyView() {
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                   <GitBranch size={14} color="var(--text-secondary)" />
                   <span style={{ fontSize: 13 }}>{b.workflow_name || `工作流#${b.workflow_id}`}</span>
-                  <span style={{ fontSize: 11, fontFamily: 'var(--font-mono)', color: 'var(--text-dim)' }}>节点 {b.node_id}</span>
+                  <span style={{ fontSize: 11, fontFamily: 'var(--font-mono)', color: 'var(--text-dim)' }}>{uiText('节点', 'Node')} {b.node_id}</span>
                 </div>
                 <span style={{ fontSize: 10, padding: '2px 6px', borderRadius: 3, background: b.mode === 'adversarial' ? 'var(--red-bg)' : 'var(--blue-bg)', color: b.mode === 'adversarial' ? 'var(--red)' : 'var(--blue)' }}>
                   {b.mode === 'adversarial' ? <><Shield size={10} style={{ verticalAlign: -1 }} /> 对抗</> : '审核'}
@@ -86,16 +88,16 @@ export default function AssemblyView() {
       {showCreate && (
         <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 100 }}>
           <div style={{ background: 'var(--bg-elevated, #22242a)', borderRadius: 8, padding: 24, width: 440 }}>
-            <h2 style={{ fontFamily: 'var(--font-display)', fontSize: 18, marginTop: 0 }}>新建绑定</h2>
+            <h2 style={{ fontFamily: 'var(--font-display)', fontSize: 18, marginTop: 0 }}>{uiText('新建绑定', 'New binding')}</h2>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              <div><label style={lbl}>角色</label><select value={form.role_id} onChange={e => setForm({ ...form, role_id: +e.target.value })} style={inp}><option value={0}>-- 选择角色 --</option>{roles.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}</select></div>
+              <div><label style={lbl}>{uiText('角色', 'Role')}</label><select value={form.role_id} onChange={e => setForm({ ...form, role_id: +e.target.value })} style={inp}><option value={0}>-- 选择角色 --</option>{roles.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}</select></div>
               <div><label style={lbl}>工作流</label><select value={form.workflow_id} onChange={e => setForm({ ...form, workflow_id: +e.target.value })} style={inp}><option value={0}>-- 选择工作流 --</option>{workflows.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</select></div>
               <div><label style={lbl}>节点 ID</label><input value={form.node_id} onChange={e => setForm({ ...form, node_id: e.target.value })} style={inp} placeholder="例: n1, review-node" /></div>
               <div><label style={lbl}>模式</label><select value={form.mode} onChange={e => setForm({ ...form, mode: e.target.value })} style={inp}><option value="review">审核模式</option><option value="adversarial">对抗模式</option></select></div>
             </div>
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 20 }}>
-              <button onClick={() => setShowCreate(false)} style={btn2}>取消</button>
-              <button onClick={handleBind} disabled={!form.role_id || !form.workflow_id || !form.node_id} style={{ ...btn1, opacity: form.role_id && form.workflow_id && form.node_id ? 1 : 0.5 }}>绑定</button>
+              <button onClick={() => setShowCreate(false)} style={btn2}>{uiText('取消', 'Cancel')}</button>
+              <button onClick={handleBind} disabled={!form.role_id || !form.workflow_id || !form.node_id} style={{ ...btn1, opacity: form.role_id && form.workflow_id && form.node_id ? 1 : 0.5 }}>{uiText('绑定', 'Link')}</button>
             </div>
           </div>
         </div>

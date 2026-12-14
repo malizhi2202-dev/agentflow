@@ -1,3 +1,4 @@
+import { useTranslation } from '../language';
 import { ArrowLeft, Shield, User, Calendar, Circle, Key, FolderOpen } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useAuth } from '../stores/auth';
@@ -14,6 +15,7 @@ const PERM_LABELS: Record<string, string> = {
 const DANGEROUS_PERMS = new Set(['project:delete', 'workflow:stop', 'user:manage', 'audit:view']);
 
 export default function UserCenter({ onBack }: { onBack: () => void }) {
+  const uiText = useTranslation();
   const { currentUser, isAdmin, rolePermissions, refreshMe } = useAuth();
   const [profile, setProfile] = useState({ name: '', language: 'zh-Hans', timezone: '', profile_description: '' });
   const [saving, setSaving] = useState(false);
@@ -62,7 +64,7 @@ export default function UserCenter({ onBack }: { onBack: () => void }) {
   if (!currentUser) {
     return (
       <div style={{ padding: 40, color: 'var(--text-muted)', textAlign: 'center' }}>
-        加载中...
+        {uiText('加载中...', 'Loading…')}
       </div>
     );
   }
@@ -88,11 +90,11 @@ export default function UserCenter({ onBack }: { onBack: () => void }) {
     <div style={{ padding: '24px 32px', maxWidth: 720, margin: '0 auto' }}>
       {/* 顶部 */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 16, marginBottom: 28 }}>
-        <button onClick={onBack} className="btn btn-ghost btn-sm" aria-label="返回">
+        <button onClick={onBack} className="btn btn-ghost btn-sm" aria-label={uiText('返回', 'Back')}>
           <ArrowLeft size={18} />
         </button>
         <h1 style={{ fontSize: 20, fontWeight: 700, margin: 0, color: 'var(--text)' }}>
-          用户中心
+          {uiText('用户中心', 'Profile')}
         </h1>
       </div>
 
@@ -121,11 +123,11 @@ export default function UserCenter({ onBack }: { onBack: () => void }) {
                 background: isAdmin ? 'var(--blue)' : 'var(--bg-selected)',
                 color: isAdmin ? '#fff' : 'var(--text-muted)',
               }}>
-                {isAdmin ? '管理员' : '用户'}
+                {isAdmin ? uiText('管理员', 'Admin') : uiText('用户', 'User')}
               </span>
               <span style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 11, color: u.active ? 'var(--green)' : 'var(--text-muted)' }}>
                 <Circle size={6} fill={u.active ? 'var(--green)' : 'var(--text-muted)'} />
-                {u.active ? '活跃' : '已禁用'}
+                {u.active ? uiText('活跃', 'Active') : uiText('已禁用', 'Disabled')}
               </span>
             </div>
           </div>
@@ -165,7 +167,7 @@ export default function UserCenter({ onBack }: { onBack: () => void }) {
       <div style={{ ...sectionStyle, marginBottom: 16 }}>
         <div style={labelStyle}>个人资料与偏好</div>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-          <label style={{ fontSize: 12, color: 'var(--text-secondary)' }}>显示名称
+          <label style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{uiText('显示名称', 'Display name')}
             <input className="input" maxLength={128} value={profile.name}
               onChange={event => setProfile({ ...profile, name: event.target.value })} />
           </label>
@@ -187,7 +189,7 @@ export default function UserCenter({ onBack }: { onBack: () => void }) {
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 14 }}>
           <button className="btn btn-primary btn-sm" disabled={saving} onClick={() => void saveProfile()}>
-            {saving ? '保存中…' : '保存资料'}
+            {saving ? uiText('保存中…', 'Saving…') : '保存资料'}
           </button>
           <span role="status" style={{ fontSize: 12, color: profileMessage.includes('已保存') ? 'var(--green)' : 'var(--red)' }}>
             {profileMessage}
@@ -217,7 +219,7 @@ export default function UserCenter({ onBack }: { onBack: () => void }) {
               ))}
             </div>
           ) : (
-            <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>无</span>
+            <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>{uiText('无', 'None')}</span>
           )}
         </div>
 
@@ -247,7 +249,7 @@ export default function UserCenter({ onBack }: { onBack: () => void }) {
 
       {/* 归属项目卡片 */}
       <div style={sectionStyle}>
-        <div style={labelStyle}>归属项目</div>
+        <div style={labelStyle}>{uiText('归属项目', 'Project')}</div>
         {isAdmin && (!u.project_ids || u.project_ids.length === 0) ? (
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <FolderOpen size={14} style={{ color: 'var(--blue)' }} />

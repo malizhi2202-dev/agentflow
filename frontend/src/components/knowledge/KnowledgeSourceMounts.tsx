@@ -1,3 +1,4 @@
+import { useTranslation } from '../../language';
 import { useCallback, useEffect, useState } from 'react';
 import { BookOpen, Link2, Unlink } from 'lucide-react';
 
@@ -6,6 +7,7 @@ type TargetKind = 'project' | 'agent';
 interface Props { target: TargetKind; targetId: number; canManage: boolean; }
 
 export default function KnowledgeSourceMounts({ target, targetId, canManage }: Props) {
+  const uiText = useTranslation();
   const [mounts, setMounts] = useState<any[]>([]);
   const [catalog, setCatalog] = useState<any[]>([]);
   const [catalogTotal, setCatalogTotal] = useState(0);
@@ -83,17 +85,17 @@ export default function KnowledgeSourceMounts({ target, targetId, canManage }: P
   };
 
   const choices = catalog.filter((source) => !mounts.some((mount) => mount.knowledge_source_id === source.id));
-  return <section aria-label="挂载知识资料" style={{ border: '1px solid var(--border)', borderRadius: 10, padding: 14, marginBottom: 14, background: 'var(--bg-card)' }}>
+  return <section aria-label={uiText('挂载知识资料', 'Attach knowledge')} style={{ border: '1px solid var(--border)', borderRadius: 10, padding: 14, marginBottom: 14, background: 'var(--bg-card)' }}>
     <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
-      <BookOpen size={16} color="var(--color-primary)" /><strong style={{ fontSize: 13 }}>挂载知识资料</strong>
+      <BookOpen size={16} color="var(--color-primary)" /><strong style={{ fontSize: 13 }}>{uiText('挂载知识资料', 'Attach knowledge')}</strong>
       <span className="chip">{mounts.length} 个引用</span>
     </div>
     {canManage && <div style={{ display: 'flex', gap: 8, marginBottom: 10 }}>
       <select aria-label="选择要挂载的知识资料" className="input" value={selected} onChange={(event) => setSelected(event.target.value)} disabled={busy || choices.length === 0}>
         {choices.length === 0 && <option value="">没有可挂载的已索引资料</option>}
-        {choices.map((source) => <option key={source.id} value={source.id}>{source.name} · {source.visibility === 'public' ? '公开' : '本人'}</option>)}
+        {choices.map((source) => <option key={source.id} value={source.id}>{source.name} · {source.visibility === 'public' ? uiText('公开', 'Public') : '本人'}</option>)}
       </select>
-      <button className="btn btn-primary btn-sm" onClick={add} disabled={busy || !selected}><Link2 size={13} />挂载知识资料</button>
+      <button className="btn btn-primary btn-sm" onClick={add} disabled={busy || !selected}><Link2 size={13} />{uiText('挂载知识资料', 'Attach knowledge')}</button>
     </div>}
     {canManage && catalog.length < catalogTotal && <button className="btn btn-ghost btn-sm" onClick={loadMore} disabled={busy} style={{ marginBottom: 10 }}>
       加载更多资料（{catalog.length}/{catalogTotal}）

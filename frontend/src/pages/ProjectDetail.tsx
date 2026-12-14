@@ -1,3 +1,5 @@
+import { taskStatusLabel } from '../stores/taskStatusCatalog';
+import { useTranslation } from '../language';
 import ReadableContent from '../components/ui/ReadableContent';
 import DeliveryPanel from './DeliveryPanel';
 import ExpandableText from '../components/ui/ExpandableText';
@@ -22,15 +24,6 @@ import '../styles/project-resources.css';
 interface Props { projectId: number; onBack: () => void; onSelectTask?: (id: number) => void; onNavigateAgent?: (agent: any) => void; }
 
 const PROJECT_TABS = ['overview', 'tasks', 'resources', 'members', 'memory', 'chat', 'agent', 'orchestration', 'monitor', 'history'] as const;
-const PROJECT_TAB_LABELS: Record<(typeof PROJECT_TABS)[number], string> = {
-  overview: '概览', tasks: '项目任务', resources: '代码资源', members: '成员', memory: '知识空间', chat: '对话', agent: 'Agent', orchestration: '场景', monitor: '监控', history: '历史',
-};
-const PROJECT_PLANNING_LABELS: Record<ProjectPlanningStatus, string> = {
-  planned: '计划中', in_progress: '进行中', paused: '已暂停', completed: '已完成', cancelled: '已取消',
-};
-const PROJECT_PRIORITY_LABELS: Record<ProjectPriority, string> = {
-  urgent: '紧急', high: '高', medium: '中', low: '低', none: '未设置',
-};
 type ProjectPlanningDraft = {
   description: string;
   icon: string;
@@ -45,6 +38,16 @@ const SCENE_RUN_LABELS: Record<string, string> = {
 };
 
 export default function ProjectDetail({ projectId, onBack, onSelectTask, onNavigateAgent }: Props) {
+  const uiText = useTranslation();
+  const PROJECT_TAB_LABELS: Record<(typeof PROJECT_TABS)[number], string> = {
+    overview: uiText('概览', 'Overview'), tasks: uiText('项目任务', 'Project tasks'), resources: uiText('代码资源', 'Code resources'), members: uiText('成员', 'Members'), memory: uiText('知识空间', 'Knowledge space'), chat: uiText('对话', 'Chat'), agent: uiText('Agent', 'Agent'), orchestration: uiText('场景', 'Scenarios'), monitor: uiText('监控', 'Monitoring'), history: uiText('历史', 'History'),
+  };
+  const PROJECT_PLANNING_LABELS: Record<ProjectPlanningStatus, string> = {
+    planned: uiText('计划中', 'Planned'), in_progress: uiText('进行中', 'In progress'), paused: uiText('已暂停', 'Paused'), completed: uiText('已完成', 'Completed'), cancelled: uiText('已取消', 'Cancelled'),
+  };
+  const PROJECT_PRIORITY_LABELS: Record<ProjectPriority, string> = {
+    urgent: uiText('紧急', 'Urgent'), high: uiText('高', 'High'), medium: uiText('中', 'Medium'), low: uiText('低', 'Low'), none: uiText('未设置', 'Not set'),
+  };
   const { projects, fetchProjects } = useProjects();
   const { agents, fetchAgents } = useAgents();
   const { registry: runtimeRegistry, executors, fetchRegistry, fetchExecutors } = useRuntimes();
@@ -537,13 +540,13 @@ export default function ProjectDetail({ projectId, onBack, onSelectTask, onNavig
     }
   };
 
-  if (!project) return <div style={{ padding: 40, color: 'var(--text-weak)' }}>加载中...</div>;
+  if (!project) return <div style={{ padding: 40, color: 'var(--text-weak)' }}>{uiText('加载中...', 'Loading…')}</div>;
 
   return (
     <div className="flow-project" style={{ padding: 24, height: '100%', minHeight: 0, overflow: 'auto', ...(tab === 'chat' ? { display: 'flex', flexDirection: 'column' as const } : {}) }}>
       {/* 头部 */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 16, flexShrink: 0, flexWrap: 'wrap' }}>
-        <button className="btn btn-icon" aria-label="返回" onClick={onBack}><ArrowLeft size={18} /></button>
+        <button className="btn btn-icon" aria-label={uiText('返回', 'Back')} onClick={onBack}><ArrowLeft size={18} /></button>
         <FileText size={20} color="var(--color-primary)" />
         <h1 style={{ fontFamily: 'var(--font-display)', fontSize: 22, fontWeight: 600, margin: 0, flex: '1 1 160px', minWidth: 0, overflowWrap: 'anywhere' }}>{project.name}</h1>
         <span className="chip">负责人 · {project.lead_name || boundAgent?.name || (project.lead_kind && project.lead_id ? `${project.lead_kind} ${project.lead_id}` : '未设置')}</span>
@@ -582,40 +585,40 @@ export default function ProjectDetail({ projectId, onBack, onSelectTask, onNavig
         <div id="project-panel-overview" role="tabpanel" aria-labelledby="project-tab-overview">
           {/* 需求 */}
           <div style={{ background: 'var(--bg-surface, #ffffff)', borderRadius: 12, padding: 16, border: '1px solid var(--border-default, #d2cec3)' }}>
-            <h3 style={{ fontSize: 13, fontWeight: 600, margin: '0 0 8px 0', display: 'flex', alignItems: 'center', gap: 6 }}><FileText size={14} /> 需求文档</h3>
+            <h3 style={{ fontSize: 13, fontWeight: 600, margin: '0 0 8px 0', display: 'flex', alignItems: 'center', gap: 6 }}><FileText size={14} /> {uiText('需求文档', 'Requirements')}</h3>
             <ExpandableText content={project.parsed_summary || project.requirement_raw || '暂无需求'} />
           </div>
 
           {/* Planning lifecycle is separate from runtime execution status. */}
           <section aria-labelledby="project-planning-title" style={{ background: 'var(--bg-surface, #ffffff)', borderRadius: 12, padding: 16, border: '1px solid var(--border-default, #d2cec3)' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 12 }}>
-              <h3 id="project-planning-title" style={{ fontSize: 13, fontWeight: 600, margin: 0, display: 'flex', alignItems: 'center', gap: 6 }}><Flag size={14} /> 项目规划</h3>
+              <h3 id="project-planning-title" style={{ fontSize: 13, fontWeight: 600, margin: 0, display: 'flex', alignItems: 'center', gap: 6 }}><Flag size={14} /> {uiText('项目规划', 'Project plan')}</h3>
               {(project.owner_id === currentUser?.id || currentUser?.role === 'admin') && !editingPlanning && <button type="button" className="btn btn-sm" onClick={openPlanningEditor}>编辑规划</button>}
             </div>
             {!editingPlanning ? <>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: 10, fontSize: 12 }}>
-                <div><span style={{ color: 'var(--text-secondary)' }}>规划状态</span><strong style={{ display: 'block', marginTop: 4 }}>{PROJECT_PLANNING_LABELS[project.planning_status || 'planned']}</strong></div>
-                <div><span style={{ color: 'var(--text-secondary)' }}>优先级</span><strong style={{ display: 'block', marginTop: 4 }}>{PROJECT_PRIORITY_LABELS[project.priority || 'none']}</strong></div>
-                <div><span style={{ color: 'var(--text-secondary)' }}>运行状态</span><strong style={{ display: 'block', marginTop: 4 }}>{project.status}</strong></div>
-                <div><span style={{ color: 'var(--text-secondary)' }}>开始日期</span><strong style={{ display: 'block', marginTop: 4 }}>{project.start_date || '—'}</strong></div>
-                <div><span style={{ color: 'var(--text-secondary)' }}>截止日期</span><strong style={{ display: 'block', marginTop: 4 }}>{project.due_date || '—'}</strong></div>
+                <div><span style={{ color: 'var(--text-secondary)' }}>{uiText('规划状态', 'Planning status')}</span><strong style={{ display: 'block', marginTop: 4 }}>{PROJECT_PLANNING_LABELS[project.planning_status || 'planned']}</strong></div>
+                <div><span style={{ color: 'var(--text-secondary)' }}>{uiText('优先级', 'Priority')}</span><strong style={{ display: 'block', marginTop: 4 }}>{PROJECT_PRIORITY_LABELS[project.priority || 'none']}</strong></div>
+                <div><span style={{ color: 'var(--text-secondary)' }}>{uiText('运行状态', 'Run status')}</span><strong style={{ display: 'block', marginTop: 4 }}>{project.status}</strong></div>
+                <div><span style={{ color: 'var(--text-secondary)' }}>{uiText('开始日期', 'Start date')}</span><strong style={{ display: 'block', marginTop: 4 }}>{project.start_date || '—'}</strong></div>
+                <div><span style={{ color: 'var(--text-secondary)' }}>{uiText('截止日期', 'Due date')}</span><strong style={{ display: 'block', marginTop: 4 }}>{project.due_date || '—'}</strong></div>
               </div>
-              {project.icon && <div style={{ marginTop: 12, fontSize: 18 }} aria-label="项目图标">{project.icon}</div>}
+              {project.icon && <div style={{ marginTop: 12, fontSize: 18 }} aria-label={uiText('项目图标', 'Project icon')}>{project.icon}</div>}
               <p style={{ margin: '12px 0 0', fontSize: 12, lineHeight: 1.6, whiteSpace: 'pre-wrap' }}>{project.description || '暂无项目描述'}</p>
             </> : <div style={{ display: 'grid', gap: 12 }}>
-              <label>规划状态<select aria-label="规划状态" className="input" value={planningDraft.planning_status} onChange={(event) => setPlanningDraft({ ...planningDraft, planning_status: event.target.value as ProjectPlanningStatus })}>
+              <label>{uiText('规划状态', 'Planning status')}<select aria-label={uiText('规划状态', 'Planning status')} className="input" value={planningDraft.planning_status} onChange={(event) => setPlanningDraft({ ...planningDraft, planning_status: event.target.value as ProjectPlanningStatus })}>
                 {Object.entries(PROJECT_PLANNING_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
               </select></label>
-              <label>优先级<select aria-label="项目优先级" className="input" value={planningDraft.priority} onChange={(event) => setPlanningDraft({ ...planningDraft, priority: event.target.value as ProjectPriority })}>
+              <label>{uiText('优先级', 'Priority')}<select aria-label="项目优先级" className="input" value={planningDraft.priority} onChange={(event) => setPlanningDraft({ ...planningDraft, priority: event.target.value as ProjectPriority })}>
                 {Object.entries(PROJECT_PRIORITY_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
               </select></label>
               <label>项目描述<textarea aria-label="项目描述" className="input" rows={3} maxLength={10000} value={planningDraft.description} onChange={(event) => setPlanningDraft({ ...planningDraft, description: event.target.value })} /></label>
-              <label>项目图标<input aria-label="项目图标" className="input" maxLength={64} value={planningDraft.icon} onChange={(event) => setPlanningDraft({ ...planningDraft, icon: event.target.value })} /></label>
-              <label>开始日期<input aria-label="项目开始日期" className="input" type="date" value={planningDraft.start_date} onChange={(event) => setPlanningDraft({ ...planningDraft, start_date: event.target.value })} /></label>
-              <label>截止日期<input aria-label="项目截止日期" className="input" type="date" value={planningDraft.due_date} onChange={(event) => setPlanningDraft({ ...planningDraft, due_date: event.target.value })} /></label>
+              <label>{uiText('项目图标', 'Project icon')}<input aria-label={uiText('项目图标', 'Project icon')} className="input" maxLength={64} value={planningDraft.icon} onChange={(event) => setPlanningDraft({ ...planningDraft, icon: event.target.value })} /></label>
+              <label>{uiText('开始日期', 'Start date')}<input aria-label="项目开始日期" className="input" type="date" value={planningDraft.start_date} onChange={(event) => setPlanningDraft({ ...planningDraft, start_date: event.target.value })} /></label>
+              <label>{uiText('截止日期', 'Due date')}<input aria-label="项目截止日期" className="input" type="date" value={planningDraft.due_date} onChange={(event) => setPlanningDraft({ ...planningDraft, due_date: event.target.value })} /></label>
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-                <button type="button" className="btn btn-ghost btn-sm" onClick={() => setEditingPlanning(false)}>取消</button>
-                <button type="button" className="btn btn-primary btn-sm" onClick={() => void savePlanning()} disabled={planningBusy}>{planningBusy ? '保存中…' : '保存规划'}</button>
+                <button type="button" className="btn btn-ghost btn-sm" onClick={() => setEditingPlanning(false)}>{uiText('取消', 'Cancel')}</button>
+                <button type="button" className="btn btn-primary btn-sm" onClick={() => void savePlanning()} disabled={planningBusy}>{planningBusy ? uiText('保存中…', 'Saving…') : '保存规划'}</button>
               </div>
               {planningError && <p role="alert" className="form-error">{planningError}</p>}
             </div>}
@@ -624,7 +627,7 @@ export default function ProjectDetail({ projectId, onBack, onSelectTask, onNavig
           {/* 项目负责人与默认执行 Agent（可选） */}
           <div style={{ background: 'var(--bg-surface, #ffffff)', borderRadius: 12, padding: 16, border: '1px solid var(--border-default, #d2cec3)' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 12 }}>
-              <h3 style={{ fontSize: 13, fontWeight: 600, margin: 0, display: 'flex', alignItems: 'center', gap: 6 }}><Bot size={14} /> 项目分配</h3>
+              <h3 style={{ fontSize: 13, fontWeight: 600, margin: 0, display: 'flex', alignItems: 'center', gap: 6 }}><Bot size={14} /> {uiText('项目分配', 'Project assignments')}</h3>
               <button type="button" className="btn btn-sm" onClick={openAssignment}>{project.lead_id || project.agent_id ? '重新选择' : '设置负责人 / Agent'}</button>
             </div>
             <p style={{ fontSize: 12, color: 'var(--text-secondary)' }}>负责人：{project.lead_name || '未设置'}</p>
@@ -653,14 +656,14 @@ export default function ProjectDetail({ projectId, onBack, onSelectTask, onNavig
                 <option value="">不指定</option>
                 {agents.map((agent) => <option key={agent.id} value={agent.id}>{agent.name}</option>)}
               </select></label>
-              {project.owner_id === currentUser?.id && <label>公开范围<select aria-label="项目公开范围" className="input" value={assignmentVisibility} onChange={(event) => setAssignmentVisibility(event.target.value as 'private' | 'public')}><option value="private">仅自己与授权协作者</option><option value="public">登录用户可查看</option></select></label>}
-              <div className="project-assignment-actions"><button type="button" className="btn btn-ghost btn-sm" onClick={() => setEditingAssignment(false)}>取消</button><button type="button" className="btn btn-primary btn-sm" onClick={() => void saveAssignment()} disabled={assignmentBusy}>{assignmentBusy ? '保存中…' : '保存分配'}</button></div>
+              {project.owner_id === currentUser?.id && <label>公开范围<select aria-label="项目公开范围" className="input" value={assignmentVisibility} onChange={(event) => setAssignmentVisibility(event.target.value as 'private' | 'public')}><option value="private">仅自己与授权协作者</option><option value="public">{uiText('登录用户可查看', 'Visible to signed-in users')}</option></select></label>}
+              <div className="project-assignment-actions"><button type="button" className="btn btn-ghost btn-sm" onClick={() => setEditingAssignment(false)}>{uiText('取消', 'Cancel')}</button><button type="button" className="btn btn-primary btn-sm" onClick={() => void saveAssignment()} disabled={assignmentBusy}>{assignmentBusy ? uiText('保存中…', 'Saving…') : '保存分配'}</button></div>
               {assignmentError && <p role="alert">{assignmentError}</p>}
             </div>}
           </div>
 
           {/* 时间 */}
-          <div style={{ fontSize: 11, color: 'var(--color-text-dim)', display: 'flex', alignItems: 'center', gap: 4 }}><Clock size={12} /> 创建于 {project.created_at?.slice(0, 19)}</div>
+          <div style={{ fontSize: 11, color: 'var(--color-text-dim)', display: 'flex', alignItems: 'center', gap: 4 }}><Clock size={12} /> {uiText('创建于', 'Created')} {project.created_at?.slice(0, 19)}</div>
         </div>
       )}
 
@@ -668,13 +671,13 @@ export default function ProjectDetail({ projectId, onBack, onSelectTask, onNavig
         <section id="project-panel-tasks" role="tabpanel" aria-labelledby="project-tab-tasks" className="project-task-page">
           <header className="project-task-heading">
             <div className="project-task-title">
-              <div><h2>项目任务</h2><p>查看负责人和进度。</p></div>
+              <div><h2>{uiText('项目任务', 'Project tasks')}</h2><p>查看负责人和进度。</p></div>
             </div>
             <div className="project-task-actions">
-              <span className="project-task-total">符合条件 {taskTotal} 项</span>
-              <button type="button" className="btn project-task-refresh" onClick={() => void refreshProjectTasks()} disabled={taskLoading} aria-label="刷新项目任务"><RefreshCw size={14} />刷新</button>
+              <span className="project-task-total">符合条件 {taskTotal} {uiText('项', 'items')}</span>
+              <button type="button" className="btn project-task-refresh" onClick={() => void refreshProjectTasks()} disabled={taskLoading} aria-label="刷新项目任务"><RefreshCw size={14} />{uiText('刷新', 'Refresh')}</button>
               <button type="button" className="btn btn-primary" onClick={() => setShowTaskComposer((value) => !value)} aria-expanded={showTaskComposer}>
-                <Plus size={14} /> {showTaskComposer ? '收起' : '新建任务'}
+                <Plus size={14} /> {showTaskComposer ? uiText('收起', 'Collapse') : uiText('新建任务', 'New task')}
               </button>
             </div>
           </header>
@@ -682,26 +685,26 @@ export default function ProjectDetail({ projectId, onBack, onSelectTask, onNavig
           {showTaskComposer && <div className="project-task-composer">
             <div className="project-task-composer-copy"><strong>新建项目任务</strong><span>创建后可查看运行记录。</span></div>
             <div className="project-task-composer-fields">
-              <input className="input" aria-label="任务标题" placeholder="任务标题" value={taskTitle} onChange={(e) => setTaskTitle(e.target.value)} />
-              <input className="input" aria-label="任务说明" placeholder="补充说明（可选）" value={taskDescription} onChange={(e) => setTaskDescription(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') void createProjectTask(); }} />
-              <button type="button" className="btn btn-primary" onClick={() => void createProjectTask()} disabled={!taskTitle.trim() || taskSaving}>{taskSaving ? '创建中…' : '创建任务'}</button>
+              <input className="input" aria-label={uiText('任务标题', 'Task title')} placeholder={uiText('任务标题', 'Task title')} value={taskTitle} onChange={(e) => setTaskTitle(e.target.value)} />
+              <input className="input" aria-label={uiText('任务说明', 'Description')} placeholder="补充说明（可选）" value={taskDescription} onChange={(e) => setTaskDescription(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') void createProjectTask(); }} />
+              <button type="button" className="btn btn-primary" onClick={() => void createProjectTask()} disabled={!taskTitle.trim() || taskSaving}>{taskSaving ? uiText('创建中…', 'Creating…') : uiText('创建任务', 'Create task')}</button>
             </div>
           </div>}
 
           {taskError && <p role="alert" className="project-task-error">{taskError}</p>}
           <div className="project-task-toolbar">
-            <label className="project-task-search"><Search size={15} /><input aria-label="搜索项目任务" placeholder="搜索标题、说明或负责人" value={taskSearch} onChange={(e) => { setTaskSearch(e.target.value); setTaskPage(1); }} /></label>
-            <label className="project-task-status-filter"><span>状态</span><select className="input" aria-label="按状态筛选任务" value={taskStatusFilter} onChange={(e) => { setTaskStatusFilter(e.target.value); setTaskPage(1); }}>
-              <option value="all">全部状态</option>
-              {(Object.entries(STATUS_LABEL) as [TaskStatus, string][]).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            <label className="project-task-search"><Search size={15} /><input aria-label={uiText('搜索项目任务', 'Search project tasks')} placeholder={uiText('搜索标题、说明或负责人', 'Search title, description or assignee')} value={taskSearch} onChange={(e) => { setTaskSearch(e.target.value); setTaskPage(1); }} /></label>
+            <label className="project-task-status-filter"><span>{uiText('状态', 'Status')}</span><select className="input" aria-label={uiText('按状态筛选任务', 'Filter tasks by status')} value={taskStatusFilter} onChange={(e) => { setTaskStatusFilter(e.target.value); setTaskPage(1); }}>
+              <option value="all">{uiText('全部状态', 'All statuses')}</option>
+              {Object.keys(STATUS_LABEL).map(value => <option key={value} value={value}>{taskStatusLabel(value, uiText)}</option>)}
             </select></label>
-            <span className="project-task-result-count">匹配 {taskTotal} 项</span>
+            <span className="project-task-result-count">匹配 {taskTotal} {uiText('项', 'items')}</span>
           </div>
 
           {taskLoading ? <div className="project-task-empty"><span className="spinner" /> 正在加载项目任务…</div>
             : projectTasks.length === 0 ? <div className="project-task-empty"><ClipboardList size={26} /><strong>{taskTotal ? '没有符合条件的任务' : '这个项目还没有任务'}</strong><span>{taskTotal ? '调整搜索词或状态筛选。' : '点击“新建任务”添加第一项工作。'}</span></div>
             : <div className="project-task-table-wrap"><table className="project-task-table">
-              <thead><tr><th>任务</th><th>状态</th><th>负责人</th><th>优先级</th><th>截止日期</th><th>最近更新</th><th><span className="sr-only">打开</span></th></tr></thead>
+              <thead><tr><th>{uiText('任务', 'Task')}</th><th>{uiText('状态', 'Status')}</th><th>{uiText('负责人', 'Assignee')}</th><th>{uiText('优先级', 'Priority')}</th><th>{uiText('截止日期', 'Due date')}</th><th>{uiText('最近更新', 'Recently updated')}</th><th><span className="sr-only">打开</span></th></tr></thead>
               <tbody>{projectTasks.map((task: any) => <tr key={task.id}>
                 <td><button type="button" className="project-task-open" onClick={() => onSelectTask?.(task.id)}><span className="project-task-number">{taskIdentifier(task)}</span><strong>{task.title}</strong>
                   {task.description && !(taskSearch.trim() && task.match_source === 'description') && <small>{task.description}</small>}
@@ -711,12 +714,12 @@ export default function ProjectDetail({ projectId, onBack, onSelectTask, onNavig
                     if (!excerpt) return null;
                     const sourceLabels: Record<string, string> = { title: '标题', description: '说明', comment: '讨论', creator: '创建者', assignee: '负责人' };
                     const sourceLabel = sourceLabels[task.match_source] || '内容';
-                    return <small className="project-task-search-match"><b>命中{sourceLabel}</b>{excerpt}</small>;
+                    return <small className="project-task-search-match"><b>{uiText('命中', 'Hits')}{sourceLabel}</b>{excerpt}</small>;
                   })()}
                 </button></td>
-                <td><span className={`project-task-status status-${task.status}`}>{STATUS_LABEL[task.status as TaskStatus] || task.status}</span></td>
-                <td><span className={`project-task-assignee${task.assignee_id ? '' : ' is-unassigned'}`}>{task.assignee_kind === 'agent' ? (agents.find((agent) => String(agent.id) === String(task.assignee_id))?.name || `Agent ${task.assignee_id}`) : (task.assignee_kind === 'team' || task.assignee_kind === 'squad') ? (projectTeams.find((team) => String(team.id) === String(task.assignee_id) || String(team.legacy_squad_id ?? '') === String(task.assignee_id))?.name || `团队 ${task.assignee_id}`) : task.assignee_kind === 'member' ? `成员 ${task.assignee_id}` : '未指派'}</span></td>
-                <td><span className={`project-task-priority priority-${task.priority >= 70 ? 'high' : task.priority < 30 ? 'low' : 'normal'}`}><Flag size={12} />{task.priority >= 70 ? '高' : task.priority < 30 ? '低' : '普通'}</span></td>
+                <td><span className={`project-task-status status-${task.status}`}>{taskStatusLabel(task.status, uiText)}</span></td>
+                <td><span className={`project-task-assignee${task.assignee_id ? '' : ' is-unassigned'}`}>{task.assignee_kind === 'agent' ? (agents.find((agent) => String(agent.id) === String(task.assignee_id))?.name || `Agent ${task.assignee_id}`) : (task.assignee_kind === 'team' || task.assignee_kind === 'squad') ? (projectTeams.find((team) => String(team.id) === String(task.assignee_id) || String(team.legacy_squad_id ?? '') === String(task.assignee_id))?.name || `团队 ${task.assignee_id}`) : task.assignee_kind === 'member' ? `成员 ${task.assignee_id}` : uiText('未指派', 'Unassigned')}</span></td>
+                <td><span className={`project-task-priority priority-${task.priority >= 70 ? 'high' : task.priority < 30 ? 'low' : 'normal'}`}><Flag size={12} />{task.priority >= 70 ? uiText('高', 'High') : task.priority < 30 ? uiText('低', 'Low') : '普通'}</span></td>
                 <td><span className="project-task-date">{task.due_date ? <><CalendarDays size={13} />{task.due_date}</> : '—'}</span></td>
                 <td><span className="project-task-date">{task.updated_at ? new Date(task.updated_at).toLocaleDateString() : '—'}</span></td>
                 <td><button type="button" className="project-task-arrow" aria-label={`打开任务 ${task.title}`} onClick={() => onSelectTask?.(task.id)}>↗</button></td>
@@ -738,7 +741,7 @@ export default function ProjectDetail({ projectId, onBack, onSelectTask, onNavig
         <section id="project-panel-resources" role="tabpanel" aria-labelledby="project-tab-resources"
                  className="project-resources-panel" style={{ display: 'grid', gap: 16 }}>
           <header style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
-            <div><h2 style={{ margin: 0, fontSize: 18 }}>项目代码资源</h2>
+            <div><h2 style={{ margin: 0, fontSize: 18 }}>{uiText('项目代码资源', 'Project code resources')}</h2>
               <p style={{ margin: '5px 0 0', color: 'var(--text-secondary)', fontSize: 12 }}>关联 Git 仓库，或将某台执行器上的本地目录绑定到项目。</p></div>
             <span className="chip">{projectResources.length} 个资源</span>
           </header>
@@ -747,7 +750,7 @@ export default function ProjectDetail({ projectId, onBack, onSelectTask, onNavig
             {[...projectResources].sort((left, right) => (left.position ?? 0) - (right.position ?? 0) || left.id - right.id).map((resource) => <article key={resource.id} data-testid={`project-resource-card-${resource.id}`} className="project-resource-card">
               <div className="project-resource-card-header">
                 <div className="project-resource-heading"><strong style={{ display: 'block', fontSize: 14 }}>{resource.label?.trim() || (resource.type === 'local_directory' ? '本机目录' : 'Git 仓库')}</strong>
-                  <span className="chip" style={{ marginTop: 6, display: 'inline-flex' }}>顺序 {resource.position ?? 0}</span>
+                  <span className="chip" style={{ marginTop: 6, display: 'inline-flex' }}>{uiText('顺序', 'Order')} {resource.position ?? 0}</span>
                 </div>
                 {(project.owner_id === currentUser?.id || currentUser?.role === 'admin') && <div className="project-resource-actions" role="group" aria-label={`${resource.label?.trim() || '代码资源'}操作`}>
                   <button type="button" className="btn btn-ghost btn-sm" disabled={resourceBusy} onClick={() => {
@@ -764,7 +767,7 @@ export default function ProjectDetail({ projectId, onBack, onSelectTask, onNavig
                     setResourceExecutionMode(resource.execution_mode === 'worktree' ? 'worktree' : 'in_place');
                     setEditingLocalResourceId(resource.id); setEditingRepoResourceId(null); setResourceError('');
                   }}><Pencil size={13} />编辑本机目录</button>}
-                  <button type="button" className="btn btn-ghost btn-sm" disabled={resourceBusy} onClick={() => void removeProjectResource(resource.id)}>移除</button>
+                  <button type="button" className="btn btn-ghost btn-sm" disabled={resourceBusy} onClick={() => void removeProjectResource(resource.id)}>{uiText('移除', 'Remove')}</button>
                 </div>}
               </div>
               <div className="project-resource-details">
@@ -795,18 +798,18 @@ export default function ProjectDetail({ projectId, onBack, onSelectTask, onNavig
           {(project.owner_id === currentUser?.id || currentUser?.role === 'admin') && <form onSubmit={(event) => { event.preventDefault(); void addProjectResource(); }} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 10, alignItems: 'end', padding: 16, border: '1px solid var(--border)', borderRadius: 12, background: 'var(--bg-card, var(--surface))' }}>
             <label style={{ display: 'grid', gap: 5, fontSize: 12 }}>资源类型<select aria-label="项目资源类型" className="input" value={resourceKind} onChange={(event) => { setResourceKind(event.target.value as 'github_repo' | 'local_directory'); setEditingLocalResourceId(null); setEditingRepoResourceId(null); }}><option value="github_repo">Git 仓库</option><option value="local_directory">本机目录</option></select></label>
             {resourceKind === 'github_repo' ? <>
-            <label style={{ display: 'grid', gap: 5, fontSize: 12 }}>资源显示名称<input className="input" aria-label="资源显示名称" placeholder="可选，例如：前端应用" value={resourceLabel} onChange={(event) => setResourceLabel(event.target.value)} /></label>
+            <label style={{ display: 'grid', gap: 5, fontSize: 12 }}>{uiText('资源显示名称', 'Display name')}<input className="input" aria-label={uiText('资源显示名称', 'Display name')} placeholder="可选，例如：前端应用" value={resourceLabel} onChange={(event) => setResourceLabel(event.target.value)} /></label>
             <label style={{ display: 'grid', gap: 5, fontSize: 12 }}>仓库 URL<input className="input" aria-label="项目仓库 URL" placeholder="https://github.com/org/repo.git" value={resourceUrl} onChange={(event) => setResourceUrl(event.target.value)} /></label>
-            <label style={{ display: 'grid', gap: 5, fontSize: 12 }}>固定 ref<input className="input" aria-label="仓库 ref" placeholder="可留空" value={resourceRef} onChange={(event) => setResourceRef(event.target.value)} /></label>
-            <label style={{ display: 'grid', gap: 5, fontSize: 12 }}>默认分支提示<input className="input" aria-label="默认分支提示" placeholder="可留空" value={resourceBranchHint} onChange={(event) => setResourceBranchHint(event.target.value)} /></label>
+            <label style={{ display: 'grid', gap: 5, fontSize: 12 }}>固定 ref<input className="input" aria-label="仓库 ref" placeholder={uiText('可留空', 'Optional')} value={resourceRef} onChange={(event) => setResourceRef(event.target.value)} /></label>
+            <label style={{ display: 'grid', gap: 5, fontSize: 12 }}>{uiText('默认分支提示', 'Default branch hint')}<input className="input" aria-label={uiText('默认分支提示', 'Default branch hint')} placeholder={uiText('可留空', 'Optional')} value={resourceBranchHint} onChange={(event) => setResourceBranchHint(event.target.value)} /></label>
             </> : <>
-              <label style={{ display: 'grid', gap: 5, fontSize: 12 }}>资源显示名称<input className="input" aria-label="资源显示名称" placeholder="可选，例如：开发目录" value={resourceLabel} onChange={(event) => setResourceLabel(event.target.value)} /></label>
+              <label style={{ display: 'grid', gap: 5, fontSize: 12 }}>{uiText('资源显示名称', 'Display name')}<input className="input" aria-label={uiText('资源显示名称', 'Display name')} placeholder="可选，例如：开发目录" value={resourceLabel} onChange={(event) => setResourceLabel(event.target.value)} /></label>
               <label style={{ display: 'grid', gap: 5, fontSize: 12 }}>执行器<select aria-label="本地目录执行器" className="input" disabled={editingLocalResourceId !== null} value={resourceExecutorId} onChange={(event) => setResourceExecutorId(event.target.value)}><option value="">选择在线执行器</option>{localDirectoryExecutors.map((executor) => <option key={executor.id} value={executor.id}>{executor.name}</option>)}</select></label>
               <label style={{ display: 'grid', gap: 5, fontSize: 12 }}>执行器上的绝对路径<input className="input" aria-label="执行器本地目录" placeholder="/home/user/project" value={resourceLocalPath} onChange={(event) => setResourceLocalPath(event.target.value)} /></label>
               <label style={{ display: 'grid', gap: 5, fontSize: 12 }}>执行方式<select aria-label="本地目录执行方式" className="input" value={resourceExecutionMode} onChange={(event) => setResourceExecutionMode(event.target.value as 'in_place' | 'worktree')}><option value="in_place">原地执行（串行修改源目录）</option><option value="worktree" disabled={!selectedExecutorSupportsWorktree}>隔离 worktree（并行执行）</option></select></label>
             </>}
             {resourceKind === 'local_directory' && editingLocalResourceId !== null && <div style={{ gridColumn: '1 / -1', color: 'var(--text-secondary)', fontSize: 12 }}>本机目录绑定的执行器不可直接更换；需要换机时，请移除资源后重新绑定。</div>}
-            <button type="submit" className="btn btn-primary" disabled={resourceBusy || (resourceKind === 'github_repo' ? !resourceUrl.trim() : !resourceExecutorId || !resourceLocalPath.trim() || (resourceExecutionMode === 'worktree' && !selectedExecutorSupportsWorktree))}>{resourceBusy ? '保存中…' : resourceKind === 'github_repo' ? editingRepoResourceId !== null ? '保存仓库' : '关联仓库' : editingLocalResourceId ? '保存本机目录' : '绑定本机目录'}</button>
+            <button type="submit" className="btn btn-primary" disabled={resourceBusy || (resourceKind === 'github_repo' ? !resourceUrl.trim() : !resourceExecutorId || !resourceLocalPath.trim() || (resourceExecutionMode === 'worktree' && !selectedExecutorSupportsWorktree))}>{resourceBusy ? uiText('保存中…', 'Saving…') : resourceKind === 'github_repo' ? editingRepoResourceId !== null ? '保存仓库' : uiText('关联仓库', 'Linked repository') : editingLocalResourceId ? '保存本机目录' : '绑定本机目录'}</button>
             {resourceKind === 'local_directory' && resourceExecutionMode === 'worktree' && !selectedExecutorSupportsWorktree && <div role="status" style={{ gridColumn: '1 / -1', color: 'var(--amber)', fontSize: 12 }}>所选执行器尚未声明 worktree 能力。升级并重新连接执行器后才能启用隔离模式。</div>}
           </form>}
           {project.owner_id === currentUser?.id && <div style={{ borderLeft: '3px solid var(--amber, #d99b32)', padding: '8px 12px', color: 'var(--text-secondary)', fontSize: 12, background: 'var(--bg-subtle, transparent)' }}>
@@ -823,7 +826,7 @@ export default function ProjectDetail({ projectId, onBack, onSelectTask, onNavig
 
       <div id="project-panel-chat" role="tabpanel" aria-labelledby="project-tab-chat"
            hidden={tab !== 'chat'} style={{ flex: 1, minHeight: 0, ...(tab === 'chat' ? { display: 'flex', flexDirection: 'column' as const } : {}) }}>
-          <label style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>对话对象<select aria-label="项目对话 Agent" className="input" value={chatAgent?.id || ''} onChange={(event) => setChatAgentId(event.target.value)}><option value="">选择 Agent</option>{agents.filter((agent) => !['archived', 'disabled'].includes(agent.status)).map((agent) => <option key={agent.id} value={agent.id}>{agent.name}</option>)}</select></label>
+          <label style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>对话对象<select aria-label="项目对话 Agent" className="input" value={chatAgent?.id || ''} onChange={(event) => setChatAgentId(event.target.value)}><option value="">{uiText('选择 Agent', 'Select agent')}</option>{agents.filter((agent) => !['archived', 'disabled'].includes(agent.status)).map((agent) => <option key={agent.id} value={agent.id}>{agent.name}</option>)}</select></label>
           {chatAgent ? (
             <ChatWindow
               key={chatScope}
@@ -896,7 +899,7 @@ export default function ProjectDetail({ projectId, onBack, onSelectTask, onNavig
               <h3 style={sectionTitle}>💰 本项目消耗（最近 60 分钟）</h3>
               {breakdown ? (<>
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 12 }}>
-                  <div><span style={metricLabel}>总消耗</span><span style={metricVal}>{breakdown.total_tokens?.toLocaleString()} tokens</span></div>
+                  <div><span style={metricLabel}>{uiText('总消耗', 'Total usage')}</span><span style={metricVal}>{breakdown.total_tokens?.toLocaleString()} tokens</span></div>
                   <div><span style={metricLabel}>平均/min</span><span style={metricVal}>{breakdown.avg_tokens_per_min?.toLocaleString()}</span></div>
                 </div>
 
@@ -910,7 +913,7 @@ export default function ProjectDetail({ projectId, onBack, onSelectTask, onNavig
                         <span style={{ fontSize: 11, fontFamily: 'var(--font-mono)', color: '#5cb878' }}>{ag.total_tokens?.toLocaleString()} tokens</span>
                       </div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 11, color: 'var(--text-dim)' }}>
-                        {expanded.has('agent-' + ag.entity_id) ? <><ChevronDown size={14} /> 收起</> : <><ChevronRight size={14} /> 展开</>}
+                        {expanded.has('agent-' + ag.entity_id) ? <><ChevronDown size={14} /> {uiText('收起', 'Collapse')}</> : <><ChevronRight size={14} /> {uiText('展开', 'Expand')}</>}
                       </div>
                     </div>
                     {expanded.has('agent-' + ag.entity_id) && ag.buckets?.length > 0 && (
@@ -941,7 +944,7 @@ export default function ProjectDetail({ projectId, onBack, onSelectTask, onNavig
                             <span style={{ fontSize: 11, fontFamily: 'var(--font-mono)', color: '#f59e0b' }}>{ag.total_tokens?.toLocaleString()} tokens</span>
                           </div>
                           <div style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 11, color: 'var(--text-dim)' }}>
-                            {expanded.has('subagent-' + ag.entity_id) ? <><ChevronDown size={14} /> 收起</> : <><ChevronRight size={14} /> 展开</>}
+                            {expanded.has('subagent-' + ag.entity_id) ? <><ChevronDown size={14} /> {uiText('收起', 'Collapse')}</> : <><ChevronRight size={14} /> {uiText('展开', 'Expand')}</>}
                           </div>
                         </div>
                         {expanded.has('subagent-' + ag.entity_id) && ag.buckets?.length > 0 && (
@@ -961,17 +964,17 @@ export default function ProjectDetail({ projectId, onBack, onSelectTask, onNavig
                   </div>
                 )}
               </>) : (
-                <div style={{ textAlign: 'center', padding: 20, color: 'var(--text-dim)', fontSize: 12 }}>暂无消耗数据</div>
+                <div style={{ textAlign: 'center', padding: 20, color: 'var(--text-dim)', fontSize: 12 }}>{uiText('暂无消耗数据', 'No usage data')}</div>
               )}
             </div>
 
             {/* 会话记录 */}
             <div style={panel}>
-              <h3 style={sectionTitle}>📜 本项目会话记录（{sessions.length} 条）</h3>
+              <h3 style={sectionTitle}>{uiText('📜 本项目会话记录（', '📜 Project sessions (')}{sessions.length} {uiText('条）', ' records)')}</h3>
               {sessions.length > 0 ? (
                 <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 11 }}>
                   <thead><tr style={{ borderBottom: '1px solid var(--color-border)' }}>
-                    <th style={th}>时间</th><th style={th}>模型</th><th style={{ ...th, textAlign: 'right' }}>Token</th><th style={th}>状态</th>
+                    <th style={th}>{uiText('时间', 'Time')}</th><th style={th}>{uiText('模型', 'Model')}</th><th style={{ ...th, textAlign: 'right' }}>Token</th><th style={th}>{uiText('状态', 'Status')}</th>
                   </tr></thead>
                   <tbody>
                     {sessions.slice(0, sessPage * 20).map((s: any, i: number) => (
@@ -1011,7 +1014,7 @@ export default function ProjectDetail({ projectId, onBack, onSelectTask, onNavig
           <section style={{ ...panel, display: 'grid', gap: 12 }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
               <div>
-                <h3 style={{ ...sectionTitle, margin: 0 }}><Network size={15} color="#a855f7" style={{ marginRight: 7 }} />项目场景</h3>
+                <h3 style={{ ...sectionTitle, margin: 0 }}><Network size={15} color="#a855f7" style={{ marginRight: 7 }} />{uiText('项目场景', 'Project scenarios')}</h3>
                 <div style={{ color: 'var(--text-dim)', fontSize: 12, marginTop: 5 }}>场景只在你明确运行时启动；每次运行记录到当前项目和工作区。</div>
               </div>
               {projectSceneId != null && sceneOptions.some((scene) => Number(scene.id) === projectSceneId) && (
@@ -1031,7 +1034,7 @@ export default function ProjectDetail({ projectId, onBack, onSelectTask, onNavig
                 </select>
               </label>
               {isProjectManager && <button type="button" className="btn btn-primary btn-sm" onClick={() => void saveProjectScene()} disabled={sceneBusy}>
-                {sceneBusy ? '处理中…' : '保存场景关联'}
+                {sceneBusy ? uiText('处理中…', 'Processing…') : uiText('保存场景关联', 'Save scenario link')}
               </button>}
             </div>
             {!isProjectManager && <div style={{ fontSize: 12, color: 'var(--text-dim)' }}>只有项目拥有者或管理员可以更改场景关联。</div>}
@@ -1056,7 +1059,7 @@ export default function ProjectDetail({ projectId, onBack, onSelectTask, onNavig
               {!sceneCanUseProject && <div role="status" style={{ color: 'var(--text-dim)', fontSize: 12 }}>当前账号只有项目查看权限，不能启动项目场景。</div>}
               {sceneRun && <div aria-live="polite" style={{ border: '1px solid var(--color-border)', borderRadius: 8, padding: 12, background: 'var(--bg-subtle, transparent)' }}>
                 <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 8, fontSize: 12 }}>
-                  <strong>最近运行</strong><span style={tag}>{SCENE_RUN_LABELS[sceneRun.status] || sceneRun.status || '状态未知'}</span><span style={{ color: 'var(--text-dim)' }}>运行 #{sceneRun.run_id ?? sceneRun.id ?? '—'}</span>
+                  <strong>最近运行</strong><span style={tag}>{SCENE_RUN_LABELS[sceneRun.status] || sceneRun.status || '状态未知'}</span><span style={{ color: 'var(--text-dim)' }}>{uiText('运行 #', 'Run #')}{sceneRun.run_id ?? sceneRun.id ?? '—'}</span>
                 </div>
                 <div style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', fontSize: 12, color: 'var(--color-text)' }}>
                   {sceneRun.output != null
@@ -1068,10 +1071,10 @@ export default function ProjectDetail({ projectId, onBack, onSelectTask, onNavig
               </div>}
             </section>
             <section style={panel}>
-              <h3 style={sectionTitle}>最近运行记录</h3>
+              <h3 style={sectionTitle}>{uiText('最近运行记录', 'Recent runs')}</h3>
               {sceneRuns.length ? <div style={{ display: 'grid', gap: 8 }}>
                 {sceneRuns.map((run) => <div key={run.run_id ?? run.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', borderBottom: '1px solid var(--color-border)', padding: '7px 0', fontSize: 12 }}>
-                  <span>运行 #{run.run_id ?? run.id}</span><span style={tag}>{SCENE_RUN_LABELS[run.status] || run.status || '状态未知'}</span><span style={{ color: 'var(--text-dim)' }}>{run.started_at || run.created_at || ''}</span>
+                  <span>{uiText('运行 #', 'Run #')}{run.run_id ?? run.id}</span><span style={tag}>{SCENE_RUN_LABELS[run.status] || run.status || '状态未知'}</span><span style={{ color: 'var(--text-dim)' }}>{run.started_at || run.created_at || ''}</span>
                 </div>)}
               </div> : <div style={{ color: 'var(--text-dim)', fontSize: 12 }}>此场景暂无当前账号可见的运行记录。</div>}
             </section>

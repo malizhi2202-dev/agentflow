@@ -1,3 +1,4 @@
+import { useTranslation } from '../language';
 import { useEffect, useState } from 'react';
 import {
   Circle,
@@ -31,6 +32,7 @@ const ZONE_META: Record<ZoneKey, { label: string; icon: React.ReactNode }> = {
  * - 4 个可展开区域：健康状态 / Token 用量 / 心跳时间线 / 模型分布
  */
 export default function AgentProbePanel() {
+  const uiText = useTranslation();
   const { probes, loading, fetchProbes, restartAgent, setSelectedAgent, selectedAgent } =
     useControlPlane();
 
@@ -115,7 +117,7 @@ export default function AgentProbePanel() {
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
           <h3 style={{ ...sectionTitle, margin: 0 }}>
             <Zap size={16} style={{ verticalAlign: -3, marginRight: 6 }} />
-            探针状态
+            {uiText('探针状态', 'Probe status')}
           </h3>
           <button
             onClick={() => fetchProbes()}
@@ -132,23 +134,23 @@ export default function AgentProbePanel() {
               gap: 4,
             }}
           >
-            <RefreshCw size={12} /> 刷新
+            <RefreshCw size={12} /> {uiText('刷新', 'Refresh')}
           </button>
         </div>
 
         {/* 统计条 */}
         <div style={{ display: 'flex', gap: 12, marginBottom: 14, flexWrap: 'wrap' }}>
           <div style={{ ...badgeBase, background: 'rgba(92,184,120,0.12)', color: '#5cb878' }}>
-            <CheckCircle2 size={12} /> 活跃 {activeCount}
+            <CheckCircle2 size={12} /> {uiText('活跃', 'Active')} {activeCount}
           </div>
           <div style={{ ...badgeBase, background: 'rgba(220,38,38,0.12)', color: '#dc2626' }}>
-            <XCircle size={12} /> 异常 {errorCount}
+            <XCircle size={12} /> {uiText('异常', 'Error')} {errorCount}
           </div>
           <div style={{ ...badgeBase, background: 'rgba(156,163,175,0.12)', color: '#9ca3af' }}>
             空闲 {idleCount}
           </div>
           <div style={{ ...badgeBase, background: 'rgba(59,130,246,0.12)', color: '#3b82f6' }}>
-            共 {probes.length} 探针
+            {uiText('共', 'Total')} {probes.length} 探针
           </div>
         </div>
 
@@ -213,7 +215,7 @@ export default function AgentProbePanel() {
             );
           })}
           {probes.length === 0 && (
-            <span style={{ fontSize: 11, color: 'var(--text-dim)' }}>暂无探针数据</span>
+            <span style={{ fontSize: 11, color: 'var(--text-dim)' }}>{uiText('暂无探针数据', 'No probe data')}</span>
           )}
         </div>
       </div>
@@ -238,11 +240,11 @@ export default function AgentProbePanel() {
             >
               {expanded.has(zone) ? (
                 <>
-                  <ChevronDown size={14} /> 收起
+                  <ChevronDown size={14} /> {uiText('收起', 'Collapse')}
                 </>
               ) : (
                 <>
-                  <ChevronRight size={14} /> 展开
+                  <ChevronRight size={14} /> {uiText('展开', 'Expand')}
                 </>
               )}
             </div>
@@ -274,10 +276,11 @@ function HealthZone({
   onRestart: (id: number) => void;
   restarting: number | null;
 }) {
+  const uiText = useTranslation();
   if (probes.length === 0) {
     return (
       <div style={{ fontSize: 11, color: 'var(--text-dim)', textAlign: 'center', padding: 16 }}>
-        暂无探针数据
+        {uiText('暂无探针数据', 'No probe data')}
       </div>
     );
   }
@@ -297,12 +300,12 @@ function HealthZone({
       <table style={{ width: '100%', borderCollapse: 'collapse' }}>
         <thead>
           <tr style={tr}>
-            <th style={{ ...th, textAlign: 'left' }}>探针名称</th>
-            <th style={{ ...th, textAlign: 'left' }}>状态</th>
-            <th style={{ ...th, textAlign: 'left' }}>健康度</th>
-            <th style={{ ...th, textAlign: 'left' }}>运行时</th>
-            <th style={{ ...th, textAlign: 'left' }}>上次心跳</th>
-            <th style={{ ...th, textAlign: 'center' }}>操作</th>
+            <th style={{ ...th, textAlign: 'left' }}>{uiText('探针名称', 'Probe name')}</th>
+            <th style={{ ...th, textAlign: 'left' }}>{uiText('状态', 'Status')}</th>
+            <th style={{ ...th, textAlign: 'left' }}>{uiText('健康度', 'Health')}</th>
+            <th style={{ ...th, textAlign: 'left' }}>{uiText('运行时', 'Runtime')}</th>
+            <th style={{ ...th, textAlign: 'left' }}>{uiText('上次心跳', 'Last heartbeat')}</th>
+            <th style={{ ...th, textAlign: 'center' }}>{uiText('操作', 'Actions')}</th>
           </tr>
         </thead>
         <tbody>

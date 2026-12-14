@@ -1,3 +1,4 @@
+import { useTranslation } from '../../language';
 import { useEffect, useState, type FormEvent } from 'react';
 import '../../styles/task-metadata.css';
 
@@ -85,6 +86,7 @@ export default function TaskMetadataPanel({ task, canManageTask, canManageCatalo
   canManageCatalog: boolean;
   onUpdated: () => void;
 }) {
+  const uiText = useTranslation();
   const [revision, setRevision] = useState<number | undefined>(task.revision);
   const [labels, setLabels] = useState<Label[]>(task.labels || []);
   const [catalog, setCatalog] = useState<Label[]>([]);
@@ -272,11 +274,11 @@ export default function TaskMetadataPanel({ task, canManageTask, canManageCatalo
       const colorLabel = propertyLabel ? `属性选项颜色 ${propertyLabel} ${index + 1}` : `新属性选项颜色 ${index + 1}`;
       return <div className="task-metadata-option-editor" key={option.id || `new-${index}`}>
         <input className="input" aria-label={nameLabel} maxLength={32}
-          value={option.name} onChange={(event) => updateOption(index, { name: event.target.value })} placeholder="选项名称" />
+          value={option.name} onChange={(event) => updateOption(index, { name: event.target.value })} placeholder={uiText('选项名称', 'Option name')} />
         <input aria-label={colorLabel} type="color" value={option.color || DEFAULT_COLOR}
           onChange={(event) => updateOption(index, { color: event.target.value })} />
         <button type="button" className="btn btn-sm btn-ghost" aria-label={`${propertyLabel ? `删除属性选项 ${propertyLabel}` : '删除新属性选项'} ${index + 1}`}
-          disabled={options.length <= 1} onClick={() => removeOption(index)}>删除</button>
+          disabled={options.length <= 1} onClick={() => removeOption(index)}>{uiText('删除', 'Delete')}</button>
       </div>;
     });
 
@@ -292,8 +294,8 @@ export default function TaskMetadataPanel({ task, canManageTask, canManageCatalo
       const current = typeof value === 'string' ? value : '';
       return <select className="input" aria-label={`自定义属性 ${definition.name}`} value={current} disabled={disabled}
         onChange={(event) => updateDraft(definition.id, event.target.value)}>
-        <option value="">未设置</option>
-        {unknown.map((key) => <option key={key} value={key}>当前值 · {actorDisplayName(key, groups)}</option>)}
+        <option value="">{uiText('未设置', 'Not set')}</option>
+        {unknown.map((key) => <option key={key} value={key}>{uiText('当前值 ·', 'Current value ·')} {actorDisplayName(key, groups)}</option>)}
         {groups.map((group) => group.choices.length > 0 && <optgroup key={group.kind} label={group.label}>
           {group.choices.map((choice) => <option key={choice.key} value={choice.key}>{choice.name}</option>)}
         </optgroup>)}
@@ -301,7 +303,7 @@ export default function TaskMetadataPanel({ task, canManageTask, canManageCatalo
     }
 
     return <fieldset className="task-metadata-actor-options" disabled={disabled} aria-label={`自定义属性 ${definition.name}`}>
-      {unknown.length > 0 && <div className="task-metadata-actor-group"><strong>当前值（目录中不可用）</strong>
+      {unknown.length > 0 && <div className="task-metadata-actor-group"><strong>{uiText('当前值（目录中不可用）', 'Current value (unavailable)')}</strong>
         {unknown.map((key) => <label key={key}><input type="checkbox" aria-label={`选择属性其他 ${actorDisplayName(key, groups)}`}
           checked={selected.includes(key)} onChange={(event) => updateDraft(definition.id, event.target.checked
             ? [...selected, key] : selected.filter((item) => item !== key))} />{actorDisplayName(key, groups)}</label>)}
@@ -328,14 +330,14 @@ export default function TaskMetadataPanel({ task, canManageTask, canManageCatalo
     const options = definition.config?.options || [];
     if (definition.type === 'checkbox') {
       return <label className="task-metadata-check"><input aria-label={`自定义属性 ${definition.name}`} type="checkbox" checked={Boolean(value)} {...common}
-        onChange={(event) => updateDraft(definition.id, event.target.checked)} /> 是</label>;
+        onChange={(event) => updateDraft(definition.id, event.target.checked)} /> {uiText('是', 'Yes')}</label>;
     }
     if (definition.type === 'select') {
       const hasCurrent = options.some((option) => option.id === value);
       return <select className="input" aria-label={`自定义属性 ${definition.name}`} value={String(value || '')} {...common}
         onChange={(event) => updateDraft(definition.id, event.target.value)}>
-        <option value="">未设置</option>
-        {!hasCurrent && value && <option value={String(value)}>当前值 · {String(value)}</option>}
+        <option value="">{uiText('未设置', 'Not set')}</option>
+        {!hasCurrent && value && <option value={String(value)}>{uiText('当前值 ·', 'Current value ·')} {String(value)}</option>}
         {options.map((option) => <option key={option.id} value={option.id}>{option.name}</option>)}
       </select>;
     }
@@ -345,7 +347,7 @@ export default function TaskMetadataPanel({ task, canManageTask, canManageCatalo
       const missing = selected.filter((id: string) => !currentIds.has(id));
       return <select className="input" multiple aria-label={`自定义属性 ${definition.name}`} value={selected} {...common}
         onChange={(event) => updateDraft(definition.id, Array.from(event.target.selectedOptions, (option) => option.value))}>
-        {missing.map((id: string) => <option key={id} value={id}>当前值 · {id}</option>)}
+        {missing.map((id: string) => <option key={id} value={id}>{uiText('当前值 ·', 'Current value ·')} {id}</option>)}
         {options.map((option) => <option key={option.id} value={option.id}>{option.name}</option>)}
       </select>;
     }
@@ -360,59 +362,59 @@ export default function TaskMetadataPanel({ task, canManageTask, canManageCatalo
   };
 
   return (
-    <section className="task-properties-card task-metadata-panel" aria-label="任务标签与自定义属性">
+    <section className="task-properties-card task-metadata-panel" aria-label={uiText('任务标签与自定义属性', 'Task labels and custom properties')}>
       <header className="task-metadata-heading">
-        <div><h2>标签与自定义属性</h2><p>标签和字段按项目、团队或个人任务范围共享</p></div>
-        <span className="chip mono">{labels.length} 标签 · {properties.length} 字段</span>
+        <div><h2>{uiText('标签与自定义属性', 'Labels and custom properties')}</h2><p>标签和字段按项目、团队或个人任务范围共享</p></div>
+        <span className="chip mono">{labels.length} {uiText('标签 ·', 'Labels ·')} {properties.length} {uiText('字段', 'Field')}</span>
       </header>
       {error && <p className="task-metadata-error" role="alert">{error}</p>}
 
       <div className="task-metadata-section">
-        <div className="task-metadata-section-title"><strong>标签</strong><span>{labels.length} 个已关联</span></div>
-        <div className="task-metadata-chip-list" aria-label="已关联标签">
+        <div className="task-metadata-section-title"><strong>{uiText('标签', 'Labels')}</strong><span>{labels.length} {uiText('个已关联', 'linked')}</span></div>
+        <div className="task-metadata-chip-list" aria-label={uiText('已关联标签', 'Linked labels')}>
           {labels.length ? labels.map((label) => <span key={label.id} className="task-metadata-chip"
             style={{ '--task-label-color': label.color } as React.CSSProperties}>{label.name}</span>)
-            : <span className="task-property-muted">尚未添加标签</span>}
+            : <span className="task-property-muted">{uiText('尚未添加标签', 'No labels yet')}</span>}
         </div>
         {canManageTask && <fieldset className="task-metadata-picker" disabled={busy === 'labels'}>
-          <legend>选择任务标签</legend>
+          <legend>{uiText('选择任务标签', 'Select task labels')}</legend>
           {catalog.length ? <div className="task-metadata-options">{catalog.map((label) => <label key={label.id}>
             <input type="checkbox" aria-label={`选择标签 ${label.name}`} checked={selectedLabelIds.includes(label.id)}
               onChange={(event) => setSelectedLabelIds((current) => event.target.checked
                 ? [...current, label.id] : current.filter((id) => id !== label.id))} />
             <span className="task-metadata-swatch" style={{ backgroundColor: label.color }} />{label.name}
-          </label>)}</div> : <p className="task-property-muted">当前范围还没有标签目录</p>}
+          </label>)}</div> : <p className="task-property-muted">{uiText('当前范围还没有标签目录', 'No labels in this scope')}</p>}
           {catalog.length > 0 && <button type="button" className="btn btn-sm btn-ghost"
-            disabled={busy === 'labels'} onClick={() => void saveLabels()}>{busy === 'labels' ? '保存中…' : '保存标签'}</button>}
+            disabled={busy === 'labels'} onClick={() => void saveLabels()}>{busy === 'labels' ? uiText('保存中…', 'Saving…') : uiText('保存标签', 'Save label')}</button>}
         </fieldset>}
-        {canManageCatalog && <form className="task-metadata-create" aria-label="创建标签" onSubmit={(event) => void createLabel(event)}>
-          <input className="input" aria-label="新标签名称" maxLength={32} placeholder="新标签名称"
+        {canManageCatalog && <form className="task-metadata-create" aria-label={uiText('创建标签', 'Create label')} onSubmit={(event) => void createLabel(event)}>
+          <input className="input" aria-label={uiText('新标签名称', 'New label name')} maxLength={32} placeholder={uiText('新标签名称', 'New label name')}
             value={labelName} onChange={(event) => setLabelName(event.target.value)} />
-          <input aria-label="新标签颜色" type="color" value={labelColor} onChange={(event) => setLabelColor(event.target.value)} />
-          <button className="btn btn-sm" type="submit" disabled={!labelName.trim() || busy !== ''}>创建标签</button>
+          <input aria-label={uiText('新标签颜色', 'New label color')} type="color" value={labelColor} onChange={(event) => setLabelColor(event.target.value)} />
+          <button className="btn btn-sm" type="submit" disabled={!labelName.trim() || busy !== ''}>{uiText('创建标签', 'Create label')}</button>
         </form>}
       </div>
 
       <div className="task-metadata-section">
-        <div className="task-metadata-section-title"><strong>自定义属性</strong><span>保留归档字段的历史值</span></div>
+        <div className="task-metadata-section-title"><strong>{uiText('自定义属性', 'Custom properties')}</strong><span>{uiText('保留归档字段的历史值', 'Keep archived field values')}</span></div>
         {properties.length ? <dl className="task-metadata-property-list">{properties.map((row) => {
           const definition = row.definition;
           const isEditing = editingProperty?.id === definition.id && !definition.archived;
           return <div key={definition.id}>
-            <dt>{definition.name}{definition.archived && <span className="chip">已归档</span>}
+            <dt>{definition.name}{definition.archived && <span className="chip">{uiText('已归档', 'Archived')}</span>}
               {definition.description && <small>{definition.description}</small>}</dt>
             <dd>{renderEditor(row)}
               {canManageTask && !definition.archived && <button type="button" className="btn btn-sm btn-ghost"
                 disabled={busy === `property-${definition.id}`} onClick={() => void saveProperty(row)}>
-                {busy === `property-${definition.id}` ? '保存中…' : `保存属性 ${definition.name}`}
+                {busy === `property-${definition.id}` ? uiText('保存中…', 'Saving…') : `保存属性 ${definition.name}`}
               </button>}
               {canManageCatalog && !definition.archived && <button type="button" className="btn btn-sm btn-ghost"
                 disabled={busy === `definition-${definition.id}`} onClick={() => setEditingProperty({
                   id: definition.id, name: definition.name, description: definition.description || '', options: optionsFromDefinition(definition),
-                })}>编辑属性 {definition.name}</button>}
+                })}>{uiText('编辑属性', 'Edit property')} {definition.name}</button>}
               {canManageCatalog && <button type="button" className="btn btn-sm btn-ghost"
                 disabled={busy === `archive-${definition.id}`} onClick={() => void archiveProperty(definition)}>
-                {definition.archived ? '恢复属性' : '归档属性'}
+                {definition.archived ? uiText('恢复属性', 'Restore property') : uiText('归档属性', 'Archive property')}
               </button>}
             </dd>
             {isEditing && editingProperty && <form className="task-metadata-definition-editor" aria-label={`编辑属性定义 ${definition.name}`}
@@ -427,36 +429,36 @@ export default function TaskMetadataPanel({ task, canManageTask, canManageCatalo
                 <button type="button" className="btn btn-sm btn-ghost" aria-label={`添加属性选项 ${definition.name}`}
                   onClick={() => setEditingProperty((current) => current && ({ ...current,
                     options: [...current.options, { name: '', color: DEFAULT_COLOR }],
-                  }))}>添加选项</button>
+                  }))}>{uiText('添加选项', 'Add option')}</button>
               </div>}
               <div className="task-metadata-definition-actions">
-                <button className="btn btn-sm" type="submit" disabled={!editingProperty.name.trim() || busy !== ''}>保存属性定义 {definition.name}</button>
-                <button type="button" className="btn btn-sm btn-ghost" disabled={busy !== ''} onClick={() => setEditingProperty(null)}>取消编辑</button>
+                <button className="btn btn-sm" type="submit" disabled={!editingProperty.name.trim() || busy !== ''}>{uiText('保存属性定义', 'Save property definition')} {definition.name}</button>
+                <button type="button" className="btn btn-sm btn-ghost" disabled={busy !== ''} onClick={() => setEditingProperty(null)}>{uiText('取消编辑', 'Cancel edit')}</button>
               </div>
             </form>}
           </div>;
-        })}</dl> : <p className="task-property-muted">当前范围还没有自定义属性</p>}
-        {canManageCatalog && <form className="task-metadata-create task-metadata-property-create" aria-label="创建自定义属性" onSubmit={(event) => void createProperty(event)}>
-          <input className="input" aria-label="新属性名称" maxLength={32} placeholder="新属性名称"
+        })}</dl> : <p className="task-property-muted">{uiText('当前范围还没有自定义属性', 'No custom properties in this scope')}</p>}
+        {canManageCatalog && <form className="task-metadata-create task-metadata-property-create" aria-label={uiText('创建自定义属性', 'Create custom property')} onSubmit={(event) => void createProperty(event)}>
+          <input className="input" aria-label={uiText('新属性名称', 'New property name')} maxLength={32} placeholder={uiText('新属性名称', 'New property name')}
             value={propertyName} onChange={(event) => setPropertyName(event.target.value)} />
-          <select className="input" aria-label="新属性类型" value={propertyType} onChange={(event) => {
+          <select className="input" aria-label={uiText('新属性类型', 'Property type')} value={propertyType} onChange={(event) => {
             const nextType = event.target.value;
             setPropertyType(nextType);
             if (OPTION_PROPERTY_TYPES.has(nextType) && newOptions.length === 0) setNewOptions([{ name: '', color: DEFAULT_COLOR }]);
           }}>
-            <option value="text">文本</option><option value="number">数字</option><option value="select">单选</option>
-            <option value="multi_select">多选</option><option value="date">日期</option><option value="checkbox">复选框</option>
-            <option value="url">网址</option><option value="actor">成员</option><option value="multi_actor">多成员</option>
+            <option value="text">{uiText('文本', 'Text')}</option><option value="number">{uiText('数字', 'Number')}</option><option value="select">{uiText('单选', 'Single select')}</option>
+            <option value="multi_select">{uiText('多选', 'Multi-select')}</option><option value="date">{uiText('日期', 'Date')}</option><option value="checkbox">{uiText('复选框', 'Checkbox')}</option>
+            <option value="url">{uiText('网址', 'URL')}</option><option value="actor">{uiText('成员', 'Members')}</option><option value="multi_actor">{uiText('多成员', 'Multiple members')}</option>
           </select>
-          <textarea className="input" aria-label="新属性描述" maxLength={500} rows={2} placeholder="属性说明（可选）"
+          <textarea className="input" aria-label={uiText('新属性描述', 'New property description')} maxLength={500} rows={2} placeholder={uiText('属性说明（可选）', 'Property description (optional)')}
             value={propertyDescription} onChange={(event) => setPropertyDescription(event.target.value)} />
           {OPTION_PROPERTY_TYPES.has(propertyType) && <div className="task-metadata-option-editor-list">
             {renderOptionDrafts(newOptions, updateNewOption,
               (index) => setNewOptions((current) => current.filter((_, optionIndex) => optionIndex !== index)))}
-            <button type="button" className="btn btn-sm btn-ghost" aria-label="添加属性选项"
-              onClick={() => setNewOptions((current) => [...current, { name: '', color: DEFAULT_COLOR }])}>添加选项</button>
+            <button type="button" className="btn btn-sm btn-ghost" aria-label={uiText('添加属性选项', 'Add property option')}
+              onClick={() => setNewOptions((current) => [...current, { name: '', color: DEFAULT_COLOR }])}>{uiText('添加选项', 'Add option')}</button>
           </div>}
-          <button className="btn btn-sm" type="submit" disabled={!propertyName.trim() || busy !== ''}>创建属性</button>
+          <button className="btn btn-sm" type="submit" disabled={!propertyName.trim() || busy !== ''}>{uiText('创建属性', 'Create property')}</button>
         </form>}
       </div>
     </section>

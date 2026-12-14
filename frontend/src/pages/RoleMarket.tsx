@@ -1,3 +1,4 @@
+import { useTranslation } from '../language';
 import { useEffect, useState } from 'react';
 import { Plus, Copy, Trash2, Users, Eye, Edit3 } from 'lucide-react';
 
@@ -7,6 +8,7 @@ interface CustomRole { id: number; name: string; based_on: string; owner_id: str
 interface Props { onSelectRole?: (role: any) => void; }
 
 export default function RoleMarket({ onSelectRole }: Props) {
+  const uiText = useTranslation();
   var [templates, setTemplates] = useState<RoleTemplate[]>([]);
   var [customRoles, setCustomRoles] = useState<CustomRole[]>([]);
   var [loading, setLoading] = useState(true);
@@ -70,7 +72,7 @@ export default function RoleMarket({ onSelectRole }: Props) {
     });
   };
 
-  if (loading) return <div style={{ padding: 40, color: 'var(--text-dim)' }}>加载中...</div>;
+  if (loading) return <div style={{ padding: 40, color: 'var(--text-dim)' }}>{uiText('加载中...', 'Loading…')}</div>;
 
   return (
     <div style={{ padding: 24, height: '100%', overflow: 'auto' }}>
@@ -81,7 +83,7 @@ export default function RoleMarket({ onSelectRole }: Props) {
       </div>
 
       {/* 内置模板 */}
-      <h2 style={{ fontSize: 14, fontWeight: 600, marginBottom: 12, color: 'var(--text-secondary)' }}>内置角色模板（12个·参考）</h2>
+      <h2 style={{ fontSize: 14, fontWeight: 600, marginBottom: 12, color: 'var(--text-secondary)' }}>{uiText('内置角色模板（12个·参考）', 'Built-in role templates (12)')}</h2>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: 10, marginBottom: 32 }}>
         {templates.map(function(t) {
           var isOpen = selected === t.id;
@@ -110,7 +112,7 @@ export default function RoleMarket({ onSelectRole }: Props) {
       </div>
 
       {/* 自定义角色 */}
-      <h2 style={{ fontSize: 14, fontWeight: 600, marginBottom: 12, color: 'var(--text-secondary)' }}>我的自定义角色（{customRoles.length}个）</h2>
+      <h2 style={{ fontSize: 14, fontWeight: 600, marginBottom: 12, color: 'var(--text-secondary)' }}>{uiText('我的自定义角色（', 'My custom roles (')}{customRoles.length}{uiText('个）', ')')}</h2>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 10 }}>
         {customRoles.map(function(r) {
           return (
@@ -124,8 +126,8 @@ export default function RoleMarket({ onSelectRole }: Props) {
                 {r.based_on ? '基于: ' + r.based_on : '自定义创建'}
               </div>
               <div style={{ display: 'flex', gap: 6 }}>
-                <button onClick={function() { handleViewCustom(r); }} style={{ padding: '4px 10px', background: 'var(--color-primary)', color: '#fff', border: 'none', borderRadius: 4, cursor: 'pointer', fontSize: 11, display: 'flex', alignItems: 'center', gap: 4 }}><Edit3 size={11} /> 编辑</button>
-                <button onClick={function() { setDeleteId(r.id); }} style={{ padding: '4px 10px', background: 'var(--bg-input)', color: 'var(--color-danger)', border: '1px solid var(--border)', borderRadius: 4, cursor: 'pointer', fontSize: 11, display: 'flex', alignItems: 'center', gap: 4 }}><Trash2 size={11} /> 删除</button>
+                <button onClick={function() { handleViewCustom(r); }} style={{ padding: '4px 10px', background: 'var(--color-primary)', color: '#fff', border: 'none', borderRadius: 4, cursor: 'pointer', fontSize: 11, display: 'flex', alignItems: 'center', gap: 4 }}><Edit3 size={11} /> {uiText('编辑', 'Edit')}</button>
+                <button onClick={function() { setDeleteId(r.id); }} style={{ padding: '4px 10px', background: 'var(--bg-input)', color: 'var(--color-danger)', border: '1px solid var(--border)', borderRadius: 4, cursor: 'pointer', fontSize: 11, display: 'flex', alignItems: 'center', gap: 4 }}><Trash2 size={11} /> {uiText('删除', 'Delete')}</button>
               </div>
             </div>
           );
@@ -137,11 +139,11 @@ export default function RoleMarket({ onSelectRole }: Props) {
       {deleteId && (
         <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 200 }}>
           <div style={{ background: 'var(--bg-elevated)', borderRadius: 8, padding: 20, width: 380 }}>
-            <h3 style={{ marginTop: 0 }}>确认删除</h3>
+            <h3 style={{ marginTop: 0 }}>{uiText('确认删除', 'Confirm deletion')}</h3>
             <p style={{ fontSize: 13, color: 'var(--text-secondary)' }}>确定删除此自定义角色？此操作不可撤销。</p>
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 16 }}>
-              <button onClick={function() { setDeleteId(null); }} style={{ padding: '8px 16px', background: 'var(--bg-card)', color: 'var(--text)', border: '1px solid var(--border)', borderRadius: 4, cursor: 'pointer', fontSize: 12 }}>取消</button>
-              <button onClick={function() { handleDelete(deleteId!); }} style={{ padding: '8px 16px', background: 'var(--color-danger)', color: '#fff', border: 'none', borderRadius: 4, cursor: 'pointer', fontSize: 12 }}>确认删除</button>
+              <button onClick={function() { setDeleteId(null); }} style={{ padding: '8px 16px', background: 'var(--bg-card)', color: 'var(--text)', border: '1px solid var(--border)', borderRadius: 4, cursor: 'pointer', fontSize: 12 }}>{uiText('取消', 'Cancel')}</button>
+              <button onClick={function() { handleDelete(deleteId!); }} style={{ padding: '8px 16px', background: 'var(--color-danger)', color: '#fff', border: 'none', borderRadius: 4, cursor: 'pointer', fontSize: 12 }}>{uiText('确认删除', 'Confirm deletion')}</button>
             </div>
           </div>
         </div>

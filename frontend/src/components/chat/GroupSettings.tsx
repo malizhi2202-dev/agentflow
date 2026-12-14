@@ -1,3 +1,4 @@
+import { useTranslation } from '../../language';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Settings, RefreshCw } from 'lucide-react';
 import { groupRequest, GroupRequestError } from '../../stores/chat';
@@ -20,6 +21,7 @@ export default function GroupSettings({ group, canManage, agents, permissionKey 
   group: GroupConversation; canManage: boolean; agents: { id: number; name: string; available: boolean }[];
   permissionKey: string;
 }) {
+  const uiText = useTranslation();
   const [policy, setPolicy] = useState<Policy | null>(null);
   const [routing, setRouting] = useState<Routing | null>(null);
   const [rules, setRules] = useState<Rule[]>([]);
@@ -117,8 +119,8 @@ export default function GroupSettings({ group, canManage, agents, permissionKey 
       editing ? '规则已更新' : '规则已创建')) resetRule();
   };
 
-  return <section className="group-settings" aria-label="群设置" aria-busy={loading || busy}>
-    <div className="group-section-heading"><div><h3><Settings size={18} /> 群设置</h3>
+  return <section className="group-settings" aria-label={uiText('群设置', 'Group settings')} aria-busy={loading || busy}>
+    <div className="group-section-heading"><div><h3><Settings size={18} /> {uiText('群设置', 'Group settings')}</h3>
       <p className="group-muted">模式、路由和规则分别保存；不会补执行旧消息。</p></div>
       <button type="button" className="btn btn-ghost btn-sm" disabled={busy || loading}
         title="重新读取服务器设置，并放弃本面板未保存的修改" onClick={() => { setNotice(''); void refresh(); }}><RefreshCw size={14} /> 刷新设置</button></div>
@@ -129,7 +131,7 @@ export default function GroupSettings({ group, canManage, agents, permissionKey 
     {notice && <p role="status" className="group-muted">{notice}</p>}
     <div className="group-model-grid">
       <form className="group-model-card" onSubmit={event => { event.preventDefault(); if (policy) void mutate(`${base}/policy`, 'PUT', { mode, revision: policy.revision }, '触发模式已保存'); }}>
-        <h4>消息如何触发协作</h4>
+        <h4>{uiText('消息如何触发协作', 'How messages trigger collaboration')}</h4>
         <label>群触发模式<select className="input" value={mode} disabled={locked}
           onChange={event => setMode(event.target.value as Mode)}>{Object.entries(labels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
         <p className="group-muted">{descriptions[mode]}</p>
@@ -140,7 +142,7 @@ export default function GroupSettings({ group, canManage, agents, permissionKey 
         void mutate(`${base}/routing-config`, 'PUT', { policy_revision: policy.revision,
           routing_agent_id: routerId ? Number(routerId) : null, max_route_tokens: routerId ? Number(budget) : 0 }, '路由配置已保存');
       }}>
-        <h4>谁来判断未点名的需求</h4>
+        <h4>{uiText('谁来判断未点名的需求', 'Who handles unaddressed requests')}</h4>
         <p className="group-muted">仅列出群调用和模型授权均有效的 Agent；路由预算只限制本次判断，不代表任务执行预算。</p>
         <label>路由 Agent<select className="input" value={routerId} disabled={locked} onChange={event => {
           const id = event.target.value; setRouterId(id);
@@ -155,15 +157,15 @@ export default function GroupSettings({ group, canManage, agents, permissionKey 
         <button type="submit" className="btn btn-primary btn-sm" disabled={locked || !routerValid}>保存路由配置</button>
       </form>
     </div>
-    <div className="group-section-heading"><div><h3>群分派规则</h3><p className="group-muted">明确保存后生效。优先级越高越先匹配，目标失去授权时规则不可用于分派。</p></div></div>
+    <div className="group-section-heading"><div><h3>{uiText('群分派规则', 'Group assignment rules')}</h3><p className="group-muted">明确保存后生效。优先级越高越先匹配，目标失去授权时规则不可用于分派。</p></div></div>
     <div className="group-work-list">{rules.map(rule => <article className="group-work-card" key={rule.id}>
       <div className="group-work-card-head"><strong>{rule.intent}</strong><span className={`chip ${rule.target_available ? 'ok' : 'warn'}`}>{rule.target_available ? '目标可调用' : '目标授权失效'}</span></div>
       <p className="group-muted">{rule.mime_type || '不限文件类型'} → {agentName(rule.target_agent_id)}</p>
-      <p className="group-muted">优先级 {rule.priority} · 命中 {rule.hit_count} 次 · 版本 {rule.version}</p>
+      <p className="group-muted">{uiText('优先级', 'Priority')} {rule.priority} · 命中 {rule.hit_count} 次 · 版本 {rule.version}</p>
       <div className="group-member-actions"><button type="button" className="btn btn-ghost btn-sm" disabled={locked}
-        aria-label={`编辑规则 ${rule.intent}`} onClick={() => { setEditing(rule); setIntent(rule.intent); setMime(rule.mime_type || ''); setTarget(String(rule.target_agent_id)); setPriority(String(rule.priority)); }}>编辑</button>
+        aria-label={`编辑规则 ${rule.intent}`} onClick={() => { setEditing(rule); setIntent(rule.intent); setMime(rule.mime_type || ''); setTarget(String(rule.target_agent_id)); setPriority(String(rule.priority)); }}>{uiText('编辑', 'Edit')}</button>
         <button type="button" className="btn btn-ghost btn-sm" disabled={locked} aria-label={`撤销规则 ${rule.intent}`}
-          onClick={() => setConfirm(rule)}>撤销</button></div>
+          onClick={() => setConfirm(rule)}>{uiText('撤销', 'Undo')}</button></div>
     </article>)}</div>
     {!loading && !error && !rules.length && <p className="group-muted">尚未保存分派规则。</p>}
     <form className="group-invite" onSubmit={event => { event.preventDefault(); void saveRule(); }}>
@@ -174,14 +176,14 @@ export default function GroupSettings({ group, canManage, agents, permissionKey 
         <label>处理 Agent<select className="input" value={target} required disabled={locked} onChange={event => setTarget(event.target.value)}><option value="">请选择 Agent</option>
           {eligible.map(agent => <option key={agent.id} value={agent.id}>{agent.name}</option>)}
           {target && !eligible.some(agent => agent.id === Number(target)) && <option value={target}>{agentName(Number(target))}（当前不可用）</option>}</select></label>
-        <label>优先级<input className="input" type="number" min="0" max="100" required value={priority} disabled={locked} onChange={event => setPriority(event.target.value)} /></label>
+        <label>{uiText('优先级', 'Priority')}<input className="input" type="number" min="0" max="100" required value={priority} disabled={locked} onChange={event => setPriority(event.target.value)} /></label>
       </div>
       <p className="group-muted">意图标识使用小写字母、数字和下划线；文件类型留空表示不限。</p>
       <div className="group-member-actions"><button type="submit" className="btn btn-primary btn-sm" disabled={locked || !intent || !eligible.some(agent => agent.id === Number(target))}>{editing ? '保存规则修改' : '创建规则'}</button>
-        {editing && <button type="button" className="btn btn-ghost btn-sm" disabled={busy} onClick={resetRule}>取消编辑</button>}</div>
+        {editing && <button type="button" className="btn btn-ghost btn-sm" disabled={busy} onClick={resetRule}>{uiText('取消编辑', 'Cancel edit')}</button>}</div>
     </form>
     {confirm && <div className="group-confirm" role="group" aria-label="确认撤销规则"><p>撤销规则 {confirm.intent}？后续消息不再使用此规则。</p>
-      <div className="group-member-actions"><button type="button" className="btn btn-ghost btn-sm" disabled={busy} onClick={() => setConfirm(null)}>取消</button>
+      <div className="group-member-actions"><button type="button" className="btn btn-ghost btn-sm" disabled={busy} onClick={() => setConfirm(null)}>{uiText('取消', 'Cancel')}</button>
         <button type="button" className="btn btn-danger btn-sm" disabled={locked} onClick={async () => {
           if (await mutate(`${base}/routing-rules/${confirm.id}?version=${confirm.version}&policy_revision=${policy?.revision}`, 'DELETE', undefined, '规则已撤销')) setConfirm(null);
         }}>确认撤销规则</button></div></div>}

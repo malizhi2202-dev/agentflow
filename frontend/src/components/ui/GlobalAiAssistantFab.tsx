@@ -1,3 +1,4 @@
+import { useTranslation } from '../../language';
 import { useState } from 'react';
 import { useAgents } from '../../stores/agents';
 
@@ -9,6 +10,7 @@ interface Msg {
 const QUICK_PROMPTS = ['总结当前页面状态', '检查权限边界与挂载', '建议下一步操作'];
 
 export default function GlobalAiAssistantFab({ pageLabel }: { pageLabel: string }) {
+  const uiText = useTranslation();
   const { agents } = useAgents();
   const [open, setOpen] = useState(false);
   const [selectedAgent, setSelectedAgent] = useState('架构师 Agent');
@@ -68,7 +70,7 @@ export default function GlobalAiAssistantFab({ pageLabel }: { pageLabel: string 
               <div className="muted mono" style={{ fontSize: 11 }}>当前页面：{pageLabel}</div>
             </div>
             <div style={{ display: 'flex', gap: 4 }}>
-              <button type="button" className="btn btn-sm btn-ghost" onClick={resetChat} title="新对话">+</button>
+              <button type="button" className="btn btn-sm btn-ghost" onClick={resetChat} title={uiText('新对话', 'New chat')}>+</button>
               <button type="button" className="btn btn-sm btn-ghost" onClick={() => setOpen(false)} title="最小化">−</button>
             </div>
           </div>
@@ -132,7 +134,7 @@ export default function GlobalAiAssistantFab({ pageLabel }: { pageLabel: string 
               }}
             />
             <button type="button" className="btn btn-sm btn-primary" onClick={() => sendMessage()}>
-              发送
+              {uiText('发送', 'Send')}
             </button>
           </div>
         </div>

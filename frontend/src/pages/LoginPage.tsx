@@ -1,3 +1,4 @@
+import { useTranslation, LanguageSelect } from '../language';
 import FlowWave from '../components/ui/FlowWave';
 import { useEffect, useState } from 'react';
 import { Layers, Users, Zap, ChartNoAxesColumn, Shield, User, ArrowRight, Lock, AlertCircle } from 'lucide-react';
@@ -6,6 +7,7 @@ import { notifyAuthenticationChanged } from '../stores/auth';
 interface SimpleUser { id: string; name: string; role: string; }
 
 export default function LoginPage() {
+  const t = useTranslation();
   const [users, setUsers] = useState<SimpleUser[]>([]);
   const [loading, setLoading] = useState(true);
   const [selected, setSelected] = useState<SimpleUser | null>(null);
@@ -21,7 +23,11 @@ export default function LoginPage() {
       window.history.replaceState({ returnTo: pathname + search + hash }, '', '/login');
     }
     const previousTitle = document.title;
-    document.title = '登录 · AgentFlow';
+    document.title = t('登录 · AgentFlow', 'Sign in · AgentFlow');
+    return () => { document.title = previousTitle; };
+  }, [t]);
+
+  useEffect(() => {
     let cancelled = false;
     const loadLoginOptions = async () => {
       try {
@@ -39,7 +45,7 @@ export default function LoginPage() {
       }
     };
     void loadLoginOptions();
-    return () => { cancelled = true; document.title = previousTitle; };
+    return () => { cancelled = true; };
   }, []);
 
   const [unavailable, setUnavailable] = useState(false);
@@ -77,7 +83,7 @@ export default function LoginPage() {
       const data = await res.json().catch(() => ({}));
       if (res.status >= 500) {
         setUnavailable(true);
-        setError('登录服务暂时不可用，正在检查连接…');
+        setError(t('登录服务暂时不可用，正在检查连接…', 'Sign-in unavailable. Checking connection…'));
       } else if (res.ok && data.ok) {
         notifyAuthenticationChanged();
         // 身份由服务端 cookie 携带；整页刷新让所有 store 用新身份重载
@@ -91,11 +97,11 @@ export default function LoginPage() {
           window.location.replace(destination.origin === window.location.origin ? destination.href : '/');
         }
       } else {
-        setError(data.detail || `登录失败 (${res.status})`);
+        setError(data.detail || `${t('登录失败', 'Sign-in failed')} (${res.status})`);
       }
     } catch {
       setUnavailable(true);
-      setError('无法连接登录服务，正在检查连接…');
+      setError(t('无法连接登录服务，正在检查连接…', 'Cannot reach sign-in service. Checking connection…'));
     }
     setLogging(false);
   };
@@ -111,7 +117,7 @@ export default function LoginPage() {
       <div className="flow-session" role="status">
         <div style={{ textAlign: 'center' }}>
           <div style={{ width: 32, height: 32, borderRadius: '50%', border: '2px solid #31435d', borderTopColor: 'var(--flow-mint)', animation: 'spin 0.7s linear infinite', margin: '0 auto 16px' }} />
-          <p>加载中…</p>
+          <p>{t('加载中…', 'Loading…')}</p>
         </div>
       </div>
     );
@@ -122,22 +128,23 @@ export default function LoginPage() {
       <FlowWave />
       <div className="flow-brand"><Layers size={30} />AgentFlow</div>
       <div className="flow-intro">
-        <h1>智能协作空间</h1>
-        <p>与 Agent 一起，从需求走到交付</p>
-        <div><span><Zap />智能分工</span><span><Users />团队协作</span><span><ChartNoAxesColumn />进度追踪</span></div>
+        <h1>{t('智能协作空间', 'Team workspace')}</h1>
+        <p>{t('与 Agent 一起，从需求走到交付', 'From requirements to delivery with agents')}</p>
+        <div><span><Zap />{t('智能分工', 'Task allocation')}</span><span><Users />{t('团队协作', 'Collaboration')}</span><span><ChartNoAxesColumn />{t('进度追踪', 'Progress tracking')}</span></div>
       </div>
       <div className="flow-auth">
-        <h2>欢迎回来</h2>
-        <p>{selected ? '输入密码以登录' : users.length ? '选择用户以继续' : '登录 AgentFlow'}</p>
+        <div style={{ textAlign: "right" }}><LanguageSelect /></div>
+        <h2>{t('欢迎回来', 'Welcome back')}</h2>
+        <p>{selected ? t('输入密码以登录', 'Enter your password') : users.length ? t('选择用户以继续', 'Select a user to continue') : t('登录 AgentFlow', 'Sign in to AgentFlow')}</p>
         {/* 用户列表 */}
         {!selected ? (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
             {users.length === 0 && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                 <p style={{ fontSize: 12, color: 'var(--text-muted)', margin: 0 }}>
-                  当前部署不公开用户列表，请输入用户 ID
+                  {t('当前部署不公开用户列表，请输入用户 ID', 'Enter your user ID. The user list is private.')}
                 </p>
-                <input aria-label="用户 ID" placeholder="用户 ID（如 admin）" value={manualId}
+                <input aria-label={t('用户 ID', 'User ID')} placeholder={t('用户 ID（如 admin）', 'User ID (e.g. admin)')} value={manualId}
                   onChange={e => setManualId(e.target.value)}
                   onKeyDown={e => {
                     if (e.key === 'Enter' && manualId.trim()) {
@@ -148,7 +155,7 @@ export default function LoginPage() {
                 <button className="btn btn-primary" disabled={!manualId.trim()}
                   onClick={() => setSelected({ id: manualId.trim(), name: manualId.trim(), role: 'user' })}
                   style={{ width: '100%', padding: '10px 0', justifyContent: 'center' }}>
-                  继续 <ArrowRight size={16} />
+                  {t('继续', 'Continue')} <ArrowRight size={16} />
                 </button>
               </div>
             )}
@@ -165,7 +172,7 @@ export default function LoginPage() {
                 {u.role === 'admin' ? <Shield size={20} style={{ color: 'var(--blue)', flexShrink: 0 }} /> : <User size={20} style={{ color: 'var(--text-muted)', flexShrink: 0 }} />}
                 <div style={{ flex: 1, textAlign: 'left' }}>
                   <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--text)' }}>{u.name}</div>
-                  <div style={{ fontSize: 11, color: 'var(--text-muted)', fontFamily: 'var(--font-mono)' }}>{u.id} · {u.role === 'admin' ? '管理员' : '用户'}</div>
+                  <div style={{ fontSize: 11, color: 'var(--text-muted)', fontFamily: 'var(--font-mono)' }}>{u.id} · {u.role === 'admin' ? t('管理员', 'Admin') : t('用户', 'User')}</div>
                 </div>
                 <ArrowRight size={16} style={{ color: 'var(--text-muted)', flexShrink: 0 }} />
               </button>
@@ -180,15 +187,15 @@ export default function LoginPage() {
               background: 'var(--bg-selected)', borderRadius: 'var(--r-md)', marginBottom: 16 }}>
               {selected.role === 'admin' ? <Shield size={16} style={{ color: 'var(--blue)' }} /> : <User size={16} />}
               <span style={{ fontWeight: 600, fontSize: 14 }}>{selected.name}</span>
-              <span style={{ fontSize: 11, color: 'var(--text-muted)', marginLeft: 'auto' }}>{selected.role === 'admin' ? '管理员' : '用户'}</span>
-              <button onClick={goBack} className="btn btn-ghost btn-xs" style={{ fontSize: 11, color: 'var(--text-muted)' }}>更换</button>
+              <span style={{ fontSize: 11, color: 'var(--text-muted)', marginLeft: 'auto' }}>{selected.role === 'admin' ? t('管理员', 'Admin') : t('用户', 'User')}</span>
+              <button onClick={goBack} className="btn btn-ghost btn-xs" style={{ fontSize: 11, color: 'var(--text-muted)' }}>{t('更换', 'Switch')}</button>
             </div>
 
             {/* 密码框 */}
             <div style={{ position: 'relative', marginBottom: 12 }}>
               <Lock size={14} style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
               <input
-                type="password" aria-label="密码" placeholder="密码" value={password}
+                type="password" aria-label={t('密码', 'Password')} placeholder={t('密码', 'Password')} value={password}
                 onChange={e => setPassword(e.target.value)} onKeyDown={handleKeyDown}
                 autoFocus
                 style={{ width: '100%', paddingLeft: 36, fontSize: 14 }} />
@@ -203,7 +210,7 @@ export default function LoginPage() {
 
             <button onClick={handleLogin} disabled={!password || logging}
               className="btn btn-primary" style={{ width: '100%', padding: '10px 0', fontSize: 14, justifyContent: 'center' }}>
-              {logging ? '登录中...' : '登录'}
+              {logging ? t('登录中...', 'Signing in…') : t('登录', 'Sign in')}
             </button>
           </div>
         )}

@@ -1,3 +1,4 @@
+import { useTranslation } from '../language';
 import { useState, useEffect } from 'react';
 import { ArrowLeft, Save, Trash2, Plus, X, ShieldAlert } from 'lucide-react';
 
@@ -25,6 +26,7 @@ export default function RoleDetail({ role, templates, onBack, onSave, onDelete }
   role: RoleData | null; templates: any[]; onBack: () => void;
   onSave: (data: RoleData) => void; onDelete?: () => void;
 }) {
+  const uiText = useTranslation();
   var [data, setData] = useState<RoleData>(role || emptyRole());
   var [saved, setSaved] = useState(false);
   var [newTrigger, setNewTrigger] = useState({ gate: '', topic: '' });
@@ -76,7 +78,7 @@ export default function RoleDetail({ role, templates, onBack, onSave, onDelete }
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 20 }}>
         <button onClick={onBack} style={{ padding: 6, background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-secondary)' }}><ArrowLeft size={18} /></button>
         <h1 style={{ fontFamily: 'var(--font-display)', fontSize: 22, fontWeight: 600, margin: 0, flex: 1 }}>{isNew ? '创建角色' : '编辑角色: ' + name}</h1>
-        {saved && <span style={{ fontSize: 11, color: 'var(--green)', padding: '4px 10px', background: 'var(--green-bg)', borderRadius: 4 }}>已保存</span>}
+        {saved && <span style={{ fontSize: 11, color: 'var(--green)', padding: '4px 10px', background: 'var(--green-bg)', borderRadius: 4 }}>{uiText('已保存', 'Saved')}</span>}
       </div>
 
       <div style={{ display: 'flex', gap: 24, flexWrap: 'wrap' }}>
@@ -126,7 +128,7 @@ export default function RoleDetail({ role, templates, onBack, onSave, onDelete }
               );
             })}
             <div style={{ display: 'flex', gap: 6, marginTop: 4 }}>
-              <input value={newTrigger.gate} onChange={function(e) { setNewTrigger({ gate: e.target.value, topic: newTrigger.topic }); }} style={{ ...inp, width: 120 }} placeholder="门禁" />
+              <input value={newTrigger.gate} onChange={function(e) { setNewTrigger({ gate: e.target.value, topic: newTrigger.topic }); }} style={{ ...inp, width: 120 }} placeholder={uiText('门禁', 'Gate')} />
               <input value={newTrigger.topic} onChange={function(e) { setNewTrigger({ gate: newTrigger.gate, topic: e.target.value }); }} style={{ ...inp, flex: 1 }} placeholder="核心议题" />
               <button onClick={function() { if (newTrigger.gate) { setData(Object.assign({}, data, { triggers: data.triggers.concat([newTrigger]) })); setNewTrigger({ gate: '', topic: '' }); } }} style={{ padding: '8px 12px', background: 'var(--bg-input)', color: 'var(--text-secondary)', border: '1px solid var(--border)', borderRadius: 4, cursor: 'pointer', fontSize: 12 }}><Plus size={12} /></button>
             </div>
@@ -166,7 +168,7 @@ export default function RoleDetail({ role, templates, onBack, onSave, onDelete }
                 <div key={i} style={{ background: 'var(--bg-input)', borderRadius: 6, padding: 10, marginBottom: 6 }}>
                   <div style={{ display: 'flex', gap: 6, marginBottom: 4 }}>
                     <input value={ev.step} onChange={function(e) { var arr = data.evaluation.slice(); arr[i] = Object.assign({}, arr[i], { step: e.target.value }); setData(Object.assign({}, data, { evaluation: arr })); }} style={{ ...inp, width: 80 }} placeholder="步骤" />
-                    <input value={ev.title} onChange={function(e) { var arr = data.evaluation.slice(); arr[i] = Object.assign({}, arr[i], { title: e.target.value }); setData(Object.assign({}, data, { evaluation: arr })); }} style={{ ...inp, flex: 1 }} placeholder="标题" />
+                    <input value={ev.title} onChange={function(e) { var arr = data.evaluation.slice(); arr[i] = Object.assign({}, arr[i], { title: e.target.value }); setData(Object.assign({}, data, { evaluation: arr })); }} style={{ ...inp, flex: 1 }} placeholder={uiText('标题', 'Title')} />
                     <X size={14} style={{ cursor: 'pointer', color: 'var(--color-danger)' }} onClick={function() { var arr = data.evaluation.slice(); arr.splice(i, 1); setData(Object.assign({}, data, { evaluation: arr })); }} />
                   </div>
                   <div style={{ display: 'flex', gap: 4 }}>
@@ -208,10 +210,10 @@ export default function RoleDetail({ role, templates, onBack, onSave, onDelete }
           <details style={{ borderTop: '1px solid var(--border)', paddingTop: 12 }}>
             <summary style={{ cursor: 'pointer', fontSize: 13, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 6 }}><ShieldAlert size={14} /> 🛡️ 安全闸门（点击展开）</summary>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 10 }}>
-              <input value={data.gate_pre} onChange={function(e) { setData(Object.assign({}, data, { gate_pre: e.target.value })); }} style={inp} placeholder="前置校验规则" />
-              <input value={data.gate_post} onChange={function(e) { setData(Object.assign({}, data, { gate_post: e.target.value })); }} style={inp} placeholder="后置校验规则" />
+              <input value={data.gate_pre} onChange={function(e) { setData(Object.assign({}, data, { gate_pre: e.target.value })); }} style={inp} placeholder={uiText('前置校验规则', 'Pre-validation rules')} />
+              <input value={data.gate_post} onChange={function(e) { setData(Object.assign({}, data, { gate_post: e.target.value })); }} style={inp} placeholder={uiText('后置校验规则', 'Post-validation rules')} />
               <select value={data.io_filter} onChange={function(e) { setData(Object.assign({}, data, { io_filter: e.target.value })); }} style={inp}>
-                <option value="none">I/O不过滤</option><option value="sanitize">基础过滤</option><option value="strict">严格过滤</option>
+                <option value="none">I/O不过滤</option><option value="sanitize">{uiText('基础过滤', 'Basic filtering')}</option><option value="strict">{uiText('严格过滤', 'Strict filtering')}</option>
               </select>
             </div>
           </details>
@@ -225,7 +227,7 @@ export default function RoleDetail({ role, templates, onBack, onSave, onDelete }
         {/* 右侧预览 */}
         <div style={{ flex: '0 0 320px', position: 'sticky', top: 24, alignSelf: 'flex-start' }}>
           <div style={{ background: 'var(--bg-card)', borderRadius: 8, padding: 20, border: '1px solid var(--border)' }}>
-            <h3 style={{ fontSize: 14, fontWeight: 600, margin: '0 0 6px 0', display: 'flex', alignItems: 'center', gap: 6 }}>👁 角色预览</h3>
+            <h3 style={{ fontSize: 14, fontWeight: 600, margin: '0 0 6px 0', display: 'flex', alignItems: 'center', gap: 6 }}>{uiText('👁 角色预览', '👁 Role preview')}</h3>
             {data.based_on && <div style={{ fontSize: 10, padding: '2px 6px', borderRadius: 3, background: 'var(--blue-bg)', color: 'var(--blue)', display: 'inline-block', marginBottom: 8 }}>基于: {templates.find(function(t) { return t.id === data.based_on; })?.name || data.based_on}</div>}
             <div style={{ fontSize: 11, color: 'var(--text-dim)', marginBottom: 12, fontStyle: 'italic' }}>{data.temperament || '（未填写性情/核心原则）'}</div>
 

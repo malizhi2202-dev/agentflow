@@ -1,3 +1,4 @@
+import { useTranslation } from '../../language';
 import { useEffect, useState } from 'react';
 import { AtSign, BellRing, CheckCircle2, ExternalLink, Inbox, RefreshCw } from 'lucide-react';
 import { groupRequest } from '../../stores/chat';
@@ -35,6 +36,7 @@ export default function GroupMyActionsPanel({
   group: GroupConversation;
   onLocate: (messageId: number) => void;
 }) {
+  const uiText = useTranslation();
   const [data, setData] = useState<MyActionsPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -69,7 +71,7 @@ export default function GroupMyActionsPanel({
           </>
         )}
         <button type="button" className="btn btn-ghost btn-sm" style={{ marginLeft: 'auto' }} onClick={() => void load()} disabled={loading}>
-          <RefreshCw size={13} /> 刷新
+          <RefreshCw size={13} /> {uiText('刷新', 'Refresh')}
         </button>
       </div>
 
@@ -78,12 +80,12 @@ export default function GroupMyActionsPanel({
       ) : error ? (
         <div role="alert" className="group-error">
           {error}
-          <button type="button" className="btn btn-sm" style={{ marginLeft: 8 }} onClick={() => void load()}>重试</button>
+          <button type="button" className="btn btn-sm" style={{ marginLeft: 8 }} onClick={() => void load()}>{uiText('重试', 'Retry')}</button>
         </div>
       ) : !data || !Array.isArray(data.items) || data.items.length === 0 ? (
         <div className="group-chat-empty" style={{ padding: '32px 16px' }}>
           <CheckCircle2 size={28} color="var(--success, #15803d)" />
-          <h3>当前没有待你处理的群事项</h3>
+          <h3>{uiText('当前没有待你处理的群事项', 'No group items need your attention')}</h3>
           <p className="group-muted">群成员 @提及你或发起需确认的协作请求时，会自动汇总到这里。</p>
         </div>
       ) : (

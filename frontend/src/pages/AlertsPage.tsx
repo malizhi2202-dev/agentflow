@@ -1,3 +1,4 @@
+import { useTranslation } from '../language';
 import { useEffect, useState } from 'react';
 import { Bell } from 'lucide-react';
 import Pagination from '../components/ui/Pagination';
@@ -23,6 +24,7 @@ const ALERT_TYPE_NAMES: Record<string, string> = {
 };
 
 export default function AlertsPage() {
+  const uiText = useTranslation();
   const [alerts, setAlerts] = useState<Alert[]>([]);
   const [unackCount, setUnackCount] = useState(0);
   const [typeFilter, setTypeFilter] = useState<string>('all');
@@ -132,7 +134,7 @@ export default function AlertsPage() {
                   </div>
                   {!al.acknowledged && (
                     <button className="btn btn-sm btn-soft" onClick={() => acknowledgeOne(al.id)}>
-                      确认
+                      {uiText('确认', 'Confirm')}
                     </button>
                   )}
                 </div>

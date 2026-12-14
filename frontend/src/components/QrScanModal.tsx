@@ -1,3 +1,4 @@
+import { useTranslation } from '../language';
 import { QRCodeSVG } from 'qrcode.react';
 import { useState, useEffect, useRef } from 'react';
 import { X, RefreshCw } from 'lucide-react';
@@ -20,6 +21,7 @@ interface Props {
 type ScanStatus = 'loading' | 'scanning' | 'authorized' | 'rejected' | 'expired' | 'error';
 
 export default function QrScanModal({ channelType, agentId, personal, onSuccess, onClose, onManualEntry }: Props) {
+  const uiText = useTranslation();
   const [status, setStatus] = useState<ScanStatus>('loading');
   const endpoint = (personal ? '/api/personal-channels/' : '/api/channels/') + channelType + '/oauth/';
   const wechat = channelType === 'wechat';
@@ -200,7 +202,7 @@ export default function QrScanModal({ channelType, agentId, personal, onSuccess,
     <div style={s.overlay} onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div style={s.modal}>
         <div style={s.title}>
-          <span>{meta.icon} 扫码接入{meta.label}</span>
+          <span>{meta.icon} {uiText('扫码接入', 'Scan to connect')}{meta.label}</span>
           <button aria-label="关闭扫码接入" onClick={onClose} style={s.btnClose}><X size={18} /></button>
         </div>
 
@@ -214,9 +216,9 @@ export default function QrScanModal({ channelType, agentId, personal, onSuccess,
                 <label htmlFor="wechat-pin">输入微信显示的数字</label>
                 <input id="wechat-pin" autoFocus inputMode="numeric" autoComplete="one-time-code" maxLength={12}
                   value={pin} onChange={e => setPin(e.target.value.replace(/\D/g, ''))} />
-                <button disabled={!pin} type="submit">确认</button>
+                <button disabled={!pin} type="submit">{uiText('确认', 'Confirm')}</button>
               </form>
-            ) : <QRCodeSVG value={qrUrl} size={196} marginSize={4} title="扫码接入微信" /> :
+            ) : <QRCodeSVG value={qrUrl} size={196} marginSize={4} title={uiText('扫码接入微信', 'Scan to connect WeChat')} /> :
             <img src={qrUrl} alt={'扫码接入' + meta.label} style={s.qrImg}
               onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }} />
           ) : null}
@@ -239,7 +241,7 @@ export default function QrScanModal({ channelType, agentId, personal, onSuccess,
 
         {(status === 'rejected' || status === 'expired' || status === 'error') && (
           <div style={s.btnRow}>
-            <button onClick={startOAuth} style={{ ...s.btnSecondary, borderColor: 'var(--blue)', color: 'var(--blue)' }}><RefreshCw size={14} /> 重试</button>
+            <button onClick={startOAuth} style={{ ...s.btnSecondary, borderColor: 'var(--blue)', color: 'var(--blue)' }}><RefreshCw size={14} /> {uiText('重试', 'Retry')}</button>
             {!wechat && <button onClick={onManualEntry} style={s.btnSecondary}>✍️ 手动填写</button>}
           </div>
         )}

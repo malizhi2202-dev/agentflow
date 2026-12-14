@@ -1,3 +1,4 @@
+import { LanguageSelect } from '../language';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import ApprovalPage from '../pages/ApprovalPage';
@@ -13,6 +14,22 @@ afterEach(() => {
 });
 
 describe('ApprovalPage', () => {
+  it('switches language inside an open request without losing notes', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => jsonResponse({
+      approvals: [{ id: 42, agent_id: 9, owner_id: 'alice', status: 'pending',
+        created_at: '2026-12-13T10:00:00Z', form_data: { summary: '原始申请' } }], total: 1,
+    })));
+    render(<><LanguageSelect /><ApprovalPage /></>);
+    fireEvent.click(await screen.findByText('查看表单详情'));
+    fireEvent.change(screen.getByLabelText('审批备注'), { target: { value: '测试' } });
+    fireEvent.change(screen.getByLabelText('界面语言'), { target: { value: 'en' } });
+    expect(screen.getByLabelText('Review notes')).toHaveValue('测试');
+    expect(screen.getByText('Submit decision')).toBeInTheDocument();
+    expect(screen.getByLabelText('Approval status')).toHaveValue('pending');
+    expect(screen.getByText('原始申请')).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Language'), { target: { value: 'zh-CN' } });
+    expect(screen.getByLabelText('审批备注')).toHaveValue('测试');
+  });
   it('opens a scoped delivery request before granting a single run', async () => {
     const submitted: unknown[] = [];
     vi.stubGlobal('fetch', vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {

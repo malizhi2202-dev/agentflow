@@ -1,3 +1,4 @@
+import { useTranslation } from '../../language';
 import { useEffect, useState } from 'react';
 import { Plus, Settings2, Trash2, X } from 'lucide-react';
 import WorkspaceMcpLibrary from './WorkspaceMcpLibrary';
@@ -20,6 +21,7 @@ type WorkspaceDetails = {
 export default function WorkspaceSettingsDialog({
   workspaceId, onClose, onSaved,
 }: { workspaceId: number; onClose: () => void; onSaved: () => void }) {
+  const uiText = useTranslation();
   const [details, setDetails] = useState<WorkspaceDetails | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -98,14 +100,14 @@ export default function WorkspaceSettingsDialog({
       <header className="workspace-member-dialog__header">
         <div className="workspace-member-dialog__title-icon"><Settings2 size={18} /></div>
         <div className="workspace-member-dialog__heading">
-          <h2 id="workspace-settings-title">工作区设置</h2>
+          <h2 id="workspace-settings-title">{uiText('工作区设置', 'Workspace settings')}</h2>
           <p>名称、任务编号、约定、仓库和运行选项</p>
         </div>
         <button type="button" className="btn btn-ghost btn-sm" aria-label="关闭工作区设置" onClick={onClose}><X size={17} /></button>
       </header>
       {error && <p className="workspace-member-dialog__error" role="alert">{error}</p>}
       {loading ? <p className="workspace-member-dialog__empty">正在读取工作区资料…</p> : details && <div style={{ padding: 18, display: 'grid', gap: 13, maxHeight: '65vh', overflowY: 'auto' }}>
-        <label className="workspace-settings-field">名称
+        <label className="workspace-settings-field">{uiText('名称', 'Name')}
           <input className="input" maxLength={128} value={details.name} onChange={event => update({ name: event.target.value })} />
         </label>
         <div className="workspace-settings-grid">
@@ -137,8 +139,8 @@ export default function WorkspaceSettingsDialog({
                   onChange={event => setSetting(key, event.target.checked)} />
               </label>)}
         </section>
-        <section className="workspace-settings-block" aria-label="关联仓库">
-          <div className="workspace-settings-section-heading"><strong>关联仓库</strong>
+        <section className="workspace-settings-block" aria-label={uiText('关联仓库', 'Linked repository')}>
+          <div className="workspace-settings-section-heading"><strong>{uiText('关联仓库', 'Linked repository')}</strong>
             <button type="button" className="btn btn-ghost btn-sm" onClick={() => update({ repos: [...details.repos, { url: '', description: '' }] })}><Plus size={13} />添加仓库</button>
           </div>
           {details.repos.length === 0 && <p className="workspace-member-dialog__empty">还没有关联仓库</p>}
@@ -163,10 +165,10 @@ export default function WorkspaceSettingsDialog({
         <span>仅工作区拥有者和管理员可以保存设置。删除仅限拥有者。</span>
         {details?.role === 'owner' && <button type="button" className="btn btn-danger btn-sm"
           disabled={loading || deleting || saving} onClick={() => void removeWorkspace()}>
-          {deleting ? '删除中…' : '删除工作区'}
+          {deleting ? uiText('删除中…', 'Deleting…') : '删除工作区'}
         </button>}
         <button type="button" className="btn btn-primary btn-sm" disabled={!details || loading || saving || deleting} onClick={() => void save()}>
-          {saving ? '保存中…' : '保存设置'}
+          {saving ? uiText('保存中…', 'Saving…') : '保存设置'}
         </button>
       </footer>
     </section>

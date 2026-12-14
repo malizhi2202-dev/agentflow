@@ -1,3 +1,4 @@
+import { useTranslation } from '../language';
 import { useEffect, useMemo, useState } from 'react';
 import { Brain, Bot, Play, Search, Square, Trash2 } from 'lucide-react';
 import { useAgents } from '../stores/agents';
@@ -8,6 +9,7 @@ import { useClientPagination } from '../components/ui/useClientPagination';
 interface Props { onSelect?: (agent: any) => void; }
 
 export default function AgentBuilder({ onSelect }: Props) {
+  const uiText = useTranslation();
   const { agents, fetchAgents, deleteAgent, runAgent, stopAgent, loading } = useAgents();
   const [deleteId, setDeleteId] = useState<number | null>(null);
   const [deleteError, setDeleteError] = useState('');
@@ -49,16 +51,16 @@ export default function AgentBuilder({ onSelect }: Props) {
       <div className="list-toolbar">
         <label className="list-search">
           <Search size={15} aria-hidden="true" />
-          <input aria-label="搜索 Agent" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="按名称、运行时或模型搜索" />
+          <input aria-label={uiText('搜索 Agent', 'Search agents')} value={search} onChange={(event) => setSearch(event.target.value)} placeholder="按名称、运行时或模型搜索" />
         </label>
-        <span className="list-result-count">{filteredAgents.length} 个 Agent</span>
+        <span className="list-result-count">{filteredAgents.length} {uiText('个 Agent', 'agents')}</span>
         <span className="grow" />
-        <button type="button" className="btn btn-primary" onClick={() => onSelect?.({ name: '', description: '' })}><Bot size={15} /> 创建 Agent</button>
+        <button type="button" className="btn btn-primary" onClick={() => onSelect?.({ name: '', description: '' })}><Bot size={15} /> {uiText('创建 Agent', 'Create agent')}</button>
       </div>
 
       {loading && agents.length === 0 ? <p className="page-note" role="status">正在读取 Agent…</p> : filteredAgents.length === 0 ? (
         <div className="list-empty" role="status">
-          {search ? <>没有匹配的 Agent。<button type="button" className="btn btn-ghost btn-sm" onClick={() => setSearch('')}>清除搜索</button></> : <>还没有 Agent。<button type="button" className="btn btn-sm btn-primary" onClick={() => onSelect?.({ name: '', description: '' })}>创建第一个 Agent</button></>}
+          {search ? <>没有匹配的 Agent。<button type="button" className="btn btn-ghost btn-sm" onClick={() => setSearch('')}>{uiText('清除搜索', 'Clear search')}</button></> : <>还没有 Agent。<button type="button" className="btn btn-sm btn-primary" onClick={() => onSelect?.({ name: '', description: '' })}>创建第一个 Agent</button></>}
         </div>
       ) : (
         <>
@@ -136,7 +138,7 @@ export default function AgentBuilder({ onSelect }: Props) {
                       style={{ color: 'var(--accent)', padding: '0 4px' }}
                       onClick={(e) => { e.stopPropagation(); onSelect?.(agent); }}
                     >
-                      查看详情 →
+                      {uiText('查看详情 →', 'View details →')}
                     </button>
                     <div
                       className="resource-row-actions"
@@ -144,10 +146,10 @@ export default function AgentBuilder({ onSelect }: Props) {
                       onClick={(e) => e.stopPropagation()}
                       onKeyDown={(e) => e.stopPropagation()}
                     >
-                      {capabilities.length > 0 && <button type="button" className="btn btn-ghost btn-sm" onClick={() => loadMemories(agent.id)} disabled={memoryLoading[agent.id]} title="加载近 7 天记忆"><Brain size={14} />{memoryLoading[agent.id] ? '读取中' : memories.length ? `${memories.length} 条记忆` : '记忆'}</button>}
-                      {agent.status === 'standby' && <button type="button" className="btn btn-soft btn-sm" aria-label={`运行 ${agent.name}`} title="运行" onClick={() => runAgent(agent.id)}><Play size={13} /> 运行</button>}
-                      {agent.status === 'running' && <button type="button" className="btn btn-ghost btn-sm" aria-label={`停止 ${agent.name}`} title="停止" onClick={() => stopAgent(agent.id)}><Square size={13} /> 停止</button>}
-                      {agent.status !== 'running' && <button type="button" className="btn btn-danger-soft btn-sm danger-action" aria-label={`删除 ${agent.name}`} title="删除" onClick={() => { setDeleteError(''); setDeleteId(agent.id); }}><Trash2 size={13} /></button>}
+                      {capabilities.length > 0 && <button type="button" className="btn btn-ghost btn-sm" onClick={() => loadMemories(agent.id)} disabled={memoryLoading[agent.id]} title="加载近 7 天记忆"><Brain size={14} />{memoryLoading[agent.id] ? '读取中' : memories.length ? `${memories.length} 条记忆` : uiText('记忆', 'Memory')}</button>}
+                      {agent.status === 'standby' && <button type="button" className="btn btn-soft btn-sm" aria-label={`运行 ${agent.name}`} title={uiText('运行', 'Run')} onClick={() => runAgent(agent.id)}><Play size={13} /> {uiText('运行', 'Run')}</button>}
+                      {agent.status === 'running' && <button type="button" className="btn btn-ghost btn-sm" aria-label={`停止 ${agent.name}`} title={uiText('停止', 'Stop')} onClick={() => stopAgent(agent.id)}><Square size={13} /> {uiText('停止', 'Stop')}</button>}
+                      {agent.status !== 'running' && <button type="button" className="btn btn-danger-soft btn-sm danger-action" aria-label={`删除 ${agent.name}`} title={uiText('删除', 'Delete')} onClick={() => { setDeleteError(''); setDeleteId(agent.id); }}><Trash2 size={13} /></button>}
                     </div>
                   </div>
                 </article>
@@ -159,7 +161,7 @@ export default function AgentBuilder({ onSelect }: Props) {
       )}
 
       {deleteError && <p role="alert" style={{ marginTop: 10, color: 'var(--red)', fontSize: 12 }}>{deleteError}</p>}
-      {deleteId !== null && <ConfirmDialog open title="确认删除" message="删除后，该 Agent 将无法继续运行。" onConfirm={async () => {
+      {deleteId !== null && <ConfirmDialog open title={uiText('确认删除', 'Confirm deletion')} message="删除后，该 Agent 将无法继续运行。" onConfirm={async () => {
         setDeleteError('');
         try { await deleteAgent(deleteId); setDeleteId(null); }
         catch (error: any) { setDeleteId(null); setDeleteError(error?.message || '删除 Agent 失败'); }

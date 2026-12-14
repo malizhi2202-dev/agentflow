@@ -1,3 +1,4 @@
+import { useTranslation } from '../language';
 /**
  * 微调工厂与三指标自测（原型 6.24）—— P4 后接**真后端** `/api/decision-models/finetune/batches`。
  *
@@ -54,6 +55,7 @@ interface TrainingSource {
 }
 
 export default function Finetune() {
+  const uiText = useTranslation();
   const currentUserId = useAuth((state) => state.currentUser?.id);
   const [batches, setBatches] = useState<Batch[]>([]);
   const [evaluationSets, setEvaluationSets] = useState<EvaluationSet[]>([]);
@@ -490,7 +492,7 @@ export default function Finetune() {
               </span>
             )}
             <button type="button" className="btn btn-sm btn-ghost" onClick={load} disabled={loading}>
-              <RefreshCw size={13} /> 刷新
+              <RefreshCw size={13} /> {uiText('刷新', 'Refresh')}
             </button>
           </div>
         </div>
@@ -751,7 +753,7 @@ export default function Finetune() {
               <div>
                 <strong style={{ fontSize: 13 }}>三源融合语料配比（功能 {capPct}% · 知识库 {kbPct}% · 记忆 {memPct}%）</strong>
                 <div className="muted" style={{ fontSize: 11.5 }}>
-                  已选功能 {selectedCapIds.length} 项 · 知识源 {selectedKbIds.length} 项 · 已授权记忆 {allowedMemCount} 条
+                  已选功能 {selectedCapIds.length} 项 · 知识源 {selectedKbIds.length} 项 · 已授权记忆 {allowedMemCount} {uiText('条', 'records')}
                 </div>
               </div>
               <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
@@ -781,11 +783,11 @@ export default function Finetune() {
           <table className="clean-table" aria-label="微调批次">
             <thead>
               <tr>
-                <th>任务 / 目标基座模型</th>
+                <th>{uiText('任务 / 目标基座模型', 'Task / target base model')}</th>
                 <th>三源数据台账（功能 · 知识库 · 记忆）</th>
-                <th>引擎 / 硬件</th>
-                <th>状态与操作</th>
-                <th>准确 / ECE / 一致率</th>
+                <th>{uiText('引擎 / 硬件', 'Engine / hardware')}</th>
+                <th>{uiText('状态与操作', 'Status and actions')}</th>
+                <th>{uiText('准确 / ECE / 一致率', 'Accuracy / ECE / agreement')}</th>
                 <th>生产门禁（BoolQ 64 + 冒烟 12）</th>
               </tr>
             </thead>
@@ -816,7 +818,7 @@ export default function Finetune() {
                     </td>
                     <td>
                       <span className={`pill ${b.status === 'evaluated' || b.status === 'trained' ? 'pill-success' : b.status === 'failed' ? 'pill-danger' : 'pill-accent'}`}>
-                        {b.status === 'registered' ? '待启动' : b.status === 'queued' ? '排队中'
+                        {b.status === 'registered' ? '待启动' : b.status === 'queued' ? uiText('排队中', 'Queued')
                           : b.status === 'running' ? '训练中' : b.status === 'trained' ? '训练完成待评测'
                             : b.status === 'evaluated' ? '已评测'
                               : b.status === 'failed' ? '训练失败' : b.status}
@@ -825,7 +827,7 @@ export default function Finetune() {
                         {['registered', 'failed'].includes(b.status) && (
                           <button type="button" className="btn btn-soft btn-sm"
                             disabled={!canStart || trainingBusyId === b.id} onClick={() => startTraining(b.id)}>
-                            {trainingBusyId === b.id ? '提交中…' : b.status === 'failed' ? '重试微调' : '启动微调'}
+                            {trainingBusyId === b.id ? uiText('提交中…', 'Submitting…') : b.status === 'failed' ? '重试微调' : '启动微调'}
                           </button>
                         )}
                         {['trained', 'evaluated'].includes(b.status) && (
@@ -854,7 +856,7 @@ export default function Finetune() {
                       <div className="muted" style={{ fontSize: 11, marginTop: 3 }}>{b.gate_reason}</div>
                       {b.evaluation_report && (
                         <div className="muted mono" style={{ fontSize: 10.5, marginTop: 2 }}>
-                          {b.evaluation_report.public_benchmark_version} · BoolQ {b.evaluation_report.public_benchmark_sample_count} 条 · 共 {b.evaluation_report.sample_count} 条
+                          {b.evaluation_report.public_benchmark_version} · BoolQ {b.evaluation_report.public_benchmark_sample_count} 条 · 共 {b.evaluation_report.sample_count} {uiText('条', 'records')}
                         </div>
                       )}
                       {b.training_artifact_ready && b.evaluation_status === 'completed'
@@ -886,7 +888,7 @@ export default function Finetune() {
                             disabled={!versionModelIds[b.id] || !versionNames[b.id]?.trim()
                               || versionBusy === `register-${b.id}`}
                             onClick={() => registerVersion(b.id)}>
-                            {versionBusy === `register-${b.id}` ? '探测中…' : '登记候选版本'}
+                            {versionBusy === `register-${b.id}` ? uiText('探测中…', 'Checking…') : '登记候选版本'}
                           </button>
                         </div>
                       )}
@@ -935,7 +937,7 @@ export default function Finetune() {
           <div className="card card-pad">
             <div className="section-header" style={{ marginBottom: 8 }}>
               <span className="section-title">记忆训练授权</span>
-              <span className="pill pill-neutral">{trainingSources.memories.length} 条</span>
+              <span className="pill pill-neutral">{trainingSources.memories.length} {uiText('条', 'records')}</span>
             </div>
             <p className="muted" style={{ fontSize: 12, margin: '0 0 10px' }}>
               每条记忆单独授权，默认关闭；仅附加到已授权会话样本中，撤回即阻断导出。
@@ -974,7 +976,7 @@ export default function Finetune() {
               disabled={!ownsSelectedDomain || !selectedDomain?.finetune_enabled || historyBusy}
               onClick={() => void loadHistoryCandidates()}
             >
-              {historyBusy ? '读取中…' : historyCandidates.length ? '重新读取' : '读取历史运行'}
+              {historyBusy ? uiText('读取中…', 'Loading…') : historyCandidates.length ? '重新读取' : '读取历史运行'}
             </button>
           </div>
           <p className="muted" style={{ fontSize: 12, margin: '0 0 10px' }}>
@@ -992,7 +994,7 @@ export default function Finetune() {
                         onChange={(event) => setSelectedHistoryIds((current) => event.target.checked
                           ? [...new Set([...current, messageId])]
                           : current.filter((id) => id !== messageId))} />
-                      <strong>消息 #{messageId}</strong>
+                      <strong>{uiText('消息 #', 'Message #')}{messageId}</strong>
                     </label>
                     <span className="pill pill-neutral">{candidate.agent_name}</span>
                     <span style={{ flex: 1 }} />
@@ -1031,7 +1033,7 @@ export default function Finetune() {
             </button>
             {historyHasMore && historyBeforeId && (
               <button type="button" className="btn btn-sm" disabled={historyBusy} onClick={() => void loadHistoryCandidates(historyBeforeId)}>
-                {historyBusy ? '读取中…' : '加载更早运行'}
+                {historyBusy ? uiText('读取中…', 'Loading…') : '加载更早运行'}
               </button>
             )}
           </div>
@@ -1061,13 +1063,13 @@ export default function Finetune() {
                   onChange={(event) => setSelectedEvaluationSetIds((current) => event.target.checked
                     ? [...new Set([...current, set.id])] : current.filter((id) => id !== set.id))} />
                 <strong>{set.name}</strong>
-                <span className="muted">{set.cases_count} 条{set.frozen ? '' : ' · 未冻结'}</span>
+                <span className="muted">{set.cases_count} {uiText('条', 'records')}{set.frozen ? '' : ' · 未冻结'}</span>
               </label>
             ))}
             {evaluationSets.length === 0 && <span className="muted" style={{ fontSize: 12 }}>当前域还没有补充评测集。</span>}
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 180px), 1fr))', gap: 8, alignItems: 'start' }}>
-            <input aria-label="评测集名称" className="input" placeholder="评测集名称"
+            <input aria-label={uiText('评测集名称', 'Evaluation set name')} className="input" placeholder={uiText('评测集名称', 'Evaluation set name')}
               maxLength={Math.max(1, 128 - `decision-eval:${currentUserId || ''}:`.length)}
               value={evaluationSetName} onChange={(event) => setEvaluationSetName(event.target.value)} />
             <textarea aria-label="补充样例 JSON" className="textarea mono" rows={5} value={evaluationCasesJson}
@@ -1092,7 +1094,7 @@ export default function Finetune() {
                       {model.health === 'healthy' ? '模型可用' : '模型未就绪'}
                     </span>
                   </div>
-                  <span className="pill pill-neutral">{versions.length} 版本</span>
+                  <span className="pill pill-neutral">{versions.length} {uiText('版本', 'Version')}</span>
                 </div>
                 {versions.length === 0 && <p className="muted" style={{ fontSize: 12, margin: 0 }}>尚无版本记录。</p>}
                 {versions.map((version) => (
@@ -1101,8 +1103,8 @@ export default function Finetune() {
                       <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                         <strong className="mono" style={{ fontSize: 12.5 }}>{version.model_name}</strong>
                         <span className={`pill ${version.state === 'production' ? 'pill-success' : version.state === 'candidate' ? 'pill-accent' : 'pill-neutral'}`}>
-                          {version.kind === 'baseline' ? '初始基线' : version.state === 'production' ? '生产中'
-                            : version.state === 'retired' ? '历史版本' : '候选'}
+                          {version.kind === 'baseline' ? '初始基线' : version.state === 'production' ? uiText('生产中', 'In production')
+                            : version.state === 'retired' ? uiText('历史版本', 'Version history') : uiText('候选', 'Candidate')}
                         </span>
                       </div>
                       <div className="muted mono" style={{ fontSize: 11, marginTop: 2 }}>
@@ -1117,14 +1119,14 @@ export default function Finetune() {
                         <button type="button" className="btn btn-primary btn-sm"
                           disabled={versionBusy === `promote-${version.id}`}
                           onClick={() => transitionVersion(model.id, version.id, 'promote')}>
-                          {versionBusy === `promote-${version.id}` ? '探测中…' : '切为生产'}
+                          {versionBusy === `promote-${version.id}` ? uiText('探测中…', 'Checking…') : uiText('切为生产', 'Promote to production')}
                         </button>
                       )}
                       {version.state === 'retired' && (
                         <button type="button" className="btn btn-sm"
                           disabled={versionBusy === `rollback-${version.id}`}
                           onClick={() => transitionVersion(model.id, version.id, 'rollback')}>
-                          {versionBusy === `rollback-${version.id}` ? '恢复中…' : '回滚到此版'}
+                          {versionBusy === `rollback-${version.id}` ? uiText('恢复中…', 'Restoring…') : uiText('回滚到此版', 'Restore this version')}
                         </button>
                       )}
                     </div>

@@ -1,3 +1,4 @@
+import { useTranslation } from '../../language';
 import { useControlPlane } from '../../stores/controlPlane';
 
 export const NOT_PROVIDED = '未接入';
@@ -9,6 +10,7 @@ const LEASE_NAMES: Record<string, string> = {
 };
 
 export default function SchedulerBaseCard() {
+  const uiText = useTranslation();
   const cluster = useControlPlane((state) => state.cluster);
   const leases = Object.entries(cluster?.leases || {});
 
@@ -36,7 +38,7 @@ export default function SchedulerBaseCard() {
       </div>}
       {leases.length ? <div style={{ overflowX: 'auto', marginTop: 12 }}>
         <table className="tbl compact" aria-label="循环租约">
-          <thead><tr><th>循环</th><th>持有副本</th><th>状态</th><th>到期时间</th></tr></thead>
+          <thead><tr><th>{uiText('循环', 'Loop')}</th><th>{uiText('持有副本', 'Replica holder')}</th><th>{uiText('状态', 'Status')}</th><th>{uiText('到期时间', 'Expires at')}</th></tr></thead>
           <tbody>{leases.map(([name, lease]) => <tr key={name}>
             <td>{LEASE_NAMES[name] || name}</td>
             <td>{lease.owner || '—'}</td>

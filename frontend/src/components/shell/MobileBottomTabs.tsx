@@ -1,3 +1,4 @@
+import { useTranslation } from '../../language';
 import { LayoutDashboard, ListTodo, Menu, MessageSquare, Shield } from 'lucide-react';
 
 interface Props {
@@ -16,10 +17,11 @@ const TABS = [
 ] as const;
 
 export default function MobileBottomTabs({ activeNav, moreOpen, alertCount = 0, onNavigate, onOpenMore }: Props) {
+  const t = useTranslation();
   const isPrimaryTab = TABS.some((t) => t.id === activeNav);
 
   return (
-    <nav className="mobile-bottom-tabs" aria-label="移动端主导航">
+    <nav className="mobile-bottom-tabs" aria-label={t('移动端主导航', 'Mobile navigation')}>
       {TABS.map((tab) => {
         const Icon = tab.icon;
         const active = !moreOpen && activeNav === tab.id;
@@ -32,7 +34,7 @@ export default function MobileBottomTabs({ activeNav, moreOpen, alertCount = 0, 
             onClick={() => onNavigate(tab.id)}
           >
             <Icon size={18} />
-            <span>{tab.label}</span>
+            <span>{t(tab.label, ({ home: 'Workspace', chat: 'Chat', tasks: 'Tasks', approvals: 'Approvals' })[tab.id])}</span>
           </button>
         );
       })}
@@ -43,7 +45,7 @@ export default function MobileBottomTabs({ activeNav, moreOpen, alertCount = 0, 
         onClick={onOpenMore}
       >
         <Menu size={18} />
-        <span>全部</span>
+        <span>{t('全部', 'More')}</span>
         {alertCount > 0 && <span className="mobile-tab-badge">{alertCount > 99 ? '99+' : alertCount}</span>}
       </button>
     </nav>

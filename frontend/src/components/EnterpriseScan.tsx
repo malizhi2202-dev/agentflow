@@ -1,3 +1,4 @@
+import { useTranslation } from '../language';
 import { useEffect, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 
@@ -5,6 +6,7 @@ export default function EnterpriseScan({ name, url, action, close, bound }: {
   name: string; url: string; action: (value: string) => Promise<{status:string;label?:string}>;
   close: () => void; bound: () => void;
 }) {
+  const uiText = useTranslation();
   const [label, setLabel] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -36,7 +38,7 @@ export default function EnterpriseScan({ name, url, action, close, bound }: {
     finally { setBusy(false); }
   }
   return <div className="pc-box" style={{justifyItems:'center'}} aria-label={name+'扫码授权'}>
-    <strong>{name} · {label ? '核对本人账号' : '扫码接入'}</strong>
+    <strong>{name} · {label ? '核对本人账号' : uiText('扫码接入', 'Scan to connect')}</strong>
     {error ? <div role="alert">{error}</div> : label ? <>
       <b>{label}</b><small>确认后，此账号可以你的权限使用个人助手。</small>
       <button className="btn btn-primary" disabled={busy} type="button" onClick={confirm}>确认绑定</button>

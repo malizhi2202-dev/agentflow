@@ -1,3 +1,4 @@
+import { useTranslation } from '../../language';
 import { useEffect, useRef, useState } from 'react';
 import type { RuntimeRegistryRow } from '../../stores/runtimes';
 import '../../styles/runtime-local-skills.css';
@@ -21,6 +22,7 @@ async function readJson(response: Response) {
 export default function RuntimeLocalSkillsPanel({ runtime, onClose }: {
   runtime: RuntimeRegistryRow; onClose: () => void;
 }) {
+  const uiText = useTranslation();
   const [skills, setSkills] = useState<LocalSkill[]>([]);
   const [scanState, setScanState] = useState('idle');
   const [busyKey, setBusyKey] = useState('');
@@ -118,7 +120,7 @@ export default function RuntimeLocalSkillsPanel({ runtime, onClose }: {
       <header className="toolbar">
         <div><strong>本机技能</strong><div className="text-muted">{runtimeName} · 在此运行时机器扫描</div></div>
         <div style={{ flex: 1 }} />
-        <button type="button" className="btn btn-ghost btn-sm" onClick={onClose}>关闭</button>
+        <button type="button" className="btn btn-ghost btn-sm" onClick={onClose}>{uiText('关闭', 'Close')}</button>
       </header>
       <p className="text-muted">本机执行器首次接入后扫描，并每 15 分钟刷新目录；不会自动导入或授予执行权限。扫描只读取技能清单；选择导入后，技能文件会复制到你的私有技能库。不会把运行时凭据上传。</p>
       <div className="toolbar">

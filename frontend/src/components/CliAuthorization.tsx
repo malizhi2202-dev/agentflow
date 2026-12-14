@@ -1,3 +1,4 @@
+import { useTranslation } from '../language';
 import { useState } from 'react';
 import { KeyRound, ShieldCheck } from 'lucide-react';
 
@@ -30,6 +31,7 @@ export function cliCallbackDestination(callback: string, code: string, state: st
 }
 
 export default function CliAuthorization({ user }: { user: { id: string; name: string } }) {
+  const uiText = useTranslation();
   const params = new URLSearchParams(window.location.search);
   const callback = params.get('callback_url') || '';
   const state = params.get('state') || '';
@@ -61,7 +63,7 @@ export default function CliAuthorization({ user }: { user: { id: string; name: s
     <section style={{ width: 'min(460px, 100%)', padding: 28, borderRadius: 'var(--r-lg)',
       background: 'var(--bg-card)', border: '1px solid var(--border-strong)', boxShadow: 'var(--shadow-md)' }}>
       <KeyRound size={24} style={{ color: 'var(--blue)' }} />
-      <h1 style={{ fontSize: 21, margin: '14px 0 8px' }}>授权 AgentFlow CLI</h1>
+      <h1 style={{ fontSize: 21, margin: '14px 0 8px' }}>{uiText('授权 AgentFlow CLI', 'Authorize AgentFlow CLI')}</h1>
       {valid ? <>
         <p style={{ color: 'var(--text-secondary)', lineHeight: 1.6 }}>
           允许本机 CLI 以 <strong>{user.name}</strong> 的身份创建仅身份访问令牌。CLI 只能使用你当前有权访问的资源。
@@ -74,7 +76,7 @@ export default function CliAuthorization({ user }: { user: { id: string; name: s
         <button className="btn btn-primary" disabled={!valid || busy} onClick={() => void approve()}>
           <ShieldCheck size={16} /> {busy ? '授权中…' : '确认授权'}
         </button>
-        <button className="btn btn-ghost" onClick={() => window.location.assign('/')}>取消</button>
+        <button className="btn btn-ghost" onClick={() => window.location.assign('/')}>{uiText('取消', 'Cancel')}</button>
       </div>
     </section>
   </main>;

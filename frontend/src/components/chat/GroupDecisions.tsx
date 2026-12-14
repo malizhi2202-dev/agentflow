@@ -1,3 +1,4 @@
+import { useTranslation } from '../../language';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Files, RefreshCw } from 'lucide-react';
 import { GroupRequestError, groupRequest } from '../../stores/chat';
@@ -33,6 +34,7 @@ export default function GroupDecisions(props: Props) {
     {...props} userId={userId} canManage={canManage} />;
 }
 function DecisionPanel({ group, messages, onLocate, userId, canManage }: Props & { userId?: string; canManage: boolean }) {
+  const uiText = useTranslation();
   const storageKey = `${STORAGE}${encodeURIComponent(userId || '')}:${group.workspace_id}:${group.id}`;
   const [items, setItems] = useState<Decision[]>([]);
   const [pending, setPending] = useState<Pending | null>(() => readPending(storageKey));
@@ -108,7 +110,7 @@ function DecisionPanel({ group, messages, onLocate, userId, canManage }: Props &
   };
   const openEditor = (item: 'create' | Decision) => { setEditor(item); setRevoke(null); setContent(item === 'create' ? '' : item.content); setSourceId(item === 'create' ? '' : String(item.source_message_id)); setAttachmentId(item === 'create' ? '' : item.source_attachment_id || ''); };
   return <section className="group-work-panel group-decisions" aria-label="群资料与决定" aria-busy={loading}>
-    <div className="group-section-heading"><div><h3><Files size={18} /> 群决定</h3><p className="group-muted">群主或管理员明确确认；保留来源、确认人与历史状态。</p></div>
+    <div className="group-section-heading"><div><h3><Files size={18} /> {uiText('群决定', 'Group decisions')}</h3><p className="group-muted">群主或管理员明确确认；保留来源、确认人与历史状态。</p></div>
       <div className="group-work-actions"><button className="btn btn-ghost btn-sm" onClick={() => void refresh()}><RefreshCw size={14} /> 刷新决定</button>
         {canManage && !pending && !loading && !error && <button className="btn btn-primary btn-sm" onClick={() => openEditor('create')}>确认群决定</button>}</div></div>
     {loading && <p role="status">正在加载群决定…</p>}{error && <p role="alert" className="group-error">{error}</p>}{notice && <p role="status">{notice}</p>}
@@ -126,7 +128,7 @@ function DecisionPanel({ group, messages, onLocate, userId, canManage }: Props &
       {source && <blockquote>{source.content || '附件消息'}</blockquote>}
       <label className="group-field">决定正文<textarea aria-label="决定正文" value={content} maxLength={4096} rows={4} onChange={event => setContent(event.target.value)} /></label>
       <div className="group-work-actions"><button className="btn btn-primary btn-sm" type="submit" disabled={!content.trim() || (editor === 'create' && (!source || (!!source.attachments?.length && !source.attachments.some(file => file.id === attachmentId && file.status === 'uploaded'))))}>确认保存决定</button>
-      <button className="btn btn-ghost btn-sm" type="button" onClick={() => setEditor(null)}>取消编辑</button></div>
+      <button className="btn btn-ghost btn-sm" type="button" onClick={() => setEditor(null)}>{uiText('取消编辑', 'Cancel edit')}</button></div>
     </form>}
     {!loading && !error && items.length === 0 && <p className="group-muted">暂无群决定。明确确认后会记录在这里。</p>}
     <div className="group-work-list">{items.map(item => {

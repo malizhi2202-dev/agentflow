@@ -1,3 +1,4 @@
+import { useTranslation } from '../language';
 import { useState } from 'react';
 import { Shield, Lock, AlertCircle } from 'lucide-react';
 import { useAuth } from '../stores/auth';
@@ -10,6 +11,7 @@ import { useAuth } from '../stores/auth';
  * 不承担任何鉴权职责。
  */
 export default function ForcePasswordChange() {
+  const uiText = useTranslation();
   const { currentUser, fetchMe } = useAuth();
   const [oldPassword, setOldPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -59,7 +61,7 @@ export default function ForcePasswordChange() {
         <div style={{ textAlign: 'center', marginBottom: 20 }}>
           <Shield size={28} style={{ color: 'var(--blue)' }} />
           <h1 style={{ fontSize: 17, fontWeight: 700, margin: '10px 0 4px', color: 'var(--text)' }}>
-            首次登录必须修改口令
+            {uiText('首次登录必须修改口令', 'Change your password before continuing')}
           </h1>
           <p style={{ fontSize: 12, color: 'var(--text-muted)' }}>
             {currentUser ? `${currentUser.name}（${currentUser.id}）` : ''} · 初始口令来自部署日志或管理员
@@ -95,7 +97,7 @@ export default function ForcePasswordChange() {
 
           <button onClick={submit} disabled={saving || !oldPassword || !newPassword}
             className="btn btn-primary" style={{ width: '100%', padding: '10px 0', justifyContent: 'center' }}>
-            <Lock size={14} />{saving ? '提交中...' : '修改口令并继续'}
+            <Lock size={14} />{saving ? uiText('提交中...', 'Submitting…') : '修改口令并继续'}
           </button>
           <p style={{ fontSize: 11, color: 'var(--text-muted)', textAlign: 'center' }}>
             改密后旧会话全部作废，当前浏览器自动换新会话

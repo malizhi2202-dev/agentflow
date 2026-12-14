@@ -1,3 +1,4 @@
+import { useTranslation } from '../language';
 import { useEffect, useState } from 'react';
 import { Plus, Shield } from 'lucide-react';
 import PersonalChannels from '../components/PersonalChannels';
@@ -19,6 +20,7 @@ const ALL_PERMISSIONS = [
 ];
 
 export default function UserManagement() {
+  const uiText = useTranslation();
   const { userList, fetchUsers, isAdmin } = useAuth();
   const [projects, setProjects] = useState<Project[]>([]);
   const [editingUser, setEditingUser] = useState<UserInfo | null>(null);
@@ -155,7 +157,7 @@ export default function UserManagement() {
     return (
       <div className="card card-pad muted" style={{ padding: 60, textAlign: 'center' }}>
         <Shield size={40} style={{ marginBottom: 12, opacity: 0.2 }} />
-        <p style={{ fontSize: 14 }}>需要管理员权限</p>
+        <p style={{ fontSize: 14 }}>{uiText('需要管理员权限', 'Admin access required')}</p>
       </div>
     );
   }
@@ -168,7 +170,7 @@ export default function UserManagement() {
           {userList.length} 个平台用户（含显式 6 项权限、归属项目与启停状态）
         </span>
         <button onClick={() => { setShowAdd(true); setAddError(''); }} className="btn btn-sm btn-primary">
-          <Plus size={13} /> 新增用户
+          <Plus size={13} /> {uiText('新增用户', 'Add user')}
         </button>
       </div>
 
@@ -177,13 +179,13 @@ export default function UserManagement() {
         <table className="clean-table" aria-label="平台用户清单">
           <thead>
             <tr>
-              <th>用户 ID / 名称</th>
-              <th>邮箱（工作区邀请）</th>
-              <th>角色</th>
-              <th>状态</th>
-              <th>归属项目</th>
-              <th>显式权限</th>
-              <th>操作</th>
+              <th>{uiText('用户 ID / 名称', 'User ID / name')}</th>
+              <th>{uiText('邮箱（工作区邀请）', 'Email for workspace invites')}</th>
+              <th>{uiText('角色', 'Role')}</th>
+              <th>{uiText('状态', 'Status')}</th>
+              <th>{uiText('归属项目', 'Project')}</th>
+              <th>{uiText('显式权限', 'Explicit permissions')}</th>
+              <th>{uiText('操作', 'Actions')}</th>
             </tr>
           </thead>
           <tbody>
@@ -202,12 +204,12 @@ export default function UserManagement() {
                   <td className="mono muted">{u.email || '—'}</td>
                   <td>
                     <span className={`pill ${u.role === 'admin' ? 'pill-accent' : 'pill-neutral'}`}>
-                      {u.role === 'admin' ? '管理员' : '普通用户'}
+                      {u.role === 'admin' ? uiText('管理员', 'Admin') : uiText('普通用户', 'Standard user')}
                     </span>
                   </td>
                   <td>
                     <span className={`pill ${isActive ? 'pill-success' : 'pill-neutral'}`}>
-                      {isActive ? '已启用' : '已禁用'}
+                      {isActive ? uiText('已启用', 'Enabled') : uiText('已禁用', 'Disabled')}
                     </span>
                   </td>
                   <td style={{ fontSize: 12 }}>
@@ -228,14 +230,14 @@ export default function UserManagement() {
                   </td>
                   <td>
                     <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
-                      <button className="btn btn-sm" onClick={() => startEdit(u)}>编辑</button>
+                      <button className="btn btn-sm" onClick={() => startEdit(u)}>{uiText('编辑', 'Edit')}</button>
                       {u.id !== 'admin' && (
                         <>
                           <button className="btn btn-sm" onClick={() => void toggleActive(u)}>
-                            {isActive ? '禁用' : '启用'}
+                            {isActive ? uiText('禁用', 'Disable') : uiText('启用', 'Enable')}
                           </button>
                           <button className="btn btn-sm btn-danger-soft" onClick={() => setDeleteTarget(u)}>
-                            删除
+                            {uiText('删除', 'Delete')}
                           </button>
                         </>
                       )}
@@ -255,12 +257,12 @@ export default function UserManagement() {
           className="modal-mask open"
           style={{ position: 'fixed', inset: 0, zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(15,23,42,0.42)' }}
           onClick={() => setShowAdd(false)}
-          role="dialog" aria-modal="true" aria-label="新增用户"
+          role="dialog" aria-modal="true" aria-label={uiText('新增用户', 'Add user')}
         >
           <div className="modal" style={{ maxWidth: 560, width: '92%' }} onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
-              <span className="modal-title">新增用户</span>
-              <button className="icon-btn" onClick={() => setShowAdd(false)} aria-label="关闭">×</button>
+              <span className="modal-title">{uiText('新增用户', 'Add user')}</span>
+              <button className="icon-btn" onClick={() => setShowAdd(false)} aria-label={uiText('关闭', 'Close')}>×</button>
             </div>
             <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 10, maxHeight: '72vh', overflowY: 'auto' }}>
               <div className="grid-2">
@@ -277,10 +279,10 @@ export default function UserManagement() {
                   <input className="input mono" type="email" placeholder="alice@example.com" value={newUser.email} onChange={(e) => setNewUser({ ...newUser, email: e.target.value })} />
                 </div>
                 <div className="field">
-                  <label className="field-label">角色</label>
+                  <label className="field-label">{uiText('角色', 'Role')}</label>
                   <select className="input" value={newUser.role} onChange={(e) => setNewUser({ ...newUser, role: e.target.value })}>
                     <option value="user">普通用户</option>
-                    <option value="admin">管理员</option>
+                    <option value="admin">{uiText('管理员', 'Admin')}</option>
                   </select>
                 </div>
               </div>
@@ -290,7 +292,7 @@ export default function UserManagement() {
               </div>
 
               <div>
-                <div className="field-label" style={{ marginBottom: 6 }}>归属项目</div>
+                <div className="field-label" style={{ marginBottom: 6 }}>{uiText('归属项目', 'Project')}</div>
                 <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
                   {projects.map((p) => (
                     <button
@@ -335,9 +337,9 @@ export default function UserManagement() {
               {addError && <div role="alert" style={{ color: 'var(--danger)', fontSize: 12 }}>{addError}</div>}
             </div>
             <div className="modal-footer">
-              <button className="btn btn-sm" onClick={() => setShowAdd(false)}>取消</button>
+              <button className="btn btn-sm" onClick={() => setShowAdd(false)}>{uiText('取消', 'Cancel')}</button>
               <button className="btn btn-sm btn-primary" disabled={savingAdd} onClick={() => void addUser()}>
-                {savingAdd ? '创建中…' : '创建用户'}
+                {savingAdd ? uiText('创建中…', 'Creating…') : '创建用户'}
               </button>
             </div>
           </div>
@@ -355,12 +357,12 @@ export default function UserManagement() {
           <div className="modal" style={{ maxWidth: 560, width: '92%' }} onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
               <span className="modal-title">编辑用户 · {editingUser.name} <span className="mono muted">({editingUser.id})</span></span>
-              <button className="icon-btn" onClick={() => setEditingUser(null)} aria-label="关闭">×</button>
+              <button className="icon-btn" onClick={() => setEditingUser(null)} aria-label={uiText('关闭', 'Close')}>×</button>
             </div>
             <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 10, maxHeight: '72vh', overflowY: 'auto' }}>
               <div className="grid-2">
                 <div className="field">
-                  <label className="field-label">显示名称</label>
+                  <label className="field-label">{uiText('显示名称', 'Display name')}</label>
                   <input className="input" value={editForm.name || ''} onChange={(e) => setEditForm({ ...editForm, name: e.target.value })} />
                 </div>
                 <div className="field">
@@ -368,10 +370,10 @@ export default function UserManagement() {
                   <input className="input mono" type="email" value={editForm.email || ''} onChange={(e) => setEditForm({ ...editForm, email: e.target.value })} />
                 </div>
                 <div className="field">
-                  <label className="field-label">角色</label>
+                  <label className="field-label">{uiText('角色', 'Role')}</label>
                   <select className="input" value={editForm.role || 'user'} onChange={(e) => setEditForm({ ...editForm, role: e.target.value })}>
                     <option value="user">普通用户</option>
-                    <option value="admin">管理员</option>
+                    <option value="admin">{uiText('管理员', 'Admin')}</option>
                   </select>
                 </div>
                 <div className="field">
@@ -391,7 +393,7 @@ export default function UserManagement() {
               </label>
 
               <div>
-                <div className="field-label" style={{ marginBottom: 6 }}>归属项目</div>
+                <div className="field-label" style={{ marginBottom: 6 }}>{uiText('归属项目', 'Project')}</div>
                 <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                   {projects.map((p) => (
                     <button
@@ -435,9 +437,9 @@ export default function UserManagement() {
               {editError && <div role="alert" style={{ color: 'var(--danger)', fontSize: 12 }}>{editError}</div>}
             </div>
             <div className="modal-footer">
-              <button className="btn btn-sm" onClick={() => setEditingUser(null)}>取消</button>
+              <button className="btn btn-sm" onClick={() => setEditingUser(null)}>{uiText('取消', 'Cancel')}</button>
               <button className="btn btn-sm btn-primary" disabled={savingEdit} onClick={() => void saveEdit()}>
-                {savingEdit ? '保存中…' : '保存变更'}
+                {savingEdit ? uiText('保存中…', 'Saving…') : '保存变更'}
               </button>
             </div>
           </div>

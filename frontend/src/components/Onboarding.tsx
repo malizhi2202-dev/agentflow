@@ -1,3 +1,4 @@
+import { useTranslation } from '../language';
 import { useEffect, useState } from 'react';
 import { ArrowRight, Boxes, Mail, Sparkles } from 'lucide-react';
 import WorkspaceInvitationsDialog from './workspace/WorkspaceInvitationsDialog';
@@ -10,6 +11,7 @@ type Runtime = { id: number; display_name: string; cli: string; status: string; 
 export default function Onboarding({ user, workspaces, workspaceId, creationDisabled, onFinished }:
   { user: UserInfo; workspaces: Workspace[]; workspaceId: number | null;
     creationDisabled: boolean; onFinished: (user: UserInfo, workspaceId?: number, conversationId?: number) => void }) {
+  const uiText = useTranslation();
   const [role, setRole] = useState(user.onboarding_questionnaire?.role || '');
   const [useCase, setUseCase] = useState(user.onboarding_questionnaire?.use_case?.[0] || '');
   const [workspaceName, setWorkspaceName] = useState('');
@@ -122,26 +124,26 @@ export default function Onboarding({ user, workspaces, workspaceId, creationDisa
   return <main className="onboarding-shell">
     <div className="onboarding-card">
       <header className="onboarding-head"><span className="onboarding-mark"><Sparkles size={19} /></span>
-        <div><small>AGENTFLOW · 首次使用</small><h1>欢迎，{user.name}</h1>
+        <div><small>AGENTFLOW · 首次使用</small><h1>{uiText('欢迎，', 'Welcome, ')}{user.name}</h1>
           <p>设置你的工作空间，之后随时可以添加 Agent 和运行时。</p></div>
       </header>
       <div className="onboarding-progress" aria-label="引导进度"><span className="is-done">1 认识你</span><span className={hasWorkspace ? 'is-done' : 'is-current'}>2 工作区</span><span className={hasWorkspace ? 'is-current' : ''}>3 开始使用</span></div>
-      <section className="onboarding-section"><h2>你主要想用它做什么？</h2>
+      <section className="onboarding-section"><h2>{uiText('你主要想用它做什么？', 'What do you want to do?')}</h2>
         <p>可留空。点击“保存进度”后，刷新页面也能继续。</p>
         <div className="onboarding-fields"><label>你的角色<input maxLength={200} value={role} onChange={(event) => { setRole(event.target.value); setSaved(false); }} placeholder="例如：开发者、项目负责人" /></label>
           <label>首要用途<input maxLength={100} value={useCase} onChange={(event) => { setUseCase(event.target.value); setSaved(false); }} placeholder="例如：任务编排、协作开发" /></label></div>
         <button type="button" className="btn btn-ghost btn-sm" disabled={busy} onClick={() => void saveProgress()}>保存进度</button>
-        {saved && <span className="onboarding-saved" role="status">已保存</span>}
+        {saved && <span className="onboarding-saved" role="status">{uiText('已保存', 'Saved')}</span>}
       </section>
-      <section className="onboarding-section"><h2><Boxes size={18} /> 工作区</h2>
+      <section className="onboarding-section"><h2><Boxes size={18} /> {uiText('工作区', 'Workspace')}</h2>
         {hasWorkspace ? <p>已加入 <strong>{workspaces.find((row) => row.id === workspaceId)?.name || workspaces[0].name}</strong>。可以直接开始使用。</p>
           : <><p>创建工作区，或接受已有工作区的邀请。</p>
-            {!creationDisabled && <div className="onboarding-create"><input aria-label="工作区名称" maxLength={100} value={workspaceName}
-              onChange={(event) => setWorkspaceName(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') void createWorkspace(); }} placeholder="工作区名称" />
+            {!creationDisabled && <div className="onboarding-create"><input aria-label={uiText('工作区名称', 'Workspace name')} maxLength={100} value={workspaceName}
+              onChange={(event) => setWorkspaceName(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') void createWorkspace(); }} placeholder={uiText('工作区名称', 'Workspace name')} />
               <button type="button" className="btn btn-primary" disabled={busy || !workspaceName.trim()} onClick={() => void createWorkspace()}>创建工作区</button></div>}
             <button type="button" className="btn btn-ghost" onClick={() => setInvitesOpen(true)}><Mail size={15} /> 查看邀请</button></>}
       </section>
-      {hasWorkspace && <section className="onboarding-section"><h2>运行时</h2>
+      {hasWorkspace && <section className="onboarding-section"><h2>{uiText('运行时', 'Runtime')}</h2>
         {mikaAvailable ? <p>工作区的 Mika 已连接 DSh。你可以直接开启自己的私有会话。</p>
           : mikaNeedsConfiguration && !mikaCanConfigure
           ? <p>工作区 Mika 需要重新连接 DSh。请 Mika 的拥有者或管理员完成配置。</p>

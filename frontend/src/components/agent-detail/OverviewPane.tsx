@@ -1,3 +1,4 @@
+import { useTranslation } from '../../language';
 /**
  * 概览栏（v26-agent-ui · 原型 agent-detail.html `v-overview` 的实现落点）
  *
@@ -24,6 +25,7 @@ export default function OverviewPane({ agent, goto }: {
   /** 跳编辑口：goto(顶层栏, 子栏)——概览卡唯一允许的「编辑动作」 */
   goto: (top: 'cap' | 'set' | 'memory', pane?: string) => void;
 }) {
+  const uiText = useTranslation();
   const [sessions, setSessions] = useState<any[] | null>(null);
   const [skillNames, setSkillNames] = useState<string[]>([]);
   const [memTotal, setMemTotal] = useState<number | null>(null);
@@ -71,11 +73,11 @@ export default function OverviewPane({ agent, goto }: {
         <div className="panel" style={{ marginBottom: 12 }}>
           <div className="toolbar" style={{ marginBottom: 6 }}>
             <span className="section-title" style={{ fontSize: 13 }}>最近模型会话 · 24h</span>
-            <span className="chip mono">{sessions === null ? '读取中…' : sessions.length + ' 条'}</span>
+            <span className="chip mono">{sessions === null ? uiText('读取中…', 'Loading…') : sessions.length + ' 条'}</span>
             <span className="grow" />
           </div>
           <table className="tbl compact">
-            <thead><tr><th>时间</th><th>模型</th><th>tokens</th><th>耗时</th><th>状态</th></tr></thead>
+            <thead><tr><th>{uiText('时间', 'Time')}</th><th>{uiText('模型', 'Model')}</th><th>tokens</th><th>{uiText('耗时', 'Duration')}</th><th>{uiText('状态', 'Status')}</th></tr></thead>
             <tbody>
               {(sessions || []).map(function (s: any) {
                 return (
@@ -127,7 +129,7 @@ export default function OverviewPane({ agent, goto }: {
           <p style={cardTitle}>域归属</p>
           {agent.domain_id
             ? <p style={tiny}><span className="chip info mono">domain #{agent.domain_id}</span></p>
-            : <p style={tiny}><span className="chip warn">未分类</span> <span style={{ fontSize: 10, color: 'var(--text-dim)' }}>创建时未选域</span></p>}
+            : <p style={tiny}><span className="chip warn">{uiText('未分类', 'Uncategorized')}</span> <span style={{ fontSize: 10, color: 'var(--text-dim)' }}>创建时未选域</span></p>}
           {gotoLink('set', 'gen', '去设置 → 通用 ▸')}
         </div>
 
@@ -141,8 +143,8 @@ export default function OverviewPane({ agent, goto }: {
         </div>
 
         <div style={card}>
-          <p style={cardTitle}>记忆</p>
-          <p style={tiny}>本 Agent 已存 <b>{memTotal === null ? '…' : memTotal}</b> 条</p>
+          <p style={cardTitle}>{uiText('记忆', 'Memory')}</p>
+          <p style={tiny}>本 Agent 已存 <b>{memTotal === null ? '…' : memTotal}</b> {uiText('条', 'records')}</p>
           <button type="button" style={{ background: 'none', border: 'none', color: 'var(--blue)', fontSize: 11, cursor: 'pointer', padding: 0, marginTop: 4 }}
             onClick={function () { goto('memory'); }}>
             查看记忆与挂载资料 ▸
@@ -152,7 +154,7 @@ export default function OverviewPane({ agent, goto }: {
         {tokenUsage ? (
           <div style={card}>
             <p style={cardTitle}>Token 用量</p>
-            <p style={{ ...tiny, fontFamily: "var(--font-mono)" }}>今日含预留 {(tokenUsage.today_used ?? 0) + (tokenUsage.reserved_tokens ?? 0)} / {tokenUsage.token_hard_limit} · {tokenUsage.usage_percent}%</p>
+            <p style={{ ...tiny, fontFamily: "var(--font-mono)" }}>{uiText('今日含预留', 'Today incl. reservations')} {(tokenUsage.today_used ?? 0) + (tokenUsage.reserved_tokens ?? 0)} / {tokenUsage.token_hard_limit} · {tokenUsage.usage_percent}%</p>
             <p style={{ fontSize: 10, color: 'var(--text-dim)', margin: '4px 0 0' }}>今日已用 {tokenUsage.today_used ?? 0} · 预留 {tokenUsage.reserved_tokens ?? 0} · 历史累计 {tokenUsage.total_tokens_used}</p>
             {gotoLink('set', 'gen', '去设置 → 通用 ▸')}
           </div>

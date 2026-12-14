@@ -1,3 +1,4 @@
+import { useTranslation } from '../language';
 import { useEffect, useState } from 'react';
 import { ArrowLeft, Save, Plus, Trash2, ChevronUp, ChevronDown, GitMerge, ArrowRight, GitFork } from 'lucide-react';
 import { useWorkflows } from '../stores/workflows';
@@ -6,6 +7,7 @@ import EntityBreakdownPanel from '../components/EntityBreakdownPanel';
 const inp: React.CSSProperties = { width: '100%', padding: '8px', background: 'var(--bg-input)', color: 'var(--color-text)', border: '1px solid var(--border)', borderRadius: 4, fontSize: 12, boxSizing: 'border-box' };
 
 export default function WorkflowDetail({ workflowId, onBack }: { workflowId: number; onBack: () => void }) {
+  const uiText = useTranslation();
   var { workflows, fetchWorkflows, updateWorkflow } = useWorkflows();
   var wf = workflows.find(function(w) { return w.id === workflowId; });
   var [tab, setTab] = useState('nodes');
@@ -36,7 +38,7 @@ export default function WorkflowDetail({ workflowId, onBack }: { workflowId: num
     }
   }, [wf]);
 
-  if (!wf) return <div style={{ padding: 40, color: 'var(--text-dim)' }}>加载中...</div>;
+  if (!wf) return <div style={{ padding: 40, color: 'var(--text-dim)' }}>{uiText('加载中...', 'Loading…')}</div>;
 
   var saveNodes = function(ns: any[], es?: any[]) {
     var e = es || edges;
@@ -66,7 +68,7 @@ export default function WorkflowDetail({ workflowId, onBack }: { workflowId: num
         <button onClick={function() { setNodeDetailId(null); }} style={{ padding: 6, background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-secondary)', marginBottom: 16, display: 'flex', alignItems: 'center', gap: 4 }}>
           <ArrowLeft size={16} /> 返回节点列表
         </button>
-        <h2 style={{ fontFamily: 'var(--font-display)', fontSize: 20, fontWeight: 600, margin: '0 0 20px 0' }}>节点详情: {node.label || node.id}</h2>
+        <h2 style={{ fontFamily: 'var(--font-display)', fontSize: 20, fontWeight: 600, margin: '0 0 20px 0' }}>{uiText('节点详情:', 'Node details:')} {node.label || node.id}</h2>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           <div>
@@ -82,19 +84,19 @@ export default function WorkflowDetail({ workflowId, onBack }: { workflowId: num
           </div>
 
           <div style={{ borderTop: '1px solid var(--border)', paddingTop: 14 }}>
-            <h3 style={{ fontSize: 14, fontWeight: 600, margin: '0 0 10px 0' }}>🛡️ 安全闸门</h3>
+            <h3 style={{ fontSize: 14, fontWeight: 600, margin: '0 0 10px 0' }}>{uiText('🛡️ 安全闸门', '🛡️ Safety checks')}</h3>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              <div><label style={lbl}>前置校验规则</label><input value={nd.gate_pre} onChange={function(e) { setNd(Object.assign({}, nd, { gate_pre: e.target.value })); }} placeholder="例: 输入必须包含 project_id" style={inp} /></div>
-              <div><label style={lbl}>后置校验规则</label><input value={nd.gate_post} onChange={function(e) { setNd(Object.assign({}, nd, { gate_post: e.target.value })); }} placeholder="例: 输出不能为空" style={inp} /></div>
+              <div><label style={lbl}>{uiText('前置校验规则', 'Pre-validation rules')}</label><input value={nd.gate_pre} onChange={function(e) { setNd(Object.assign({}, nd, { gate_pre: e.target.value })); }} placeholder="例: 输入必须包含 project_id" style={inp} /></div>
+              <div><label style={lbl}>{uiText('后置校验规则', 'Post-validation rules')}</label><input value={nd.gate_post} onChange={function(e) { setNd(Object.assign({}, nd, { gate_post: e.target.value })); }} placeholder="例: 输出不能为空" style={inp} /></div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
                 <div>
                   <label style={lbl}>I/O 过滤</label>
                   <select value={nd.io_filter} onChange={function(e) { setNd(Object.assign({}, nd, { io_filter: e.target.value })); }} style={inp}>
-                    <option value="none">不过滤</option><option value="sanitize">基础过滤</option><option value="strict">严格过滤</option>
+                    <option value="none">不过滤</option><option value="sanitize">{uiText('基础过滤', 'Basic filtering')}</option><option value="strict">{uiText('严格过滤', 'Strict filtering')}</option>
                   </select>
                 </div>
                 <div>
-                  <label style={lbl}>Token 限制</label>
+                  <label style={lbl}>{uiText('Token 限制', 'Token limit')}</label>
                   <input type="number" value={nd.token_limit} onChange={function(e) { setNd(Object.assign({}, nd, { token_limit: parseInt(e.target.value) || 0 })); }} style={inp} />
                 </div>
               </div>
@@ -102,7 +104,7 @@ export default function WorkflowDetail({ workflowId, onBack }: { workflowId: num
           </div>
 
           <div style={{ borderTop: '1px solid var(--border)', paddingTop: 14 }}>
-            <h3 style={{ fontSize: 14, fontWeight: 600, margin: '0 0 10px 0' }}>👥 角色绑定</h3>
+            <h3 style={{ fontSize: 14, fontWeight: 600, margin: '0 0 10px 0' }}>{uiText('👥 角色绑定', '👥 Role bindings')}</h3>
             <select multiple style={{ ...inp, minHeight: 80 }}>
               <option>架构师</option><option>高级产品经理</option><option>安全审计师</option>
               <option>资深用户评测员</option><option>领域专家</option><option>资深测试工程师</option>
@@ -132,21 +134,21 @@ export default function WorkflowDetail({ workflowId, onBack }: { workflowId: num
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 16 }}>
         <button onClick={onBack} style={{ padding: 6, background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-secondary)' }}><ArrowLeft size={18} /></button>
         <h1 style={{ fontFamily: 'var(--font-display)', fontSize: 22, fontWeight: 600, margin: 0, flex: 1 }}>{wf.name}</h1>
-        {saved && <span style={{ fontSize: 11, color: 'var(--green)', padding: '4px 8px', background: 'var(--green-bg)', borderRadius: 4 }}>已保存</span>}
+        {saved && <span style={{ fontSize: 11, color: 'var(--green)', padding: '4px 8px', background: 'var(--green-bg)', borderRadius: 4 }}>{uiText('已保存', 'Saved')}</span>}
         <span style={{ fontSize: 11, padding: '3px 8px', borderRadius: 3, background: wf.status === 'published' ? 'var(--green-bg)' : 'var(--bg-input)', color: wf.status === 'published' ? 'var(--green)' : 'var(--text-dim)' }}>{wf.status === 'published' ? '已发布' : wf.status}</span>
       </div>
 
       {monitorData !== null && (
         <section className="grid g3" aria-label="工作流运行概况">
-          <div className="stat"><div className="stat-label">运行次数</div><div className="stat-value">{totalCalls}</div></div>
+          <div className="stat"><div className="stat-label">{uiText('运行次数', 'Run count')}</div><div className="stat-value">{totalCalls}</div></div>
           <div className="stat"><div className="stat-label">累计 Token</div><div className="stat-value">{totalTokens.toLocaleString()}</div></div>
-          <div className="stat"><div className="stat-label">平均耗时</div><div className="stat-value">{totalCalls ? `${(avgMs / 1000).toFixed(2)} 秒` : '—'}</div></div>
+          <div className="stat"><div className="stat-label">{uiText('平均耗时', 'Average duration')}</div><div className="stat-value">{totalCalls ? `${(avgMs / 1000).toFixed(2)} 秒` : '—'}</div></div>
         </section>
       )}
 
       <div style={{ display: 'flex', gap: 0, marginBottom: 20, borderBottom: '1px solid var(--border)' }}>
         {['nodes', 'roles', 'monitor'].map(function(t) {
-          return <button key={t} onClick={function() { setTab(t); }} style={{ padding: '8px 16px', background: 'none', border: 'none', borderBottom: tab === t ? '2px solid var(--color-primary)' : '2px solid transparent', color: tab === t ? 'var(--color-primary)' : 'var(--text-secondary)', cursor: 'pointer', fontSize: 13 }}>{t === 'nodes' ? '🔀 节点编辑' : t === 'roles' ? '👥 角色绑定' : '📊 监控'}</button>;
+          return <button key={t} onClick={function() { setTab(t); }} style={{ padding: '8px 16px', background: 'none', border: 'none', borderBottom: tab === t ? '2px solid var(--color-primary)' : '2px solid transparent', color: tab === t ? 'var(--color-primary)' : 'var(--text-secondary)', cursor: 'pointer', fontSize: 13 }}>{t === 'nodes' ? '🔀 节点编辑' : t === 'roles' ? uiText('👥 角色绑定', '👥 Role bindings') : '📊 监控'}</button>;
         })}
       </div>
 
@@ -169,7 +171,7 @@ export default function WorkflowDetail({ workflowId, onBack }: { workflowId: num
                       <option value={0}>选择工具</option>
                       {tools.map(function(t) { return <option key={t.id} value={t.id}>{t.name}</option>; })}
                     </select>
-                    <button onClick={function() { saveNodes(nodes.map(function(n) { return n.id === node.id ? Object.assign({}, n, { label: editLabel, tool_id: editToolId }) : n; })); setEditingNode(null); }} style={{ padding: '4px 10px', background: 'var(--color-primary)', color: '#fff', border: 'none', borderRadius: 4, cursor: 'pointer', fontSize: 11 }}>确定</button>
+                    <button onClick={function() { saveNodes(nodes.map(function(n) { return n.id === node.id ? Object.assign({}, n, { label: editLabel, tool_id: editToolId }) : n; })); setEditingNode(null); }} style={{ padding: '4px 10px', background: 'var(--color-primary)', color: '#fff', border: 'none', borderRadius: 4, cursor: 'pointer', fontSize: 11 }}>{uiText('确定', 'OK')}</button>
                   </div>
                 ) : (
                   <div style={{ flex: 1 }}>
@@ -179,8 +181,8 @@ export default function WorkflowDetail({ workflowId, onBack }: { workflowId: num
                 )}
                 {!isEditing && (
                   <div style={{ display: 'flex', gap: 4, alignItems: 'center' }} onClick={function(e) { e.stopPropagation(); }}>
-                    <button onClick={function() { openNodeDetail(node); }} style={{ padding: '4px 8px', color: 'var(--blue)', background: 'none', border: '1px solid var(--blue)', borderRadius: 4, cursor: 'pointer', fontSize: 11, whiteSpace: 'nowrap' }}>详情</button>
-                    <button onClick={function() { setEditingNode(node.id); setEditLabel(node.label || node.id); setEditToolId(node.tool_id || 0); }} style={{ padding: '4px 8px', background: 'var(--bg-input)', color: 'var(--text-secondary)', border: '1px solid var(--border)', borderRadius: 4, cursor: 'pointer', fontSize: 11 }}>编辑</button>
+                    <button onClick={function() { openNodeDetail(node); }} style={{ padding: '4px 8px', color: 'var(--blue)', background: 'none', border: '1px solid var(--blue)', borderRadius: 4, cursor: 'pointer', fontSize: 11, whiteSpace: 'nowrap' }}>{uiText('详情', 'Details')}</button>
+                    <button onClick={function() { setEditingNode(node.id); setEditLabel(node.label || node.id); setEditToolId(node.tool_id || 0); }} style={{ padding: '4px 8px', background: 'var(--bg-input)', color: 'var(--text-secondary)', border: '1px solid var(--border)', borderRadius: 4, cursor: 'pointer', fontSize: 11 }}>{uiText('编辑', 'Edit')}</button>
                     <button onClick={function() { saveNodes(nodes.filter(function(n) { return n.id !== node.id; }), edges.filter(function(e) { return e.from !== node.id && e.to !== node.id; })); }} style={{ padding: 4, background: 'none', border: 'none', cursor: 'pointer', color: 'var(--color-danger)' }}><Trash2 size={14} /></button>
                   </div>
                 )}
@@ -193,7 +195,7 @@ export default function WorkflowDetail({ workflowId, onBack }: { workflowId: num
           {/* 连线管理 */}
           <div style={{ borderTop: '1px solid var(--border)', paddingTop: 16, marginTop: 8 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-              <h3 style={{ fontSize: 14, fontWeight: 600, margin: 0, display: 'flex', alignItems: 'center', gap: 6 }}><GitMerge size={14} /> 节点连线（{edges.length} 条）</h3>
+              <h3 style={{ fontSize: 14, fontWeight: 600, margin: 0, display: 'flex', alignItems: 'center', gap: 6 }}><GitMerge size={14} /> {uiText('节点连线（', 'Node connections (')}{edges.length} {uiText('条）', ' records)')}</h3>
               <button onClick={function() { setShowAddEdge(!showAddEdge); }} style={{ padding: '6px 12px', background: 'var(--bg-input)', color: 'var(--text-secondary)', border: '1px solid var(--border)', borderRadius: 4, cursor: 'pointer', fontSize: 11, display: 'flex', alignItems: 'center', gap: 4 }}><Plus size={12} /> 添加连线</button>
             </div>
             {showAddEdge && (
@@ -208,11 +210,11 @@ export default function WorkflowDetail({ workflowId, onBack }: { workflowId: num
                   {nodes.map(function(n) { return <option key={n.id} value={n.id}>{n.label || n.id}</option>; })}
                 </select>
                 <select value={newEdge.type} onChange={function(e) { setNewEdge(Object.assign({}, newEdge, { type: e.target.value })); }} style={{ padding: '6px 10px', background: 'var(--bg-card)', color: 'var(--color-text)', border: '1px solid var(--border)', borderRadius: 4, fontSize: 12 }}>
-                  <option value="sequential">顺序</option>
+                  <option value="sequential">{uiText('顺序', 'Order')}</option>
                   <option value="if-else">IF/ELSE</option>
                   <option value="parallel">并行</option>
                 </select>
-                <button onClick={function() { if (newEdge.from && newEdge.to) { saveNodes(nodes, edges.concat([newEdge])); setShowAddEdge(false); setNewEdge({ from: '', to: '', type: 'sequential' }); } }} disabled={!newEdge.from || !newEdge.to} style={{ padding: '6px 14px', background: 'var(--color-primary)', color: '#fff', border: 'none', borderRadius: 4, cursor: 'pointer', fontSize: 12, opacity: newEdge.from && newEdge.to ? 1 : 0.5 }}>确认</button>
+                <button onClick={function() { if (newEdge.from && newEdge.to) { saveNodes(nodes, edges.concat([newEdge])); setShowAddEdge(false); setNewEdge({ from: '', to: '', type: 'sequential' }); } }} disabled={!newEdge.from || !newEdge.to} style={{ padding: '6px 14px', background: 'var(--color-primary)', color: '#fff', border: 'none', borderRadius: 4, cursor: 'pointer', fontSize: 12, opacity: newEdge.from && newEdge.to ? 1 : 0.5 }}>{uiText('确认', 'Confirm')}</button>
               </div>
             )}
             {edges.map(function(edge, i) {
@@ -225,7 +227,7 @@ export default function WorkflowDetail({ workflowId, onBack }: { workflowId: num
                   <span style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: '#548cf0' }}>{fn ? (fn.label || fn.id) : edge.from}</span>
                   <span style={{ display: 'flex', alignItems: 'center', gap: 3, padding: '2px 6px', borderRadius: 3, fontSize: 9, background: typeBg, color: typeColor }}>
                     {edge.type === 'if-else' ? <GitFork size={10} /> : <ArrowRight size={10} />}
-                    {edge.type === 'if-else' ? 'IF' : edge.type === 'parallel' ? '并行' : '顺序'}
+                    {edge.type === 'if-else' ? 'IF' : edge.type === 'parallel' ? uiText('并行', 'Parallel') : uiText('顺序', 'Order')}
                   </span>
                   <span style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: '#5cb878' }}>{tn ? (tn.label || tn.id) : edge.to}</span>
                   <button onClick={function() { saveNodes(nodes, edges.filter(function(_: any, j: number) { return j !== i; })); }} style={{ padding: 2, background: 'none', border: 'none', cursor: 'pointer', color: 'var(--color-danger)', marginLeft: 'auto' }}><Trash2 size={12} /></button>

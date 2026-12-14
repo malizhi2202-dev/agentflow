@@ -1,3 +1,4 @@
+import { useTranslation } from '../language';
 /**
  * 环境参谋（原型 6.25）—— P4 后接**真后端** `/api/decision-models/advisor`。
  *
@@ -20,6 +21,7 @@ interface Advisor {
 }
 
 export default function EnvAdvisor() {
+  const uiText = useTranslation();
   const [data, setData] = useState<Advisor | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -62,7 +64,7 @@ export default function EnvAdvisor() {
         <span className="section-title">方案层（按画像给出，含「为什么」与逐项步骤）</span>
         <table className="tbl compact" aria-label="部署方案">
           <thead>
-            <tr><th>方案层</th><th>引擎</th><th>推荐模型 · 量化</th><th>能 / 不能</th><th>磁盘 · 延迟估算</th><th>推荐依据</th><th>缺失步骤（逐项确认）</th></tr>
+            <tr><th>{uiText('方案层', 'Plan tier')}</th><th>{uiText('引擎', 'Engine')}</th><th>{uiText('推荐模型 · 量化', 'Recommended model · Quantization')}</th><th>{uiText('能 / 不能', 'Capabilities / limits')}</th><th>{uiText('磁盘 · 延迟估算', 'Disk · Estimated latency')}</th><th>{uiText('推荐依据', 'Recommendation basis')}</th><th>{uiText('缺失步骤（逐项确认）', 'Missing steps to confirm')}</th></tr>
           </thead>
           <tbody>
             {(data?.plans || []).map((r) => (

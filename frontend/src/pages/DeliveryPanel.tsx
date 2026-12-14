@@ -1,3 +1,4 @@
+import { useTranslation } from '../language';
 import { useEffect, useState } from 'react'
 
 interface Decision {
@@ -22,6 +23,7 @@ const labels: Record<string,string> = {pending:'待审核', published:'已补充
 const consult: Record<string,string> = {pending:'待诊断',started:'只读诊断中',advised:'已提出建议',fallback:'未取得建议，采用内置方案',suggested:'历史记录分析'}
 
 export default function DeliveryPanel({projectId}: {projectId: number}) {
+  const uiText = useTranslation();
   const [data, setData] = useState<{enabled:boolean; auto_learn:boolean; records:Decision[]
     live?:{task:number;run:number;agent:number;status:string;heartbeat:number|null;tokens:number|null;milestones:number|null}[]
     coordination?:{options:{id:number;name:string}[];experts:number[];prioritize:boolean}}>()
@@ -66,9 +68,9 @@ export default function DeliveryPanel({projectId}: {projectId: number}) {
     background:'linear-gradient(120deg,rgba(16,185,129,.1),transparent)',overflowWrap:'anywhere'}}>
     <div style={{display:'flex',alignItems:'center',gap:12,flexWrap:'wrap'}}>
       <strong style={{marginRight:'auto'}}>自主交付监督</strong>
-      <button disabled={busy} onClick={()=>refresh()}>{busy?'同步中…':'刷新'}</button>
+      <button disabled={busy} onClick={()=>refresh()}>{busy?'同步中…':uiText('刷新', 'Refresh')}</button>
       {data && <label><input type="checkbox" checked={data.enabled} disabled={busy}
-        onChange={e=>refresh({enabled:e.target.checked})}/> {data.enabled?'已开启':'开启监督'}</label>}
+        onChange={e=>refresh({enabled:e.target.checked})}/> {data.enabled?uiText('已开启', 'Enabled'):'开启监督'}</label>}
     </div>
     <small>仅监督你发起的指定 Agent 任务。每项最多自动续跑 3 次，验收仍需复核。关闭后不再追加续跑。</small>
     {data?.enabled && <label><input type="checkbox" checked={data.auto_learn} disabled={busy}
@@ -88,21 +90,21 @@ export default function DeliveryPanel({projectId}: {projectId: number}) {
     </>}
     {error && <div role="alert">{error}</div>}
     {data?.live?.map(row=><div key={'live-'+row.run} style={{display:'flex',gap:10,flexWrap:'wrap',alignItems:'center'}}>
-      <strong>#{row.task} · {row.status}</strong><small>运行 #{row.run} · Agent #{row.agent}</small>
+      <strong>#{row.task} · {row.status}</strong><small>{uiText('运行 #', 'Run #')}{row.run} · Agent #{row.agent}</small>
       {row.heartbeat!=null && <small>心跳 {row.heartbeat} 秒前</small>}
       {row.tokens!=null && <small>{row.tokens.toLocaleString()} Token</small>}
-      {row.milestones!=null && <small>进展信号 {row.milestones} 次</small>}
+      {row.milestones!=null && <small>进展信号 {row.milestones} {uiText('次', 'times')}</small>}
     </div>)}
     {data && !data.records.length && <small>暂无监督回执</small>}
     {data?.records.map(d=><details key={d.incident ?? d.run_id} style={{borderTop:'1px solid var(--border)',paddingTop:8}}>
-      <summary style={{cursor:'pointer'}}>任务 #{d.task_id} · 运行 #{d.run_id} · {d.report.coordination || titles[d.action] || d.action}
+      <summary style={{cursor:'pointer'}}>{uiText('任务 #', 'Task #')}{d.task_id} · 运行 #{d.run_id} · {d.report.coordination || titles[d.action] || d.action}
         {d.report.coordination && d.report.resumed_run && ' · 已续跑 #' + d.report.resumed_run}
         {!d.report.coordination && d.report.recovery && ' · ' + d.report.recovery.label}
         {d.skill_id ? ' · Skill #' + d.skill_id + ' ' + (labels[d.lesson] || '仅记录') : ''}</summary>
       <div style={{display:'grid',gap:8,fontSize:13,padding:'10px 0'}}>
         <small>Agent #{d.agent_id} · {d.incident ? '平台自动归类 · 内置排障提示' : '第 ' + d.attempt + ' 轮'}</small>
         {d.verified_scene_id && <small>由场景运行 #{d.verified_scene_id} 复核</small>}
-        {d.report.reason && <div>原因　{d.report.reason}</div>}
+        {d.report.reason && <div>{uiText('原因', 'Reason')}　{d.report.reason}</div>}
         {d.report.approval_id && <a href="/approvals">查看审批 #{d.report.approval_id} {d.report.resumed_run && ' · 已恢复运行 #' + d.report.resumed_run}</a>}
         {d.report.gap && <div>未满足条件　{d.report.gap}</div>}
         {d.report.recovery && <div style={{borderLeft:'3px solid var(--border)',paddingLeft:10,display:'grid',gap:6}}>
@@ -112,10 +114,10 @@ export default function DeliveryPanel({projectId}: {projectId: number}) {
           {d.report.recovery.advice && <div>总控建议　{d.report.recovery.advice}</div>}
         </div>}
         {d.report.evidence && <div>证据　{d.report.evidence}</div>}
-        {d.report.next && <div>下一步　{d.report.next}</div>}
+        {d.report.next && <div>{uiText('下一步', 'Next')}　{d.report.next}</div>}
         {d.report.check && <div>内置提示　{d.report.check}</div>}
         {d.report.lesson && <div>Agent 复盘　{d.report.lesson}</div>}
-        {d.report.model && <small>复盘模型 {d.report.model} · 来源运行 #{d.report.source_run}</small>}
+        {d.report.model && <small>复盘模型 {d.report.model} {uiText('· 来源运行 #', '· Source run #')}{d.report.source_run}</small>}
         {d.skill_id && ['pending','published'].includes(d.lesson) && <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
           {d.lesson === 'pending' && <button disabled={busy}
             onClick={()=>refresh({incident:d.incident,run_id:d.run_id,lesson:'published'})}>已核实，补充到本项目 Skill</button>}

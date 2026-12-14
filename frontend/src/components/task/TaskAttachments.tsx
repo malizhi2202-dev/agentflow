@@ -1,3 +1,4 @@
+import { useTranslation } from '../../language';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Paperclip, Trash2, Upload } from 'lucide-react';
 
@@ -22,6 +23,7 @@ const formatBytes = (bytes: number) => {
 };
 
 export default function TaskAttachments({ taskId, userId, isAdmin }: Props) {
+  const uiText = useTranslation();
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -86,11 +88,11 @@ export default function TaskAttachments({ taskId, userId, isAdmin }: Props) {
 
   return <section className="task-detail-section task-attachments" aria-labelledby="task-attachments-heading">
     <div className="task-detail-section-heading">
-      <div><h2 id="task-attachments-heading">任务附件</h2><p>文件只对当前有权查看任务的人开放</p></div>
+      <div><h2 id="task-attachments-heading">{uiText('任务附件', 'Task attachments')}</h2><p>文件只对当前有权查看任务的人开放</p></div>
       <div className="task-detail-heading-actions">
         <span className="task-run-count">{attachments.length}</span>
-        <label className="btn btn-sm task-attachment-upload" aria-label="添加附件">
-          <Upload size={13} />{busy ? '处理中…' : '添加附件'}
+        <label className="btn btn-sm task-attachment-upload" aria-label={uiText('添加附件', 'Attach file')}>
+          <Upload size={13} />{busy ? uiText('处理中…', 'Processing…') : uiText('添加附件', 'Attach file')}
           <input ref={inputRef} aria-label="选择任务附件" type="file" multiple disabled={busy}
             onChange={(event) => void uploadFiles(event.currentTarget.files)} />
         </label>

@@ -1,3 +1,4 @@
+import { useTranslation } from '../language';
 import { useEffect, useState, useMemo } from 'react';
 import {
   ScrollText,
@@ -72,6 +73,7 @@ function classifyEntry(entry: ReconcileEntry): Level {
  * - 统计摘要条
  */
 export default function ReconcileConsole() {
+  const uiText = useTranslation();
   const { reconcile, loading, fetchReconcile } = useControlPlane();
 
   const [filterLevel, setFilterLevel] = useState<'all' | Level>('all');
@@ -168,7 +170,7 @@ export default function ReconcileConsole() {
       >
         <h3 style={{ ...sectionTitle, margin: 0 }}>
           <ScrollText size={16} style={{ verticalAlign: -3, marginRight: 6 }} />
-          对账控制台
+          {uiText('对账控制台', 'Reconciliation console')}
         </h3>
         <div style={{ display: 'flex', gap: 12 }}>
           <StatPill
@@ -288,7 +290,7 @@ export default function ReconcileConsole() {
             gap: 4,
           }}
         >
-          <RefreshCw size={12} /> 刷新
+          <RefreshCw size={12} /> {uiText('刷新', 'Refresh')}
         </button>
       </div>
 
@@ -444,7 +446,7 @@ export default function ReconcileConsole() {
                           </span>
                         </div>
                         <div>
-                          <span style={{ color: 'var(--text-dim)' }}>状态：</span>
+                          <span style={{ color: 'var(--text-dim)' }}>{uiText('状态：', 'Status:')}</span>
                           <span style={{ color: meta.color, fontWeight: 500 }}>{entry.status}</span>
                         </div>
                         <div>

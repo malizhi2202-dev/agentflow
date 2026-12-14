@@ -1,3 +1,4 @@
+import { useTranslation } from '../../language';
 /**
  * 4 · 运行时与模型 / 5 · 执行设置 / 14 · 闸门
  *
@@ -35,6 +36,7 @@ type ModelDiscovery = {
 };
 
 export function RuntimeSection({ data, patch, isNew }: { data: any; patch: (p: any) => void; isNew: boolean }) {
+  const uiText = useTranslation();
   const registry = useRuntimes();
   const [fetched, setFetched] = useState(false);
   const workspaceId = Number(data.workspace_id || getActiveWorkspaceId() || 0) || null;
@@ -212,8 +214,8 @@ export function RuntimeSection({ data, patch, isNew }: { data: any; patch: (p: a
       <div role="region" aria-label="运行时 + 模型">
         <div style={F.grid2}>
           <div>
-            <label style={F.label} htmlFor="agent-runtime">运行时</label>
-            <select id="agent-runtime" aria-label="运行时" value={data.runtime || ''}
+            <label style={F.label} htmlFor="agent-runtime">{uiText('运行时', 'Runtime')}</label>
+            <select id="agent-runtime" aria-label={uiText('运行时', 'Runtime')} value={data.runtime || ''}
               onChange={function (e) { chooseRuntime(e.target.value); }} style={F.full}>
               {!data.runtime && <option value="">（未选择 · 先到「运行时」页确认在线）</option>}
               {data.runtime && !known && <option value={data.runtime} disabled>{data.runtime + '（已停用 · 请改用 DSh 或 Hermes）'}</option>}
@@ -273,7 +275,7 @@ export function RuntimeSection({ data, patch, isNew }: { data: any; patch: (p: a
             {/* 「刷新模型列表」放在 label 外面：label 内嵌可标注元素（button）会让按钮也继承
                 label 文本，`getByLabelText('模型')` 因此命中两个元素（既有用例就断在这） */}
             <div className="toolbar" style={{ marginBottom: 4 }}>
-              <label style={Object.assign({}, F.label, { marginBottom: 0 })} htmlFor="agent-model">模型</label>
+              <label style={Object.assign({}, F.label, { marginBottom: 0 })} htmlFor="agent-model">{uiText('模型', 'Model')}</label>
               <button type="button" onClick={function () {
                 if (modelSourceId !== null) void loadModels(true);
                 else void Promise.all([registry.fetchRegistry(), registry.fetchAgentOptions()]);
@@ -283,7 +285,7 @@ export function RuntimeSection({ data, patch, isNew }: { data: any; patch: (p: a
                 <RefreshCw size={11} /> 刷新模型列表
               </button>
             </div>
-            <select id="agent-model" aria-label="模型" value={data.model_name || ''}
+            <select id="agent-model" aria-label={uiText('模型', 'Model')} value={data.model_name || ''}
               onChange={function (e) { patch({ model_name: e.target.value, thinking_level: '', service_tier: '' }); }}
               disabled={models.length === 0 || (modelSourceId !== null && discovery?.supported === false)}
               style={Object.assign({}, F.full, { opacity: models.length === 0 ? 0.65 : 1 })}
@@ -346,8 +348,8 @@ export function RuntimeSection({ data, patch, isNew }: { data: any; patch: (p: a
         </div>
 
         <div style={{ marginTop: 12 }}>
-          <label style={F.label} htmlFor="agent-workspace-runtime-profile">工作区运行时配置</label>
-          <select id="agent-workspace-runtime-profile" aria-label="工作区运行时配置"
+          <label style={F.label} htmlFor="agent-workspace-runtime-profile">{uiText('工作区运行时配置', 'Workspace runtime settings')}</label>
+          <select id="agent-workspace-runtime-profile" aria-label={uiText('工作区运行时配置', 'Workspace runtime settings')}
             value={data.runtime_profile_id == null ? '' : String(data.runtime_profile_id)}
             onChange={function (event) { chooseProfile(event.target.value); }} style={F.full}
             disabled={!workspaceId || profilesLoading}>

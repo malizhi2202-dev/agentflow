@@ -1,3 +1,4 @@
+import { useTranslation } from '../language';
 import { useEffect, useRef, useState } from 'react';
 import { Bot, Loader2, MessageCircle, Send, Settings2 } from 'lucide-react';
 import { authHeaders } from '../stores/auth';
@@ -22,6 +23,7 @@ async function api(path: string, data?: object, method = 'POST') {
 }
 
 export default function PersonalChannels({ uid, admin }: { uid: string; admin: boolean }) {
+  const uiText = useTranslation();
   const [info, setInfo] = useState<List>();
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -91,24 +93,24 @@ export default function PersonalChannels({ uid, admin }: { uid: string; admin: b
       setReply(r.reply);
     });
   }
-  return <section className="personal-channels" aria-label="个人渠道接入">
-    <header><Bot size={17} /><strong>个人渠道接入</strong>
+  return <section className="personal-channels" aria-label={uiText('个人渠道接入', 'Personal integrations')}>
+    <header><Bot size={17} /><strong>{uiText('个人渠道接入', 'Personal integrations')}</strong>
       {busy && <Loader2 className="pc-loader" size={15} />}
       {info?.self && <button type="button" className="btn btn-sm" onClick={() => setChat(!chat)}>{chat ? '收起助手' : '打开助手'}</button>}
     </header>
     <small>{info?.self ? '绑定当前工作区，以本人权限操作。接入设置即时生效。' : '由用户本人在个人中心完成配对。渠道设置即时生效。'}</small>
     {info?.items.map(c => <div className="pc-row" key={c.provider}>
       <MessageCircle size={15} /><b>{names[c.provider]}</b>
-      <small className={c.bound ? 'pc-live' : ''}>{!c.enabled ? '已停用' : c.bound ? '已接入 · 工作区 ' + c.workspace : !c.configured ? '待配置机器人' : '未绑定'}</small>
+      <small className={c.bound ? 'pc-live' : ''}>{!c.enabled ? uiText('已停用', 'Inactive') : c.bound ? '已接入 · 工作区 ' + c.workspace : !c.configured ? '待配置机器人' : '未绑定'}</small>
       <div className="pc-actions">
         {admin && c.provider !== 'wechat' && <button type="button" className="btn btn-sm" aria-label={'配置' + names[c.provider] + '机器人'}
           onClick={() => setConfig(config === c.provider ? undefined : c.provider)}><Settings2 size={14} /> 配置</button>}
         {c.enabled && c.bound && <button type="button" className="btn btn-sm" disabled={busy} onClick={() => manage(c.provider, 'unbind')}>解绑</button>}
         {info.self && c.enabled && !c.bound && <button type="button" className="btn btn-sm btn-primary" disabled={busy || !!scan}
-          aria-label={names[c.provider]+'扫码接入'} onClick={() => manage(c.provider, 'scan')}>扫码接入</button>}
+          aria-label={names[c.provider]+'扫码接入'} onClick={() => manage(c.provider, 'scan')}>{uiText('扫码接入', 'Scan to connect')}</button>}
         {info.self && c.enabled && !c.bound && c.configured && c.provider !== 'wechat' &&
           <button type="button" className="btn btn-sm" disabled={busy || !!scan} onClick={() => manage(c.provider,'pair')}>获取配对码</button>}
-        {admin && <button type="button" className="btn btn-sm" disabled={busy} onClick={() => manage(c.provider, c.enabled ? 'disable' : 'enable')}>{c.enabled ? '停用' : '启用'}</button>}
+        {admin && <button type="button" className="btn btn-sm" disabled={busy} onClick={() => manage(c.provider, c.enabled ? 'disable' : 'enable')}>{c.enabled ? uiText('停用', 'Deactivate') : uiText('启用', 'Enable')}</button>}
       </div>
     </div>)}
     {scan && <EnterpriseScan key={scan.ticket} name={names[scan.provider]} url={scan.url}
@@ -137,7 +139,7 @@ export default function PersonalChannels({ uid, admin }: { uid: string; admin: b
         <input className="input" required key={key} name={key} maxLength={512} aria-label={label} placeholder={label} autoComplete="off" type={key === 'app_id' ? 'text' : 'password'} />)}
       <button className="btn btn-sm btn-primary" disabled={busy}>保存机器人配置</button>
     </form>}
-    {pair && <div className="pc-box"><small>5 分钟内私聊{names[pair.provider]}机器人发送下方文字。请勿转发。</small><code>绑定 {pair.code}</code></div>}
+    {pair && <div className="pc-box"><small>5 分钟内私聊{names[pair.provider]}机器人发送下方文字。请勿转发。</small><code>{uiText('绑定', 'Link')} {pair.code}</code></div>}
     {chat && <div className="pc-box">
       <strong>个人助手 · 独立会话</strong>
       <small>查询真实数据。输入确认码后会实际执行，未完成的操作保留 30 分钟。</small>
@@ -149,7 +151,7 @@ export default function PersonalChannels({ uid, admin }: { uid: string; admin: b
         <button className="btn btn-sm btn-primary" disabled={busy || !text.trim()} aria-label="发送给个人助手"><Send size={15} /></button>
       </form>
     </div>}
-    {error && <div role="alert">{error} <button type="button" className="btn btn-sm" onClick={() => void run(load)}>刷新</button></div>}
+    {error && <div role="alert">{error} <button type="button" className="btn btn-sm" onClick={() => void run(load)}>{uiText('刷新', 'Refresh')}</button></div>}
     {qr && <QrScanModal personal channelType="wechat" onClose={() => setQr(false)} onManualEntry={() => setQr(false)}
       onSuccess={() => { setQr(false); void run(load); }} />}
   </section>;

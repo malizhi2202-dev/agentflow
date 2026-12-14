@@ -1,3 +1,4 @@
+import { useTranslation } from '../../language';
 import { BarChart3, Clock3, X } from 'lucide-react';
 
 export interface GanttRunItem {
@@ -22,6 +23,7 @@ interface Props {
 }
 
 export default function RunGanttModal({ open, runs, agentNameById, onClose }: Props) {
+  const uiText = useTranslation();
   if (!open) return null;
 
   const parsed = runs.map((run) => {
@@ -35,12 +37,12 @@ export default function RunGanttModal({ open, runs, agentNameById, onClose }: Pr
   const totalSpan = Math.max(1000, maxEnd - minStart);
 
   return (
-    <div className="af-overlay" role="dialog" aria-modal="true" aria-label="运行甘特时序图" onClick={onClose}>
+    <div className="af-overlay" role="dialog" aria-modal="true" aria-label={uiText('运行甘特时序图', 'Run timeline')} onClick={onClose}>
       <div className="af-modal" style={{ width: 'min(760px, 95vw)' }} onClick={(e) => e.stopPropagation()}>
         <div className="af-modal-head">
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <BarChart3 size={16} color="var(--accent)" />
-            <h2>运行甘特时序图</h2>
+            <h2>{uiText('运行甘特时序图', 'Run timeline')}</h2>
             <span className="chip mono">{runs.length} 次运行</span>
           </div>
           <button type="button" className="btn btn-ghost btn-sm" aria-label="关闭甘特图" onClick={onClose}>
@@ -91,7 +93,7 @@ export default function RunGanttModal({ open, runs, agentNameById, onClose }: Pr
                   </div>
                   {(run.usage_input_tokens != null || run.usage_output_tokens != null) && (
                     <div style={{ marginTop: 4, fontSize: 11, color: 'var(--text-muted)', fontFamily: 'var(--font-mono)' }}>
-                      输入 {(run.usage_input_tokens || 0).toLocaleString()} · 输出 {(run.usage_output_tokens || 0).toLocaleString()} tokens
+                      {uiText('输入', 'Input')} {(run.usage_input_tokens || 0).toLocaleString()} · 输出 {(run.usage_output_tokens || 0).toLocaleString()} tokens
                     </div>
                   )}
                 </div>

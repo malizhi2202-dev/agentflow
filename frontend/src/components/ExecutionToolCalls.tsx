@@ -1,3 +1,4 @@
+import { useTranslation } from '../language';
 import ReadableContent from './ui/ReadableContent';
 import { CheckCircle2, ChevronRight, CircleHelp, Clock3, XCircle } from 'lucide-react';
 import '../styles/execution-tools.css';
@@ -31,6 +32,7 @@ function ToolValue({ value, errorShown = false }: { value: unknown; errorShown?:
 }
 
 export default function ExecutionToolCalls({ calls }: { calls?: ExecutionToolCall[] }) {
+  const uiText = useTranslation();
   if (!calls?.length) return null;
   return <ol className="execution-tool-list" aria-label="工具调用">
     {calls.map((call, index) => {
@@ -47,8 +49,8 @@ export default function ExecutionToolCalls({ calls }: { calls?: ExecutionToolCal
           </summary>
           <div className="execution-tool-data">
             {call.id && <span className="execution-tool-id">调用标识 · {call.id}</span>}
-            <div><h4>输入参数</h4><ToolValue value={call.arguments} /></div>
-            <div><h4>返回结果</h4><ToolValue value={call.result} errorShown={typeof error === 'string'} /></div>
+            <div><h4>{uiText('输入参数', 'Input parameters')}</h4><ToolValue value={call.arguments} /></div>
+            <div><h4>{uiText('返回结果', 'Return value')}</h4><ToolValue value={call.result} errorShown={typeof error === 'string'} /></div>
           </div>
         </details>
         {typeof error === 'string' && <p className="execution-tool-error">{error}</p>}

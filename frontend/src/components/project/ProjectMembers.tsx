@@ -1,3 +1,4 @@
+import { useTranslation } from '../../language';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { UserPlus, Users, X } from 'lucide-react';
 import Pagination from '../ui/Pagination';
@@ -13,6 +14,7 @@ type Props = {
 };
 
 export default function ProjectMembers({ projectId, workspaceId, canManage, projectName, onOwnershipChanged }: Props) {
+  const uiText = useTranslation();
   const [members, setMembers] = useState<ProjectMemberRow[]>([]);
   const [owner, setOwner] = useState<{ id: string; name: string } | null>(null);
   const [ownerCandidates, setOwnerCandidates] = useState<UserRow[]>([]);
@@ -117,17 +119,17 @@ export default function ProjectMembers({ projectId, workspaceId, canManage, proj
   return <section style={{ display: 'grid', gap: 16, maxWidth: 900 }}>
     <header style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
       <div style={{ flex: 1, minWidth: 220 }}>
-        <h2 style={{ margin: 0, fontSize: 18, display: 'flex', alignItems: 'center', gap: 8 }}><Users size={18} /> 项目成员</h2>
+        <h2 style={{ margin: 0, fontSize: 18, display: 'flex', alignItems: 'center', gap: 8 }}><Users size={18} /> {uiText('项目成员', 'Project members')}</h2>
         <p style={{ margin: '6px 0 0', color: 'var(--text-secondary)', fontSize: 13 }}>成员可以查看项目、参与项目任务和评论，并读取项目记忆。项目设置与记忆编辑由拥有者管理。</p>
       </div>
-      <span className="chip">{total + (owner ? 1 : 0)} 人</span>
+      <span className="chip">{total + (owner ? 1 : 0)} {uiText('人', 'people')}</span>
     </header>
     {canManage && <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', padding: 14, border: '1px solid var(--border)', borderRadius: 10, background: 'var(--bg-card)' }}>
       <select aria-label="选择项目成员" className="input" value={selected} onChange={(event) => setSelected(event.target.value)} style={{ flex: '1 1 240px' }}>
         <option value="">选择用户添加到项目</option>
         {candidates.map((user) => <option key={user.id} value={user.id}>{user.name} · {user.id}</option>)}
       </select>
-      <button type="button" className="btn btn-primary" disabled={!selected || busy} onClick={() => void add()}><UserPlus size={15} /> 添加成员</button>
+      <button type="button" className="btn btn-primary" disabled={!selected || busy} onClick={() => void add()}><UserPlus size={15} /> {uiText('添加成员', 'Add member')}</button>
     </div>}
     {error && <div role="alert" style={{ color: 'var(--color-danger)', fontSize: 13 }}>{error}</div>}
     <div style={{ display: 'grid', gap: 8 }}>
@@ -151,7 +153,7 @@ export default function ProjectMembers({ projectId, workspaceId, canManage, proj
             </span>}
             <div style={{ display: 'flex', gap: 6 }}>
               <button type="button" className="btn btn-ghost btn-sm" disabled={busy}
-                onClick={() => { setTransferOpen(false); setTransferTarget(''); }}>取消</button>
+                onClick={() => { setTransferOpen(false); setTransferTarget(''); }}>{uiText('取消', 'Cancel')}</button>
               <button type="button" className="btn btn-danger btn-sm"
                 disabled={!selectedOwner || busy} onClick={() => void transferOwner()}>
                 {selectedOwner ? `确认转移给 ${selectedOwner.name}` : '确认转移'}
@@ -161,7 +163,7 @@ export default function ProjectMembers({ projectId, workspaceId, canManage, proj
         </div>}
       </MemberCard>}
       {members.map((member) => <MemberCard key={member.user_id} name={member.name} userId={member.user_id} role="项目成员">
-        {canManage && <button type="button" className="btn btn-ghost btn-sm" disabled={busy} aria-label={`移除 ${member.name}`} onClick={() => void remove(member.user_id)}><X size={15} /> 移除</button>}
+        {canManage && <button type="button" className="btn btn-ghost btn-sm" disabled={busy} aria-label={`移除 ${member.name}`} onClick={() => void remove(member.user_id)}><X size={15} /> {uiText('移除', 'Remove')}</button>}
       </MemberCard>)}
       {!members.length && <div style={{ padding: 24, textAlign: 'center', color: 'var(--text-secondary)', border: '1px dashed var(--border)', borderRadius: 10 }}>还没有添加协作者。添加后可共同处理项目任务。</div>}
     </div>

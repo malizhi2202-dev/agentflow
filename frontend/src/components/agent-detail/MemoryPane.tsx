@@ -1,3 +1,4 @@
+import { useTranslation } from '../../language';
 /**
  * 记忆栏（v26-agent-ui · 从 AgentDetail 壳层原样搬家）
  *
@@ -20,6 +21,7 @@ const chIcon = function (ch: string) {
 };
 
 export default function MemoryPane({ agentId }: { agentId: number }) {
+  const uiText = useTranslation();
   var currentUserId = useAuth(function (state) { return state.currentUser?.id; });
   var storedAgentOwnerId = useAgents(function (state) {
     return state.agents.find(function (agent) { return agent.id === agentId; })?.owner_id;
@@ -238,7 +240,7 @@ export default function MemoryPane({ agentId }: { agentId: number }) {
             var title = source?.cue || source?.content || ('RSI 记忆 #' + mount.memory_id);
             return <article key={mount.memory_id} aria-label={mount.available ? ('已挂载的 RSI 记忆 ' + mount.memory_id) : '不可用的 RSI 记忆'} style={{ border: '1px solid var(--border)', borderRadius: 6, padding: 10, display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'center' }}>
               <div style={{ minWidth: 0 }}><strong style={{ fontSize: 12 }}>{mount.available ? title : ('记忆 #' + mount.memory_id)}</strong><div style={hintS}>{mount.available ? '实时引用 · 运行时重新校验权限' : '来源已不可用'}</div></div>
-              <button className="btn btn-ghost btn-sm" disabled={rsiMountBusy} aria-label={'移除 RSI 记忆 ' + mount.memory_id} onClick={function () { unmountRsiMemory(mount.memory_id); }}>移除</button>
+              <button className="btn btn-ghost btn-sm" disabled={rsiMountBusy} aria-label={'移除 RSI 记忆 ' + mount.memory_id} onClick={function () { unmountRsiMemory(mount.memory_id); }}>{uiText('移除', 'Remove')}</button>
             </article>;
           })}
           {rsiMemoryMounts.length === 0 && <div style={{ color: 'var(--text-dim)', fontSize: 11, padding: 8 }}>尚未挂载 RSI 记忆</div>}
@@ -254,7 +256,7 @@ export default function MemoryPane({ agentId }: { agentId: number }) {
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6, minWidth: 260, marginBottom: 10 }}>
             <select aria-label="选择记忆空间" value={selectedSpaceId} onChange={function (e) { setSelectedSpaceId(e.target.value); }} style={inp}>
               {mountableSpaces.length === 0 && <option value="">没有可挂载的空间</option>}
-              {mountableSpaces.map(function (space: any) { return <option key={space.id} value={space.id}>{space.name} · {space.visibility === 'public' ? '公开' : '私有'}</option>; })}
+              {mountableSpaces.map(function (space: any) { return <option key={space.id} value={space.id}>{space.name} · {space.visibility === 'public' ? uiText('公开', 'Public') : uiText('私有', 'Private')}</option>; })}
             </select>
             <button className="btn btn-primary btn-sm" disabled={!selectedSpaceId || spaceBusy} onClick={mountMemorySpace}>挂载</button>
           </div>
@@ -264,7 +266,7 @@ export default function MemoryPane({ agentId }: { agentId: number }) {
               var space = mount.memory_space;
               return <article key={mount.memory_space_id} style={{ border: '1px solid var(--border)', borderRadius: 6, padding: 10, display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'center' }}>
                 <div style={{ minWidth: 0 }}><strong style={{ fontSize: 12 }}>{space?.name || '记忆空间'}</strong><div style={hintS}>{mount.available ? (space.visibility === 'public' ? '公开引用 · 实时读取' : '本人空间 · 实时读取') : '拥有者已收回公开权限，当前不可读取'}</div></div>
-                <button className="btn btn-ghost btn-sm" disabled={spaceBusy} onClick={function () { unmountMemorySpace(mount.memory_space_id); }}>移除</button>
+                <button className="btn btn-ghost btn-sm" disabled={spaceBusy} onClick={function () { unmountMemorySpace(mount.memory_space_id); }}>{uiText('移除', 'Remove')}</button>
               </article>;
             })}
             {memorySpaces.length === 0 && <div style={{ color: 'var(--text-dim)', fontSize: 11, padding: 8 }}>尚未挂载项目空间</div>}
@@ -304,8 +306,8 @@ export default function MemoryPane({ agentId }: { agentId: number }) {
               </select>
             </div>
             <div>
-              <label style={lbl}>类型</label>
-              <select aria-label="记忆类型" value={memForm.memory_type} onChange={function (e) { setMemForm(Object.assign({}, memForm, { memory_type: e.target.value })); }} style={inp}>
+              <label style={lbl}>{uiText('类型', 'Type')}</label>
+              <select aria-label={uiText('记忆类型', 'Memory type')} value={memForm.memory_type} onChange={function (e) { setMemForm(Object.assign({}, memForm, { memory_type: e.target.value })); }} style={inp}>
                 <option value="fact">📋 事实</option><option value="preference">⭐ 偏好</option><option value="conversation">💬 对话</option><option value="context">📎 上下文</option>
               </select>
             </div>
@@ -317,8 +319,8 @@ export default function MemoryPane({ agentId }: { agentId: number }) {
             <div><label style={lbl}>TTL (秒, 空=永久)</label><input type="number" aria-label="记忆 TTL" value={memForm.ttl_seconds || ''} onChange={function (e) { setMemForm(Object.assign({}, memForm, { ttl_seconds: e.target.value ? parseInt(e.target.value) : null })); }} style={inp} placeholder="86400 = 1天" /></div>
           </div>
           <div style={{ display: 'flex', gap: 6 }}>
-            <button onClick={saveMemory} className="btn btn-primary btn-sm">保存</button>
-            <button onClick={function () { setShowMemForm(false); }} className="btn btn-ghost btn-sm">取消</button>
+            <button onClick={saveMemory} className="btn btn-primary btn-sm">{uiText('保存', 'Save')}</button>
+            <button onClick={function () { setShowMemForm(false); }} className="btn btn-ghost btn-sm">{uiText('取消', 'Cancel')}</button>
           </div>
         </div>
       )}

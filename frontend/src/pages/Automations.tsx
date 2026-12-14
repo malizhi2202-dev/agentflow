@@ -1,3 +1,4 @@
+import { useTranslation } from '../language';
 /**
  * 自动化中心（P3-1）——原型 `automations.html` 九节
  *
@@ -80,6 +81,7 @@ function diffSpecs(a: Record<string, unknown>, b: Record<string, unknown>):
  *  原型 toast 里的「回滚到 v1」未实现，如实标「只读 · 回滚未接入」，不造按钮。 */
 function RuleVersionSection({ versions, current, readError }:
   { versions: RuleVersion[]; current: number; readError?: string | null }) {
+  const uiText = useTranslation();
   const [fromSel, setFromSel] = useState('');
   const [toSel, setToSel] = useState('');
   const list = useMemo(() => [...versions].sort((x, y) => x.version - y.version), [versions]);
@@ -92,8 +94,8 @@ function RuleVersionSection({ versions, current, readError }:
   return (
     <div style={{ marginTop: 10 }}>
       <div className="toolbar">
-        <span className="section-title">规则版本</span>
-        <span className="chip mono">版本 {list.length}</span>
+        <span className="section-title">{uiText('规则版本', 'Rule version')}</span>
+        <span className="chip mono">{uiText('版本', 'Version')} {list.length}</span>
         <span className="chip">当前 v{current}</span>
       </div>
       {readError ? (
@@ -105,13 +107,13 @@ function RuleVersionSection({ versions, current, readError }:
       ) : (
         <>
           <table className="tbl compact" aria-label="规则版本清单">
-            <thead><tr><th>版本</th><th>变更理由</th><th>创建人</th><th>时间</th></tr></thead>
+            <thead><tr><th>{uiText('版本', 'Version')}</th><th>{uiText('变更理由', 'Reason for change')}</th><th>{uiText('创建人', 'Created by')}</th><th>{uiText('时间', 'Time')}</th></tr></thead>
             <tbody>
               {list.map((v) => (
                 <tr key={v.id}>
                   <td style={MONO}>
                     v{v.version}
-                    {v.version === current && <span className="chip ok" style={{ marginLeft: 6 }}>当前</span>}
+                    {v.version === current && <span className="chip ok" style={{ marginLeft: 6 }}>{uiText('当前', 'Current')}</span>}
                   </td>
                   <td style={{ fontSize: 11.5 }}>{v.reason || '—'}</td>
                   <td style={{ fontSize: 11 }}>{v.created_by || '—'}</td>
@@ -139,7 +141,7 @@ function RuleVersionSection({ versions, current, readError }:
             <p className="page-note" style={{ marginTop: 4 }}>v{from} → v{to} 规格逐键一致（只有理由/创建人不同）。</p>
           ) : (
             <table className="tbl compact" aria-label="规则版本 diff" style={{ marginTop: 4 }}>
-              <thead><tr><th>字段</th><th>v{from}</th><th>v{to}</th><th>变化</th></tr></thead>
+              <thead><tr><th>{uiText('字段', 'Field')}</th><th>v{from}</th><th>v{to}</th><th>{uiText('变化', 'Change')}</th></tr></thead>
               <tbody>
                 {diffs.map((d) => (
                   <tr key={d.key}>
@@ -193,6 +195,7 @@ type AutomationsProps = {
 };
 
 export default function Automations({ onOpenTask, focusId, onFocusHandled }: AutomationsProps) {
+  const uiText = useTranslation();
   const store = useAutomations();
   const { projects, fetchProjects } = useProjects();
   const usableProjects = useMemo(() => projects.filter((project) => project.can_use), [projects]);
@@ -421,18 +424,18 @@ export default function Automations({ onOpenTask, focusId, onFocusHandled }: Aut
         <div className="toolbar">
           <span className="section-title">自动化规则</span>
           <span className="chip mono">规则 {meta.total}</span>
-          <span className="chip ok">启用 {meta.enabled}</span>
-          <span className="chip warn">暂停 {meta.paused}</span>
+          <span className="chip ok">{uiText('启用', 'Enable')} {meta.enabled}</span>
+          <span className="chip warn">{uiText('暂停', 'Pause')} {meta.paused}</span>
           {meta.breaker_open > 0 && <span className="chip bad">熔断 {meta.breaker_open}</span>}
-          <span className="chip">已归档 {meta.archived}</span>
+          <span className="chip">{uiText('已归档', 'Archived')} {meta.archived}</span>
           <span className="grow" />
           <button className="btn btn-ghost btn-sm"
-                  onClick={() => run(async () => { await fetchAll(); return { ok: true }; })} title="刷新">
-            <RefreshCw size={13} /> 刷新
+                  onClick={() => run(async () => { await fetchAll(); return { ok: true }; })} title={uiText('刷新', 'Refresh')}>
+            <RefreshCw size={13} /> {uiText('刷新', 'Refresh')}
           </button>
           <button className="btn btn-primary btn-sm" onClick={() => setShowCreate((v) => !v)}
                   aria-expanded={showCreate}>
-            <Plus size={13} /> 新建自动化
+            <Plus size={13} /> {uiText('新建自动化', 'New automation')}
           </button>
         </div>
 
@@ -443,7 +446,7 @@ export default function Automations({ onOpenTask, focusId, onFocusHandled }: Aut
             <input aria-label="搜索自动化规则" value={listSearch} onChange={(event) => setListSearch(event.target.value)} placeholder="搜索名称、负责人或触发器" />
           </label>
           <select aria-label="按状态筛选自动化规则" value={listStatus} onChange={(event) => setListStatus(event.target.value)}>
-            <option value="all">全部状态</option><option value="enabled">启用</option><option value="paused">已暂停</option><option value="breaker">熔断</option><option value="archived">已归档</option>
+            <option value="all">{uiText('全部状态', 'All statuses')}</option><option value="enabled">{uiText('启用', 'Enable')}</option><option value="paused">{uiText('已暂停', 'Paused')}</option><option value="breaker">熔断</option><option value="archived">{uiText('已归档', 'Archived')}</option>
           </select>
           <span className="list-result-count">{filteredItems.length} 条规则</span>
         </div>
@@ -452,13 +455,13 @@ export default function Automations({ onOpenTask, focusId, onFocusHandled }: Aut
           <table className="tbl compact" aria-label="自动化规则清单">
             <thead>
               <tr>
-                <th scope="col">名称</th>
-                <th scope="col">负责人轨</th>
-                <th scope="col">触发器摘要</th>
-                <th scope="col">执行模式</th>
-                <th scope="col">状态</th>
-                <th scope="col">近 7d 失败率</th>
-                <th scope="col" style={{ textAlign: 'right' }}>操作</th>
+                <th scope="col">{uiText('名称', 'Name')}</th>
+                <th scope="col">{uiText('负责人轨', 'Assignee type')}</th>
+                <th scope="col">{uiText('触发器摘要', 'Trigger summary')}</th>
+                <th scope="col">{uiText('执行模式', 'Execution mode')}</th>
+                <th scope="col">{uiText('状态', 'Status')}</th>
+                <th scope="col">{uiText('近 7d 失败率', '7-day failure rate')}</th>
+                <th scope="col" style={{ textAlign: 'right' }}>{uiText('操作', 'Actions')}</th>
               </tr>
             </thead>
             <tbody>
@@ -502,13 +505,13 @@ export default function Automations({ onOpenTask, focusId, onFocusHandled }: Aut
                     <button className="btn btn-ghost btn-sm" aria-pressed={selectedId === a.id}
                             aria-label={`选中 ${a.name}`}
                             onClick={() => run(async () => { await select(a.id); setActiveTab('configuration'); return { ok: true }; })}>
-                      详情
+                      {uiText('详情', 'Details')}
                     </button>
                     {a.enabled
-                      ? <button className="btn btn-ghost btn-sm" onClick={() => run(() => pause(a.id, '人工暂停'))}>暂停</button>
+                      ? <button className="btn btn-ghost btn-sm" onClick={() => run(() => pause(a.id, '人工暂停'))}>{uiText('暂停', 'Pause')}</button>
                       : <button className="btn btn-ghost btn-sm"
                                 disabled={a.status === 'archived'}
-                                onClick={() => run(() => resume(a.id))}>恢复</button>}
+                                onClick={() => run(() => resume(a.id))}>{uiText('恢复', 'Resume')}</button>}
                   </td>
                 </tr>
               ))}
@@ -524,16 +527,16 @@ export default function Automations({ onOpenTask, focusId, onFocusHandled }: Aut
 
       {/* 新建自动化（局部表单：三段仍各存各的账） */}
       {showCreate && (
-        <section className="panel" aria-label="新建自动化">
+        <section className="panel" aria-label={uiText('新建自动化', 'New automation')}>
           <div className="toolbar">
             <span className="section-title">新建自动化规则</span>
             <span className="grow" />
-            <button className="btn btn-ghost btn-sm" onClick={() => setShowCreate(false)}>取消</button>
+            <button className="btn btn-ghost btn-sm" onClick={() => setShowCreate(false)}>{uiText('取消', 'Cancel')}</button>
           </div>
           <div className="toolbar" style={{ flexWrap: 'wrap' }}>
             <input style={INPUT} aria-label="自动化名称" placeholder="名称（同工作区唯一）"
                    value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
-            <select style={INPUT} aria-label="负责人轨" value={form.owner_track}
+            <select style={INPUT} aria-label={uiText('负责人轨', 'Assignee type')} value={form.owner_track}
                     onChange={(e) => setForm({ ...form, owner_track: e.target.value })}>
               <option value="agent">Agent（直接入队）</option>
               <option value="squad">Squad（给 leader 入队 leader 任务）</option>
@@ -547,7 +550,7 @@ export default function Automations({ onOpenTask, focusId, onFocusHandled }: Aut
                 <option key={project.id} value={String(project.id)}>{project.name}</option>
               ))}
             </select>
-            <select style={INPUT} aria-label="执行模式" value={form.exec_mode}
+            <select style={INPUT} aria-label={uiText('执行模式', 'Execution mode')} value={form.exec_mode}
                     onChange={(e) => setForm({ ...form, exec_mode: e.target.value })}>
               <option value="run_only">run_only · 派发 Agent 执行任务</option>
               <option value="create_issue">create_issue · 建任务（讨论/状态/运行挂任务）</option>
@@ -611,7 +614,7 @@ export default function Automations({ onOpenTask, focusId, onFocusHandled }: Aut
               </div>
 
               <div>
-                <span className="section-title">负责人</span>
+                <span className="section-title">{uiText('负责人', 'Assignee')}</span>
                 <div className="toolbar" style={{ marginTop: 4, flexWrap: 'wrap' }}>
                   <select style={INPUT} aria-label="负责人轨（编辑）" value={ownerDraft.owner_track}
                           onChange={(e) => setOwnerDraft({ ...ownerDraft, owner_track: e.target.value })}>
@@ -630,7 +633,7 @@ export default function Automations({ onOpenTask, focusId, onFocusHandled }: Aut
 
                 <span className="section-title">触发器</span>
                 <p className="page-note">
-                  当前 {detail.trigger_count} 个：{detail.trigger_summary}。
+                  {uiText('当前', 'Current')} {detail.trigger_count} 个：{detail.trigger_summary}。
                   触发器控制自动化的启动时机。
                 </p>
               </div>
@@ -673,7 +676,7 @@ export default function Automations({ onOpenTask, focusId, onFocusHandled }: Aut
           <section className="panel" aria-label="schedule 触发器（③）">
             <div className="toolbar">
               <span className="section-title">定时触发器 · 五段 Cron 和 IANA 时区</span>
-              <span className="chip mono">{scheduleTriggers.length} 条</span>
+              <span className="chip mono">{scheduleTriggers.length} {uiText('条', 'records')}</span>
               <span className="grow" />
               <span style={MUTED}>服务端解析；非法表达式 422 直给错因，不静默存成「永不触发」</span>
             </div>
@@ -707,10 +710,10 @@ export default function Automations({ onOpenTask, focusId, onFocusHandled }: Aut
               <thead>
                 <tr>
                   <th scope="col">cron</th>
-                  <th scope="col">时区</th>
-                  <th scope="col">Next runs（服务端算）</th>
-                  <th scope="col">启停</th>
-                  <th scope="col" style={{ textAlign: 'right' }}>操作</th>
+                  <th scope="col">{uiText('时区', 'Time zone')}</th>
+                  <th scope="col">{uiText('Next runs（服务端算）', 'Next runs (server time)')}</th>
+                  <th scope="col">{uiText('启停', 'Start/stop')}</th>
+                  <th scope="col" style={{ textAlign: 'right' }}>{uiText('操作', 'Actions')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -728,13 +731,13 @@ export default function Automations({ onOpenTask, focusId, onFocusHandled }: Aut
                       <button className="btn btn-ghost btn-sm" aria-pressed={t.enabled}
                               aria-label={`${t.enabled ? '停用' : '启用'} schedule ${t.cron}`}
                               onClick={() => run(() => toggleTrigger(detail.id, t.id, !t.enabled))}>
-                        {t.enabled ? '开' : '关'}
+                        {t.enabled ? uiText('开', 'On') : uiText('关', 'Off')}
                       </button>
                     </td>
                     <td style={{ textAlign: 'right' }}>
                       <button className="btn btn-ghost btn-sm" aria-label={`删除 schedule ${t.cron}`}
                               onClick={() => run(() => deleteTrigger(detail.id, t.id))}>
-                        <Trash2 size={12} /> 删除
+                        <Trash2 size={12} /> {uiText('删除', 'Delete')}
                       </button>
                     </td>
                   </tr>
@@ -749,7 +752,7 @@ export default function Automations({ onOpenTask, focusId, onFocusHandled }: Aut
           <section className="panel" aria-label="webhook 触发器（④）">
             <div className="toolbar">
               <span className="section-title">Webhook 触发器</span>
-              <span className="chip mono">{webhookTriggers.length} 条</span>
+              <span className="chip mono">{webhookTriggers.length} {uiText('条', 'records')}</span>
               <span className="grow" />
               <span style={MUTED}>载荷 JSON ≤ {payloadLimit} 字节（{Math.round(payloadLimit / 1024)} KiB），超限 413</span>
             </div>
@@ -765,11 +768,11 @@ export default function Automations({ onOpenTask, focusId, onFocusHandled }: Aut
             <table className="tbl compact" aria-label="webhook 触发器列表">
               <thead>
                 <tr>
-                  <th scope="col">token（遮蔽）</th>
-                  <th scope="col">载荷上限</th>
-                  <th scope="col">事件过滤</th>
-                  <th scope="col">启停</th>
-                  <th scope="col" style={{ textAlign: 'right' }}>操作</th>
+                  <th scope="col">{uiText('token（遮蔽）', 'Masked token')}</th>
+                  <th scope="col">{uiText('载荷上限', 'Payload limit')}</th>
+                  <th scope="col">{uiText('事件过滤', 'Event filter')}</th>
+                  <th scope="col">{uiText('启停', 'Start/stop')}</th>
+                  <th scope="col" style={{ textAlign: 'right' }}>{uiText('操作', 'Actions')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -790,7 +793,7 @@ export default function Automations({ onOpenTask, focusId, onFocusHandled }: Aut
                       <button className="btn btn-ghost btn-sm" aria-pressed={t.enabled}
                               aria-label={`${t.enabled ? '停用' : '启用'} webhook ${t.secret_preview}`}
                               onClick={() => run(() => toggleTrigger(detail.id, t.id, !t.enabled))}>
-                        {t.enabled ? '开' : '关'}
+                        {t.enabled ? uiText('开', 'On') : uiText('关', 'Off')}
                       </button>
                     </td>
                     <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
@@ -801,7 +804,7 @@ export default function Automations({ onOpenTask, focusId, onFocusHandled }: Aut
                       </button>
                       <button className="btn btn-ghost btn-sm" aria-label={`删除 webhook ${t.secret_preview}`}
                               onClick={() => run(() => deleteTrigger(detail.id, t.id))}>
-                        <Trash2 size={12} /> 删除
+                        <Trash2 size={12} /> {uiText('删除', 'Delete')}
                       </button>
                     </td>
                   </tr>
@@ -831,7 +834,7 @@ export default function Automations({ onOpenTask, focusId, onFocusHandled }: Aut
                 <span className="section-title">响应语义：业务性「不跑」也回 200</span>
                 <table className="tbl compact" aria-label="webhook 响应语义">
                   <thead>
-                    <tr><th scope="col">响应</th><th scope="col">含义</th></tr>
+                    <tr><th scope="col">{uiText('响应', 'Response')}</th><th scope="col">{uiText('含义', 'Meaning')}</th></tr>
                   </thead>
                   <tbody>
                     <tr><td><code>202</code> accepted</td><td>收下了并派生成运行；运行结果另在运行史里</td></tr>
@@ -855,9 +858,9 @@ export default function Automations({ onOpenTask, focusId, onFocusHandled }: Aut
           {/* ⑤ 执行模式 */}
           <section className="panel" aria-label="执行模式（⑤）">
             <div className="toolbar">
-              <span className="section-title">执行模式</span>
+              <span className="section-title">{uiText('执行模式', 'Execution mode')}</span>
               <span className="grow" />
-              <span className="chip mono">当前 {detail.exec_mode}</span>
+              <span className="chip mono">{uiText('当前', 'Current')} {detail.exec_mode}</span>
               <button className="btn btn-primary btn-sm" onClick={submitRunNow}
                       disabled={!detail.permissions.run.allowed}
                       title={detail.permissions.run.allowed ? '立即按当前规则运行' : detail.permissions.run.detail}>
@@ -901,20 +904,20 @@ export default function Automations({ onOpenTask, focusId, onFocusHandled }: Aut
             <div className="toolbar">
               <span className="section-title">运行与投递记录</span>
               <span className="grow" />
-              <span className="chip mono">运行 {runsTotal}</span>
+              <span className="chip mono">{uiText('运行', 'Run')} {runsTotal}</span>
               <span className="chip mono">投递 {deliveriesTotal}</span>
             </div>
 
-            <span className="section-title">运行记录</span>
+            <span className="section-title">{uiText('运行记录', 'Run history')}</span>
             <table className="tbl compact" aria-label="自动化运行史">
               <thead>
                 <tr>
-                  <th scope="col">触发源</th>
-                  <th scope="col">时间</th>
-                  <th scope="col">状态</th>
-                  <th scope="col">汇总 / 失败原因</th>
-                  <th scope="col">规则版本</th>
-                  <th scope="col" style={{ textAlign: 'right' }}>详情</th>
+                  <th scope="col">{uiText('触发源', 'Trigger source')}</th>
+                  <th scope="col">{uiText('时间', 'Time')}</th>
+                  <th scope="col">{uiText('状态', 'Status')}</th>
+                  <th scope="col">{uiText('汇总 / 失败原因', 'Summary / failure reason')}</th>
+                  <th scope="col">{uiText('规则版本', 'Rule version')}</th>
+                  <th scope="col" style={{ textAlign: 'right' }}>{uiText('详情', 'Details')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -936,14 +939,14 @@ export default function Automations({ onOpenTask, focusId, onFocusHandled }: Aut
                       )}
                       {r.error && !r.next_retry_at && (
                         <div style={{ color: 'var(--red)', fontSize: 11 }}>
-                          [{r.error_kind === 'gate' ? '门' : r.error_kind === 'work' ? '活' : '失败'}] {r.error}
+                          [{r.error_kind === 'gate' ? '门' : r.error_kind === 'work' ? '活' : uiText('失败', 'Failed')}] {r.error}
                         </div>
                       )}
                     </td>
                     <td style={MONO}>v{r.spec_version}</td>
                     <td style={{ textAlign: 'right' }}>
                   <button className="btn btn-ghost btn-sm" aria-label={`查看运行详情 ${r.id}`}
-                          onClick={() => setSelectedRunId(r.id)}>详情</button>
+                          onClick={() => setSelectedRunId(r.id)}>{uiText('详情', 'Details')}</button>
                     </td>
                   </tr>
                 ))}
@@ -958,13 +961,13 @@ export default function Automations({ onOpenTask, focusId, onFocusHandled }: Aut
             <table className="tbl compact" aria-label="webhook 投递记录">
               <thead>
                 <tr>
-                  <th scope="col">投递号</th>
-                  <th scope="col">解析后事件</th>
-                  <th scope="col">响应</th>
-                  <th scope="col">载荷</th>
-                  <th scope="col">去重信息</th>
-                  <th scope="col">时间 / 失败原因</th>
-                  <th scope="col">关联运行 / 操作</th>
+                  <th scope="col">{uiText('投递号', 'Delivery ID')}</th>
+                  <th scope="col">{uiText('解析后事件', 'Parsed event')}</th>
+                  <th scope="col">{uiText('响应', 'Response')}</th>
+                  <th scope="col">{uiText('载荷', 'Payload')}</th>
+                  <th scope="col">{uiText('去重信息', 'Deduplication')}</th>
+                  <th scope="col">{uiText('时间 / 失败原因', 'Time / failure reason')}</th>
+                  <th scope="col">{uiText('关联运行 / 操作', 'Related run / actions')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -1011,11 +1014,11 @@ export default function Automations({ onOpenTask, focusId, onFocusHandled }: Aut
             </table>
             <Pagination {...deliveryPagination} pageSize={AUTOMATION_HISTORY_PAGE_SIZE} onPageChange={deliveryPagination.setPage} />
 
-            <span className="section-title" style={{ display: 'block', marginTop: 8 }}>运行详情</span>
+            <span className="section-title" style={{ display: 'block', marginTop: 8 }}>{uiText('运行详情', 'Run details')}</span>
             {selectedRun ? (
               <div className="page-note" style={{ borderLeft: '2px solid var(--border)', paddingLeft: 8 }}>
                 <div style={MONO}>run #{selectedRun.id} · {selectedRun.trigger_label} · {selectedRun.next_retry_at ? '等待恢复重试' : selectedRun.status} · v{selectedRun.spec_version}</div>
-                <div>开始 {fmtTime(selectedRun.started_at)} / 结束 {fmtTime(selectedRun.finished_at)}</div>
+                <div>{uiText('开始', 'Start')} {fmtTime(selectedRun.started_at)} / 结束 {fmtTime(selectedRun.finished_at)}</div>
                 {selectedRun.next_retry_at && <div style={{ color: 'var(--orange)' }}>
                   已排第 {selectedRun.attempt_count} 次恢复重试 · 下次重试：{fmtTime(selectedRun.next_retry_at)}
                 </div>}
@@ -1023,7 +1026,7 @@ export default function Automations({ onOpenTask, focusId, onFocusHandled }: Aut
                 {selectedRun.error && !selectedRun.next_retry_at && <div style={{ color: 'var(--red)' }}>失败原因：{selectedRun.error}</div>}
                 {selectedRun.task_id && <button className="btn btn-ghost btn-sm" style={{ marginTop: 6 }}
                     onClick={() => onOpenTask?.(selectedRun.task_id!)}>
-                  打开任务 #{selectedRun.task_id}
+                  {uiText('打开任务 #', 'Open task #')}{selectedRun.task_id}
                 </button>}
               </div>
             ) : (
@@ -1045,11 +1048,11 @@ export default function Automations({ onOpenTask, focusId, onFocusHandled }: Aut
             <table className="tbl compact" aria-label="失败治理三态">
               <thead>
                 <tr>
-                  <th scope="col">方式</th>
-                  <th scope="col">条件</th>
-                  <th scope="col">停了什么（后果）</th>
-                  <th scope="col">怎么恢复</th>
-                  <th scope="col" style={{ textAlign: 'right' }}>操作</th>
+                  <th scope="col">{uiText('方式', 'Method')}</th>
+                  <th scope="col">{uiText('条件', 'Condition')}</th>
+                  <th scope="col">{uiText('停了什么（后果）', 'What stopped and why')}</th>
+                  <th scope="col">{uiText('怎么恢复', 'How to resume')}</th>
+                  <th scope="col" style={{ textAlign: 'right' }}>{uiText('操作', 'Actions')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -1073,25 +1076,25 @@ export default function Automations({ onOpenTask, focusId, onFocusHandled }: Aut
                   <td>人工恢复{detail.paused_reason && !detail.breaker_open ? `（暂停原因：${detail.paused_reason}）` : ''}</td>
                   <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
                     {detail.enabled
-                      ? <button className="btn btn-ghost btn-sm" onClick={() => run(() => pause(detail.id, '人工暂停'))}>暂停</button>
+                      ? <button className="btn btn-ghost btn-sm" onClick={() => run(() => pause(detail.id, '人工暂停'))}>{uiText('暂停', 'Pause')}</button>
                       : <button className="btn btn-ghost btn-sm" disabled={detail.status === 'archived'}
-                                onClick={() => run(() => resume(detail.id))}>恢复</button>}
+                                onClick={() => run(() => resume(detail.id))}>{uiText('恢复', 'Resume')}</button>}
                   </td>
                 </tr>
                 <tr>
-                  <td>归档</td>
+                  <td>{uiText('归档', 'Archive')}</td>
                   <td style={MUTED}>停止后续触发并保留历史</td>
                   <td>停止后续触发，历史运行与投递记录仍可查看。</td>
                   <td>归档后不可恢复；需要时请新建规则。</td>
                   <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
                     {detail.status === 'archived'
-                      ? <span className="chip">已归档</span>
+                      ? <span className="chip">{uiText('已归档', 'Archived')}</span>
                       : confirmArchive
                         ? (
                           <span style={{ whiteSpace: 'nowrap' }}>
                             <button className="btn btn-primary btn-sm"
-                                    onClick={() => run(() => archive(detail.id, '页面归档'))}>确认归档</button>
-                            <button className="btn btn-ghost btn-sm" onClick={() => setConfirmArchive(false)}>取消</button>
+                                    onClick={() => run(() => archive(detail.id, '页面归档'))}>{uiText('确认归档', 'Confirm archive')}</button>
+                            <button className="btn btn-ghost btn-sm" onClick={() => setConfirmArchive(false)}>{uiText('取消', 'Cancel')}</button>
                           </span>
                         )
                         : <button className="btn btn-ghost btn-sm" onClick={() => setConfirmArchive(true)}>归档…</button>}
@@ -1105,7 +1108,7 @@ export default function Automations({ onOpenTask, focusId, onFocusHandled }: Aut
           {/* ⑧ 权限两本账 */}
           <section className="panel" aria-label="权限两本账（⑧）">
             <div className="toolbar">
-              <span className="section-title">权限</span>
+              <span className="section-title">{uiText('权限', 'Permissions')}</span>
               <span className="grow" />
               <span style={MUTED}>管理权限与运行权限分别显示。</span>
             </div>
@@ -1133,7 +1136,7 @@ export default function Automations({ onOpenTask, focusId, onFocusHandled }: Aut
                 </div>
               </div>
               <div style={{ border: '1px solid var(--border)', borderRadius: 'var(--r-sm)', padding: 8 }}>
-                <span className="section-title">运行状态</span>
+                <span className="section-title">{uiText('运行状态', 'Run status')}</span>
                 <div style={{ marginTop: 4 }}>
                   <span className={`chip ${detail.permissions.run.allowed ? 'ok' : 'bad'}`}>
                     {detail.permissions.run.allowed ? '可运行' : `暂不可运行 · ${detail.permissions.run.reason}`}
@@ -1147,8 +1150,8 @@ export default function Automations({ onOpenTask, focusId, onFocusHandled }: Aut
             </div>
             <section aria-label="自动化协作者" style={{ marginTop: 14, borderTop: '1px solid var(--border)', paddingTop: 12 }}>
               <div className="toolbar">
-                <span className="section-title">协作者</span>
-                <span className="chip">{(detail.collaborators || []).length} 人</span>
+                <span className="section-title">{uiText('协作者', 'Collaborators')}</span>
+                <span className="chip">{(detail.collaborators || []).length} {uiText('人', 'people')}</span>
                 <span className="grow" />
                 <span style={MUTED}>协作者可编辑、运行和管理触发器；只有拥有者或管理员能授权他人。</span>
               </div>
@@ -1160,7 +1163,7 @@ export default function Automations({ onOpenTask, focusId, onFocusHandled }: Aut
                       {detail.permissions.manage_access?.allowed && (
                         <button className="btn btn-ghost btn-sm" aria-label={`撤销协作者 ${member.user_id}`}
                                 onClick={() => run(() => revokeCollaborator(detail.id, member.user_id))}>
-                          撤销
+                          {uiText('撤销', 'Undo')}
                         </button>
                       )}
                     </div>

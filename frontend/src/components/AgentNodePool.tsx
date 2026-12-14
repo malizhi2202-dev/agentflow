@@ -1,3 +1,4 @@
+import { useTranslation } from '../language';
 /** Agent 节点池侧边栏 — 可拖拽 Agent 到画布，可折叠. */
 import { useState } from 'react';
 import { Plus, ChevronLeft, ChevronRight } from 'lucide-react';
@@ -11,6 +12,7 @@ interface Props {
 }
 
 export default function AgentNodePool({ agents, existingNames, onDragStart, onAddAgent }: Props) {
+  const uiText = useTranslation();
   const [collapsed, setCollapsed] = useState(false);
 
   const available = agents.filter((a) => !existingNames.includes(a.name));
@@ -86,7 +88,7 @@ export default function AgentNodePool({ agents, existingNames, onDragStart, onAd
           padding: '8px', background: 'var(--bg-card)', color: 'var(--text-secondary)',
           border: '1px solid var(--border)', borderRadius: 'var(--r-sm)', cursor: 'pointer', fontSize: 11,
         }}>
-          <Plus size={12} /> 添加 Agent
+          <Plus size={12} /> {uiText('添加 Agent', 'Add agent')}
         </button>
       </div>
     </div>

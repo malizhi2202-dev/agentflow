@@ -1,3 +1,4 @@
+import { useTranslation } from '../../language';
 import { useEffect, useState } from 'react';
 import { Coins, RefreshCw, X } from 'lucide-react';
 
@@ -34,6 +35,7 @@ interface Props {
 }
 
 export default function TaskUsageModal({ open, taskId, onClose }: Props) {
+  const uiText = useTranslation();
   const [summary, setSummary] = useState<UsageSummary | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -65,11 +67,11 @@ export default function TaskUsageModal({ open, taskId, onClose }: Props) {
         <div className="af-modal-head">
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <Coins size={16} color="var(--accent)" />
-            <h2>Token / 缓存命中与成本明细</h2>
+            <h2>{uiText('Token / 缓存命中与成本明细', 'Token usage, cache hits and costs')}</h2>
           </div>
           <div style={{ display: 'flex', gap: 6 }}>
             <button type="button" className="btn btn-ghost btn-sm" onClick={() => void load()} disabled={loading}>
-              <RefreshCw size={13} /> 刷新
+              <RefreshCw size={13} /> {uiText('刷新', 'Refresh')}
             </button>
             <button type="button" className="btn btn-ghost btn-sm" aria-label="关闭用量弹窗" onClick={onClose}>
               <X size={15} />
@@ -85,7 +87,7 @@ export default function TaskUsageModal({ open, taskId, onClose }: Props) {
           <div style={{ display: 'grid', gap: 12 }}>
             <div className="grid g4">
               <div className="stat">
-                <div className="stat-label">总 Token</div>
+                <div className="stat-label">{uiText('总 Token', 'Total tokens')}</div>
                 <div className="stat-value mono" style={{ fontSize: 18 }}>{summary.total_tokens.toLocaleString()}</div>
                 <div className="stat-sub">{summary.reported_runs}/{summary.total_runs} 次运行上报</div>
               </div>
@@ -112,12 +114,12 @@ export default function TaskUsageModal({ open, taskId, onClose }: Props) {
               <table className="tbl compact" style={{ width: '100%', fontSize: 12 }}>
                 <thead>
                   <tr>
-                    <th>模型</th>
-                    <th>运行次数</th>
-                    <th>输入</th>
-                    <th>输出</th>
-                    <th>缓存读取</th>
-                    <th>费用 (USD)</th>
+                    <th>{uiText('模型', 'Model')}</th>
+                    <th>{uiText('运行次数', 'Run count')}</th>
+                    <th>{uiText('输入', 'Input')}</th>
+                    <th>{uiText('输出', 'Output')}</th>
+                    <th>{uiText('缓存读取', 'Cache reads')}</th>
+                    <th>{uiText('费用 (USD)', 'Cost (USD)')}</th>
                   </tr>
                 </thead>
                 <tbody>

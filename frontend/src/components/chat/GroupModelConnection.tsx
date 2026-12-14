@@ -1,3 +1,4 @@
+import { useTranslation } from '../../language';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { groupRequest } from '../../stores/chat';
 import type { GroupConversation } from './types';
@@ -20,6 +21,7 @@ interface Props {
 
 /** Credentials belong to the Agent owner; group chat grants are a separate permission. */
 export default function GroupModelConnection({ group, ownedAgents, grantableAgentIds, canManage, chatGrantKey }: Props) {
+  const uiText = useTranslation();
   const [connections, setConnections] = useState<Connection[]>([]);
   const [grants, setGrants] = useState<ModelGrant[]>([]);
   const [apiKey, setApiKey] = useState('');
@@ -141,15 +143,15 @@ export default function GroupModelConnection({ group, ownedAgents, grantableAgen
 
   const ownedIds = new Set(ownedAgents.map(agent => agent.id));
   const grantableIds = new Set(grantableAgentIds);
-  return <section className="group-model-panel" aria-label="模型连接与群 Agent 授权" aria-busy={busy || loading}>
-    <div className="group-section-heading"><div><h3>模型连接与群 Agent 授权</h3>
+  return <section className="group-model-panel" aria-label={uiText('模型连接与群 Agent 授权', 'Model connections and group agent access')} aria-busy={busy || loading}>
+    <div className="group-section-heading"><div><h3>{uiText('模型连接与群 Agent 授权', 'Model connections and group agent access')}</h3>
       <p className="group-muted">连接由 Agent 拥有者保管；群调用授权、模型和预算分别确认。</p></div>
       <button className="btn btn-ghost btn-sm" disabled={busy} onClick={() => void refresh()}>刷新连接</button></div>
     {loading && <p role="status">正在加载模型连接…</p>}
     {error && <p className="group-error" role="alert">{error}</p>}
     {notice && <p role="status" className="group-muted">{notice}</p>}
     <div className="group-model-grid">
-      <div className="group-model-card"><h4>1 · 保存自己的 API 连接</h4>
+      <div className="group-model-card"><h4>{uiText('1 · 保存自己的 API 连接', '1 · Save your API connection')}</h4>
         <p className="group-muted">目前支持 OpenAI API Key。凭据只提交一次，页面和接口均不回显。</p>
         <label>API Key<input className="input" type="password" autoComplete="new-password"
           value={apiKey} disabled={busy} onChange={event => setApiKey(event.target.value)} /></label>
@@ -160,7 +162,7 @@ export default function GroupModelConnection({ group, ownedAgents, grantableAgen
         <ul className="group-model-list">{connections.map(connection => <li key={connection.id}>
           <div><strong>OpenAI 连接 #{connection.id}</strong><span className="chip">
             {connection.status === 'catalog_verified' ? '模型目录已验证' : '待验证模型目录'}</span></div>
-          <p className="group-muted">版本 {connection.version} · {connection.has_credential ? '凭据已保存' : '无凭据'}
+          <p className="group-muted">{uiText('版本', 'Version')} {connection.version} · {connection.has_credential ? '凭据已保存' : '无凭据'}
             {connection.executable ? ' · 可执行' : ' · 执行通道待验'}</p>
           <div className="group-member-actions"><button className="btn btn-ghost btn-sm" disabled={busy}
             onClick={() => { setRotateId(connection.id); setApiKey(''); }}>轮换凭据</button>

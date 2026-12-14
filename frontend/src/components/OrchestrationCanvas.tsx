@@ -1,3 +1,4 @@
+import { useTranslation } from '../language';
 import React, { useCallback, useEffect, useRef, useMemo } from 'react';
 import {
   ReactFlow, ReactFlowProvider, Background, Controls, MiniMap,
@@ -45,6 +46,7 @@ function EndNodeComp({ data }: { data: any }) {
 }
 
 function AgentNodeComp({ data }: { data: any }) {
+  const uiText = useTranslation();
   const statusColor = STATUS_COLORS[data.status] || '#5d6068';
   const runtime = data.runtime || 'default';
   const accentColor = RUNTIME_ICONS[runtime] || RUNTIME_ICONS.default;
@@ -69,7 +71,7 @@ function AgentNodeComp({ data }: { data: any }) {
           <div style={{ width: 6, height: 6, borderRadius: '50%', backgroundColor: statusColor }} />
           <span style={{ fontSize: 9, color: 'var(--text-muted)' }}>{data.status || 'not_started'}</span>
         </div>
-        {data.onDetailClick && <button onClick={(e) => { e.stopPropagation(); data.onDetailClick(); }} style={{ display: 'flex', alignItems: 'center', gap: 2, padding: '2px 6px', borderRadius: 4, background: 'none', border: '1px solid var(--border)', color: 'var(--text-secondary)', cursor: 'pointer', fontSize: 9 }}><ExternalLink size={10} /> 详情</button>}
+        {data.onDetailClick && <button onClick={(e) => { e.stopPropagation(); data.onDetailClick(); }} style={{ display: 'flex', alignItems: 'center', gap: 2, padding: '2px 6px', borderRadius: 4, background: 'none', border: '1px solid var(--border)', color: 'var(--text-secondary)', cursor: 'pointer', fontSize: 9 }}><ExternalLink size={10} /> {uiText('详情', 'Details')}</button>}
       </div>
       <Handle type="source" position={Position.Right} style={{ width: 14, height: 14, background: accentColor, border: '3px solid var(--bg-card)', right: -7, top: '50%' }} />
     </div>

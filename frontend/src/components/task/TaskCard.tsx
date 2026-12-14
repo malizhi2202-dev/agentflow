@@ -1,3 +1,5 @@
+import { useTaskLabels } from './useTaskLabels';
+import { useTranslation } from '../../language';
 /**
  * 看板卡片（原型 board.html 列内卡片）
  *
@@ -18,13 +20,14 @@ import { taskStatusAllowsDispatch, taskStatusLabel, useTaskStatusCatalog } from 
 import AssigneePicker, { type AssigneeKind } from './AssigneePicker';
 import MarkDoneForm from './MarkDoneForm';
 import {
-  ASSIGNEE_KIND_LABEL, EVIDENCE_ADVISORY, TASK_PRIORITY_LABEL, TRIAGE_LABEL,
+  ASSIGNEE_KIND_LABEL, EVIDENCE_ADVISORY,
   evidenceLabel, isMissingEvidence, taskPriorityLevel,
 } from './axis';
 
 function AssigneeChip({ task }: { task: Task }) {
+  const uiText = useTranslation();
   if (!task.assignee_kind || !task.assignee_id) {
-    return <span className="chip">未指派</span>;
+    return <span className="chip">{uiText('未指派', 'Unassigned')}</span>;
   }
   return (
     <span className="chip">
@@ -51,6 +54,8 @@ export default function TaskCard({ task, compact, ownerName, onOpen, selected = 
   onDragOver?: (event: DragEvent<HTMLElement>) => void;
   onDrop?: (event: DragEvent<HTMLElement>) => void;
 }) {
+  const uiText = useTranslation();
+  const { priorityLabels, triageLabels } = useTaskLabels();
   const statusDefinitions = useTaskStatusCatalog((state) => state.statuses);
   const statusKeys = useMemo(() => statusDefinitions.map((status) => status.key), [statusDefinitions]);
   const currentStatus = statusDefinitions.find((status) => status.key === task.status);
@@ -121,10 +126,10 @@ export default function TaskCard({ task, compact, ownerName, onOpen, selected = 
         {compact && <code>{taskIdentifier(task)}</code>}
         <button type="button" title={task.title} onClick={() => onOpen?.(task)}
           style={{ fontWeight: 600, lineHeight: 1.35, padding: 0, textAlign: 'left', whiteSpace: 'normal', border: 0, background: 'transparent', color: 'var(--text)', cursor: 'pointer', font: 'inherit' }}
-          aria-label={`查看任务详情：${task.title}`}>{task.title}</button>
+          aria-label={`${uiText('查看任务详情：', 'View task: ')}${task.title}`}>{task.title}</button>
         <span className={`chip priority-chip priority-${priorityLevel}`}
           style={{ flexShrink: 0, ...PRIORITY_STYLE[priorityLevel] }}>
-          {TASK_PRIORITY_LABEL[priorityLevel]}
+          {priorityLabels[priorityLevel]}
         </span>
       </div>
 
@@ -133,18 +138,18 @@ export default function TaskCard({ task, compact, ownerName, onOpen, selected = 
           className="chip info"
           style={currentStatusStyle}
         >
-          {taskStatusLabel(task.status)}
+          {taskStatusLabel(task.status, uiText)}
         </span>
         <span
           className={`chip ${task.triage_state === 'triaged' ? 'ok' : 'warn'}`}
         >
-          {TRIAGE_LABEL[task.triage_state]}
+          {triageLabels[task.triage_state]}
         </span>
         {compact && ownerName ? <span className="af-owner" title={ownerName}><b>{ownerName.slice(0,1)}</b>{ownerName}</span> : <AssigneeChip task={task} />}
         {task.labels?.map((label) => <span key={label.id} className="chip" style={{ color: label.color, borderColor: label.color }}>{label.name}</span>)}
         {task.is_leader_task && (
           <span className="chip warn">
-            小队任务
+            {uiText('小队任务', 'Team task')}
           </span>
         )}
         {task.triage_state === 'needs_triage' && (
@@ -157,9 +162,9 @@ export default function TaskCard({ task, compact, ownerName, onOpen, selected = 
               if (!out.ok) setErr(out.error || '操作失败');
               else onChange?.();
             }}
-            title="确认受理"
+            title={uiText('确认受理', 'Accept task')}
           >
-            确认受理
+            {uiText('确认受理', 'Accept task')}
           </button>
         )}
       </div>
@@ -174,7 +179,7 @@ export default function TaskCard({ task, compact, ownerName, onOpen, selected = 
           {missingEvidence && (
             <>
               <span className="chip warn">
-                缺少完成记录
+                {uiText('缺少完成记录', 'Missing completion record')}
               </span>
               <span className="page-note">{EVIDENCE_ADVISORY}</span>
             </>
@@ -202,15 +207,15 @@ export default function TaskCard({ task, compact, ownerName, onOpen, selected = 
             else void move(next);
           }}
         >
-          {statusKeys.map((next) => <option key={next} value={next}>{taskStatusLabel(next)}</option>)}
+          {statusKeys.map((next) => <option key={next} value={next}>{taskStatusLabel(next, uiText)}</option>)}
         </select>
         <button
           className="btn btn-ghost btn-sm"
           onClick={() => setAssigning((v) => !v)}
           aria-expanded={assigning}
-          title="指派负责人"
+          title={uiText('指派负责人', 'Assign owner')}
         >
-          指派
+          {uiText('指派', 'Assign')}
         </button>
       </div>
 

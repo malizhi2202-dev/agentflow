@@ -1,3 +1,4 @@
+import { useTranslation } from '../../language';
 import { useEffect, useState } from 'react';
 import Pagination from '../ui/Pagination';
 
@@ -15,6 +16,7 @@ const OUTCOMES: Record<string, string> = { action: '已采取行动', no_action:
 export default function TeamActivity({ teamRef, names, onOpenTask }: {
   teamRef: string; names: Record<string, string>; onOpenTask: (id: number) => void;
 }) {
+  const uiText = useTranslation();
   const [mode, setMode] = useState<'members' | 'activity'>('members');
   const [page, setPage] = useState(1);
   const [revision, setRevision] = useState(0);
@@ -39,13 +41,13 @@ export default function TeamActivity({ teamRef, names, onOpenTask }: {
     return () => controller.abort();
   }, [teamRef, mode, page, revision]);
   return <section className="teams-section-card" aria-label="成员运行与评估">
-    <div className="teams-section-heading"><h3>团队活动</h3><button type="button" className="btn btn-ghost btn-sm" onClick={() => setRevision(value => value + 1)} disabled={loading}>刷新活动</button></div>
+    <div className="teams-section-heading"><h3>{uiText('团队活动', 'Team activity')}</h3><button type="button" className="btn btn-ghost btn-sm" onClick={() => setRevision(value => value + 1)} disabled={loading}>刷新活动</button></div>
     <div className="toolbar" style={{ marginBottom: 12 }}>
       <button type="button" className={`btn btn-sm ${mode === 'members' ? 'btn-primary' : 'btn-ghost'}`} aria-pressed={mode === 'members'} onClick={() => { setMode('members'); setPage(1); }}>成员运行状态</button>
       <button type="button" className={`btn btn-sm ${mode === 'activity' ? 'btn-primary' : 'btn-ghost'}`} aria-pressed={mode === 'activity'} onClick={() => { setMode('activity'); setPage(1); }}>领导者评估</button>
     </div>
     {error && <p role="alert" className="teams-action-error">{error}</p>}
-    {loading ? <p role="status">读取中…</p> : mode === 'members' ? <div className="team-task-list">
+    {loading ? <p role="status">{uiText('读取中…', 'Loading…')}</p> : mode === 'members' ? <div className="team-task-list">
       {members.map(member => <article key={`${member.member_type}:${member.member_id}`} className="team-activity-member" style={{ padding: 12, border: '1px solid var(--border)', borderRadius: 'var(--r-sm)' }}>
         <div className="toolbar"><strong>{names[`${member.member_type}:${member.member_id}`] || `${member.member_type === 'agent' ? 'Agent' : '成员'} #${member.member_id}`}</strong><span className={`chip ${member.status === 'working' ? 'ok' : ''}`}>{member.status ? PRESENCE[member.status] || member.status : '人类成员'}</span></div>
         {member.last_active_at && <small className="dim">最近活动 {new Date(member.last_active_at).toLocaleString()}</small>}

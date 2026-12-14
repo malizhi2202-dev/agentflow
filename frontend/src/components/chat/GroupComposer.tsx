@@ -1,3 +1,4 @@
+import { useTranslation } from '../../language';
 import { useAtMenu, type AtItem } from '../AtMenu';
 import { useEffect, useRef, useState } from 'react';
 import { AtSign, Send, X, Paperclip, File as FileIcon } from 'lucide-react';
@@ -17,6 +18,7 @@ export default function GroupComposer({ options, reply, onCancelReply, onSend, o
   onRemoveUpload?: (id: string) => void;
   onRetryUpload?: (id: string) => void;
   disabled: boolean; sending: boolean; failed: boolean }) {
+  const uiText = useTranslation();
   const [content, setContent] = useState(initialDraft?.content || '');
   const [mentions, setMentions] = useState<number[]>(initialDraft?.mentions || []);
   const [mentionAll, setMentionAll] = useState(initialDraft?.mention_all || false);
@@ -65,7 +67,7 @@ export default function GroupComposer({ options, reply, onCancelReply, onSend, o
         <FileIcon size={18} aria-hidden="true" /><span className="group-upload-name"><strong>{upload.filename}</strong>
           <small role="status">{upload.status === 'uploading' ? '正在上传' : upload.status === 'uploaded' ? '已上传 · 待发送' : upload.error || '上传失败'}</small></span>
         {upload.status === 'error' && upload.file && <button className="btn btn-ghost btn-sm" type="button" disabled={locked}
-          aria-label={`重试上传 ${upload.filename}`} onClick={() => onRetryUpload?.(upload.localId)}>重试</button>}
+          aria-label={`重试上传 ${upload.filename}`} onClick={() => onRetryUpload?.(upload.localId)}>{uiText('重试', 'Retry')}</button>}
         <button className="btn btn-ghost btn-sm" type="button" disabled={locked}
           aria-label={`${upload.status === 'uploading' ? '取消上传' : '移除附件'} ${upload.filename}`}
           onClick={() => onRemoveUpload?.(upload.localId)}><X size={15} /></button>
@@ -95,7 +97,7 @@ export default function GroupComposer({ options, reply, onCancelReply, onSend, o
         {choices.map((option, index) => <button type="button" role="option" tabIndex={-1} id={`group-mention-${option.id}`}
           aria-selected={index === activeOption} aria-disabled={!option.available} key={option.id}
           onClick={() => choose(index)} className="group-mention-option">
-          @{option.name} <span className="group-muted">{option.id ? option.kind === 'agent' ? 'Agent' : '人类' : ''}
+          @{option.name} <span className="group-muted">{option.id ? option.kind === 'agent' ? 'Agent' : uiText('人类', 'Human') : ''}
             {!option.available ? ' · 未授权' : ''}</span>
         </button>)}
         {!choices.length && <p className="group-muted">没有匹配的成员</p>}
@@ -117,16 +119,16 @@ export default function GroupComposer({ options, reply, onCancelReply, onSend, o
       {onFiles && <><input ref={fileInput} type="file" multiple tabIndex={-1} className="group-file-input" aria-label="选择群附件"
         disabled={locked || uploads.length >= 10} onChange={event => {
           const files = Array.from(event.target.files || []); event.target.value = ''; if (files.length) onFiles(files);
-        }} /><button type="button" className="btn btn-ghost btn-sm" aria-label="添加附件"
+        }} /><button type="button" className="btn btn-ghost btn-sm" aria-label={uiText('添加附件', 'Attach file')}
           title="每条消息最多 10 个附件；图片最大 20 MiB，其他文件最大 100 MiB" disabled={locked || uploads.length >= 10}
           onClick={() => fileInput.current?.click()}><Paperclip size={16} /><span>附件</span></button></>}
       <button type="button" className="btn btn-ghost btn-sm" disabled={locked} aria-expanded={picker}
         onClick={() => { setPicker(value => !value); setActiveOption(0); }}><AtSign size={16} /> 提及成员</button>
-      <span className="group-muted">Enter 发送 · Shift+Enter 换行</span>
+      <span className="group-muted">{uiText('Enter 发送 · Shift+Enter 换行', 'Enter to send · Shift+Enter for a new line')}</span>
       {failed ? <button type="button" className="btn btn-primary" disabled={disabled || sending}
         onClick={() => void submit(true)}>重试发送</button>
         : <button type="submit" className="btn btn-primary" aria-label="发送群消息" disabled={locked || !canSend}>
-          <Send size={16} /> {sending ? '发送中…' : '发送'}</button>}
+          <Send size={16} /> {sending ? uiText('发送中…', 'Sending…') : uiText('发送', 'Send')}</button>}
     </div>
     {failed && <div className="group-failed-draft"><p role="status" className="group-muted">{uncertain
       ? '发送结果未确认。重试不会重复提交；放弃后重新发送，可能与先前已送达的消息重复。'

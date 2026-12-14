@@ -1,3 +1,4 @@
+import { useTranslation } from '../language';
 import { useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import { Save, Edit3, X, FileText, ChevronRight } from 'lucide-react';
@@ -26,6 +27,7 @@ function getStageInfo(stageMap: Record<string, StageInfo>, fname: string): Stage
 }
 
 export default function ArtifactTab({ changeId, artifacts }: { changeId: string; artifacts: string[] }) {
+  const uiText = useTranslation();
   const stageDefs = useStageConfig((st) => st.stages);
   const stageMap = buildStageMap(stageDefs);
   const [selected, setSelected] = useState('');
@@ -113,7 +115,7 @@ export default function ArtifactTab({ changeId, artifacts }: { changeId: string;
             <p>← 选择产物文件查看</p>
           </div>
         ) : loading ? (
-          <p style={{ color: 'var(--text-muted)' }}>加载中...</p>
+          <p style={{ color: 'var(--text-muted)' }}>{uiText('加载中...', 'Loading…')}</p>
         ) : (
           <div>
             {/* 头部：文件名 + 阶段 + 操作按钮 */}
@@ -131,17 +133,17 @@ export default function ArtifactTab({ changeId, artifacts }: { changeId: string;
                   </span>
                 )}
                 <span style={{ fontSize: 11, color: 'var(--text-muted)', fontFamily: 'var(--font-mono)' }}>
-                  {content.length.toLocaleString()} 字符
+                  {content.length.toLocaleString()} {uiText('字符', 'characters')}
                 </span>
               </div>
               <div style={{ display: 'flex', gap: 6 }}>
                 {editing ? (
                   <>
-                    <button className="btn btn-sm" onClick={cancelEdit}><X size={12} /> 取消</button>
-                    <button className="btn btn-primary btn-sm" onClick={promptSave} disabled={!isModified}><Save size={12} /> 保存</button>
+                    <button className="btn btn-sm" onClick={cancelEdit}><X size={12} /> {uiText('取消', 'Cancel')}</button>
+                    <button className="btn btn-primary btn-sm" onClick={promptSave} disabled={!isModified}><Save size={12} /> {uiText('保存', 'Save')}</button>
                   </>
                 ) : (
-                  <button className="btn btn-sm" onClick={startEdit}><Edit3 size={12} /> 编辑</button>
+                  <button className="btn btn-sm" onClick={startEdit}><Edit3 size={12} /> {uiText('编辑', 'Edit')}</button>
                 )}
               </div>
             </div>

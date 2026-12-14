@@ -1,3 +1,5 @@
+import { TASK_STATUSES, taskStatusLabel } from '../../stores/taskStatusCatalog';
+import { useTranslation } from '../../language';
 /**
  * 看板视图过滤（原型 board.html「视图 = 筛选快照」卡 + 变体 board__af-109 / af-116）
  *
@@ -160,6 +162,7 @@ export default function BoardFilters({
   view: 'board' | 'list' | 'table' | 'swimlane';
   workspaceId?: number | null;
 }) {
+  const uiText = useTranslation();
   const active = activeFilters(value);
   const currentUserId = useAuth((state) => state.currentUser?.id ?? null);
   const [savedViews, setSavedViews] = useState<{ id: number; name: string; filters: Record<string, unknown> }[]>([]);
@@ -515,10 +518,8 @@ export default function BoardFilters({
     }
   };
 
-  const statusLabels: Record<string, string> = {
-    backlog: '待开始', todo: '待做', in_progress: '进行中', in_review: '待验收',
-    blocked: '阻塞', done: '已完成', cancelled: '已取消',
-  };
+  const statusLabels = Object.fromEntries(TASK_STATUSES.map(key => [key, taskStatusLabel(key, uiText)]));
+  const filterLabel = (filter: ActiveFilter) => uiText(filter.label, filter.key === 'urgent' ? 'Needs my attention' : 'Assigned to agents');
   const priorityLabels: Record<string, string> = {
     urgent: '紧急', high: '高', medium: '普通', low: '低', none: '无优先级',
   };
@@ -527,8 +528,8 @@ export default function BoardFilters({
     return row?.name || row?.display_name || row?.title || id;
   };
   const selectedFacetChips: { key: string; text: string; ariaLabel: string; remove: () => void }[] = [
-    ...value.statuses.map((item) => ({ key: `status:${item}`, text: `状态 · ${statusLabels[item] || item}`,
-      ariaLabel: `移除状态筛选 ${statusLabels[item] || item}`,
+    ...value.statuses.map((item) => ({ key: `status:${item}`, text: `${uiText('状态', 'Status')} · ${statusLabels[item] || item}`,
+      ariaLabel: `${uiText('移除状态筛选', 'Remove status filter')} ${statusLabels[item] || item}`,
       remove: () => onChange({ ...value, statuses: value.statuses.filter((candidate) => candidate !== item), status: '' }) })),
     ...value.priorities.map((item) => ({ key: `priority:${item}`, text: `优先级 · ${priorityLabels[item] || item}`,
       ariaLabel: `移除优先级筛选 ${priorityLabels[item] || item}`,
@@ -561,19 +562,19 @@ export default function BoardFilters({
   ];
 
   return (
-    <div aria-label="任务筛选" style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 10 }}>
+    <div aria-label={uiText('任务筛选', 'Task filters')} style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 10 }}>
       {/* 原型单行快捷筛选条 */}
-      <div className="toolbar" aria-label="快捷视图过滤" style={{ gap: 6, flexWrap: 'wrap' }}>
+      <div className="toolbar" aria-label={uiText('快捷视图过滤', 'Quick filters')} style={{ gap: 6, flexWrap: 'wrap' }}>
         {FILTER_DEFS.map((f) => (
           <button
             key={f.key}
             type="button"
             className={`btn btn-sm${value[f.key] ? ' btn-soft' : ''}`}
             aria-pressed={Boolean(value[f.key])}
-            title={f.title}
+            title={uiText(f.title, f.key === 'urgent' ? 'Accepted tasks you created or own' : 'Only tasks assigned to agents')}
             onClick={() => onChange(toggleFilter(value, f.key))}
           >
-            {f.label}
+            {filterLabel(f)}
           </button>
         ))}
         <button
@@ -582,28 +583,28 @@ export default function BoardFilters({
           aria-pressed={Boolean(value.scheduled)}
           onClick={() => onChange({ ...value, scheduled: !value.scheduled })}
         >
-          已排期
+          {uiText('已排期', 'Scheduled')}
         </button>
-        {view !== 'swimlane' && <select title="分组方式" style={{ width: 148, maxWidth: '100%' }} className="input" aria-label={view === 'board' ? '按列分组' : '按列表分组'} value={groupBy}
+        {view !== 'swimlane' && <select title={uiText('分组方式', 'Group by')} style={{ width: 148, maxWidth: '100%' }} className="input" aria-label={view === 'board' ? uiText('按列分组', 'Group columns') : uiText('按列表分组', 'Group list')} value={groupBy}
           onChange={(event) => onChange(view === 'board'
             ? { ...value, boardGroupBy: event.target.value }
             : { ...value, tableGroupBy: event.target.value })}>
-          {view !== 'board' && <option value="none">不分组</option>}
-          <option value="status">按状态</option>
-          <option value="priority_level">按优先级（五档）</option>
-          <option value="priority">按优先级数值</option>
-          <option value="project">按项目</option>
-          <option value="assignee">按负责人</option>
-          {view === 'list' && <option value="parent">按父任务</option>}
-          <option value="label">按标签</option>
+          {view !== 'board' && <option value="none">{uiText('不分组', 'No grouping')}</option>}
+          <option value="status">{uiText('按状态', 'By status')}</option>
+          <option value="priority_level">{uiText('按优先级（五档）', 'By priority level')}</option>
+          <option value="priority">{uiText('按优先级数值', 'By priority value')}</option>
+          <option value="project">{uiText('按项目', 'By project')}</option>
+          <option value="assignee">{uiText('按负责人', 'By assignee')}</option>
+          {view === 'list' && <option value="parent">{uiText('按父任务', 'By parent task')}</option>}
+          <option value="label">{uiText('按标签', 'By label')}</option>
           {properties.filter((property) => !property.archived && property.type === 'select').map((property) => (
-            <option key={`group-property-${property.id}`} value={`property:${property.id}`}>按属性 · {property.name}</option>
+            <option key={`group-property-${property.id}`} value={`property:${property.id}`}>{uiText('按属性', 'By property')} · {property.name}</option>
           ))}
         </select>}
         <input
           className="input"
-          aria-label="搜索任务"
-          placeholder="搜索标题、描述或负责人…"
+          aria-label={uiText('搜索任务', 'Search tasks')}
+          placeholder={uiText('搜索标题、描述或负责人…', 'Search title, description or assignee…')}
           value={value.search}
           onChange={(e) => onChange({ ...value, search: e.target.value })}
           style={{ width: 210, height: 30, fontSize: 12 }}
@@ -614,25 +615,25 @@ export default function BoardFilters({
           aria-expanded={showAdvanced}
           onClick={() => setShowAdvanced((v) => !v)}
         >
-          视图与高级筛选 {showAdvanced ? '▴' : '▾'}
+          {uiText('视图与高级筛选', 'Views and advanced filters')} {showAdvanced ? '▴' : '▾'}
         </button>
         <span className="pill pill-neutral mono" title="当前返回条数（受生效过滤影响）" style={{ marginLeft: 'auto' }}>
-          共 {total} 条
+          {uiText('共', 'Total')} {total} {uiText('条', 'records')}
         </span>
 
         {activeFilterCount > 0 && (
           <>
-            <span className="pill pill-warning" title="生效中的过滤（逐条可清）">
-              已筛 {activeFilterCount} 项
+            <span className="pill pill-warning" title={uiText('生效中的过滤（逐条可清）', 'Active filters')}>
+              {uiText('已筛', 'Filtered')} {activeFilterCount} {uiText('项', 'items')}
             </span>
             {active.map((f) => (
-              <span key={f.key} className="pill pill-accent" title={f.hint}>
-                {f.label}
+              <span key={f.key} className="pill pill-accent" title={uiText(f.hint, f.key === 'urgent' ? 'Accepted tasks you created or own' : 'Assigned to an agent')}>
+                {filterLabel(f)}
                 <button
                   type="button"
                   className="btn btn-ghost btn-sm"
                   style={{ marginLeft: 2, padding: '0 4px', height: 18 }}
-                  aria-label={`清除过滤：${f.label}`}
+                  aria-label={`${uiText('清除过滤：', 'Clear filter: ')}${filterLabel(f)}`}
                   onClick={() => onChange(clearFilter(value, f.key))}
                 >
                   ✕
@@ -651,7 +652,7 @@ export default function BoardFilters({
               className="btn btn-ghost btn-sm"
               onClick={() => onChange({ ...EMPTY_FILTERS })}
             >
-              清除全部过滤
+              {uiText('清除全部过滤', 'Clear all filters')}
             </button>
           </>
         )}
@@ -660,7 +661,7 @@ export default function BoardFilters({
       {/* 展开后的高级筛选与保存视图面板 */}
       {showAdvanced && (
         <div className="card card-pad" style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
-      <div className="toolbar" aria-label="任务视图栏">
+      <div className="toolbar" aria-label={uiText('任务视图栏', 'Task view bar')}>
         {orderedViewBarItems.filter((item) => !viewBarPrefs.hidden.includes(item.id)).map((item) =>
           <button key={item.id} type="button" className={`btn btn-sm ${item.id === `view:${selectedViewId}` || (item.id === 'builtin:all' && !selectedViewId) ? 'btn-primary' : 'btn-ghost'}`}
             onClick={() => {
@@ -669,7 +670,7 @@ export default function BoardFilters({
                 if (selected) applySavedViewFilters(selected.filters); }
             }}>{item.name}</button>)}
         <details className="task-view-bar-manage">
-          <summary className="btn btn-ghost btn-sm">管理视图栏</summary>
+          <summary className="btn btn-ghost btn-sm">{uiText('管理视图栏', 'Manage views')}</summary>
           <div className="task-view-bar-manage-list">
             {orderedViewBarItems.map((item, index) => <div key={item.id} className="toolbar">
               <label><input type="checkbox" aria-label={`显示${item.name}`} checked={!viewBarPrefs.hidden.includes(item.id)}
@@ -692,74 +693,71 @@ export default function BoardFilters({
         </details>
         {viewBarError && <span className="chip warn" role="alert">{viewBarError}</span>}
       </div>
-      <div className="toolbar" aria-label="任务保存视图">
-        <strong style={{ fontSize: 12, color: 'var(--text-secondary)' }}>我的保存视图</strong>
-        <select className="input" aria-label="已保存视图" value={selectedViewId}
+      <div className="toolbar" aria-label={uiText('任务保存视图', 'Saved task views')}>
+        <strong style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{uiText('我的保存视图', 'My saved views')}</strong>
+        <select className="input" aria-label={uiText('已保存视图', 'Saved views')} value={selectedViewId}
           onChange={(event) => setSelectedViewId(event.target.value)}>
-          <option value="">选择一个视图</option>
+          <option value="">{uiText('选择一个视图', 'Choose a view')}</option>
           {savedViews.map((view) => <option key={view.id} value={String(view.id)}>{view.name}</option>)}
         </select>
         <button type="button" className="btn btn-ghost btn-sm" disabled={!selectedViewId}
-          onClick={applySavedView}>应用视图</button>
+          onClick={applySavedView}>{uiText('应用视图', 'Apply view')}</button>
         <button type="button" className="btn btn-ghost btn-sm" disabled={!selectedViewId}
-          onClick={() => void updateSelectedView()}>更新所选视图</button>
+          onClick={() => void updateSelectedView()}>{uiText('更新所选视图', 'Update selected view')}</button>
         <button type="button" className="btn btn-ghost btn-sm" disabled={!selectedViewId}
-          onClick={() => void deleteSelectedView()}>删除视图</button>
-        <input className="input" aria-label="保存视图名称" placeholder="给当前筛选命名"
+          onClick={() => void deleteSelectedView()}>{uiText('删除视图', 'Delete view')}</button>
+        <input className="input" aria-label={uiText('保存视图名称', 'Saved view name')} placeholder={uiText('给当前筛选命名', 'Name this filter')}
           maxLength={128} value={viewName} onChange={(event) => setViewName(event.target.value)} />
         <button type="button" className="btn btn-primary btn-sm" disabled={!viewName.trim() || savingView}
-          onClick={() => void saveCurrentView()}>{savingView ? '保存中…' : '保存当前视图'}</button>
+          onClick={() => void saveCurrentView()}>{savingView ? uiText('保存中…', 'Saving…') : uiText('保存当前视图', 'Save current view')}</button>
         {viewError && <span className="chip warn" role="alert">{viewError}</span>}
       </div>
 
       <div className="toolbar">
-        <strong style={{ fontSize: 12, color: 'var(--text-secondary)' }}>筛选任务</strong>
+        <strong style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{uiText('筛选任务', 'Filter tasks')}</strong>
         <details className="task-date-filter" style={{ position: 'relative', display: 'inline-block' }}>
-          <summary className="btn btn-ghost btn-sm" style={{ cursor: 'pointer' }} aria-label="按日期筛选">
-            日期范围{taskDateFilterToApi(value.dateFilter) ? ' · 已启用' : ''}
+          <summary className="btn btn-ghost btn-sm" style={{ cursor: 'pointer' }} aria-label={uiText('按日期筛选', 'Filter by date')}>
+            {uiText('日期范围', 'Date range')}{taskDateFilterToApi(value.dateFilter) ? uiText('· 已启用', '· Active') : ''}
           </summary>
-          <div role="group" aria-label="日期范围筛选" style={{ position: 'absolute', zIndex: 30, top: '100%', left: 0,
+          <div role="group" aria-label={uiText('日期范围筛选', 'Date range filter')} style={{ position: 'absolute', zIndex: 30, top: '100%', left: 0,
             minWidth: 300, padding: 12, display: 'grid', gap: 8, border: '1px solid var(--border)',
             borderRadius: 8, background: 'var(--bg-card, #fff)', boxShadow: '0 8px 24px rgba(0,0,0,.18)' }}>
-            <label style={{ display: 'grid', gap: 4 }}>日期字段
-              <select className="input" aria-label="日期字段" value={value.dateFilter?.field || 'created_at'}
+            <label style={{ display: 'grid', gap: 4 }}>{uiText('日期字段', 'Date field')}
+              <select className="input" aria-label={uiText('日期字段', 'Date field')} value={value.dateFilter?.field || 'created_at'}
                 onChange={(event) => onChange({ ...value, dateFilter: {
                   field: event.target.value as TaskDateFilter['field'], from: value.dateFilter?.from || '', to: value.dateFilter?.to || '',
                 } })}>
-                <option value="created_at">创建时间</option><option value="updated_at">更新时间</option>
+                <option value="created_at">{uiText('创建时间', 'Created at')}</option><option value="updated_at">{uiText('更新时间', 'Updated')}</option>
               </select>
             </label>
             <div className="toolbar">
-              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setDatePreset(1)}>今天</button>
-              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setDatePreset(3)}>近 3 天</button>
-              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setDatePreset(7)}>近 7 天</button>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setDatePreset(1)}>{uiText('今天', 'Today')}</button>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setDatePreset(3)}>{uiText('近 3 天', 'Last 3 days')}</button>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setDatePreset(7)}>{uiText('近 7 天', 'Last 7 days')}</button>
             </div>
-            <label style={{ display: 'grid', gap: 4 }}>开始日期
-              <input className="input" type="date" aria-label="开始日期" value={value.dateFilter?.from || ''}
+            <label style={{ display: 'grid', gap: 4 }}>{uiText('开始日期', 'Start date')}
+              <input className="input" type="date" aria-label={uiText('开始日期', 'Start date')} value={value.dateFilter?.from || ''}
                 onChange={(event) => onChange({ ...value, dateFilter: {
                   field: value.dateFilter?.field || 'created_at', from: event.target.value, to: value.dateFilter?.to || '',
                 } })} />
             </label>
-            <label style={{ display: 'grid', gap: 4 }}>结束日期
-              <input className="input" type="date" aria-label="结束日期" value={value.dateFilter?.to || ''}
+            <label style={{ display: 'grid', gap: 4 }}>{uiText('结束日期', 'End date')}
+              <input className="input" type="date" aria-label={uiText('结束日期', 'End date')} value={value.dateFilter?.to || ''}
                 onChange={(event) => onChange({ ...value, dateFilter: {
                   field: value.dateFilter?.field || 'created_at', from: value.dateFilter?.from || '', to: event.target.value,
                 } })} />
             </label>
             {!taskDateFilterToApi(value.dateFilter) && <small className="dim">选好起止日期后应用；结束日期包含在范围内。</small>}
             {value.dateFilter && <button type="button" className="btn btn-ghost btn-sm"
-              onClick={() => onChange({ ...value, dateFilter: null })}>清除日期范围</button>}
+              onClick={() => onChange({ ...value, dateFilter: null })}>{uiText('清除日期范围', 'Clear date range')}</button>}
           </div>
         </details>
         <label className="chip"><input aria-label="只看 Agent 正在运行的任务" type="checkbox" checked={value.runningOnly}
           onChange={(event) => onChange({ ...value, runningOnly: event.target.checked })} /> 只看 Agent 正在运行</label>
-        <MultiValueFilter title="状态" selected={value.statuses.length ? value.statuses : value.status ? [value.status] : []}
-          choices={[
-            ['backlog', '待开始'], ['todo', '待做'], ['in_progress', '进行中'], ['in_review', '待验收'],
-            ['blocked', '阻塞'], ['done', '已完成'], ['cancelled', '已取消'],
-          ].map(([key, label]) => ({ value: key, ariaLabel: label, label: `${label}${facetCount('status', key) !== null ? ` (${facetCount('status', key)})` : ''}` }))}
+        <MultiValueFilter title={uiText('状态', 'Status')} selected={value.statuses.length ? value.statuses : value.status ? [value.status] : []}
+          choices={Object.entries(statusLabels).map(([key, label]) => ({ value: key, ariaLabel: label, label: `${label}${facetCount('status', key) !== null ? ` (${facetCount('status', key)})` : ''}` }))}
           onToggle={(item) => onChange({ ...value, status: '', statuses: toggleChoice(value.statuses.length ? value.statuses : value.status ? [value.status] : [], item) })} />
-        <MultiValueFilter title="优先级" selected={value.priorities.length ? value.priorities
+        <MultiValueFilter title={uiText('优先级', 'Priority')} selected={value.priorities.length ? value.priorities
           : value.priorityLevel ? [value.priorityLevel] : value.priority ? [`legacy:${value.priority}`] : []}
           choices={[
             ['urgent', '紧急'], ['high', '高'], ['medium', '普通'], ['low', '低'], ['none', '无优先级'],
@@ -776,17 +774,17 @@ export default function BoardFilters({
                 priorities: toggleChoice(value.priorities.length ? value.priorities : value.priorityLevel ? [value.priorityLevel] : [], item) as TaskPriorityLevel[] });
             }
           }} />
-        <select className="input" aria-label="按受理状态筛选" value={value.triage}
+        <select className="input" aria-label={uiText('按受理状态筛选', 'Filter by triage')} value={value.triage}
           onChange={(e) => onChange({ ...value, triage: e.target.value as BoardFiltersState['triage'] })}>
-          <option value="">全部受理状态</option><option value="needs_triage">待受理</option><option value="triaged">已受理</option>
+          <option value="">{uiText('全部受理状态', 'All triage states')}</option><option value="needs_triage">{uiText('待受理', 'Pending')}</option><option value="triaged">{uiText('已受理', 'Accepted')}</option>
         </select>
-        <select className="input" aria-label="按截止时间筛选" value={value.due}
+        <select className="input" aria-label={uiText('按截止时间筛选', 'Filter by due date')} value={value.due}
           onChange={(e) => onChange({ ...value, due: e.target.value as BoardFiltersState['due'] })}>
-          <option value="">全部截止时间</option><option value="overdue">已逾期</option><option value="upcoming">未逾期</option><option value="none">无截止日期</option>
+          <option value="">{uiText('全部截止时间', 'All due dates')}</option><option value="overdue">{uiText('已逾期', 'Overdue')}</option><option value="upcoming">{uiText('未逾期', 'Not overdue')}</option><option value="none">{uiText('无截止日期', 'No due date')}</option>
         </select>
-        <label className="chip"><input aria-label="只看已排期" type="checkbox" checked={value.scheduled}
-          onChange={(event) => onChange({ ...value, scheduled: event.target.checked })} /> 只看已排期</label>
-        <MultiValueFilter title="负责人" selected={value.assignees}
+        <label className="chip"><input aria-label={uiText('只看已排期', 'Scheduled only')} type="checkbox" checked={value.scheduled}
+          onChange={(event) => onChange({ ...value, scheduled: event.target.checked })} /> {uiText('只看已排期', 'Scheduled only')}</label>
+        <MultiValueFilter title={uiText('负责人', 'Assignee')} selected={value.assignees}
           choices={[
             ...(directory?.users || []).map((entry: any) => ({ value: `member:${entry.id}`, ariaLabel: entry.name || entry.display_name || entry.id, label: `${entry.name || entry.display_name || entry.id} (${assigneeCount('member', String(entry.id))})` })),
             ...(directory?.agents || []).map((entry: any) => ({ value: `agent:${entry.id}`, ariaLabel: entry.name || entry.id, label: `${entry.name || entry.id} (${assigneeCount('agent', String(entry.id))})` })),
@@ -795,13 +793,13 @@ export default function BoardFilters({
           onToggle={(item) => onChange({ ...value, assigneeKind: '', assigneeId: '', assignees: toggleChoice(value.assignees, item) })}
           emptyChoice={{ value: '__none__', label: `未指派${facetCount('assignee', '__none__') !== null ? ` (${facetCount('assignee', '__none__')})` : ''}`, checked: value.includeNoAssignee,
             onChange: () => onChange({ ...value, assigneeKind: '', assigneeId: '', includeNoAssignee: !value.includeNoAssignee }) }} />
-        <MultiValueFilter title="创建者" selected={value.creators}
+        <MultiValueFilter title={uiText('创建者', 'Creator')} selected={value.creators}
           choices={(directory?.users || []).map((entry: any) => ({
             value: String(entry.id), ariaLabel: entry.name || entry.display_name || entry.id,
             label: `${entry.name || entry.display_name || entry.id} (${facetCount('creator', String(entry.id)) ?? 0})`,
           }))}
           onToggle={(item) => onChange({ ...value, creatorId: '', creators: toggleChoice(value.creators, item) })} />
-        <MultiValueFilter title="项目" selected={value.projects}
+        <MultiValueFilter title={uiText('项目', 'Project')} selected={value.projects}
           choices={(projects || []).map((project: any) => ({
             value: String(project.id), ariaLabel: project.name || project.title || `项目 #${project.id}`,
             label: `${project.name || project.title || `项目 #${project.id}`} (${facetCount('project', String(project.id)) ?? 0})`,
@@ -809,34 +807,34 @@ export default function BoardFilters({
           onToggle={(item) => onChange({ ...value, projectId: '', projects: toggleChoice(value.projects, item) })}
           emptyChoice={{ value: '__none__', label: `无项目${facetCount('project', '__none__') !== null ? ` (${facetCount('project', '__none__')})` : ''}`, checked: value.includeNoProject,
             onChange: () => onChange({ ...value, projectId: '', includeNoProject: !value.includeNoProject }) }} />
-        <MultiValueFilter title="标签" selected={value.labels.map(String)}
+        <MultiValueFilter title={uiText('标签', 'Labels')} selected={value.labels.map(String)}
           choices={labels.map((label) => ({ value: String(label.id), ariaLabel: label.name,
             label: `${label.name} (${facetCount('label', String(label.id)) ?? 0})` }))}
           onToggle={(item) => onChange({ ...value, labelId: '', labels: toggleChoice(value.labels.map(String), item).map(Number) })} />
-        <label className="chip"><input aria-label="包含已归档任务" type="checkbox" checked={value.includeArchived}
-          onChange={(e) => onChange({ ...value, includeArchived: e.target.checked })} /> 包含已归档</label>
-        <select className="input" aria-label="排序字段" value={value.sort}
+        <label className="chip"><input aria-label={uiText('包含已归档任务', 'Include archived tasks')} type="checkbox" checked={value.includeArchived}
+          onChange={(e) => onChange({ ...value, includeArchived: e.target.checked })} /> {uiText('包含已归档', 'Include archived')}</label>
+        <select className="input" aria-label={uiText('排序字段', 'Sort by')} value={value.sort}
           onChange={(e) => onChange({ ...value, sort: e.target.value as BoardFiltersState['sort'] })}>
-          <option value="updated_at">最近更新</option><option value="created_at">创建时间</option><option value="start_date">开始日期</option><option value="due_date">截止日期</option><option value="priority_level">优先级（五档）</option><option value="priority">旧优先级（数值）</option><option value="title">标题</option><option value="status">状态</option><option value="position">人工排序（可拖动）</option>
-          {properties.filter((property) => !property.archived).map((property) => <option key={`sort-property-${property.id}`} value={`property:${property.id}`}>属性 · {property.name}</option>)}
+          <option value="updated_at">{uiText('最近更新', 'Recently updated')}</option><option value="created_at">{uiText('创建时间', 'Created at')}</option><option value="start_date">{uiText('开始日期', 'Start date')}</option><option value="due_date">{uiText('截止日期', 'Due date')}</option><option value="priority_level">{uiText('优先级（五档）', 'Priority level')}</option><option value="priority">{uiText('旧优先级（数值）', 'Legacy priority (numeric)')}</option><option value="title">{uiText('标题', 'Title')}</option><option value="status">{uiText('状态', 'Status')}</option><option value="position">{uiText('人工排序（可拖动）', 'Manual order (drag to reorder)')}</option>
+          {properties.filter((property) => !property.archived).map((property) => <option key={`sort-property-${property.id}`} value={`property:${property.id}`}>{uiText('属性 ·', 'Property ·')} {property.name}</option>)}
         </select>
-        <select className="input" aria-label="排序方向" value={value.direction}
+        <select className="input" aria-label={uiText('排序方向', 'Sort direction')} value={value.direction}
           onChange={(e) => onChange({ ...value, direction: e.target.value as BoardFiltersState['direction'] })}>
-          <option value="desc">降序</option><option value="asc">升序</option>
+          <option value="desc">{uiText('降序', 'Descending')}</option><option value="asc">{uiText('升序', 'Ascending')}</option>
         </select>
       </div>
-      <div className="toolbar" aria-label="自定义属性筛选" style={{ marginBottom: 8 }}>
-        <strong style={{ fontSize: 12, color: 'var(--text-secondary)' }}>属性条件</strong>
-        <select className="input" aria-label="筛选自定义属性" value={selectedPropertyId}
+      <div className="toolbar" aria-label={uiText('自定义属性筛选', 'Custom property filter')} style={{ marginBottom: 8 }}>
+        <strong style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{uiText('属性条件', 'Property condition')}</strong>
+        <select className="input" aria-label={uiText('筛选自定义属性', 'Filter custom properties')} value={selectedPropertyId}
           onChange={(event) => selectProperty(event.target.value)}>
-          <option value="">选择自定义属性</option>
+          <option value="">{uiText('选择自定义属性', 'Choose custom property')}</option>
           {properties.filter((property) => !property.archived).map((property) => <option key={property.id} value={String(property.id)}>{property.name} · {property.type}</option>)}
         </select>
-        {selectedProperty && propertyOperators.length > 0 && <select className="input" aria-label="属性比较方式"
+        {selectedProperty && propertyOperators.length > 0 && <select className="input" aria-label={uiText('属性比较方式', 'Comparison')}
           value={propertyOperator} onChange={(event) => setPropertyOperator(event.target.value)}>
           {propertyOperators.map((operator) => <option key={operator.value} value={operator.value}>{operator.label}</option>)}
         </select>}
-        {selectedProperty && propertyOperators.length > 0 && <input className="input" aria-label="属性筛选值"
+        {selectedProperty && propertyOperators.length > 0 && <input className="input" aria-label={uiText('属性筛选值', 'Filter value')}
           type={selectedProperty.type === 'number' ? 'number' : selectedProperty.type === 'date' ? 'date' : 'text'}
           step={selectedProperty.type === 'number' ? 'any' : undefined}
           inputMode={selectedProperty.type === 'number' ? 'decimal' : undefined}
@@ -844,17 +842,17 @@ export default function BoardFilters({
           onChange={(event) => setPropertyValue(event.target.value)} />}
         {selectedProperty && propertyOperators.length > 0 && propertyValue.trim() === NO_PROPERTY_VALUE && !includeNoPropertyValue &&
           <small role="note">该值保留给“未设置”筛选，请输入其他值或勾选“未设置”。</small>}
-        {selectedProperty && propertyOperators.length === 0 && <select className="input" aria-label="属性筛选值" multiple
+        {selectedProperty && propertyOperators.length === 0 && <select className="input" aria-label={uiText('属性筛选值', 'Filter value')} multiple
           value={propertyValues} onChange={(event) => setPropertyValues(Array.from(event.target.selectedOptions, (option) => option.value))}>
           {propertyOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
         </select>}
-        {selectedProperty && <label className="chip"><input aria-label="包含属性未设置" type="checkbox" checked={includeNoPropertyValue}
-          onChange={(event) => setIncludeNoPropertyValue(event.target.checked)} /> 未设置{propertyFacetCount(selectedProperty.id, null) !== null ? ` (${propertyFacetCount(selectedProperty.id, null)})` : ''}</label>}
+        {selectedProperty && <label className="chip"><input aria-label={uiText('包含属性未设置', 'Include unset properties')} type="checkbox" checked={includeNoPropertyValue}
+          onChange={(event) => setIncludeNoPropertyValue(event.target.checked)} /> {uiText('未设置', 'Not set')}{propertyFacetCount(selectedProperty.id, null) !== null ? ` (${propertyFacetCount(selectedProperty.id, null)})` : ''}</label>}
         {selectedProperty && <button type="button" className="btn btn-primary btn-sm" disabled={
           !includeNoPropertyValue && (propertyOperators.length
             ? (!propertyValue.trim() || propertyValue.trim() === NO_PROPERTY_VALUE)
             : propertyValues.length === 0)
-        } onClick={applyPropertyFilter}>应用属性筛选</button>}
+        } onClick={applyPropertyFilter}>{uiText('应用属性筛选', 'Apply property filter')}</button>}
         {activePropertyFilters.map(([propertyId, filterValues]) => {
           const definition = properties.find((property) => String(property.id) === propertyId);
           const choices = definition?.config?.options || [];
@@ -876,7 +874,7 @@ export default function BoardFilters({
         || value.includeNoAssignee || value.labelId || value.labels.length || activePropertyFilters.length > 0 || value.includeArchived
         || value.dateFilter || value.runningOnly) && (
         <div className="toolbar" style={{ justifyContent: 'flex-end' }}>
-          <button type="button" className="btn btn-ghost btn-sm" onClick={() => onChange({ ...EMPTY_FILTERS })}>清除条件</button>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => onChange({ ...EMPTY_FILTERS })}>{uiText('清除条件', 'Clear condition')}</button>
         </div>
       )}
         </div>

@@ -1,3 +1,4 @@
+import { useTranslation } from '../../language';
 import { useEffect, useState } from 'react';
 import { Cloud, Laptop, RefreshCw, Smartphone, X } from 'lucide-react';
 import { useSyncStore } from '../../stores/syncStore';
@@ -10,6 +11,7 @@ interface Props {
 }
 
 export default function SyncServerModal({ open, onClose }: Props) {
+  const uiText = useTranslation();
   const {
     serverUrl,
     runtimePreference,
@@ -58,7 +60,7 @@ export default function SyncServerModal({ open, onClose }: Props) {
         <div className="af-modal-head">
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <Cloud size={16} color="var(--accent)" />
-            <h2>同步服务端与三端运行时配置</h2>
+            <h2>{uiText('同步服务端与三端运行时配置', 'Sync server and runtime settings')}</h2>
           </div>
           <button type="button" className="btn btn-ghost btn-sm" aria-label="关闭同步配置" onClick={onClose}>
             <X size={15} />
@@ -144,7 +146,7 @@ export default function SyncServerModal({ open, onClose }: Props) {
                 恢复同源默认
               </button>
             )}
-            <button type="button" className="btn btn-ghost btn-sm" onClick={onClose}>关闭</button>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={onClose}>{uiText('关闭', 'Close')}</button>
             <button type="submit" className="btn btn-primary btn-sm" disabled={saving}>
               {saving ? '连接中…' : '保存并检测连通'}
             </button>

@@ -1,3 +1,4 @@
+import { useTranslation } from '../language';
 /** 编排列表页 — 展示所有已部署的编排实例. */
 import { useCallback, useEffect, useState } from 'react';
 import { Plus, Pencil, Trash2, Network } from 'lucide-react';
@@ -8,6 +9,7 @@ import { useClientPagination } from '../components/ui/useClientPagination';
 import { useAuth } from '../stores/auth';
 
 export default function OrchestrationListPage() {
+  const uiText = useTranslation();
   const { orchestrations, fetchOrchestrations, setVisibility } = useOrchestration();
   const currentUser = useAuth((state) => state.currentUser);
   const [deleteId, setDeleteId] = useState<number | null>(null);
@@ -122,7 +124,7 @@ export default function OrchestrationListPage() {
                     <strong className="line-clamp-1" style={{ fontSize: 14 }}>{orch.name}</strong>
                   </div>
                   <span className={`pill ${isDeployed ? 'pill-success' : 'pill-neutral'}`}>
-                    {isDeployed ? '已部署' : '草稿'}
+                    {isDeployed ? '已部署' : uiText('草稿', 'Draft')}
                   </span>
                 </div>
 
@@ -131,7 +133,7 @@ export default function OrchestrationListPage() {
                 </div>
 
                 <div className="muted" style={{ fontSize: 12, display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                  <span>{orch.agent_count} 节点</span>
+                  <span>{orch.agent_count} {uiText('节点', 'Node')}</span>
                   <span>·</span>
                   <span>最近保存 {orch.updated_at ? new Date(orch.updated_at).toLocaleString() : '-'}</span>
                 </div>
@@ -156,12 +158,12 @@ export default function OrchestrationListPage() {
                         disabled={visibilityBusyId === orch.id}
                         onChange={(event) => void handleVisibilityChange(orch.id, event.target.value as 'private' | 'public')}
                       >
-                        <option value="private">私有</option>
-                        <option value="public">公开</option>
+                        <option value="private">{uiText('私有', 'Private')}</option>
+                        <option value="public">{uiText('公开', 'Public')}</option>
                       </select>
                     ) : (
                       <span className="pill pill-neutral" aria-label={`场景 ${orch.name} 当前公开范围`}>
-                        {orch.visibility === 'public' ? '公开' : '私有'}
+                        {orch.visibility === 'public' ? uiText('公开', 'Public') : uiText('私有', 'Private')}
                       </span>
                     )}
                     <button type="button" onClick={(event) => toggleRunHistory(event, orch.id)} className="btn btn-sm">
@@ -206,7 +208,7 @@ export default function OrchestrationListPage() {
               >
                 刷新运行记录
               </button>
-              <button type="button" className="btn btn-sm btn-ghost" onClick={() => setOpenRunsFor(null)}>收起</button>
+              <button type="button" className="btn btn-sm btn-ghost" onClick={() => setOpenRunsFor(null)}>{uiText('收起', 'Collapse')}</button>
             </div>
           </div>
           {runLoading === activeRunOrch.id ? <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: 12 }}>正在读取运行记录…</p>

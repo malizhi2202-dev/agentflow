@@ -1,3 +1,4 @@
+import { useTranslation } from '../language';
 import { useState, useEffect } from 'react';
 import { Layers, Check } from 'lucide-react';
 import { useAuth } from '../stores/auth';
@@ -5,6 +6,7 @@ import { useAuth } from '../stores/auth';
 interface Project { name: string; root: string; has_specs: boolean; is_current: boolean; }
 
 export default function ProjectSwitcher({ collapsed }: { collapsed: boolean }) {
+  const uiText = useTranslation();
   const { isAdmin, rolePermissions } = useAuth();
   const canRead = isAdmin || rolePermissions.includes('project:read');
   const [open, setOpen] = useState(false);
@@ -39,7 +41,7 @@ export default function ProjectSwitcher({ collapsed }: { collapsed: boolean }) {
         justifyContent: collapsed ? 'center' : 'flex-start',
       }}>
         <Layers size={13} style={{ color: 'var(--text-muted)' }} />
-        {!collapsed && <span>无项目</span>}
+        {!collapsed && <span>{uiText('无项目', 'No project')}</span>}
       </div>
     );
   }
@@ -65,7 +67,7 @@ export default function ProjectSwitcher({ collapsed }: { collapsed: boolean }) {
             borderRadius: 'var(--r-md)', minWidth: 180,
             boxShadow: 'var(--shadow-md)', padding: 4,
           }}>
-            <div style={{ padding: '4px 8px', fontSize: 10, color: 'var(--text-muted)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: 0.04 }}>项目</div>
+            <div style={{ padding: '4px 8px', fontSize: 10, color: 'var(--text-muted)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: 0.04 }}>{uiText('项目', 'Project')}</div>
             {projects.map(p => (
               <button
                 key={p.root}

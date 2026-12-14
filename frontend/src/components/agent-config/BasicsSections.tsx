@@ -1,3 +1,4 @@
+import { useTranslation } from '../../language';
 /**
  * 1 · 标识 / 2 · 域归属 / 13 · Access
  *
@@ -27,6 +28,7 @@ function fmtTime(v: unknown): string {
 }
 
 export function IdentitySection({ data, patch, isNew }: SectProps) {
+  const uiText = useTranslation();
   return (
     <Section
       id="sec1" no={1} title="标识"
@@ -35,8 +37,8 @@ export function IdentitySection({ data, patch, isNew }: SectProps) {
     >
       <div style={F.grid2}>
         <div>
-          <label style={F.label} htmlFor="agent-name">名称</label>
-          <input id="agent-name" value={data.name || ''} aria-label="名称"
+          <label style={F.label} htmlFor="agent-name">{uiText('名称', 'Name')}</label>
+          <input id="agent-name" value={data.name || ''} aria-label={uiText('名称', 'Name')}
             onChange={function (e) { patch({ name: e.target.value }); }} style={F.full} />
         </div>
         <div>
@@ -48,7 +50,7 @@ export function IdentitySection({ data, patch, isNew }: SectProps) {
       </div>
       <div style={{ marginTop: 10 }}>
         <label style={F.label} htmlFor="agent-desc">描述（仅展示 · 不进执行 prompt）</label>
-        <input id="agent-desc" value={data.description || ''} aria-label="描述"
+        <input id="agent-desc" value={data.description || ''} aria-label={uiText('描述', 'Description')}
           onChange={function (e) { patch({ description: e.target.value }); }} style={F.full} />
       </div>
 
@@ -106,6 +108,7 @@ export function DomainSection({ data, patch }: SectProps) {
 }
 
 export function AccessSection({ data, patch }: SectProps) {
+  const uiText = useTranslation();
   return (
     <Section
       id="sec13" no={13} title="Access"
@@ -115,10 +118,10 @@ export function AccessSection({ data, patch }: SectProps) {
       <div style={F.grid2}>
         <div>
           <ReadRow label="归属人" value={showValue(data.owner_id)} mono />
-          <label style={F.label} htmlFor="agent-visibility">可见性</label>
+          <label style={F.label} htmlFor="agent-visibility">{uiText('可见性', 'Visibility')}</label>
           <select id="agent-visibility" value={data.visibility || 'private'} style={F.full}
             onChange={function (e) { patch({ visibility: e.target.value }); }}>
-            <option value="private">仅自己</option>
+            <option value="private">{uiText('仅自己', 'Only me')}</option>
             <option value="public">所有用户可对话</option>
           </select>
         </div>

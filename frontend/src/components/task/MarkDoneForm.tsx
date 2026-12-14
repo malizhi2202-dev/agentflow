@@ -1,3 +1,4 @@
+import { useTranslation } from '../../language';
 /**
  * 标记完成（附证据 + 同伴复核）—— 原型变体 `board__mark-done`
  *
@@ -35,6 +36,7 @@ export default function MarkDoneForm({
   }>;
   onCancel: () => void;
 }) {
+  const uiText = useTranslation();
   const [rows, setRows] = useState<EvidenceDraft[]>(EMPTY_ROWS.map((r) => ({ ...r })));
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -114,10 +116,10 @@ export default function MarkDoneForm({
           无证据提交（记为可疑完成）
         </button>
         <button type="button" className="btn btn-ghost btn-sm" onClick={onCancel}>
-          取消
+          {uiText('取消', 'Cancel')}
         </button>
         <span className="grow" />
-        <span className="chip mono">已填 {collected.length} 条</span>
+        <span className="chip mono">已填 {collected.length} {uiText('条', 'records')}</span>
       </div>
 
       {err && (

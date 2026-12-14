@@ -1,3 +1,4 @@
+import { useTranslation } from '../language';
 import { useEffect, useState } from 'react';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts';
 import { Bot, GitBranch, ChevronDown, ChevronRight } from 'lucide-react';
@@ -24,6 +25,7 @@ const TIME_RANGES = [
 ];
 
 export default function EntityBreakdownPanel({ entityType, entityId, entityName, toolName }: Props) {
+  const uiText = useTranslation();
   const [data, setData] = useState<any>(null);
   const [minutes, setMinutes] = useState(60);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
@@ -36,8 +38,8 @@ export default function EntityBreakdownPanel({ entityType, entityId, entityName,
     fetch(url).then(r => r.json()).then(d => setData(d)).catch(() => setData(null));
   }, [entityType, entityId, minutes, toolName]);
 
-  if (!data) return <div style={{ padding: 20, textAlign: 'center', color: 'var(--text-dim)', fontSize: 12 }}>加载中...</div>;
-  if (data.total_tokens === 0 && data.total_calls === 0) return <div style={{ padding: 20, textAlign: 'center', color: 'var(--text-dim)', fontSize: 12 }}>暂无消耗数据</div>;
+  if (!data) return <div style={{ padding: 20, textAlign: 'center', color: 'var(--text-dim)', fontSize: 12 }}>{uiText('加载中...', 'Loading…')}</div>;
+  if (data.total_tokens === 0 && data.total_calls === 0) return <div style={{ padding: 20, textAlign: 'center', color: 'var(--text-dim)', fontSize: 12 }}>{uiText('暂无消耗数据', 'No usage data')}</div>;
 
   const panel: React.CSSProperties = { background: 'var(--bg-card, #181a1f)', borderRadius: 8, padding: 16, border: '1px solid var(--border-normal, #2a2d35)', marginBottom: 12 };
   const sectionTitle: React.CSSProperties = { fontSize: 13, fontWeight: 600, margin: '0 0 12px 0', color: 'var(--color-text)' };
@@ -50,7 +52,7 @@ export default function EntityBreakdownPanel({ entityType, entityId, entityName,
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
           <h3 style={{ ...sectionTitle, margin: 0 }}>
             {entityType === 'agent' ? '🤖' : entityType === 'workflow' ? '🔀' : entityType === 'orchestration' ? '🔀' : '🔧'}
-            {' '}{entityName || entityType} 消耗
+            {' '}{entityName || entityType} {uiText('消耗', 'Usage')}
           </h3>
           <div style={{ display: 'flex', gap: 2, background: 'var(--bg-input)', borderRadius: 4, padding: 2 }}>
             {TIME_RANGES.map(tr => (
@@ -65,7 +67,7 @@ export default function EntityBreakdownPanel({ entityType, entityId, entityName,
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 1fr', gap: 12, marginBottom: 12 }}>
           <div>
-            <div style={{ fontSize: 10, color: 'var(--text-dim)', marginBottom: 2 }}>总消耗</div>
+            <div style={{ fontSize: 10, color: 'var(--text-dim)', marginBottom: 2 }}>{uiText('总消耗', 'Total usage')}</div>
             <div style={{ fontSize: 16, fontFamily: 'var(--font-mono)', fontWeight: 600, color: 'var(--color-text)' }}>{data.total_tokens?.toLocaleString()}</div>
           </div>
           <div>
@@ -77,7 +79,7 @@ export default function EntityBreakdownPanel({ entityType, entityId, entityName,
             <div style={{ fontSize: 16, fontFamily: 'var(--font-mono)', fontWeight: 600, color: data.success_rate >= 90 ? '#5cb878' : data.success_rate >= 70 ? '#e8a450' : '#dc2626' }}>{data.success_rate}%</div>
           </div>
           <div>
-            <div style={{ fontSize: 10, color: 'var(--text-dim)', marginBottom: 2 }}>平均耗时</div>
+            <div style={{ fontSize: 10, color: 'var(--text-dim)', marginBottom: 2 }}>{uiText('平均耗时', 'Average duration')}</div>
             <div style={{ fontSize: 16, fontFamily: 'var(--font-mono)', fontWeight: 600, color: 'var(--color-text)' }}>{data.avg_duration_ms ? (data.avg_duration_ms / 1000).toFixed(1) + 's' : '-'}</div>
           </div>
         </div>
@@ -90,7 +92,7 @@ export default function EntityBreakdownPanel({ entityType, entityId, entityName,
                 <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--color-text)' }}>📈 消耗趋势</span>
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 11, color: 'var(--text-dim)' }}>
-                {expanded.has('self') ? <><ChevronDown size={14} /> 收起</> : <><ChevronRight size={14} /> 展开</>}
+                {expanded.has('self') ? <><ChevronDown size={14} /> {uiText('收起', 'Collapse')}</> : <><ChevronRight size={14} /> {uiText('展开', 'Expand')}</>}
               </div>
             </div>
             {expanded.has('self') && (
@@ -127,7 +129,7 @@ export default function EntityBreakdownPanel({ entityType, entityId, entityName,
                     <span style={{ fontSize: 11, fontFamily: 'var(--font-mono)', color }}>{item.total_tokens?.toLocaleString()} tokens</span>
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 11, color: 'var(--text-dim)' }}>
-                    {expanded.has(key) ? <><ChevronDown size={14} /> 收起</> : <><ChevronRight size={14} /> 展开</>}
+                    {expanded.has(key) ? <><ChevronDown size={14} /> {uiText('收起', 'Collapse')}</> : <><ChevronRight size={14} /> {uiText('展开', 'Expand')}</>}
                   </div>
                 </div>
                 {expanded.has(key) && (
@@ -237,7 +239,7 @@ export default function EntityBreakdownPanel({ entityType, entityId, entityName,
       {/* 模型分布 */}
       {data.model_totals && Object.keys(data.model_totals).length > 0 && (
         <div style={panel}>
-          <h3 style={sectionTitle}>🧠 模型分布</h3>
+          <h3 style={sectionTitle}>{uiText('🧠 模型分布', '🧠 Model breakdown')}</h3>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
             {Object.entries(data.model_totals).map(([model, tokens]: [string, any]) => (
               <span key={model} style={{ fontSize: 11, padding: '4px 10px', borderRadius: 4, background: 'var(--bg-input)', border: '1px solid var(--color-border)', color: 'var(--text-secondary)', fontFamily: 'var(--font-mono)', display: 'flex', alignItems: 'center', gap: 6 }}>
@@ -252,7 +254,7 @@ export default function EntityBreakdownPanel({ entityType, entityId, entityName,
       {/* 工具分拆 */}
       {data.tools?.length > 0 && (
         <div style={panel}>
-          <h3 style={sectionTitle}>🔧 工具消耗</h3>
+          <h3 style={sectionTitle}>{uiText('🔧 工具消耗', '🔧 Tool usage')}</h3>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
             <div>
               <div style={{ fontSize: 10, color: 'var(--text-dim)', marginBottom: 4 }}>🎯 命中次数</div>

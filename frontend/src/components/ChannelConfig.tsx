@@ -1,3 +1,4 @@
+import { useTranslation } from '../language';
 import { useState, useEffect } from 'react';
 import { Plus, Wifi, WifiOff, RefreshCw, Trash2, QrCode } from 'lucide-react';
 import QrScanModal from './QrScanModal';
@@ -91,6 +92,7 @@ interface ChannelConfigProps {
 }
 
 export default function ChannelConfigComponent({ agentId }: ChannelConfigProps) {
+  const uiText = useTranslation();
   const [channels, setChannels] = useState<any[]>([]);
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState<any>({ channel_type: 'feishu', credentials: {} });
@@ -321,7 +323,7 @@ export default function ChannelConfigComponent({ agentId }: ChannelConfigProps) 
                 <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
                   <StatusIcon size={10} style={{ color: STATUS_COLORS[ch.status] }} />
                   <span style={{ fontSize: 9, color: STATUS_COLORS[ch.status] }}>
-                    {ch.status === 'active' ? '已连接' : ch.status === 'error' ? '连接失败' : ch.status === 'disabled' ? '已禁用' : '草稿'}
+                    {ch.status === 'active' ? '已连接' : ch.status === 'error' ? uiText('连接失败', 'Connection failed') : ch.status === 'disabled' ? uiText('已禁用', 'Disabled') : uiText('草稿', 'Draft')}
                   </span>
                   {ch.webhook_uuid && ['feishu', 'lark', 'slack', 'telegram'].includes(ch.channel_type) && (
                     <button onClick={() => {
@@ -353,11 +355,11 @@ export default function ChannelConfigComponent({ agentId }: ChannelConfigProps) 
               )}
               <button onClick={() => testChannel(ch.id)} disabled={testing === ch.id}
                 style={{ padding: '2px 8px', fontSize: 10, background: 'none', border: '1px solid var(--border)', borderRadius: 3, cursor: 'pointer', color: 'var(--text-secondary)' }}>
-                {testing === ch.id ? '...' : '测试'}
+                {testing === ch.id ? '...' : uiText('测试', 'Test')}
               </button>
               <button onClick={() => toggleChannel(ch)}
                 style={{ padding: '2px 8px', fontSize: 10, background: 'none', border: '1px solid var(--border)', borderRadius: 3, cursor: 'pointer', color: ch.status === 'disabled' ? '#5cb878' : 'var(--text-dim)' }}>
-                {ch.status === 'disabled' ? '启用' : '禁用'}
+                {ch.status === 'disabled' ? uiText('启用', 'Enable') : uiText('禁用', 'Disable')}
               </button>
               <button onClick={() => deleteChannel(ch.id)}
                 style={{ padding: '2px 4px', background: 'none', border: 'none', cursor: 'pointer', color: 'var(--red)', fontSize: 10 }}>
@@ -403,7 +405,7 @@ export default function ChannelConfigComponent({ agentId }: ChannelConfigProps) 
                                 ? binding.target_available === false
                                   ? '已绑定 · 当前不可用'
                                   : `已绑定 · ${target?.name || '当前账号'}`
-                                : binding.status === 'pending' ? '待绑定' : '已撤销'}
+                                : binding.status === 'pending' ? '待绑定' : uiText('已撤销', 'Revoked')}
                             </span>
                             {canBind && (
                               <>
@@ -417,7 +419,7 @@ export default function ChannelConfigComponent({ agentId }: ChannelConfigProps) 
                                 <button onClick={() => void bindExternalUser(ch.id, binding)}
                                   disabled={!targets.length || bindingBusy}
                                   style={{ padding: '4px 8px', fontSize: 9, border: '1px solid var(--border)', borderRadius: 4, cursor: !targets.length || bindingBusy ? 'not-allowed' : 'pointer', color: 'var(--text-secondary)' }}>
-                                  {bindingBusy ? '处理中…' : binding.status === 'revoked' ? '重新绑定到本人' : '绑定到本人'}
+                                  {bindingBusy ? uiText('处理中…', 'Processing…') : binding.status === 'revoked' ? '重新绑定到本人' : '绑定到本人'}
                                 </button>
                               </>
                             )}
@@ -425,7 +427,7 @@ export default function ChannelConfigComponent({ agentId }: ChannelConfigProps) 
                               <button onClick={() => void revokeExternalUser(ch.id, binding)}
                                 disabled={bindingBusy}
                                 style={{ padding: '4px 8px', fontSize: 9, border: '1px solid var(--border)', borderRadius: 4, cursor: bindingBusy ? 'not-allowed' : 'pointer', color: 'var(--red)' }}>
-                                {bindingBusy ? '处理中…' : '撤销绑定'}
+                                {bindingBusy ? uiText('处理中…', 'Processing…') : '撤销绑定'}
                               </button>
                             )}
                           </div>
@@ -471,7 +473,7 @@ export default function ChannelConfigComponent({ agentId }: ChannelConfigProps) 
                 <div style={{ display: 'flex', gap: 8 }}>
                   <button onClick={() => void saveCallbackCredentials(ch)} disabled={Boolean(credentialSavingIds[ch.id])}
                     style={{ padding: '6px 10px', background: 'var(--color-primary)', color: '#fff', border: 'none', borderRadius: 4, cursor: credentialSavingIds[ch.id] ? 'wait' : 'pointer', fontSize: 10 }}>
-                    {credentialSavingIds[ch.id] ? '保存中…' : '保存凭证并重新测试'}
+                    {credentialSavingIds[ch.id] ? uiText('保存中…', 'Saving…') : '保存凭证并重新测试'}
                   </button>
                   <button onClick={() => {
                     setExpandedCredentialId(null);
@@ -479,7 +481,7 @@ export default function ChannelConfigComponent({ agentId }: ChannelConfigProps) 
                     setCredentialErrors(current => ({ ...current, [ch.id]: '' }));
                   }}
                     style={{ padding: '6px 10px', background: 'none', border: '1px solid var(--border)', borderRadius: 4, cursor: 'pointer', color: 'var(--text-secondary)', fontSize: 10 }}>
-                    取消
+                    {uiText('取消', 'Cancel')}
                   </button>
                 </div>
               </section>
@@ -519,7 +521,7 @@ export default function ChannelConfigComponent({ agentId }: ChannelConfigProps) 
             background: '#087e50', color: '#fff', border: 'none', borderRadius: 6,
             cursor: 'pointer', fontSize: 11,
           }}>
-            <QrCode size={14} /> 扫码接入微信
+            <QrCode size={14} /> {uiText('扫码接入微信', 'Scan to connect WeChat')}
           </button>
         </div>
       )}
@@ -563,11 +565,11 @@ export default function ChannelConfigComponent({ agentId }: ChannelConfigProps) 
             <button onClick={saveChannel} style={{
               padding: '6px 16px', background: 'var(--color-primary)', color: '#fff',
               border: 'none', borderRadius: 4, cursor: 'pointer', fontSize: 11,
-            }}>保存</button>
+            }}>{uiText('保存', 'Save')}</button>
             <button onClick={() => { setShowForm(false); setForm({ channel_type: 'feishu', credentials: {} }); }} style={{
               padding: '6px 12px', background: 'none', border: '1px solid var(--border)',
               borderRadius: 4, cursor: 'pointer', fontSize: 11, color: 'var(--text-secondary)',
-            }}>取消</button>
+            }}>{uiText('取消', 'Cancel')}</button>
           </div>
         </div>
       )}

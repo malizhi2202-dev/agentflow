@@ -1,3 +1,4 @@
+import { useTranslation } from '../../language';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Bot, Users, UserPlus } from 'lucide-react';
 import { groupRequest, GroupRequestError } from '../../stores/chat';
@@ -20,6 +21,7 @@ interface Confirmation { label: string; path: string; method: string; body?: { u
 
 /** 群成员身份和调用授权分别读取；群管理员不能替 Agent 拥有者授予权限。 */
 export default function GroupMembers({ initialAgentInvite=false, group, userId, agents, onChanged, onLeave, onBack, backLabel = '返回会话列表' }: Props) {
+  const uiText = useTranslation();
   const [members, setMembers] = useState<GroupMember[]>([]);
   const [grants, setGrants] = useState<GroupAgentGrant[]>([]);
   const [people, setPeople] = useState<GroupUserOption[]>([]);
@@ -146,7 +148,7 @@ export default function GroupMembers({ initialAgentInvite=false, group, userId, 
           {members.filter(member => member.member_kind === 'agent').length} 位 Agent</p></div>
       <button type="button" className="btn btn-ghost btn-sm" onClick={onBack}>{backLabel}</button>
     </header>
-    <div className="group-section-heading"><h3>群成员</h3>
+    <div className="group-section-heading"><h3>{uiText('群成员', 'Group members')}</h3>
       <button type="button" className="btn btn-ghost btn-sm" disabled={busy || loading}
         onClick={() => { void refresh(); void loadPeople(); }}>刷新成员</button></div>
     {loading && <p role="status">正在加载群成员…</p>}
@@ -156,7 +158,7 @@ export default function GroupMembers({ initialAgentInvite=false, group, userId, 
     {manages&&<div className="af-agent-invites">
       <div className="group-section-heading">
         <strong>可添加的 Agent · {ownAgents.length}</strong>
-        <button className="btn btn-sm" aria-expanded={picker} onClick={()=>setPicker(!picker)}>{picker?'收起列表':'添加 Agent'}</button>
+        <button className="btn btn-sm" aria-expanded={picker} onClick={()=>setPicker(!picker)}>{picker?'收起列表':uiText('添加 Agent', 'Add agent')}</button>
       </div>
       {picker&&<>
         <p className="group-muted">添加后，群成员可在本群调用该 Agent。</p>
@@ -168,7 +170,7 @@ export default function GroupMembers({ initialAgentInvite=false, group, userId, 
             <Bot size={16}/><span>{agent.name}</span><b>＋ 添加</b>
           </button>)}
         </div>
-        {!matches.length&&<p className="group-muted">{ownAgents.length?'没有匹配的 Agent':'当前没有你可添加的 Agent，请检查所属工作区和拥有者。'}</p>}
+        {!matches.length&&<p className="group-muted">{ownAgents.length?uiText('没有匹配的 Agent', 'No matching agents'):'当前没有你可添加的 Agent，请检查所属工作区和拥有者。'}</p>}
       </>}
       {inviteError&&<p role="alert" className="group-error">{inviteError}</p>}
     </div>}
@@ -182,7 +184,7 @@ export default function GroupMembers({ initialAgentInvite=false, group, userId, 
           <span className={`group-avatar ${member.member_kind}`} aria-hidden="true">
             {member.member_kind === 'agent' ? <Bot size={18} /> : <Users size={18} />}</span>
           <div className="group-member-identity"><strong>{name}</strong>
-            <span className="group-muted">{member.member_kind === 'user' ? '人类' : 'Agent'}
+            <span className="group-muted">{member.member_kind === 'user' ? uiText('人类', 'Human') : 'Agent'}
               {member.user_id === userId ? ' · 我' : ''} · {' '}
               {{ owner: '群主', admin: '管理员', member: '成员' }[member.role]}</span></div>
           <div className="group-member-actions">
@@ -203,7 +205,7 @@ export default function GroupMembers({ initialAgentInvite=false, group, userId, 
             {manages && member.role !== 'owner' && member.id !== self?.id && <button
               className="btn btn-ghost btn-sm" disabled={busy} aria-label={`移除 ${name}`}
               onClick={() => ask({ label: `从群中移除 ${name}？相关群调用授权也会撤销。`,
-                path: `${base}/members/${member.id}`, method: 'DELETE' })}>移除</button>}
+                path: `${base}/members/${member.id}`, method: 'DELETE' })}>{uiText('移除', 'Remove')}</button>}
           </div>
         </li>;
       })}
@@ -215,15 +217,15 @@ export default function GroupMembers({ initialAgentInvite=false, group, userId, 
       void perform({ label: '邀请成员', path: `${base}/members`, method: 'POST', body: inviteKind === 'user'
         ? { member_kind: 'user', user_id: inviteId } : { member_kind: 'agent', agent_id: Number(inviteId) } });
     }}>
-      <h3><UserPlus size={18} /> 邀请成员</h3>
+      <h3><UserPlus size={18} /> {uiText('邀请成员', 'Invite members')}</h3>
       <div className="group-form-row">
         <label>成员类型<select className="input" value={inviteKind} disabled={busy}
           onChange={event => { setInviteKind(event.target.value as 'user' | 'agent'); setInviteId(''); }}>
-          <option value="user">人类</option><option value="agent">Agent</option></select></label>
-        <label className="grow">{inviteKind === 'user' ? '工作区成员' : '可用 Agent'}
+          <option value="user">{uiText('人类', 'Human')}</option><option value="agent">Agent</option></select></label>
+        <label className="grow">{inviteKind === 'user' ? uiText('工作区成员', 'Workspace members') : '可用 Agent'}
           <select className="input" required value={inviteId} disabled={busy}
             onChange={event => setInviteId(event.target.value)}>
-            <option value="">请选择{inviteKind === 'user' ? '工作区成员' : ' Agent'}</option>
+            <option value="">请选择{inviteKind === 'user' ? uiText('工作区成员', 'Workspace members') : ' Agent'}</option>
             {inviteKind === 'user' ? availablePeople.map(person => <option key={person.user_id} value={person.user_id}>{person.name}</option>)
               : availableAgents.map(agent => <option key={agent.id} value={agent.id}>{agent.name}</option>)}
             {inviteKind === 'user' && availableCandidates.map(person =>
@@ -237,7 +239,7 @@ export default function GroupMembers({ initialAgentInvite=false, group, userId, 
         <p className="group-muted">当前没有可邀请的 Agent。</p>}
       <p className="group-muted">由拥有者添加 Agent 时，会同时开启本群调用。</p>
     </form>}
-    <div className="group-section-heading"><div><h3>群协作设置</h3>
+    <div className="group-section-heading"><div><h3>{uiText('群协作设置', 'Collaboration settings')}</h3>
       <p className="group-muted">选择触发方式、路由 Agent 与分派规则。</p></div>
       <button type="button" className="btn btn-ghost btn-sm" disabled={loading || !self}
         onClick={() => setShowSettings(value => !value)}>{showSettings ? '收起群设置' : '打开群设置'}</button></div>
@@ -246,7 +248,7 @@ export default function GroupMembers({ initialAgentInvite=false, group, userId, 
       agents={members.filter(member => member.member_kind === 'agent' && member.agent_id != null)
         .map(member => ({ id: member.agent_id!, name: memberName(member),
           available: grants.some(grant => grant.agent_id === member.agent_id) }))} />}
-    <div className="group-section-heading"><div><h3>群 Agent 模型</h3>
+    <div className="group-section-heading"><div><h3>{uiText('群 Agent 模型', 'Group agent models')}</h3>
       <p className="group-muted">先由拥有者授予群调用，再配置应用自己的模型连接与预算。</p></div>
       <button className="btn btn-ghost btn-sm" disabled={loading || !self}
         onClick={() => setShowModelConfig(value => !value)}>
@@ -261,9 +263,9 @@ export default function GroupMembers({ initialAgentInvite=false, group, userId, 
     {confirmation && <div className="group-confirm" role="group" aria-label="确认成员操作"
       onKeyDown={event => { if (event.key === 'Escape' && !busy) cancelConfirmation(); }}>
       <p>{confirmation.label}</p><div className="group-member-actions">
-        <button type="button" className="btn" disabled={busy} onClick={cancelConfirmation}>取消</button>
+        <button type="button" className="btn" disabled={busy} onClick={cancelConfirmation}>{uiText('取消', 'Cancel')}</button>
         <button type="button" className="btn btn-primary" autoFocus disabled={busy}
-          onClick={() => void perform(confirmation)}>{busy ? '保存中…' : '确认操作'}</button>
+          onClick={() => void perform(confirmation)}>{busy ? uiText('保存中…', 'Saving…') : '确认操作'}</button>
       </div></div>}
     {self && <footer className="group-footer">
       <p className="group-muted">{owner ? '群主须先把群转让给当前人类成员，才能退出。' : '退出后将无法继续访问群消息和资料。'}</p>

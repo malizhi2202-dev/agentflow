@@ -1,3 +1,4 @@
+import { useTranslation } from '../../language';
 import type { ReactNode } from 'react';
 
 const labels: Record<string, string> = {
@@ -19,6 +20,7 @@ function field(value: unknown) {
 
 /** Only interpret complete JSON values. Plain text, code and patches keep their original renderer. */
 export default function ReadableContent({ content, children }: { content: string; children?: ReactNode }) {
+  const uiText = useTranslation();
   const plain = children ?? content;
   const trimmed = content.trim();
   const source = trimmed.slice(0, 7).toLowerCase() === '```json' && trimmed.endsWith('```')
@@ -36,7 +38,7 @@ export default function ReadableContent({ content, children }: { content: string
       <dd>{field(val)}</dd>
     </div>)}</dl>
     <details>
-      <summary>查看原始数据 · {entries.length} {array ? '项' : '个字段'}</summary>
+      <summary>查看原始数据 · {entries.length} {array ? uiText('项', 'items') : '个字段'}</summary>
       <pre>{content}</pre>
     </details>
   </div>;

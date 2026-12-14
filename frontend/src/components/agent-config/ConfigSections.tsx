@@ -1,3 +1,4 @@
+import { useTranslation } from '../../language';
 /**
  * 6 · 环境变量 / 7 · CLI 自定义参数 / 8 · MCP 服务绑定
  *
@@ -20,6 +21,7 @@ import WorkspaceMcpMounts from './WorkspaceMcpMounts';
 import { getActiveWorkspaceId } from '../../lib/workspaceContext';
 
 export function EnvVarsSection({ rows, setRows }: { rows: EnvRow[]; setRows: (next: EnvRow[]) => void }) {
+  const uiText = useTranslation();
   function upd(i: number, next: Partial<EnvRow>) {
     setRows(rows.map(function (r, idx) { return idx === i ? Object.assign({}, r, next) : r; }));
   }
@@ -27,7 +29,7 @@ export function EnvVarsSection({ rows, setRows }: { rows: EnvRow[]; setRows: (ne
     <Section
       id="sec6" no={6} title="环境变量"
       note="值恒掩码：已存变量的值在界面上一律显示为 ****（哨兵=未改保留），要看明文得显式点「改值」再输入；保存时 **** 会被当成「不动原值」。"
-      extra={<span className="chip mono">{rows.length} 项</span>}
+      extra={<span className="chip mono">{rows.length} {uiText('项', 'items')}</span>}
     >
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
         {rows.map(function (r, i) {
@@ -74,11 +76,12 @@ export function EnvVarsSection({ rows, setRows }: { rows: EnvRow[]; setRows: (ne
 }
 
 export function CliArgsSection({ items, setItems }: { items: string[]; setItems: (next: string[]) => void }) {
+  const uiText = useTranslation();
   return (
     <Section
       id="sec7" no={7} title="CLI 自定义参数"
       note="一次一行 = 一个 argv 项：值里带空格也仍是单个字面量（不做 shell 展开、不拆行）。顺序即追加顺序，顺序由固定段 → 平台协议段 → 自定义段恒定。"
-      extra={<span className="chip mono">{items.length} 项</span>}
+      extra={<span className="chip mono">{items.length} {uiText('项', 'items')}</span>}
     >
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
         {items.map(function (v, i) {
@@ -116,6 +119,7 @@ export function CliArgsSection({ items, setItems }: { items: string[]; setItems:
 export function McpSection({ agentId, isNew, text, setText, error }: {
   agentId?: number; isNew: boolean; text: string; setText: (t: string) => void; error?: string | null;
 }) {
+  const uiText = useTranslation();
   const [bound, setBound] = useState<any[]>([]);
   const [catalog, setCatalog] = useState<any[]>([]);
   const [pick, setPick] = useState('');
@@ -184,7 +188,7 @@ export function McpSection({ agentId, isNew, text, setText, error }: {
                   <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4, marginLeft: 6 }}>
                     <input type="checkbox" aria-label={'启用 MCP ' + tool.name}
                       checked={tool.enabled !== false} disabled={tool.available === false}
-                      onChange={function (event) { setEnabled(tool.id, event.target.checked); }} /> 启用
+                      onChange={function (event) { setEnabled(tool.id, event.target.checked); }} /> {uiText('启用', 'Enable')}
                   </label>
                   <button type="button" aria-label={'解绑 MCP ' + tool.name} title={'解绑 ' + tool.name}
                     onClick={function () { unbind(tool.id); }}
@@ -200,7 +204,7 @@ export function McpSection({ agentId, isNew, text, setText, error }: {
                 <option value="">（选择 MCP 服务）</option>
                 {available.map(function (tool: any) { return <option key={tool.id} value={tool.id}>{tool.name}</option>; })}
               </select>
-              <button type="button" className="btn btn-primary btn-sm" disabled={!pick} onClick={bind}><Plus size={12} /> 绑定</button>
+              <button type="button" className="btn btn-primary btn-sm" disabled={!pick} onClick={bind}><Plus size={12} /> {uiText('绑定', 'Link')}</button>
             </div> : <p style={F.hint}>暂无可绑定的 MCP 服务。</p>}
           </>
         )}

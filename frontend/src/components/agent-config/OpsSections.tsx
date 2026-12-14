@@ -1,3 +1,4 @@
+import { useTranslation } from '../../language';
 /**
  * 15 · 健康与探活 / 16 · 危险区
  *
@@ -33,6 +34,7 @@ export function DangerSection({ agentId, agentName, onDelete }: {
   agentName?: string;
   onDelete?: () => void | Promise<void>;
 }) {
+  const uiText = useTranslation();
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -58,12 +60,12 @@ export function DangerSection({ agentId, agentName, onDelete }: {
 
   return (
     <Section
-      id="sec16" no={16} title="危险区"
+      id="sec16" no={16} title={uiText('危险区', 'Danger zone')}
       note="不可逆 / 影响在途的操作集中在这里；删除必须二次确认（一次点击不发请求）。"
       extra={<span className="chip bad">不可逆</span>}
     >
       <table className="tbl compact" aria-label="危险区动作">
-        <thead><tr><th>动作</th><th>语义</th><th>可逆性</th><th style={{ textAlign: 'right' }}>操作</th></tr></thead>
+        <thead><tr><th>{uiText('动作', 'Action')}</th><th>{uiText('语义', 'Meaning')}</th><th>{uiText('可逆性', 'Reversibility')}</th><th style={{ textAlign: 'right' }}>{uiText('操作', 'Actions')}</th></tr></thead>
         <tbody>
           <tr>
             <td>彻底删除</td>

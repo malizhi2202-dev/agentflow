@@ -1,3 +1,4 @@
+import { useTranslation } from '../language';
 import { useEffect, useState } from 'react';
 import { BarChart, Bar, LineChart, Line, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import { X } from 'lucide-react';
@@ -9,7 +10,8 @@ interface Props { entityType: string; entityId: number; entityName: string; onCl
 type ChartMode = 'bar' | 'line' | 'pie';
 
 function Panel({ title, data, dataKey, mode, setMode }: { title: string; data: any[]; dataKey: string; mode: ChartMode; setMode: (m: ChartMode) => void }) {
-  if (!data || data.length === 0) return <div style={{ padding: 20, textAlign: 'center', color: 'var(--text-dim)', fontSize: 12 }}>暂无数据</div>;
+  const uiText = useTranslation();
+  if (!data || data.length === 0) return <div style={{ padding: 20, textAlign: 'center', color: 'var(--text-dim)', fontSize: 12 }}>{uiText('暂无数据', 'No data')}</div>;
   return (
     <div style={{ marginBottom: 16 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
@@ -38,6 +40,7 @@ function Panel({ title, data, dataKey, mode, setMode }: { title: string; data: a
 }
 
 export default function EntityMonitor({ entityType, entityId, entityName, onClose }: Props) {
+  const uiText = useTranslation();
   const [sessions, setSessions] = useState<any[]>([]);
   const [buckets, setBuckets] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -72,12 +75,12 @@ export default function EntityMonitor({ entityType, entityId, entityName, onClos
       <div style={{ background: 'var(--bg-elevated, #1a1d24)', borderRadius: 12, padding: 24, width: '85vw', maxWidth: 900, maxHeight: '85vh', overflow: 'auto' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
           <h2 style={{ fontFamily: 'var(--font-display)', fontSize: 18, margin: 0 }}>
-            📊 {entityName} — 监控
+            📊 {entityName} {uiText('— 监控', '— Monitoring')}
           </h2>
           <button onClick={onClose} style={{ padding: 4, background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-secondary)' }}><X size={20} /></button>
         </div>
 
-        {loading ? <div style={{ textAlign: 'center', padding: 40, color: 'var(--text-dim)' }}>加载中...</div> : (
+        {loading ? <div style={{ textAlign: 'center', padding: 40, color: 'var(--text-dim)' }}>{uiText('加载中...', 'Loading…')}</div> : (
           <>
             {/* 总览 */}
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8, marginBottom: 16 }}>
@@ -105,10 +108,10 @@ export default function EntityMonitor({ entityType, entityId, entityName, onClos
 
             {/* 会话日志 */}
             <div>
-              <h4 style={{ fontSize: 12, fontWeight: 600, margin: '0 0 8px 0' }}>📜 执行审计日志</h4>
+              <h4 style={{ fontSize: 12, fontWeight: 600, margin: '0 0 8px 0' }}>{uiText('📜 执行审计日志', '📜 Execution audit log')}</h4>
               <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 10 }}>
                 <thead><tr style={{ borderBottom: '1px solid var(--border)' }}>
-                  <th style={th}>时间</th><th style={th}>模型</th><th style={th}>工具</th><th style={th}>Token</th><th style={th}>耗时</th><th style={th}>状态</th>
+                  <th style={th}>{uiText('时间', 'Time')}</th><th style={th}>{uiText('模型', 'Model')}</th><th style={th}>{uiText('工具', 'Tool')}</th><th style={th}>Token</th><th style={th}>{uiText('耗时', 'Duration')}</th><th style={th}>{uiText('状态', 'Status')}</th>
                 </tr></thead>
                 <tbody>
                   {sessions.map((s: any, i: number) => (

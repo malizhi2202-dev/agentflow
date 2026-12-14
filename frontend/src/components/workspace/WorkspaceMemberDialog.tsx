@@ -1,3 +1,4 @@
+import { useTranslation } from '../../language';
 import { useCallback, useEffect, useState } from 'react';
 import { X, UserPlus, Users, LogOut, Shield, Trash2, Send, Link2, Copy } from 'lucide-react';
 
@@ -50,6 +51,7 @@ const ROLE_LABEL: Record<WorkspaceMember['role'], string> = {
 export default function WorkspaceMemberDialog({
   workspace, currentUserId, onClose, onLeave, onWorkspaceChanged,
 }: Props) {
+  const uiText = useTranslation();
   const canManage = workspace.role === 'owner' || workspace.role === 'admin';
   const [members, setMembers] = useState<WorkspaceMember[]>([]);
   const [candidates, setCandidates] = useState<MemberCandidate[]>([]);
@@ -212,7 +214,7 @@ export default function WorkspaceMemberDialog({
         <header className="workspace-member-dialog__header">
           <div className="workspace-member-dialog__title-icon"><Users size={19} /></div>
           <div className="workspace-member-dialog__heading">
-            <h2 id="workspace-member-dialog-title">工作区成员</h2>
+            <h2 id="workspace-member-dialog-title">{uiText('工作区成员', 'Workspace members')}</h2>
             <p>{workspace.name} · {ROLE_LABEL[workspace.role as WorkspaceMember['role']] || '成员'}</p>
           </div>
           <button type="button" className="btn btn-ghost btn-sm" aria-label="关闭工作区管理" onClick={onClose}>
@@ -222,7 +224,7 @@ export default function WorkspaceMemberDialog({
 
         {error && <p className="workspace-member-dialog__error" role="alert">{error}</p>}
 
-        {canManage && <section className="workspace-member-dialog__add" aria-label="添加成员">
+        {canManage && <section className="workspace-member-dialog__add" aria-label={uiText('添加成员', 'Add member')}>
           <label htmlFor="workspace-member-candidate">直接添加已有用户</label>
           <div className="workspace-member-dialog__add-row">
             <select id="workspace-member-candidate" aria-label="选择要添加的用户"
@@ -233,7 +235,7 @@ export default function WorkspaceMemberDialog({
                 {candidate.name} · {candidate.user_id}
               </option>)}
             </select>
-            <button type="button" className="btn btn-primary btn-sm" aria-label="添加成员"
+            <button type="button" className="btn btn-primary btn-sm" aria-label={uiText('添加成员', 'Add member')}
               disabled={!selectedUserId || busyId !== null} onClick={() => void addMember()}>
               <UserPlus size={14} /> 添加
             </button>
@@ -246,7 +248,7 @@ export default function WorkspaceMemberDialog({
             <select aria-label="邀请角色" value={inviteRole}
               onChange={(event) => setInviteRole(event.target.value as 'admin' | 'member')}
               disabled={busyId !== null}>
-              <option value="member">成员</option><option value="admin">管理员</option>
+              <option value="member">{uiText('成员', 'Members')}</option><option value="admin">{uiText('管理员', 'Admin')}</option>
             </select>
             <button type="button" className="btn btn-primary btn-sm" aria-label="发送工作区邀请"
               disabled={!inviteEmail.trim() || busyId !== null} onClick={() => void inviteByEmail()}>
@@ -257,14 +259,14 @@ export default function WorkspaceMemberDialog({
 
         {canManage && <section className="workspace-member-dialog__roster" aria-label="待处理邀请">
           <div className="workspace-member-dialog__roster-heading">
-            <strong>待处理邀请</strong><span>{invitations.length} 项</span>
+            <strong>待处理邀请</strong><span>{invitations.length} {uiText('项', 'items')}</span>
           </div>
           {invitations.length === 0 ? <p className="workspace-member-dialog__empty">暂无待处理邀请</p>
             : invitations.map((invitation) => <div className="workspace-member-dialog__member" key={invitation.id}>
               <div className="workspace-member-dialog__avatar"><Send size={13} /></div>
               <div className="workspace-member-dialog__identity">
                 <strong>{invitation.invitee_email}</strong>
-                <span>{invitation.role === 'admin' ? '管理员' : '成员'} · 到期 {new Date(invitation.expires_at).toLocaleDateString()}</span>
+                <span>{invitation.role === 'admin' ? uiText('管理员', 'Admin') : uiText('成员', 'Members')} · 到期 {new Date(invitation.expires_at).toLocaleDateString()}</span>
               </div>
               <button type="button" className="btn btn-ghost btn-sm workspace-member-dialog__remove"
                 aria-label={`撤销 ${invitation.invitee_email} 的邀请`} disabled={busyId === invitation.id}
@@ -297,17 +299,17 @@ export default function WorkspaceMemberDialog({
                 {link.expires_at ? ` · 到期 ${new Date(link.expires_at).toLocaleString()}` : ' · 不限期'}</span>
             </div>
             <button type="button" className="btn btn-ghost btn-sm" aria-label="复制分享链接"
-              onClick={() => void copyShareLink(link)}><Copy size={14} />{shareCopied ? '已复制' : '复制'}</button>
+              onClick={() => void copyShareLink(link)}><Copy size={14} />{shareCopied ? uiText('已复制', 'Copied') : uiText('复制', 'Copy')}</button>
             <button type="button" className="btn btn-ghost btn-sm workspace-member-dialog__remove"
               aria-label="撤销分享链接" disabled={busyId !== null}
-              onClick={() => void revokeShareLink(link)}><Trash2 size={14} /> 撤销</button>
+              onClick={() => void revokeShareLink(link)}><Trash2 size={14} /> {uiText('撤销', 'Undo')}</button>
           </div>)}
           {shareLinks.length === 0 && <p className="workspace-member-dialog__empty">还没有有效分享链接</p>}
         </section>}
 
         <section className="workspace-member-dialog__roster" aria-label="成员列表">
           <div className="workspace-member-dialog__roster-heading">
-            <strong>成员</strong><span>{loading ? '加载中…' : `${members.length} 人`}</span>
+            <strong>{uiText('成员', 'Members')}</strong><span>{loading ? uiText('加载中…', 'Loading…') : `${members.length} 人`}</span>
           </div>
           {loading ? <p className="workspace-member-dialog__empty">正在加载成员…</p>
             : members.length === 0 ? <p className="workspace-member-dialog__empty">当前没有成员</p>
@@ -326,9 +328,9 @@ export default function WorkspaceMemberDialog({
                     <select aria-label={`更改 ${member.name} 的角色`} value={member.role}
                       disabled={busyId === member.id}
                       onChange={(event) => void changeRole(member, event.target.value as WorkspaceMember['role'])}>
-                      {workspace.role === 'owner' && <option value="owner">拥有者</option>}
-                      <option value="admin">管理员</option>
-                      <option value="member">成员</option>
+                      {workspace.role === 'owner' && <option value="owner">{uiText('拥有者', 'Owner')}</option>}
+                      <option value="admin">{uiText('管理员', 'Admin')}</option>
+                      <option value="member">{uiText('成员', 'Members')}</option>
                     </select>
                     : <span className={`workspace-member-dialog__role workspace-member-dialog__role--${member.role}`}>
                       {member.role === 'owner' && <Shield size={12} />}{ROLE_LABEL[member.role]}

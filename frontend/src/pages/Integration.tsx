@@ -1,3 +1,4 @@
+import { useTranslation } from '../language';
 /**
  * 对外集成面（原型 6.27 · `/admin/integration`）
  *
@@ -17,6 +18,7 @@ const CHANNEL_LABEL: Record<string, string> = {
 };
 
 export default function Integration() {
+  const uiText = useTranslation();
   const [agents, setAgents] = useState<Agent[]>([]);
   const [agentId, setAgentId] = useState<number | null>(null);
   const [channels, setChannels] = useState<Channel[]>([]);
@@ -55,7 +57,7 @@ export default function Integration() {
         <div className="toolbar">
           <span className="section-title">对外集成面</span>
           <label style={{ fontSize: 11.5, color: 'var(--text-secondary)' }} htmlFor="itg-agent">Agent</label>
-          <select id="itg-agent" aria-label="选择 Agent" className="input"
+          <select id="itg-agent" aria-label={uiText('选择 Agent', 'Select agent')} className="input"
                   value={agentId ?? ''} onChange={(e) => setAgentId(e.target.value ? Number(e.target.value) : null)}
                   style={{ padding: '3px 6px', fontSize: 12, background: 'var(--bg)', color: 'var(--text)', border: '1px solid var(--border)', borderRadius: 4 }}>
             {agents.length === 0 && <option value="">（无 Agent）</option>}
@@ -63,7 +65,7 @@ export default function Integration() {
           </select>
           <span className="grow" />
           <button className="btn btn-ghost btn-sm" onClick={() => { loadAgents(); if (agentId !== null) loadDetail(agentId); }} disabled={loading}>
-            <RefreshCw size={13} /> 刷新
+            <RefreshCw size={13} /> {uiText('刷新', 'Refresh')}
           </button>
         </div>
         <p className="page-note">
@@ -80,7 +82,7 @@ export default function Integration() {
       <div className="panel" style={{ marginTop: 8 }}>
         <span className="section-title">消息渠道（六通道）</span>
         <table className="tbl compact" aria-label="消息渠道">
-          <thead><tr><th>通道</th><th>状态</th><th>Webhook</th></tr></thead>
+          <thead><tr><th>{uiText('通道', 'Channel')}</th><th>{uiText('状态', 'Status')}</th><th>Webhook</th></tr></thead>
           <tbody>
             {Object.keys(CHANNEL_LABEL).map((k) => {
               const rows = channels.filter((c) => c.channel_type === k);

@@ -1,3 +1,4 @@
+import { useTranslation } from '../../language';
 import { useEffect, useState } from 'react';
 import { ArrowRight, Link2, LoaderCircle, Users } from 'lucide-react';
 import '../../styles/workspace-share-join.css';
@@ -14,6 +15,7 @@ interface JoinUser { id: string; name: string; }
 export default function WorkspaceShareJoinPage({
   currentUser, onJoined,
 }: { currentUser: JoinUser | null; onJoined?: () => void }) {
+  const uiText = useTranslation();
   const code = new URLSearchParams(window.location.search).get('code') || '';
   const [preview, setPreview] = useState<SharePreview | null>(null);
   const [loading, setLoading] = useState(true);
@@ -73,13 +75,13 @@ export default function WorkspaceShareJoinPage({
       {loading ? <div className="workspace-share-join__state"><LoaderCircle className="workspace-share-join__spin" size={24} />正在读取邀请…</div>
         : error && !preview ? <div className="workspace-share-join__state" role="alert">{error}</div>
           : preview ? <>
-            <p className="workspace-share-join__eyebrow">工作区邀请</p>
-            <h1>加入{preview.workspace_name}</h1>
+            <p className="workspace-share-join__eyebrow">{uiText('工作区邀请', 'Workspace invitations')}</p>
+            <h1>{uiText('加入', 'Join')}{preview.workspace_name}</h1>
             <p className="workspace-share-join__description">
               {preview.creator_name || '工作区成员'}邀请你加入此工作区
             </p>
             <div className="workspace-share-join__role"><Users size={16} />
-              将以{preview.role === 'admin' ? '管理员' : '成员'}身份加入
+              将以{preview.role === 'admin' ? uiText('管理员', 'Admin') : uiText('成员', 'Members')}身份加入
             </div>
             {error && <p className="workspace-share-join__error" role="alert">{error}</p>}
             {currentUser ? <button type="button" className="workspace-share-join__action"

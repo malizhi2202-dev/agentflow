@@ -1,3 +1,4 @@
+import { useTranslation } from '../../language';
 import { useEffect, useState } from 'react';
 import { Bot, FolderKanban, Shield, Trash2, UserRound, Users, X } from 'lucide-react';
 import { useProjects } from '../../stores/projects';
@@ -36,6 +37,7 @@ interface Props {
 }
 
 export default function ResourceAclDrawer({ open, resourceType, resourceId, resourceName, onClose }: Props) {
+  const uiText = useTranslation();
   const { projects } = useProjects();
   const { agents } = useAgents();
   const { teams, fetchTeams } = useTeams();
@@ -130,7 +132,7 @@ export default function ResourceAclDrawer({ open, resourceType, resourceId, reso
         <div className="af-modal-head" style={{ padding: '12px 16px', marginBottom: 0 }}>
           <div>
             <h3 style={{ margin: 0, fontSize: 15, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-              <Shield size={15} color="var(--accent)" /> 四主体权限视角
+              <Shield size={15} color="var(--accent)" /> {uiText('四主体权限视角', 'Permissions by actor')}
             </h3>
             <div className="line-clamp-1" style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>
               {resourceName}
@@ -167,7 +169,7 @@ export default function ResourceAclDrawer({ open, resourceType, resourceId, reso
 
               <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
                 拥有者：<strong className="mono">{acl.owner_id || '—'}</strong> · 公开范围：
-                <span className="chip" style={{ marginLeft: 4 }}>{acl.visibility === 'public' ? '公开可读' : '受限授权'}</span>
+                <span className="chip" style={{ marginLeft: 4 }}>{acl.visibility === 'public' ? '公开可读' : uiText('受限授权', 'Restricted access')}</span>
               </div>
 
               {acl.can_manage && (
@@ -182,24 +184,24 @@ export default function ResourceAclDrawer({ open, resourceType, resourceId, reso
                         setSubjectId('');
                       }}
                     >
-                      <option value="project">项目</option>
-                      <option value="team">团队</option>
+                      <option value="project">{uiText('项目', 'Project')}</option>
+                      <option value="team">{uiText('团队', 'Team')}</option>
                       <option value="agent">Agent</option>
-                      <option value="user">用户</option>
+                      <option value="user">{uiText('用户', 'User')}</option>
                     </select>
 
                     {subjectType === 'project' && projects.length > 0 ? (
-                      <select aria-label="选择授权目标" value={subjectId} onChange={(e) => setSubjectId(e.target.value)} style={{ flex: 1 }}>
+                      <select aria-label={uiText('选择授权目标', 'Select access target')} value={subjectId} onChange={(e) => setSubjectId(e.target.value)} style={{ flex: 1 }}>
                         <option value="">选择项目…</option>
                         {projects.map((p) => <option key={p.id} value={String(p.id)}>{p.name} (#{p.id})</option>)}
                       </select>
                     ) : subjectType === 'team' && teams.length > 0 ? (
-                      <select aria-label="选择授权目标" value={subjectId} onChange={(e) => setSubjectId(e.target.value)} style={{ flex: 1 }}>
+                      <select aria-label={uiText('选择授权目标', 'Select access target')} value={subjectId} onChange={(e) => setSubjectId(e.target.value)} style={{ flex: 1 }}>
                         <option value="">选择团队…</option>
                         {teams.map((t) => <option key={t.id} value={String(t.id)}>{t.name} (#{t.id})</option>)}
                       </select>
                     ) : subjectType === 'agent' && agents.length > 0 ? (
-                      <select aria-label="选择授权目标" value={subjectId} onChange={(e) => setSubjectId(e.target.value)} style={{ flex: 1 }}>
+                      <select aria-label={uiText('选择授权目标', 'Select access target')} value={subjectId} onChange={(e) => setSubjectId(e.target.value)} style={{ flex: 1 }}>
                         <option value="">选择 Agent…</option>
                         {agents.map((a) => <option key={a.id} value={String(a.id)}>{a.name} (#{a.id})</option>)}
                       </select>
@@ -236,7 +238,7 @@ export default function ResourceAclDrawer({ open, resourceType, resourceId, reso
                       <div key={g.id} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '6px 10px', border: '1px solid var(--border)', borderRadius: 8, background: 'var(--bg-surface, #fff)' }}>
                         {subjectIcon(g.subject_type)}
                         <span style={{ fontSize: 12.5, flex: 1 }} className="line-clamp-1">{g.display_name}</span>
-                        <span className="chip">{g.permission === 'mount' ? '可挂载' : '只读'}</span>
+                        <span className="chip">{g.permission === 'mount' ? '可挂载' : uiText('只读', 'Read-only')}</span>
                         {acl.can_manage && g.id && (
                           <button
                             type="button"
@@ -245,7 +247,7 @@ export default function ResourceAclDrawer({ open, resourceType, resourceId, reso
                             disabled={busy}
                             onClick={() => void handleRevoke(g.id!)}
                           >
-                            <Trash2 size={12} /> 撤销
+                            <Trash2 size={12} /> {uiText('撤销', 'Undo')}
                           </button>
                         )}
                       </div>

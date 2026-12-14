@@ -1,3 +1,4 @@
+import { useTranslation } from '../../language';
 import { useState } from 'react';
 import { Bot, ExternalLink, Sparkles, X } from 'lucide-react';
 
@@ -22,6 +23,7 @@ export default function TaskAiAssistantFab({
   onInsertCommentDraft,
   onContinueChat,
 }: Props) {
+  const uiText = useTranslation();
   const [open, setOpen] = useState(false);
 
   const generateChecklistDraft = () => {
@@ -90,7 +92,7 @@ export default function TaskAiAssistantFab({
             <div className="line-clamp-1" style={{ fontWeight: 600, color: 'var(--text-primary)' }}>
               {taskIdentifier} · {taskTitle}
             </div>
-            <div>运行记录 {runsCount} 条 · 未解决评论 {unresolvedCommentsCount} 条</div>
+            <div>{uiText('运行记录', 'Run history')} {runsCount} 条 · 未解决评论 {unresolvedCommentsCount} {uiText('条', 'records')}</div>
           </div>
           <div style={{ display: 'grid', gap: 6 }}>
             <button type="button" className="btn btn-sm" onClick={generateChecklistDraft}>

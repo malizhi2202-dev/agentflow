@@ -1,3 +1,4 @@
+import { useTranslation } from '../language';
 import { useState, useEffect } from 'react';
 import { ArrowLeft, Save, Trash2, Download, Upload, ShieldAlert, ChevronDown, ChevronRight, ArrowRight, GitFork } from 'lucide-react';
 import { useWorkflows } from '../stores/workflows';
@@ -10,6 +11,7 @@ var btn2: React.CSSProperties = { padding: '10px 16px', background: 'var(--bg-ca
 var DEMO_MD = '# 我的工作流\n\n**描述**: 工作流用途描述\n\n## 节点\n- n1: 天气查询 (plugin)\n- n2: 代码审查 (skill)\n- n3: 报告生成 (plugin)\n\n## 连线\n- n1 → n2 (顺序)\n- n2 → n3 (IF/ELSE: 风险等级>3)\n\n## 安全闸门\n- 前置校验: 输入必须包含 project_id\n- 后置校验: 输出不能为空\n- I/O过滤: 基础过滤\n\n## Token限制\n- 软限制: 800000\n- 硬限制: 1000000\n';
 
 export default function WorkflowCreate({ onBack, onCreated }: { onBack: () => void; onCreated: (id: number) => void }) {
+  const uiText = useTranslation();
   var { createWorkflow } = useWorkflows();
   var [name, setName] = useState('');
   var [description, setDescription] = useState('');
@@ -103,7 +105,7 @@ export default function WorkflowCreate({ onBack, onCreated }: { onBack: () => vo
     <div style={{ padding: 24, height: '100%', overflow: 'auto' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 16 }}>
         <button onClick={onBack} style={{ padding: 6, background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-secondary)' }}><ArrowLeft size={18} /></button>
-        <h1 style={{ fontFamily: 'var(--font-display)', fontSize: 22, fontWeight: 600, margin: 0, flex: 1 }}>创建工作流</h1>
+        <h1 style={{ fontFamily: 'var(--font-display)', fontSize: 22, fontWeight: 600, margin: 0, flex: 1 }}>{uiText('创建工作流', 'Create workflow')}</h1>
         {saved && <span style={{ fontSize: 11, color: 'var(--green)', padding: '4px 10px', background: 'var(--green-bg)', borderRadius: 4 }}>已创建</span>}
         <button onClick={downloadDemo} style={btn2}><Download size={14} /> 下载 Demo</button>
       </div>
@@ -140,8 +142,8 @@ export default function WorkflowCreate({ onBack, onCreated }: { onBack: () => vo
               </div>
             </div>
             <div style={{ marginTop: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
-              <div><label style={lbl}>名称</label><input value={name} onChange={function(e) { setName(e.target.value); }} style={inp} /></div>
-              <div><label style={lbl}>描述</label><input value={description} onChange={function(e) { setDescription(e.target.value); }} style={inp} /></div>
+              <div><label style={lbl}>{uiText('名称', 'Name')}</label><input value={name} onChange={function(e) { setName(e.target.value); }} style={inp} /></div>
+              <div><label style={lbl}>{uiText('描述', 'Description')}</label><input value={description} onChange={function(e) { setDescription(e.target.value); }} style={inp} /></div>
             </div>
           </div>
         )}
@@ -150,7 +152,7 @@ export default function WorkflowCreate({ onBack, onCreated }: { onBack: () => vo
         <div style={{ flex: '1 1 350px' }}>
           {mode === 'visual' && (
             <div style={{ padding: 12, background: 'var(--bg-card)', borderRadius: 8, border: '1px solid var(--border)', marginBottom: 12 }}>
-              <h3 style={{ fontSize: 13, fontWeight: 600, margin: '0 0 10px 0' }}>📋 可用工具（点击添加）</h3>
+              <h3 style={{ fontSize: 13, fontWeight: 600, margin: '0 0 10px 0' }}>{uiText('📋 可用工具（点击添加）', '📋 Available tools (click to add)')}</h3>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                 {tools.map(function(t) {
                   return (
@@ -167,7 +169,7 @@ export default function WorkflowCreate({ onBack, onCreated }: { onBack: () => vo
 
           {/* 当前节点 */}
           <div style={{ padding: 12, background: 'var(--bg-card)', borderRadius: 8, border: '1px solid var(--border)', marginBottom: 12 }}>
-            <h3 style={{ fontSize: 13, fontWeight: 600, margin: '0 0 8px 0' }}>🔀 当前节点（{nodes.length}）</h3>
+            <h3 style={{ fontSize: 13, fontWeight: 600, margin: '0 0 8px 0' }}>{uiText('🔀 当前节点（', '🔀 Current nodes (')}{nodes.length}）</h3>
             {nodes.map(function(n) {
               return (
                 <div key={n.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '6px 8px', background: 'var(--bg-input)', borderRadius: 4, marginBottom: 4 }}>
@@ -183,7 +185,7 @@ export default function WorkflowCreate({ onBack, onCreated }: { onBack: () => vo
 
           {/* 连线 */}
           <div style={{ padding: 12, background: 'var(--bg-card)', borderRadius: 8, border: '1px solid var(--border)', marginBottom: 12 }}>
-            <h3 style={{ fontSize: 13, fontWeight: 600, margin: '0 0 8px 0' }}>🔗 连线（{edges.length}）</h3>
+            <h3 style={{ fontSize: 13, fontWeight: 600, margin: '0 0 8px 0' }}>{uiText('🔗 连线（', '🔗 Connections (')}{edges.length}）</h3>
             <div style={{ display: 'flex', gap: 6, marginBottom: 8 }}>
               <select value={newEdge.from} onChange={function(e) { setNewEdge({ from: e.target.value, to: newEdge.to, type: newEdge.type }); }} style={{ ...inp, flex: 1 }}>
                 <option value="">从</option>
@@ -194,7 +196,7 @@ export default function WorkflowCreate({ onBack, onCreated }: { onBack: () => vo
                 {nodes.map(function(n) { return <option key={n.id} value={n.id}>{n.label || n.id}</option>; })}
               </select>
               <select value={newEdge.type} onChange={function(e) { setNewEdge({ from: newEdge.from, to: newEdge.to, type: e.target.value }); }} style={{ ...inp, width: 80 }}>
-                <option value="sequential">顺序</option><option value="if-else">IF</option><option value="parallel">并行</option>
+                <option value="sequential">{uiText('顺序', 'Order')}</option><option value="if-else">IF</option><option value="parallel">并行</option>
               </select>
               <button onClick={addEdge} disabled={!newEdge.from || !newEdge.to} style={{ padding: '8px 12px', background: 'var(--color-primary)', color: '#fff', border: 'none', borderRadius: 4, cursor: 'pointer', fontSize: 11, opacity: newEdge.from && newEdge.to ? 1 : 0.5 }}>+</button>
             </div>
@@ -212,7 +214,7 @@ export default function WorkflowCreate({ onBack, onCreated }: { onBack: () => vo
           {/* 安全闸门 + Token */}
           <div style={{ padding: 12, background: 'var(--bg-card)', borderRadius: 8, border: '1px solid var(--border)', marginBottom: 12 }}>
             <button onClick={function() { setShowSecurity(!showSecurity); }} style={{ display: 'flex', alignItems: 'center', gap: 6, width: '100%', background: 'none', border: 'none', cursor: 'pointer', fontSize: 13, fontWeight: 600, color: 'var(--text-secondary)', padding: 0 }}>
-              {showSecurity ? <ChevronDown size={12} /> : <ChevronRight size={12} />}<ShieldAlert size={14} /> 🛡️ 安全闸门
+              {showSecurity ? <ChevronDown size={12} /> : <ChevronRight size={12} />}<ShieldAlert size={14} /> {uiText('🛡️ 安全闸门', '🛡️ Safety checks')}
               {!showSecurity && <span style={{ fontSize: 10, color: 'var(--text-dim)', fontWeight: 400 }}>（默认: 软800k, 硬1M, I/O-none）</span>}
             </button>
             {showSecurity && (
@@ -223,8 +225,8 @@ export default function WorkflowCreate({ onBack, onCreated }: { onBack: () => vo
                   <select value={gate.io} onChange={function(e) { setGate({ ...gate, io: e.target.value }); }} style={inp}>
                     <option value="none">I/O不过滤</option><option value="sanitize">基础</option><option value="strict">严格</option>
                   </select>
-                  <input type="number" value={token.soft} onChange={function(e) { setToken({ ...token, soft: parseInt(e.target.value) || 0 }); }} style={inp} placeholder="软限制" />
-                  <input type="number" value={token.hard} onChange={function(e) { setToken({ ...token, hard: parseInt(e.target.value) || 0 }); }} style={inp} placeholder="硬限制" />
+                  <input type="number" value={token.soft} onChange={function(e) { setToken({ ...token, soft: parseInt(e.target.value) || 0 }); }} style={inp} placeholder={uiText('软限制', 'Soft limit')} />
+                  <input type="number" value={token.hard} onChange={function(e) { setToken({ ...token, hard: parseInt(e.target.value) || 0 }); }} style={inp} placeholder={uiText('硬限制', 'Hard limit')} />
                 </div>
               </div>
             )}
@@ -233,8 +235,8 @@ export default function WorkflowCreate({ onBack, onCreated }: { onBack: () => vo
       </div>
 
       <div style={{ display: 'flex', gap: 8, marginTop: 16 }}>
-        <button onClick={handleSave} disabled={nodes.length === 0} style={{ ...btn1, opacity: nodes.length > 0 ? 1 : 0.5 }}><Save size={14} /> 创建工作流</button>
-        <button onClick={onBack} style={btn2}>取消</button>
+        <button onClick={handleSave} disabled={nodes.length === 0} style={{ ...btn1, opacity: nodes.length > 0 ? 1 : 0.5 }}><Save size={14} /> {uiText('创建工作流', 'Create workflow')}</button>
+        <button onClick={onBack} style={btn2}>{uiText('取消', 'Cancel')}</button>
       </div>
     </div>
   );

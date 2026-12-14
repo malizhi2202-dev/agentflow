@@ -1,3 +1,4 @@
+import { useTranslation } from '../../language';
 /**
  * 会话列表（左栏）：分组 + 私密性说明 + 归档/排队态。
  *
@@ -27,6 +28,7 @@ export default function ConversationList({
   onSelect: (conv: Conversation) => void;
   preferenceScope?: string;
 }) {
+  const uiText = useTranslation();
   const userId = useChat((state) => state.userId);
   const storageKey = `agentflow:chat:collapsed-agent-groups:${preferenceScope ||
     `${userId || 'anonymous'}:${getActiveWorkspaceId() ?? 'default'}`}`;
@@ -159,7 +161,7 @@ export default function ConversationList({
                   </div>
                 )}
                 <div style={{ display: 'flex', gap: 4, marginTop: 4, flexWrap: 'wrap' }}>
-                  {archived && <span className="chip warn">已归档 · 只读</span>}
+                  {archived && <span className="chip warn">{uiText('已归档 · 只读', 'Archived · Read-only')}</span>}
                   {conv.last_message && <RunStatusChip state={state} />}
                 </div>
               </button>
@@ -203,9 +205,9 @@ export default function ConversationList({
                 {renameError && <div role="alert" style={{ color: 'var(--color-danger)', fontSize: 11, marginTop: 5 }}>{renameError}</div>}
                 <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6, marginTop: 6 }}>
                   <button type="button" className="btn btn-ghost btn-sm" disabled={saving}
-                    onClick={() => { setRenamingId(null); setRenameError(null); }}>取消</button>
+                    onClick={() => { setRenamingId(null); setRenameError(null); }}>{uiText('取消', 'Cancel')}</button>
                   <button type="button" className="btn btn-primary btn-sm" disabled={saving}
-                    onClick={() => void saveRename(conv)}>{saving ? '保存中…' : '保存'}</button>
+                    onClick={() => void saveRename(conv)}>{saving ? uiText('保存中…', 'Saving…') : uiText('保存', 'Save')}</button>
                 </div>
               </div>}
               </div>

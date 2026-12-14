@@ -135,7 +135,51 @@ beforeEach(() => {
   });
 });
 
+import { LanguageSelect } from '../language';
+
 describe('任务看板 · 两轴与状态标签不授予行为', () => {
+  it('switches table headers and opens the same task in either language', async () => {
+    mockApi({ 'GET /api/tasks': { body: { tasks: [TASK()], total: 1 } } });
+    const onOpenTask = vi.fn();
+    render(<><LanguageSelect /><Tasks onOpenTask={onOpenTask} /></>);
+    await waitFor(() => expect(card('修构建')).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: '表格' }));
+    const table = await screen.findByRole('table', { name: '任务表格' });
+    await within(table).findByText('修构建');
+    const language = screen.getByLabelText('界面语言');
+    fireEvent.change(language, { target: { value: 'en' } });
+    try {
+      expect(table).toHaveAccessibleName('Task table');
+      for (const name of ['Task', 'Status', 'Assignee', 'Priority']) {
+        expect(within(table).getByRole('columnheader', { name })).toBeInTheDocument();
+      }
+      expect(within(table).getByText('In progress')).toBeInTheDocument();
+      fireEvent.click(within(table).getByRole('button', { name: 'View task: 修构建' }));
+      expect(onOpenTask).toHaveBeenCalledWith(1);
+    } finally {
+      fireEvent.change(language, { target: { value: 'zh-CN' } });
+    }
+    expect(table).toHaveAccessibleName('任务表格');
+  });
+  it('localizes board controls without translating task data or writing changes', async () => {
+    const calls = mockApi({
+      'GET /api/tasks': { body: { tasks: [TASK()], total: 1 } },
+    });
+    render(<><LanguageSelect /><Tasks /></>);
+    await waitFor(() => expect(card('修构建')).toBeInTheDocument());
+    const language = screen.getByLabelText('界面语言');
+    fireEvent.change(language, { target: { value: 'en' } });
+    try {
+      for (const label of ['Needs my attention', 'Assigned to agents', 'Scheduled', 'By status',
+        'Select all on this page', 'Completion progress', 'To do', 'In review', '修构建']) {
+        expect(screen.getAllByText(label).length).toBeGreaterThan(0);
+      }
+      expect(calls.filter(call => call.method !== 'GET')).toHaveLength(0);
+    } finally {
+      fireEvent.change(language, { target: { value: 'zh-CN' } });
+    }
+    expect(screen.getByText('完成进度')).toBeInTheDocument();
+  });
   it('提供独立表格视图并通过任务行打开详情', async () => {
     const calls = mockApi({
       'GET /api/tasks': { body: { tasks: [TASK({ project_id: 12, start_date: '2026-11-01', due_date: '2026-11-20' })], total: 1 } },

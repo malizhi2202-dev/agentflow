@@ -1,3 +1,4 @@
+import { useTranslation } from '../../language';
 import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Bot, ChevronLeft, LoaderCircle, MessageCircle, Pencil, Send, Star, UserRound, Users } from 'lucide-react';
 import './contacts.css';
@@ -19,6 +20,7 @@ export async function readContacts(): Promise<Contact[]> {
 }
 
 export function Contacts({query, open}: {query:string; open:(item:Contact)=>void}) {
+  const uiText = useTranslation();
   const [items,setItems] = useState<Contact[]>([]);
   const [edit,setEdit] = useState<Contact>();
   const [error,setError] = useState('');
@@ -46,8 +48,8 @@ export function Contacts({query, open}: {query:string; open:(item:Contact)=>void
   const hits = items.filter(c=>[c.name,c.ref,c.alias,c.remark,c.category].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
   const sections = ['常用联系人','工作区成员','我的 Agent','共享 Agent','管理范围内的 Agent','我的群聊'];
   return <div className="af-contacts" aria-label="工作区通讯录">
-    {busy && <div role="status"><LoaderCircle size={15} className="contacts-spin"/> {items.length?'保存中':'加载通讯录…'}</div>}
-    {error && <div role="alert">{error} {!edit && <button className="btn btn-sm" onClick={()=>reload(revision+1)}>重试</button>}</div>}
+    {busy && <div role="status"><LoaderCircle size={15} className="contacts-spin"/> {items.length?uiText('保存中', 'Saving'):'加载通讯录…'}</div>}
+    {error && <div role="alert">{error} {!edit && <button className="btn btn-sm" onClick={()=>reload(revision+1)}>{uiText('重试', 'Retry')}</button>}</div>}
     {edit ? <form onSubmit={e=>{e.preventDefault();void save(edit);}}>
       <button type="button" className="btn btn-sm" onClick={()=>{setEdit(undefined);setError('');}}><ChevronLeft size={14}/>返回通讯录</button>
       <strong>{edit.name}</strong>
@@ -57,7 +59,7 @@ export function Contacts({query, open}: {query:string; open:(item:Contact)=>void
       <label>语音别名<input className="input" placeholder="例如 小黑" maxLength={24} value={edit.alias}
         onChange={e=>setEdit({...edit,alias:e.target.value})}/></label>
       <small>仅自己可见。个人助手中可直接输入别名点名。</small>
-      <button className="btn btn-primary" disabled={busy}>保存</button>
+      <button className="btn btn-primary" disabled={busy}>{uiText('保存', 'Save')}</button>
     </form> : <>
       {!busy && !error && !hits.length && <p>没有匹配的联系人</p>}
       {sections.map((section,index)=>{
@@ -84,6 +86,7 @@ export function Contacts({query, open}: {query:string; open:(item:Contact)=>void
 }
 
 export function PeerRecent({query,open}:{query:string;open:(item:Contact)=>void}) {
+  const uiText = useTranslation();
   const [items,setItems]=useState<Contact[]>([]);
   useEffect(()=>{
     let active=true, timer:number;
@@ -100,7 +103,7 @@ export function PeerRecent({query,open}:{query:string;open:(item:Contact)=>void}
   },[]);
   const hits=items.filter(c=>[c.name,c.ref,c.alias,c.remark].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
   if(!hits.length) return null;
-  return <section className="af-contacts"><h4>最近私聊</h4>
+  return <section className="af-contacts"><h4>{uiText('最近私聊', 'Recent chats')}</h4>
     {hits.map(item=><div className="af-contact-row" key={item.key}>
       <button className="af-contact-main" onClick={()=>open(item)}>
         <i><UserRound size={16}/></i><span><b>{item.remark||item.name}</b><small>{item.ref}</small></span>
@@ -111,6 +114,7 @@ export function PeerRecent({query,open}:{query:string;open:(item:Contact)=>void}
 
 type PeerRow = {id:number; mine:boolean; content:string; created_at:string};
 export function PeerChat({peer,back,autoOpen,onOpened}:{peer:Contact;back:()=>void;autoOpen?:boolean;onOpened?:()=>void}) {
+  const uiText = useTranslation();
   const [rows,setRows] = useState<PeerRow[]>([]);
   const [text,setText] = useState('');
   const [more,setMore] = useState(false);
@@ -186,6 +190,6 @@ export function PeerChat({peer,back,autoOpen,onOpened}:{peer:Contact;back:()=>vo
       disabled={sending} maxLength={4000} onChange={e=>setText(e.target.value)} onKeyDown={e=>{
         if(e.key==='Enter' && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode!==229){e.preventDefault();void send();}
       }}/>
-      <button className="btn btn-primary" disabled={sending||!text.trim()||!!error} onClick={()=>void send()}><Send size={14}/>发送</button></footer>
+      <button className="btn btn-primary" disabled={sending||!text.trim()||!!error} onClick={()=>void send()}><Send size={14}/>{uiText('发送', 'Send')}</button></footer>
   </section>;
 }

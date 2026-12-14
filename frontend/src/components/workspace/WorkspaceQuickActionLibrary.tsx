@@ -1,3 +1,4 @@
+import { useTranslation } from '../../language';
 import { useEffect, useState } from 'react';
 import { Archive, Plus, RotateCcw, Trash2 } from 'lucide-react';
 
@@ -10,6 +11,7 @@ type Agent = { id: number; name: string; workspace_id?: number | null; status?: 
 export default function WorkspaceQuickActionLibrary({
   workspaceId, canManagePublic,
 }: { workspaceId: number; canManagePublic: boolean }) {
+  const uiText = useTranslation();
   const [actions, setActions] = useState<QuickAction[]>([]);
   const [agents, setAgents] = useState<Agent[]>([]);
   const [name, setName] = useState('');
@@ -100,11 +102,11 @@ export default function WorkspaceQuickActionLibrary({
   const availableAgents = agents.filter(agent => visibility !== 'public' || agent.visibility === 'public');
   const visibleActions = actions.filter(action => includeArchived || !action.archived);
 
-  return <section className="workspace-settings-block" aria-label="任务快捷操作">
+  return <section className="workspace-settings-block" aria-label={uiText('任务快捷操作', 'Task shortcuts')}>
     <div className="workspace-settings-section-heading">
-      <strong>任务快捷操作</strong>
+      <strong>{uiText('任务快捷操作', 'Task shortcuts')}</strong>
       <button type="button" className="btn btn-ghost btn-sm" onClick={() => void load()} aria-label="刷新快捷操作">
-        <RotateCcw size={13} />刷新
+        <RotateCcw size={13} />{uiText('刷新', 'Refresh')}
       </button>
     </div>
     <p className="workspace-member-dialog__empty">把常用任务指令保存成操作，在任务详情中预览后运行。运行会写入一条可追溯的评论并按目标 Agent 权限派发。</p>
@@ -112,13 +114,13 @@ export default function WorkspaceQuickActionLibrary({
     {loading ? <p className="workspace-member-dialog__empty">正在读取快捷操作…</p> : visibleActions.length === 0
       ? <p className="workspace-member-dialog__empty">{includeArchived ? '还没有可见的快捷操作' : '没有可用操作；可以在下面新建一个'}</p>
       : <div className="workspace-settings-mcp-list">{visibleActions.map(action => <div className="workspace-settings-mcp-row" key={action.id}>
-        <span><strong>{action.name}</strong><small>{agents.find(agent => agent.id === action.target_agent_id)?.name || `Agent #${action.target_agent_id}`} · {action.visibility === 'public' ? '工作区共享' : '仅自己'} · 使用 {action.usage_count} 次{action.archived ? ' · 已归档' : ''}</small>
+        <span><strong>{action.name}</strong><small>{agents.find(agent => agent.id === action.target_agent_id)?.name || `Agent #${action.target_agent_id}`} · {action.visibility === 'public' ? '工作区共享' : uiText('仅自己', 'Only me')} · 使用 {action.usage_count} {uiText('次', 'times')}{action.archived ? ' · 已归档' : ''}</small>
           <small>{action.prompt}</small></span>
         <div>
           <button type="button" className="btn btn-ghost btn-sm" onClick={() => {
             setEditing(action.id); setName(action.name); setPrompt(action.prompt);
             setAgentId(String(action.target_agent_id)); setVisibility(action.visibility);
-          }}>编辑</button>
+          }}>{uiText('编辑', 'Edit')}</button>
           <button type="button" className="btn btn-ghost btn-sm" aria-label={`${action.archived ? '恢复' : '归档'}快捷操作 ${action.name}`}
             onClick={() => void setArchived(action, !action.archived)}>
             {action.archived ? <RotateCcw size={13} /> : <Archive size={13} />}
@@ -127,7 +129,7 @@ export default function WorkspaceQuickActionLibrary({
             onClick={() => void remove(action)}><Trash2 size={13} /></button>
         </div>
       </div>)}</div>}
-    <label className="workspace-settings-field">名称
+    <label className="workspace-settings-field">{uiText('名称', 'Name')}
       <input className="input" aria-label="快捷操作名称" maxLength={128} value={name} onChange={event => setName(event.target.value)} />
     </label>
     <label className="workspace-settings-field">发给 Agent 的指令
@@ -136,12 +138,12 @@ export default function WorkspaceQuickActionLibrary({
     <div className="workspace-settings-grid">
       <label className="workspace-settings-field">目标 Agent
         <select className="input" aria-label="快捷操作目标 Agent" value={agentId} onChange={event => setAgentId(event.target.value)}>
-          <option value="">选择 Agent</option>{availableAgents.map(agent => <option key={agent.id} value={agent.id}>{agent.name}</option>)}
+          <option value="">{uiText('选择 Agent', 'Select agent')}</option>{availableAgents.map(agent => <option key={agent.id} value={agent.id}>{agent.name}</option>)}
         </select>
       </label>
       <label className="workspace-settings-field">可见范围
         <select className="input" aria-label="快捷操作可见范围" value={visibility} onChange={event => setVisibility(event.target.value as 'private' | 'public')}>
-          <option value="private">仅自己</option>{canManagePublic && <option value="public">工作区共享</option>}
+          <option value="private">{uiText('仅自己', 'Only me')}</option>{canManagePublic && <option value="public">工作区共享</option>}
         </select>
       </label>
     </div>
@@ -151,9 +153,9 @@ export default function WorkspaceQuickActionLibrary({
     </label>
     <div className="toolbar">
       <button type="button" className="btn btn-primary btn-sm" disabled={saving} onClick={() => void save()}>
-        <Plus size={12} />{saving ? '保存中…' : editing === null ? '添加快捷操作' : '保存快捷操作'}
+        <Plus size={12} />{saving ? uiText('保存中…', 'Saving…') : editing === null ? '添加快捷操作' : '保存快捷操作'}
       </button>
-      {editing !== null && <button type="button" className="btn btn-ghost btn-sm" onClick={reset}>取消编辑</button>}
+      {editing !== null && <button type="button" className="btn btn-ghost btn-sm" onClick={reset}>{uiText('取消编辑', 'Cancel edit')}</button>}
     </div>
   </section>;
 }

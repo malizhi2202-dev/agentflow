@@ -1,3 +1,4 @@
+import { useTranslation, LanguageSelect } from './language';
 import { Layers, ChevronsDownUp, ChevronsUpDown } from 'lucide-react';
 import { lazy, Suspense, useState, useEffect, useRef } from 'react';
 import LoginPage from './pages/LoginPage';
@@ -86,62 +87,60 @@ type NavItem = { id: string; label: string; icon: React.ReactNode; perm?: string
 type NavGroup = { key: string; title: string; items: NavItem[] };
 
 /** 冻结 v1.1 Web IA：六个业务域、23 个一级页。权限仍由各页面和后端校验。 */
-const NAV_GROUPS: NavGroup[] = [
+const navigation = (t: ReturnType<typeof useTranslation>): NavGroup[] => [
   {
-    key: 'collaboration', title: '协同交付', items: [
-      { id: 'home', label: '工作台', icon: <LayoutDashboard size={16} /> },
-      { id: 'chat', label: '对话中心', icon: <MessageSquare size={16} /> },
-      { id: 'inbox', label: '收件箱', icon: <InboxIcon size={16} /> },
-      { id: 'approvals', label: '审批', icon: <Shield size={16} /> },
-      { id: 'teams', label: '团队', icon: <Users size={16} /> },
+    key: 'collaboration', title: t('协同交付', 'Delivery'), items: [
+      { id: 'home', label: t('工作台', 'Workspace'), icon: <LayoutDashboard size={16} /> },
+      { id: 'chat', label: t('对话中心', 'Chat'), icon: <MessageSquare size={16} /> },
+      { id: 'inbox', label: t('收件箱', 'Inbox'), icon: <InboxIcon size={16} /> },
+      { id: 'approvals', label: t('审批', 'Approvals'), icon: <Shield size={16} /> },
+      { id: 'teams', label: t('团队', 'Teams'), icon: <Users size={16} /> },
     ],
   },
   {
-    key: 'projects', title: '项目与任务', items: [
-      { id: 'projects', label: '项目', icon: <FolderKanban size={16} /> },
-      { id: 'tasks', label: '任务', icon: <ListTodo size={16} /> },
-      { id: 'task-statuses', label: '任务状态', icon: <Tags size={16} /> },
+    key: 'projects', title: t('项目与任务', 'Projects & tasks'), items: [
+      { id: 'projects', label: t('项目', 'Projects'), icon: <FolderKanban size={16} /> },
+      { id: 'tasks', label: t('任务', 'Tasks'), icon: <ListTodo size={16} /> },
+      { id: 'task-statuses', label: t('任务状态', 'Task statuses'), icon: <Tags size={16} /> },
     ],
   },
   {
-    key: 'capabilities', title: '智能体与能力', items: [
+    key: 'capabilities', title: t('智能体与能力', 'Agents & tools'), items: [
       { id: 'agents', label: 'Agent', icon: <Bot size={16} /> },
-      { id: 'tools', label: '工具库', icon: <Wrench size={16} /> },
-      { id: 'knowledge', label: '知识库', icon: <BookOpen size={16} /> },
-      { id: 'memory', label: '记忆中心', icon: <Brain size={16} /> },
+      { id: 'tools', label: t('工具库', 'Tools'), icon: <Wrench size={16} /> },
+      { id: 'knowledge', label: t('知识库', 'Knowledge'), icon: <BookOpen size={16} /> },
+      { id: 'memory', label: t('记忆中心', 'Memory'), icon: <Brain size={16} /> },
     ],
   },
   {
-    key: 'execution', title: '编排与执行', items: [
-      { id: 'orchestration', label: '场景', icon: <Network size={16} /> },
-      { id: 'automations', label: '自动化', icon: <Timer size={16} /> },
-      { id: 'control-plane', label: 'Agent 管控', icon: <Radio size={16} /> },
-      { id: 'runtimes', label: '运行时', icon: <Boxes size={16} /> },
+    key: 'execution', title: t('编排与执行', 'Execution'), items: [
+      { id: 'orchestration', label: t('场景', 'Scenarios'), icon: <Network size={16} /> },
+      { id: 'automations', label: t('自动化', 'Automation'), icon: <Timer size={16} /> },
+      { id: 'control-plane', label: t('Agent 管控', 'Agent control'), icon: <Radio size={16} /> },
+      { id: 'runtimes', label: t('运行时', 'Runtimes'), icon: <Boxes size={16} /> },
     ],
   },
   {
-    key: 'models', title: '模型与微调', items: [
-      { id: 'decision-models', label: '决策模型目录', icon: <Brain size={16} /> },
-      { id: 'finetune', label: '微调工厂', icon: <Wrench size={16} /> },
+    key: 'models', title: t('模型与微调', 'Models & training'), items: [
+      { id: 'decision-models', label: t('决策模型目录', 'Decision models'), icon: <Brain size={16} /> },
+      { id: 'finetune', label: t('微调工厂', 'Fine-tuning'), icon: <Wrench size={16} /> },
     ],
   },
   {
-    key: 'governance', title: '观测与系统治理', items: [
-      { id: 'monitor', label: '监控', icon: <BarChart3 size={16} />, adminOnly: true },
-      { id: 'alerts', label: '告警中心', icon: <Bell size={16} />, badge: 'alerts' },
-      { id: 'users', label: '用户管理', icon: <Shield size={16} />, perm: 'user:manage' },
-      { id: 'audit', label: '审计日志', icon: <FileSearch size={16} />, perm: 'audit:view' },
-      { id: 'security', label: '安全策略', icon: <Shield size={16} />, adminOnly: true },
+    key: 'governance', title: t('观测与系统治理', 'Governance'), items: [
+      { id: 'monitor', label: t('监控', 'Monitoring'), icon: <BarChart3 size={16} />, adminOnly: true },
+      { id: 'alerts', label: t('告警中心', 'Alerts'), icon: <Bell size={16} />, badge: 'alerts' },
+      { id: 'users', label: t('用户管理', 'Users'), icon: <Shield size={16} />, perm: 'user:manage' },
+      { id: 'audit', label: t('审计日志', 'Audit log'), icon: <FileSearch size={16} />, perm: 'audit:view' },
+      { id: 'security', label: t('安全策略', 'Security'), icon: <Shield size={16} />, adminOnly: true },
     ],
   },
 ];
 
 /** 壳层面包屑文案（v22-ui-align W1）：页面名只在这里出现一次，页面内不再写大字标题。 */
-const PAGE_LABELS: Record<string, string> = {
-  profile: '用户中心',
-};
-
 export default function App() {
+  const t = useTranslation();
+  const NAV_GROUPS = navigation(t);
   const getInitialNav = () => {
     const path = window.location.pathname;
     if (path.startsWith('/orchestration')) return 'orchestration';
@@ -700,7 +699,7 @@ export default function App() {
       id="workspace-switcher"
       value={activeWorkspaceId ?? ''}
       onChange={(event) => switchWorkspace(event.target.value)}
-      aria-label="当前工作区"
+      aria-label={t('当前工作区', 'Current workspace')}
       style={{ width: '100%', height: 31, fontSize: 12.5, fontWeight: 600 }}
     >
       {workspaces.map((workspace) => (
@@ -711,14 +710,14 @@ export default function App() {
     </select>
   );
   const currentItem = NAV_GROUPS.flatMap(group => group.items).find(item => item.id === nav);
-  const detailLabel = taskDetailId ? '任务详情' : projectDetailId ? '项目详情'
-    : agentDetail ? 'Agent 详情' : toolDetail ? '工具详情' : undefined;
+  const detailLabel = taskDetailId ? t('任务详情', 'Task details') : projectDetailId ? t('项目详情', 'Project details')
+    : agentDetail ? t('Agent 详情', 'Agent details') : toolDetail ? t('工具详情', 'Tool details') : undefined;
   const approvedDesign = ['monitor', 'memory', 'knowledge', 'inbox', 'runtimes'].includes(nav) && !projectDetailId && !taskDetailId;
   return (
     <div className="app-shell" style={{ display: 'flex', height: '100vh', width: '100vw' }}>
       <ClientUsageReporter userId={currentUser.id} />
       {/* ── 左侧边栏（桌面/Web 端显示；手机端 <=768px 切换为底部 5 Tab + 全部抽屉） ── */}
-      {!isMobileViewport && <aside className="app-sidebar" aria-label="主导航侧栏" style={{
+      {!isMobileViewport && <aside className="app-sidebar" aria-label={t('主导航侧栏', 'Main navigation')} style={{
         width: collapsed ? 58 : 238,
         background: 'var(--bg-sidebar)',
         borderRight: '1px solid var(--border-default)',
@@ -729,14 +728,14 @@ export default function App() {
         {collapsed ? (
           <div style={{ padding: '8px 6px', borderBottom: '1px solid var(--border-subtle)', display: 'flex', flexDirection: 'column', gap: 4, alignItems: 'center' }}>
             <button type="button" className="btn btn-ghost btn-icon"
-              title={`${workspaces.find((row) => row.id === activeWorkspaceId)?.name || '工作区'}${[...unreadWorkspaceIds].some((id) => id !== activeWorkspaceId) ? ' · 其他工作区有未读通知' : ''}`}
-              aria-label="展开侧边栏"
+              title={`${workspaces.find((row) => row.id === activeWorkspaceId)?.name || t('工作区', 'Workspace')}${[...unreadWorkspaceIds].some((id) => id !== activeWorkspaceId) ? ' · 其他工作区有未读通知' : ''}`}
+              aria-label={t('展开侧边栏', 'Expand sidebar')}
               onClick={() => setCollapsed(false)}>
               <Layers size={21} />
             </button>
-            <button type="button" className="btn btn-ghost btn-icon" title="搜索页面/任务 (⌘K)" aria-label="打开全局命令面板"
+            <button type="button" className="btn btn-ghost btn-icon" title={t('搜索页面/任务 (⌘K)', 'Search pages/tasks (⌘K)')} aria-label={t('打开全局命令面板', 'Open command palette')}
               onClick={() => setCommandOpen(true)}><Search size={14} /></button>
-            <button type="button" className="btn btn-ghost btn-icon" title="查看和管理工作区成员" aria-label="管理工作区成员"
+            <button type="button" className="btn btn-ghost btn-icon" title={t('查看和管理工作区成员', 'Manage workspace members')} aria-label={t('管理工作区成员', 'Manage members')}
               onClick={() => setWorkspaceManagerOpen(true)}><Users size={14} /></button>
           </div>
         ) : (
@@ -746,34 +745,34 @@ export default function App() {
                 <span style={{ fontSize: 10.5, fontWeight: 700, color: 'var(--text-muted)', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
                   <span className="flow-brand"><Layers size={21} />AgentFlow</span>
                   {[...unreadWorkspaceIds].some((id) => id !== activeWorkspaceId) && (
-                    <span role="img" aria-label="其他工作区有未读通知" title="其他工作区有未读通知" className="status-dot dot-danger" />
+                    <span role="img" aria-label={t('其他工作区有未读通知', 'Unread notifications in other workspaces')} title={t('其他工作区有未读通知', 'Unread notifications in other workspaces')} className="status-dot dot-danger" />
                   )}
                 </span>
                 <button
                   type="button"
                   onClick={() => setCollapsed(true)}
                   className="btn btn-ghost btn-icon"
-                  title="收起侧边栏"
-                  aria-label="收起侧边栏"
+                  title={t('收起侧边栏', 'Collapse sidebar')}
+                  aria-label={t('收起侧边栏', 'Collapse sidebar')}
                   style={{ width: 24, height: 24, minHeight: 24, color: 'var(--text-muted)' }}
                 >
                   <ChevronLeft size={14} />
                 </button>
               </div>
-              <label htmlFor="workspace-switcher" style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0,0,0,0)' }}>当前工作区</label>
+              <label htmlFor="workspace-switcher" style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0,0,0,0)' }}>{t('当前工作区', 'Current workspace')}</label>
               {workspaceSwitcher}
               <div className="ws-card-actions">
                 {!workspaceCreationDisabled ? (
                   <button type="button" className="btn btn-sm" onClick={() => void createWorkspace()}
                     style={{ height: 26, minHeight: 26, fontSize: 11.5, padding: '0 6px' }}>
-                    <Plus size={13} /> 新建
+                    <Plus size={13} /> {t('新建', 'New')}
                   </button>
                 ) : <span />}
-                <button type="button" className="btn btn-sm btn-icon" title="查看工作区邀请" aria-label="查看工作区邀请"
+                <button type="button" className="btn btn-sm btn-icon" title={t('查看工作区邀请', 'View invitations')} aria-label={t('查看工作区邀请', 'View invitations')}
                   onClick={() => setWorkspaceInvitationsOpen(true)} style={{ width: 26, height: 26, minHeight: 26 }}><Mail size={13} /></button>
                 <button type="button" className="btn btn-sm btn-icon"
                   onClick={() => setWorkspaceManagerOpen(true)}
-                  title="查看和管理工作区成员" aria-label="管理工作区成员"
+                  title={t('查看和管理工作区成员', 'Manage workspace members')} aria-label={t('管理工作区成员', 'Manage members')}
                   style={{ width: 26, height: 26, minHeight: 26, color: 'var(--accent)', background: 'var(--accent-soft)', borderColor: 'var(--accent-border)' }}>
                   <Users size={13} />
                 </button>
@@ -781,21 +780,21 @@ export default function App() {
                   || workspaces.find((row) => row.id === activeWorkspaceId)?.role === 'admin') && (
                   <button type="button" className="btn btn-sm btn-icon"
                     onClick={() => setWorkspaceSettingsOpen(true)}
-                    title="编辑工作区资料和行为设置" aria-label="工作区设置"
+                    title={t('编辑工作区资料和行为设置', 'Edit workspace settings')} aria-label={t('工作区设置', 'Workspace settings')}
                     style={{ width: 26, height: 26, minHeight: 26 }}><Settings2 size={13} /></button>
                 )}
               </div>
             </div>
 
             <div className="flow-search">
-              <button type="button" className="sidebar-search" onClick={() => setCommandOpen(true)} aria-label="打开全局命令面板">
+              <button type="button" className="sidebar-search" onClick={() => setCommandOpen(true)} aria-label={t('打开全局命令面板', 'Open command palette')}>
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                  <Search size={13} /> 搜索页面/任务…
+                  <Search size={13} /> {t('搜索页面/任务…', 'Search pages/tasks…')}
                 </span>
                 <span className="cmdk-kbd">⌘K</span>
               </button>
               <button type="button" className="btn btn-icon"
-                title={folded.length ? '展开全部分组' : '折叠全部分组'}
+                title={folded.length ? t('展开全部分组', 'Expand all groups') : '折叠全部分组'}
                 onClick={() => setFolded(folded.length ? [] : NAV_GROUPS.map(group => group.key))}>
                 {folded.length ? <ChevronsUpDown size={16} /> : <ChevronsDownUp size={16} />}
               </button>
@@ -818,8 +817,8 @@ export default function App() {
                   <button type="button" className="app-nav-heading" aria-expanded={open} data-active={active || undefined}
                     onClick={() => setFolded(prev => open ? [...prev, group.key] : prev.filter(key => key !== group.key))}>
                     {group.title}
-                    {!open && active && <span className="flow-current" aria-label="当前分组" />}
-                    {!open && alertCount > 0 && items.some(item => item.badge) && <span>告警 {alertCount}</span>}
+                    {!open && active && <span className="flow-current" aria-label={t('当前分组', 'Current group')} />}
+                    {!open && alertCount > 0 && items.some(item => item.badge) && <span>{t('告警', 'Alerts')} {alertCount}</span>}
                     <span className="flow-count">{items.length}</span>
                     <ChevronLeft size={13} />
                   </button>
@@ -875,8 +874,8 @@ export default function App() {
               type="button"
               onClick={() => setCollapsed(false)}
               className="btn btn-ghost btn-icon"
-              title="展开侧边栏"
-              aria-label="展开侧边栏"
+              title={t('展开侧边栏', 'Expand sidebar')}
+              aria-label={t('展开侧边栏', 'Expand sidebar')}
               style={{ display: 'none' }}
             >
               <PanelLeft size={14} />
@@ -890,36 +889,37 @@ export default function App() {
         {/* 壳层顶栏（对齐冻结原型 .topbar：左侧面包屑 + 右侧同步状态胶囊 / 工作区成员 / 反馈 / 新建） */}
         <AppTopBar
           icon={currentItem?.icon}
-          crumb={PAGE_LABELS[nav] || currentItem?.label || nav}
+          crumb={nav === 'profile' ? t('用户中心', 'Profile') : currentItem?.label || nav}
           context={detailLabel}
           chips={isMobileViewport && nav === 'home' && !mobileMoreOpen ? workspaceSwitcher : null}
           actions={<>
+            <LanguageSelect />
             <button
               type="button"
               className={`pill ${syncConnection === 'online' ? 'pill-success' : syncConnection === 'connecting' ? 'pill-warning' : 'pill-neutral'}`}
               onClick={() => setSyncOpen(true)}
-              aria-label="同步服务端连接配置"
+              aria-label={t('同步服务端连接配置', 'Sync settings')}
               style={{ height: 27, padding: '0 10px', fontSize: 12 }}
             >
               <Cloud size={13} />
-              <span>{syncServerUrl ? syncServerUrl.replace(/^https?:\/\//, '') : '本地同源'} · {syncConnection === 'online' ? '已同步' : syncConnection === 'connecting' ? '连接中' : '未连接'}</span>
+              <span>{syncServerUrl ? syncServerUrl.replace(/^https?:\/\//, '') : t('本地同源', 'Local')} · {syncConnection === 'online' ? t('已同步', 'Synced') : syncConnection === 'connecting' ? t('连接中', 'Connecting') : t('未连接', 'Offline')}</span>
             </button>
             <button type="button" className="btn btn-sm"
-              onClick={() => setWorkspaceManagerOpen(true)} aria-label="顶栏工作区成员">
-              <Users size={13} /> 工作区成员
+              onClick={() => setWorkspaceManagerOpen(true)} aria-label={t('顶栏工作区成员', 'Workspace members')}>
+              <Users size={13} /> {t('工作区成员', 'Members')}
             </button>
             <button type="button" className="btn btn-ghost btn-sm"
-              onClick={() => setFeedbackOpen(true)} aria-label="提交产品反馈">
-              <MessageSquareText size={14} /> 反馈
+              onClick={() => setFeedbackOpen(true)} aria-label={t('提交产品反馈', 'Send feedback')}>
+              <MessageSquareText size={14} /> {t('反馈', 'Feedback')}
             </button>
             <button type="button" className="btn btn-primary btn-sm"
-              onClick={() => navigate('tasks')} aria-label="快速新建任务">
-              <Plus size={13} /> 新建
+              onClick={() => navigate('tasks')} aria-label={t('快速新建任务', 'Create task')}>
+              <Plus size={13} /> {t('新建', 'New')}
             </button>
           </>}
         />
         <div className="approved-page-content" style={{ flex: 1, minHeight: 0, overflow: nav === 'chat' ? 'hidden' : 'auto', display: 'flex', flexDirection: 'column' }}>
-          <ErrorBoundary key={`${nav}:${projectDetailId ?? ''}:${taskDetailId ?? ''}`}><Suspense fallback={<div role="status" style={{ margin: 24, color: 'var(--text-muted)' }}><span className="af-busy-label">加载中…</span></div>}>{renderContent()}</Suspense></ErrorBoundary>
+          <ErrorBoundary key={`${nav}:${projectDetailId ?? ''}:${taskDetailId ?? ''}`}><Suspense fallback={<div role="status" style={{ margin: 24, color: 'var(--text-muted)' }}><span className="af-busy-label">{t('加载中…', 'Loading…')}</span></div>}>{renderContent()}</Suspense></ErrorBoundary>
         </div>
       </main>
       {workspaceManagerOpen && workspaces.find((workspace) => workspace.id === activeWorkspaceId) &&

@@ -1,3 +1,4 @@
+import { useTranslation } from '../../language';
 /**
  * Agent 详情/创建 ·「能力 / 设置」草稿渲染面（change: v26-agent-ui · 前身是 16 分区平铺页）
  *
@@ -44,6 +45,7 @@ export default function AgentConfigEditor({
   agent, data, patch, onSave, onDelete, saveError,
   draft, group, paneId, onSelectPane,
 }: AgentConfigEditorProps) {
+  const uiText = useTranslation();
   const isNew = !agent || !agent.id;
   const agentId: number | undefined = agent && agent.id ? agent.id : undefined;
   const panes = group === 'cap' ? CAP_PANES : (isNew ? SET_PANES_CREATE : SET_PANES);
@@ -144,7 +146,7 @@ export default function AgentConfigEditor({
         ) : null}
         <div className="toolbar">
           <button type="button" className="btn btn-primary" onClick={function () { void draft.commit(data, onSave); }} disabled={draft.saving}>
-            <Save size={13} /> {draft.saving ? '保存中…' : '保存全部'}
+            <Save size={13} /> {draft.saving ? uiText('保存中…', 'Saving…') : '保存全部'}
           </button>
           <button type="button" className="btn btn-ghost" onClick={draft.reset} disabled={draft.saving}>
             <RotateCcw size={13} /> 放弃改动

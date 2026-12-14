@@ -1,3 +1,4 @@
+import { useTranslation } from '../language';
 import { useEffect, useState } from 'react';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, LineChart, Line, CartesianGrid } from 'recharts';
 import { BarChart3, TrendingUp, Clock, AlertCircle } from 'lucide-react';
@@ -12,6 +13,7 @@ interface Stats {
 }
 
 export default function StatsTab() {
+  const uiText = useTranslation();
   const [stats, setStats] = useState<Stats | null>(null);
   const [gran, setGran] = useState('hour');
   const [chartType, setChartType] = useState<'bar' | 'line'>('bar');
@@ -20,7 +22,7 @@ export default function StatsTab() {
     fetch(`/api/runtime/stats?granularity=${gran}&days=7`).then(r => r.json()).then(setStats);
   }, [gran]);
 
-  if (!stats) return <div style={{ padding: 20, color: 'var(--text-muted)' }}>加载中...</div>;
+  if (!stats) return <div style={{ padding: 20, color: 'var(--text-muted)' }}>{uiText('加载中...', 'Loading…')}</div>;
 
   const fmt = (n: number) => n >= 1e6 ? `${(n/1e6).toFixed(2)}M` : n >= 1000 ? `${(n/1000).toFixed(1)}k` : String(n);
   const stageData = stats.by_stage.map(d => ({ name: d.name || d.stage, tokens: d.tokens }));
@@ -34,7 +36,7 @@ export default function StatsTab() {
         </select>
         <button className={`btn btn-sm ${chartType === 'bar' ? 'btn-primary' : ''}`} onClick={() => setChartType('bar')}><BarChart3 size={13} /> 柱状图</button>
         <button className={`btn btn-sm ${chartType === 'line' ? 'btn-primary' : ''}`} onClick={() => setChartType('line')}><TrendingUp size={13} /> 折线图</button>
-        <span style={{ marginLeft: 'auto', fontSize: 11, color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: 4 }}><Clock size={12} /> 最近 7 天</span>
+        <span style={{ marginLeft: 'auto', fontSize: 11, color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: 4 }}><Clock size={12} /> {uiText('最近 7 天', 'Last 7 days')}</span>
       </div>
 
       {/* 统计卡 */}

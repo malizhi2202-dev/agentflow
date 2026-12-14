@@ -1,3 +1,4 @@
+import { useTranslation } from '../../language';
 import { useEffect, useState } from 'react';
 import { ArrowUp, Clock3, ListTodo, Trash2 } from 'lucide-react';
 import Pagination from '../ui/Pagination';
@@ -41,6 +42,7 @@ export function ConversationPendingRuns({
   messages: Message[];
   refreshKey: string | number;
 }) {
+  const uiText = useTranslation();
   const [snapshot, setSnapshot] = useState<SessionQueue | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -111,7 +113,7 @@ export function ConversationPendingRuns({
         <strong style={{ fontSize: 12 }}>本会话待处理</strong>
         <span className="chip warn">队首 · {statusText(snapshot.head.status)}</span>
         {snapshot.head.wait_reason && <span className="page-note">{waitReasonText[snapshot.head.wait_reason] || snapshot.head.wait_reason}</span>}
-        {snapshot.total > 1 && <span className="chip">后续 {snapshot.total - 1} 条</span>}
+        {snapshot.total > 1 && <span className="chip">后续 {snapshot.total - 1} {uiText('条', 'records')}</span>}
         {snapshot.queued.length > 0 && (
           <button className="btn btn-sm" type="button" disabled={clearing || prioritizing !== null}
             onClick={() => void clearFollowups()}>
@@ -123,7 +125,7 @@ export function ConversationPendingRuns({
       {notInTranscript.length > 0 && (
         <ul style={{ margin: '6px 0 0', paddingLeft: 28, color: 'var(--text-secondary)', fontSize: 11 }}>
           {notInTranscript.map((run) => (
-            <li key={run.run_id}>运行 #{run.run_id} · {statusText(run.status)}{run.content ? ` · ${run.content}` : ''}</li>
+            <li key={run.run_id}>{uiText('运行 #', 'Run #')}{run.run_id} · {statusText(run.status)}{run.content ? ` · ${run.content}` : ''}</li>
           ))}
         </ul>
       )}
@@ -131,13 +133,13 @@ export function ConversationPendingRuns({
         <ul aria-label="待执行消息" style={{ listStyle: 'none', margin: '8px 0 0', padding: 0, display: 'grid', gap: 6 }}>
           {snapshot.queued.map((run) => (
             <li key={run.run_id} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12 }}>
-              <span className="chip warn">排队中</span>
+              <span className="chip warn">{uiText('排队中', 'Queued')}</span>
               <span className="grow">{run.content || `运行 #${run.run_id}`}</span>
               {snapshot.head?.status === 'running' && !snapshot.head.stop_requested && (
                 <button className="btn btn-sm" type="button" disabled={prioritizing !== null}
                   onClick={() => void prioritize(run.run_id)} aria-label={`优先执行运行 #${run.run_id}`}>
                   <ArrowUp size={13} aria-hidden="true" />
-                  {prioritizing === run.run_id ? '处理中…' : '下一条执行'}
+                  {prioritizing === run.run_id ? uiText('处理中…', 'Processing…') : '下一条执行'}
                 </button>
               )}
             </li>
@@ -157,6 +159,7 @@ export default function ChatPendingRuns({
   scopeKey: string;
   refreshKey?: string | number;
 }) {
+  const uiText = useTranslation();
   const [page, setPage] = useState(1);
   const [result, setResult] = useState<PendingPage>({ items: [], total: 0 });
   const [loading, setLoading] = useState(true);
@@ -189,7 +192,7 @@ export default function ChatPendingRuns({
         <strong>待处理对话</strong>
         <span className="chip">{result.total}</span>
         <span className="grow" />
-        {loading && <span className="page-note">刷新中…</span>}
+        {loading && <span className="page-note">{uiText('刷新中…', 'Refreshing…')}</span>}
       </div>
       {error ? <div role="alert" className="page-note">{error}</div> : result.items.length === 0 && !loading ? (
         <div className="page-note">当前没有待处理的对话运行</div>
@@ -199,8 +202,8 @@ export default function ChatPendingRuns({
             {result.items.map((run) => (
               <li key={run.run_id} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12 }}>
                 <span className={`chip ${run.status === 'running' ? 'ok' : 'warn'}`}>{statusText(run.status)}</span>
-                <span>运行 #{run.run_id}</span>
-                <span className="page-note">会话 #{run.conversation_id}</span>
+                <span>{uiText('运行 #', 'Run #')}{run.run_id}</span>
+                <span className="page-note">{uiText('会话 #', 'Session #')}{run.conversation_id}</span>
                 {run.created_at && <time className="page-note" dateTime={run.created_at}>{run.created_at.slice(0, 16).replace('T', ' ')}</time>}
               </li>
             ))}

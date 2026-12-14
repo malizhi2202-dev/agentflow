@@ -1,3 +1,4 @@
+import { useTranslation } from '../../language';
 /**
  * 指派三轨选择器（原型 board.html「指派 ▾」pop = `pp-assignee` · v14 扩三轨）
  *
@@ -45,6 +46,7 @@ export function AssignConfirm({ parked = false, busy = false, onStart, onRegiste
   preview?: { would_enqueue: boolean; reason?: string; agent_id?: number | null } | null;
   previewLoading?: boolean;
 }) {
+  const uiText = useTranslation();
   const previewReason: Record<string, string> = {
     write_event_does_not_start_dispatch: '本次只登记负责人，不会触发运行。',
     task_not_accepted_or_active: '任务尚未同时满足「已受理」和「待做/进行中」条件。',
@@ -57,7 +59,7 @@ export function AssignConfirm({ parked = false, busy = false, onStart, onRegiste
   const previewBlocksStart = Boolean(preview && !preview.would_enqueue &&
     preview.reason !== 'preview_unavailable' && preview.reason !== 'write_event_does_not_start_dispatch');
   return (
-    <div className="panel" aria-label="指派确认"
+    <div className="panel" aria-label={uiText('指派确认', 'Confirm assignment')}
          style={{ marginTop: 6, padding: '8px 10px', border: '1px solid var(--border)' }}>
       <div style={{ fontWeight: 600, fontSize: 12.5 }}>指派确认 · 这次真的开跑谁？</div>
       <p className="page-note" style={{ margin: '4px 0' }}>
@@ -65,7 +67,7 @@ export function AssignConfirm({ parked = false, busy = false, onStart, onRegiste
         {parked && <b> 任务需已受理、离开待开始且尚未完成或取消，才能立即开始运行。</b>}
         {note && <span> {note}</span>}
       </p>
-      {previewLoading && <p className="page-note" role="status">正在检查派发条件…</p>}
+      {previewLoading && <p className="page-note" role="status">{uiText('正在检查派发条件…', 'Checking dispatch requirements…')}</p>}
       {!previewLoading && preview && (
         <p className="page-note" role="status">
           {preview.reason === 'preview_unavailable'
@@ -79,13 +81,13 @@ export function AssignConfirm({ parked = false, busy = false, onStart, onRegiste
         <button type="button" className="btn btn-primary btn-sm" disabled={parked || busy || previewBlocksStart}
                 title={parked ? '请先受理任务并将其移出待开始或终态' : '当场建 run（这一次就是「显式运行请求」）'}
                 onClick={onStart}>
-          开始
+          {uiText('开始', 'Start')}
         </button>
         <button type="button" className="btn btn-ghost btn-sm" disabled={busy} onClick={onRegister}>
-          先不开工
+          {uiText('先不开工', 'Assign without starting')}
         </button>
         <button type="button" className="btn btn-ghost btn-sm" disabled={busy} onClick={onCancel}>
-          取消
+          {uiText('取消', 'Cancel')}
         </button>
       </div>
     </div>
@@ -117,6 +119,7 @@ export default function AssigneePicker({
   parked?: boolean;
   previewTaskId?: number;
 }) {
+  const uiText = useTranslation();
   const [confirming, setConfirming] = useState(false);
   const [teams, setTeams] = useState<{ id: number; name: string; leader_name?: string }[]>([]);
   const [preview, setPreview] = useState<any>(null);
@@ -157,10 +160,10 @@ export default function AssigneePicker({
     <div
       className="panel"
       style={{ marginTop: 8, padding: '8px 10px', display: 'flex', flexDirection: 'column', gap: 6 }}
-      aria-label="指派负责人"
+      aria-label={uiText('指派负责人', 'Assign owner')}
     >
       <div className="toolbar">
-        <span className="section-title" style={{ margin: 0 }}>指派（三轨）</span>
+        <span className="section-title" style={{ margin: 0 }}>{uiText('指派（三轨）', 'Assign task')}</span>
         {PICKER_KINDS.map((k) => (
           <button
             key={k}
@@ -174,14 +177,14 @@ export default function AssigneePicker({
             {ASSIGNEE_KIND_LABEL[k]}
           </button>
         ))}
-        {kind === 'team' ? <select aria-label="选择团队负责人" value={assigneeId} onChange={(e) => onIdChange(e.target.value)} style={{ fontSize: 12, padding: '3px 6px', width: 200 }}>
-          <option value="">选择可执行团队…</option>
+        {kind === 'team' ? <select aria-label={uiText('选择团队负责人', 'Choose team lead')} value={assigneeId} onChange={(e) => onIdChange(e.target.value)} style={{ fontSize: 12, padding: '3px 6px', width: 200 }}>
+          <option value="">{uiText('选择可执行团队…', 'Choose an available team…')}</option>
           {teams.map((team) => <option key={team.id} value={team.id}>{team.name} · {team.leader_name || 'Leader'}</option>)}
         </select> : <input
-          aria-label="负责人 ID"
+          aria-label={uiText('负责人 ID', 'Assignee ID')}
           value={assigneeId}
           onChange={(e) => onIdChange(e.target.value)}
-          placeholder="负责人 ID"
+          placeholder={uiText('负责人 ID', 'Assignee ID')}
           style={{ fontSize: 12, padding: '3px 6px', width: 160 }}
         />}
         {onSubmit && (
@@ -196,7 +199,7 @@ export default function AssigneePicker({
         )}
         {onCancel && (
           <button type="button" className="btn btn-ghost btn-sm" onClick={onCancel}>
-            取消
+            {uiText('取消', 'Cancel')}
           </button>
         )}
       </div>

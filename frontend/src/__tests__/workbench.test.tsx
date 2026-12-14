@@ -41,7 +41,7 @@ describe('工作台 · 变更总览', () => {
   afterEach(() => { vi.unstubAllGlobals(); invalidateCache(); });
 
   it('工作台场景入口使用当前导航，项目不要求绑定 Agent 或工作流', async () => {
-    stubFetch({ changes: [], summary: null });
+    stubFetch({ projects: [], changes: [], summary: null });
     const onNavigate = vi.fn();
     render(<Workbench onNavigate={onNavigate} />);
     await flushImmediateEffects(globalThis.fetch as any);

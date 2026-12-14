@@ -1,3 +1,4 @@
+import { useTranslation } from '../language';
 import React, { useEffect } from 'react';
 import { useOrchestration } from '../stores/orchestration';
 
@@ -7,6 +8,7 @@ interface Props {
 }
 
 export default function TopologyMonitor({ instanceId, collapsed }: Props) {
+  const uiText = useTranslation();
   const { metricData, fetchMetrics } = useOrchestration();
 
   useEffect(() => {
@@ -34,11 +36,11 @@ export default function TopologyMonitor({ instanceId, collapsed }: Props) {
       <div style={{ display: 'flex', gap: 12 }}>
         <div className="stat" style={{ flex: 1 }}>
           <span className="stat-value" style={{ color: '#5cb878', fontSize: 20 }}>{healthy}</span>
-          <span className="stat-label">健康</span>
+          <span className="stat-label">{uiText('健康', 'Healthy')}</span>
         </div>
         <div className="stat" style={{ flex: 1 }}>
           <span className="stat-value" style={{ color: '#e05555', fontSize: 20 }}>{failed}</span>
-          <span className="stat-label">异常</span>
+          <span className="stat-label">{uiText('异常', 'Error')}</span>
         </div>
         <div className="stat" style={{ flex: 1 }}>
           <span className="stat-value" style={{ color: '#e8a450', fontSize: 20 }}>{m.total_calls || 0}</span>
@@ -53,15 +55,15 @@ export default function TopologyMonitor({ instanceId, collapsed }: Props) {
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 11 }}>
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
           <span style={{ width: 7, height: 7, borderRadius: '50%', backgroundColor: '#5cb878', display: 'inline-block' }} />
-          健康
+          {uiText('健康', 'Healthy')}
         </span>
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
           <span style={{ width: 7, height: 7, borderRadius: '50%', backgroundColor: '#e05555', display: 'inline-block' }} />
-          异常
+          {uiText('异常', 'Error')}
         </span>
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
           <span style={{ width: 7, height: 7, borderRadius: '50%', backgroundColor: '#e8a450', display: 'inline-block' }} />
-          等待
+          {uiText('等待', 'Waiting')}
         </span>
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
           <span style={{ width: 7, height: 7, borderRadius: '50%', backgroundColor: '#5d6068', display: 'inline-block' }} />

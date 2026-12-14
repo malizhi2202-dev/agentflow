@@ -1,3 +1,4 @@
+import { useTranslation } from '../language';
 /** 连线配置侧面板 — 创建/编辑连线时从右侧滑入. */
 import { useState, useEffect } from 'react';
 import { Trash2, X } from 'lucide-react';
@@ -52,6 +53,7 @@ const sel: React.CSSProperties = { ...inp, cursor: 'pointer' };
 const tx: React.CSSProperties = { ...inp, resize: 'vertical', minHeight: 48, fontFamily: 'var(--font-mono)' };
 
 export default function EdgeEditor({ edgeId, source, target, config: initialConfig, onSave, onDelete, onClose, agentNames }: Props) {
+  const uiText = useTranslation();
   const [config, setConfig] = useState<EdgeConfig>(initialConfig || defaultEdgeConfig(edgeId || '', source, target));
 
   useEffect(() => {
@@ -87,9 +89,9 @@ export default function EdgeEditor({ edgeId, source, target, config: initialConf
       <div style={section}>
         <div style={sectionHdr}>策略</div>
         <div style={{ marginBottom: 8 }}>
-          <div style={lbl}>连线颜色</div>
+          <div style={lbl}>{uiText('连线颜色', 'Line color')}</div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <input aria-label="连线颜色" type="color" value={config.color || '#273449'}
+            <input aria-label={uiText('连线颜色', 'Line color')} type="color" value={config.color || '#273449'}
               onChange={(e) => update({ color: e.target.value })}
               style={{ width: 42, height: 30, padding: 2, border: '1px solid var(--border)', borderRadius: 4, background: 'var(--bg-card)', cursor: 'pointer' }} />
             <code style={{ fontSize: 11, color: 'var(--text-secondary)' }}>{config.color || '#273449'}</code>
@@ -145,14 +147,14 @@ export default function EdgeEditor({ edgeId, source, target, config: initialConf
 
       {/* Token */}
       <div style={section}>
-        <div style={sectionHdr}>Token 限制</div>
+        <div style={sectionHdr}>{uiText('Token 限制', 'Token limit')}</div>
         <div style={{ display: 'flex', gap: 8 }}>
           <div style={{ flex: 1 }}>
-            <div style={lbl}>软限制</div>
+            <div style={lbl}>{uiText('软限制', 'Soft limit')}</div>
             <input type="number" value={config.token_soft_limit} onChange={(e) => update({ token_soft_limit: parseInt(e.target.value) || 0 })} style={inp} />
           </div>
           <div style={{ flex: 1 }}>
-            <div style={lbl}>硬限制</div>
+            <div style={lbl}>{uiText('硬限制', 'Hard limit')}</div>
             <input type="number" value={config.token_hard_limit} onChange={(e) => update({ token_hard_limit: parseInt(e.target.value) || 0 })} style={inp} />
           </div>
         </div>
@@ -176,7 +178,7 @@ export default function EdgeEditor({ edgeId, source, target, config: initialConf
         <div style={sectionHdr}>重试策略</div>
         <div style={{ display: 'flex', gap: 8, marginBottom: 6 }}>
           <div style={{ flex: 1 }}>
-            <div style={lbl}>重试次数</div>
+            <div style={lbl}>{uiText('重试次数', 'Retries')}</div>
             <input type="number" value={config.retry_policy.max_retries} onChange={(e) => update({ retry_policy: { ...config.retry_policy, max_retries: parseInt(e.target.value) || 0 } })} style={inp} />
           </div>
           <div style={{ flex: 1 }}>
@@ -190,7 +192,7 @@ export default function EdgeEditor({ edgeId, source, target, config: initialConf
         <div>
           <div style={lbl}>降级节点</div>
           <select value={config.retry_policy.fallback_node || ''} onChange={(e) => update({ retry_policy: { ...config.retry_policy, fallback_node: e.target.value || null } })} style={sel}>
-            <option value="">无</option>
+            <option value="">{uiText('无', 'None')}</option>
             {agentNames.filter((n) => n !== source).map((n) => <option key={n} value={n}>{n}</option>)}
           </select>
         </div>
@@ -235,8 +237,8 @@ export default function EdgeEditor({ edgeId, source, target, config: initialConf
             <select value={config.timeout_action} onChange={(e) => update({ timeout_action: e.target.value as TimeoutAction })} style={sel}>
               <option value="degrade">降级</option>
               <option value="skip">跳过</option>
-              <option value="fail">失败</option>
-              <option value="retry">重试</option>
+              <option value="fail">{uiText('失败', 'Failed')}</option>
+              <option value="retry">{uiText('重试', 'Retry')}</option>
             </select>
           </div>
         </div>
@@ -281,7 +283,7 @@ export default function EdgeEditor({ edgeId, source, target, config: initialConf
           <Trash2 size={12} /> 删除连线
         </button>
         <button onClick={() => onSave(config)} style={{ flex: 2, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 4, padding: '8px 12px', background: 'var(--color-primary)', color: '#fff', border: 'none', borderRadius: 'var(--r-sm)', cursor: 'pointer', fontSize: 12 }}>
-          保存
+          {uiText('保存', 'Save')}
         </button>
       </div>
     </div>

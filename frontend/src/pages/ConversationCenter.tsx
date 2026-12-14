@@ -1,3 +1,4 @@
+import { useTranslation } from '../language';
 /** 对话中心：会话列表与消息窗口。 */
 import { useEffect, useRef, useState } from 'react';
 import { MessageSquare, Plus, Bot, Pin } from 'lucide-react';
@@ -29,6 +30,7 @@ const EXTERNAL_CHANNEL_TYPES = new Set([
 
 export default function ConversationCenter({ initialConversationId, onInitialConversationSelected }:
   { initialConversationId?: number | null; onInitialConversationSelected?: () => void } = {}) {
+  const uiText = useTranslation();
   const {
     userId, conversations, currentConversationId, currentAgentId,
     messages, loading, error, historyStatus, listStatus,
@@ -313,7 +315,7 @@ export default function ConversationCenter({ initialConversationId, onInitialCon
                   aria-expanded={showAgentPicker}
                   style={{ height: 26, minHeight: 26, padding: '0 8px', fontSize: 11.5 }}
                 >
-                  <Plus size={12} /> 新对话
+                  <Plus size={12} /> {uiText('新对话', 'New chat')}
                 </button>
                 <button type="button" className="btn btn-sm btn-primary" ref={createGroupButton}
                   aria-expanded={showGroupCreate} onClick={() => {setPeerChoice(null);setShowGroupCreate(value => !value);}}
@@ -358,9 +360,9 @@ export default function ConversationCenter({ initialConversationId, onInitialCon
             {groupCreateError && <p role="alert" className="group-error">{groupCreateError}</p>}
             <div className="group-member-actions">
               <button type="button" className="btn btn-sm" disabled={groupCreateBusy}
-                onClick={() => { setShowGroupCreate(false); createGroupButton.current?.focus(); }}>取消</button>
+                onClick={() => { setShowGroupCreate(false); createGroupButton.current?.focus(); }}>{uiText('取消', 'Cancel')}</button>
               <button type="submit" className="btn btn-primary btn-sm" disabled={groupCreateBusy || !groupTitle.trim()}>
-                {groupCreateBusy ? '创建中…' : '确认创建'}</button>
+                {groupCreateBusy ? uiText('创建中…', 'Creating…') : '确认创建'}</button>
             </div>
           </form>}
 
@@ -370,22 +372,22 @@ export default function ConversationCenter({ initialConversationId, onInitialCon
                 value={agentSearch}
                 onChange={(e) => setAgentSearch(e.target.value)}
                 placeholder="搜索 Agent..."
-                aria-label="搜索 Agent"
+                aria-label={uiText('搜索 Agent', 'Search agents')}
                 style={{ width: '100%', height: 30, fontSize: 12, boxSizing: 'border-box' }}
               />
               {pinError && <div role="alert" style={{ color: 'var(--danger)', fontSize: 11, padding: '4px 0' }}>{pinError}</div>}
               <div style={{ maxHeight: 220, overflowY: 'auto', marginTop: 6 }}>
-                {pinnedAgents.length > 0 && <div role="group" aria-label="固定 Agent" style={{ marginBottom: 6 }}>
-                  <div style={{ padding: '4px 8px', color: 'var(--text-muted)', fontSize: 10 }}>固定 Agent</div>
+                {pinnedAgents.length > 0 && <div role="group" aria-label={uiText('固定 Agent', 'Pinned agent')} style={{ marginBottom: 6 }}>
+                  <div style={{ padding: '4px 8px', color: 'var(--text-muted)', fontSize: 10 }}>{uiText('固定 Agent', 'Pinned agent')}</div>
                   {pinnedAgents.map(renderAgentOption)}
                 </div>}
-                {unpinnedAgents.length > 0 && <div role="group" aria-label="全部 Agent">
-                  {pinnedAgents.length > 0 && <div style={{ padding: '4px 8px', color: 'var(--text-muted)', fontSize: 10 }}>全部 Agent</div>}
+                {unpinnedAgents.length > 0 && <div role="group" aria-label={uiText('全部 Agent', 'All agents')}>
+                  {pinnedAgents.length > 0 && <div style={{ padding: '4px 8px', color: 'var(--text-muted)', fontSize: 10 }}>{uiText('全部 Agent', 'All agents')}</div>}
                   {unpinnedAgents.map(renderAgentOption)}
                 </div>}
                 {filteredAgents.length === 0 && (
                   <div style={{ padding: 8, fontSize: 11, color: 'var(--text-muted)', textAlign: 'center' }}>
-                    没有匹配的 Agent
+                    {uiText('没有匹配的 Agent', 'No matching agents')}
                   </div>
                 )}
               </div>
@@ -409,7 +411,7 @@ export default function ConversationCenter({ initialConversationId, onInitialCon
                 <Pagination {...conversationPagination} pageSize={20} onPageChange={conversationPagination.setPage} />
                 {listStatus === 'loading' && <p role="status"><span className="af-busy-label">会话加载中…</span></p>}
                 {listStatus === 'failed' && <p role="status">会话列表刷新失败 <button type="button"
-                  className="btn btn-sm" onClick={() => { void loadConversations(); }}>重试</button></p>}
+                  className="btn btn-sm" onClick={() => { void loadConversations(); }}>{uiText('重试', 'Retry')}</button></p>}
                 {listStatus === 'ready' && query && matches.length === 0 && <p className="group-muted">未找到相关对话</p>}
                 {listStatus === 'ready' && !query && conversations.length === 0 && (
                   <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', padding: '10px 12px', color: 'var(--text-muted)', gap: 4 }}>
@@ -422,19 +424,19 @@ export default function ConversationCenter({ initialConversationId, onInitialCon
 
             {chatScopeFilter !== 'direct' && (
               <>
-                <div className="app-nav-heading" style={{ padding: '10px 8px 4px' }}>协作群</div>
+                <div className="app-nav-heading" style={{ padding: '10px 8px 4px' }}>{uiText('协作群', 'Team chat')}</div>
                 {groupsError && <div role="alert" className="group-error">{groupsError}
                   <button type="button" className="btn btn-ghost btn-sm" onClick={() => void loadGroups()}>重试群列表</button>
                 </div>}
                 {groupsLoading && visibleGroups.length === 0 && <p role="status" className="group-muted"><span className="af-busy-label">群聊加载中…</span></p>}
                 {!groupsLoading && !groupsError && visibleGroups.length === 0 && <p className="group-muted group-list">还没有加入协作群</p>}
                 {query && !matchingGroups.length && !groupsLoading && <p className="group-muted">未找到相关群</p>}
-                <nav className="group-list" aria-label="协作群" hidden={visibleGroups.length === 0}>
+                <nav className="group-list" aria-label={uiText('协作群', 'Team chat')} hidden={visibleGroups.length === 0}>
                   {matchingGroups.map(group => (
                     <button type="button" key={group.id} className="group-list-item"
                       aria-label={group.title}
                       aria-current={group.id === currentGroupId ? 'true' : undefined} onClick={() => {setPeerChoice(null);selectGroup(group.id);}}>
-                      <span className="avatar avatar-sm avatar-squad">群</span>
+                      <span className="avatar avatar-sm avatar-squad">{uiText('群', 'Group')}</span>
                       <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flex: 1, textAlign: 'left', fontWeight: 600, fontSize: 12.5 }}>{group.title}</span>
                       {groupUnread[group.id]?.unread_count > 0 && <span className="group-unread-badge"
                         aria-label={`${groupUnread[group.id].unread_count} 条未读`}>{groupUnread[group.id].unread_count}</span>}
@@ -455,14 +457,14 @@ export default function ConversationCenter({ initialConversationId, onInitialCon
 
         {/* ── 右栏：会话详情（对齐冻结原型 .chat-thread-col） ── */}
         <div className="conversation-pane">
-          {contactError && <div role="alert">{contactError} <button className="btn btn-sm" onClick={()=>setContactError('')}>关闭</button></div>}
+          {contactError && <div role="alert">{contactError} <button className="btn btn-sm" onClick={()=>setContactError('')}>{uiText('关闭', 'Close')}</button></div>}
           {peer ? <PeerChat key={conversationListScope+peer.key} peer={peer} autoOpen={voiceInvite===peer.key} onOpened={()=>setVoiceInvite('')} back={()=>{setPeerChoice(null);setChatScopeFilter('contacts');}}/> : currentGroup && userId ? <GroupChat onPrivate={(key,call)=>void fromGroup(key,call)} key={`${conversationListScope}:${currentGroup.id}`}
             group={currentGroup} userId={userId} agents={agents}
             onBack={() => { selectGroup(null); requestAnimationFrame(() => createGroupButton.current?.focus()); }} /> : <>
           <div className="chat-thread-header-bar">
             <div className="toolbar" style={{ width: '100%', margin: 0 }}>
               {currentConversationId && <button className="btn btn-sm direct-chat-back" type="button"
-                onClick={() => selectGroup(null)}>返回会话列表</button>}
+                onClick={() => selectGroup(null)}>{uiText('返回会话列表', 'Back to conversations')}</button>}
               <span className="avatar avatar-agent">{currentAgent ? currentAgent.name.slice(0, 2) : 'AI'}</span>
               <span style={{ fontWeight: 600, fontSize: 13.5, color: 'var(--text-primary)' }}>{currentAgent ? currentAgent.name : '未选会话'}</span>
               {currentConversationId && currentAgent && currentConv?.channel_type==='web' && !conversationReadOnly &&
@@ -491,7 +493,7 @@ export default function ConversationCenter({ initialConversationId, onInitialCon
                           setHandoffError(ok ? null : '保存会话默认 Agent 失败');
                         } finally { setDefaultAgentBusy(false); }
                       }}>
-                      {defaultAgentBusy ? '保存中' : '设为会话默认'}
+                      {defaultAgentBusy ? uiText('保存中', 'Saving') : '设为会话默认'}
                     </button>
                   )}
                 </label>
@@ -500,7 +502,7 @@ export default function ConversationCenter({ initialConversationId, onInitialCon
               <span className={`pill ${reachability.state === 'offline' ? 'pill-warning' : reachability.state === 'online' ? 'pill-success' : 'pill-neutral'}`}>
                 {reachability.label}
               </span>
-              {archived && <span className="pill pill-warning">已归档 · 只读</span>}
+              {archived && <span className="pill pill-warning">{uiText('已归档 · 只读', 'Archived · Read-only')}</span>}
               {channelReadOnly && <span className="pill pill-warning">
                 {externalChannelConversation ? '外部渠道会话 · 只读' : '系统会话 · 只读'}
               </span>}
@@ -530,7 +532,7 @@ export default function ConversationCenter({ initialConversationId, onInitialCon
                   <button type="button" className="btn btn-sm" onClick={() => {
                     useChat.setState({ historyStatus: 'loading' });
                     pollMessages();
-                  }}>重试</button>
+                  }}>{uiText('重试', 'Retry')}</button>
                 </> : <span className="af-busy-label">消息加载中…</span>}
               </div>
             ) : currentAgentId && currentAgent ? (
@@ -577,7 +579,7 @@ export default function ConversationCenter({ initialConversationId, onInitialCon
                   onClick={() => setShowAgentPicker(true)}
                   className="btn btn-primary btn-sm"
                 >
-                  <Plus size={13} /> 新对话
+                  <Plus size={13} /> {uiText('新对话', 'New chat')}
                 </button>
               </div>
             )}

@@ -1,3 +1,4 @@
+import { useTranslation } from '../../language';
 /**
  * 外部知识源（对齐原型 renderKnowledge · 外部知识源区）
  * 凭据纪律：页面任何地方都不渲染 config_json 的值。
@@ -71,6 +72,7 @@ export interface ExternalSourcesSectionProps {
 }
 
 export default function ExternalSourcesSection(props: ExternalSourcesSectionProps) {
+  const uiText = useTranslation();
   const {
     agentId, agentName, sources, loading, search, tags, selectedTag, onSelectTag,
     testingId, testResults, onTest, onRefresh, onReplace, refreshingId, onDelete, onVisibilityChange, uploading, dragOver,
@@ -86,7 +88,7 @@ export default function ExternalSourcesSection(props: ExternalSourcesSectionProp
     <div className="card card-pad" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-          <span className="section-title">外部知识源</span>
+          <span className="section-title">{uiText('外部知识源', 'External knowledge sources')}</span>
           <span className="pill pill-ai">Agent：{agentName || '未选'}</span>
           <span className="pill pill-neutral">凭据只写不读</span>
         </div>
@@ -104,7 +106,7 @@ export default function ExternalSourcesSection(props: ExternalSourcesSectionProp
           aria-pressed={selectedTag === null}
           onClick={() => onSelectTag(null)}
         >
-          全部
+          {uiText('全部', 'All')}
         </button>
         {tags.map((t) => (
           <button
@@ -150,14 +152,14 @@ export default function ExternalSourcesSection(props: ExternalSourcesSectionProp
         <table className="clean-table" aria-label="外部源清单">
           <thead>
             <tr>
-              <th scope="col">源名称</th>
-              <th scope="col">来源类型</th>
-              <th scope="col">状态</th>
-              <th scope="col">可见范围（可挂载）</th>
-              <th scope="col">凭据</th>
-              <th scope="col">标签</th>
-              <th scope="col">最近测试</th>
-              <th scope="col">操作</th>
+              <th scope="col">{uiText('源名称', 'Source name')}</th>
+              <th scope="col">{uiText('来源类型', 'Source type')}</th>
+              <th scope="col">{uiText('状态', 'Status')}</th>
+              <th scope="col">{uiText('可见范围（可挂载）', 'Visibility and access')}</th>
+              <th scope="col">{uiText('凭据', 'Credentials')}</th>
+              <th scope="col">{uiText('标签', 'Labels')}</th>
+              <th scope="col">{uiText('最近测试', 'Last test')}</th>
+              <th scope="col">{uiText('操作', 'Actions')}</th>
             </tr>
           </thead>
           <tbody>
@@ -207,8 +209,8 @@ export default function ExternalSourcesSection(props: ExternalSourcesSectionProp
                       disabled={src.status !== 'indexed' || !src.enabled}
                       onChange={(event) => onVisibilityChange(src.id, event.target.value as 'private' | 'public')}
                     >
-                      <option value="private">仅自己</option>
-                      <option value="public">公开可挂载</option>
+                      <option value="private">{uiText('仅自己', 'Only me')}</option>
+                      <option value="public">{uiText('公开可挂载', 'Publicly available')}</option>
                     </select>
                   </td>
                   <td>
@@ -296,7 +298,7 @@ export default function ExternalSourcesSection(props: ExternalSourcesSectionProp
                           onClick={() => onOpenAcl(src)}
                           aria-label={`四主体权限 ${src.name}`}
                         >
-                          <Shield size={12} /> 权限
+                          <Shield size={12} /> {uiText('权限', 'Permissions')}
                         </button>
                       )}
                       <button
@@ -309,7 +311,7 @@ export default function ExternalSourcesSection(props: ExternalSourcesSectionProp
                           : null} 测试连接
                       </button>
                       <button className="btn btn-sm btn-danger-soft" onClick={() => onDelete(src.id)} aria-label={`删除外部源 ${src.name}`}>
-                        <Trash2 size={12} /> 删除
+                        <Trash2 size={12} /> {uiText('删除', 'Delete')}
                       </button>
                     </div>
                   </td>

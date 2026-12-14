@@ -1,3 +1,4 @@
+import { useTranslation } from '../../language';
 import { useEffect, useState } from 'react';
 import { Plus, X } from 'lucide-react';
 
@@ -6,6 +7,7 @@ type Server = { id: number; name: string; transport: string; enabled?: boolean }
 export default function WorkspaceMcpMounts({ agentId, workspaceId }: {
   agentId?: number; workspaceId: number | null;
 }) {
+  const uiText = useTranslation();
   const [catalog, setCatalog] = useState<Server[]>([]);
   const [bound, setBound] = useState<Server[]>([]);
   const [pick, setPick] = useState('');
@@ -53,7 +55,7 @@ export default function WorkspaceMcpMounts({ agentId, workspaceId }: {
             onChange={event => void update(`${agentPath}/${server.id}/enabled`, {
               method: 'PUT', headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({ enabled: event.target.checked }),
-            })} />启用
+            })} />{uiText('启用', 'Enable')}
         </label>
         <button type="button" aria-label={`撤销工作区 MCP ${server.name}`} onClick={() => void update(`${agentPath}/${server.id}`, { method: 'DELETE' })}
           style={{ background: 'none', border: 0, cursor: 'pointer', display: 'inline-flex' }}><X size={11} /></button>

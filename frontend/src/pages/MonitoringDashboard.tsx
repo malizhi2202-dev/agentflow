@@ -1,3 +1,4 @@
+import { useTranslation } from '../language';
 import { useEffect, useState } from 'react';
 import { RefreshCw, Database, Box, Wrench, CircleAlert, Info } from 'lucide-react';
 import { ResponsiveContainer, AreaChart, Area, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip } from 'recharts';
@@ -45,6 +46,7 @@ export function EntityTable({
   usageColumns?: boolean;
   compact?: boolean;
 }) {
+  const uiText = useTranslation();
   const list = items || [];
   const [page, setPage] = useState(0);
   const itemCount = serverTotal ?? list.length;
@@ -62,15 +64,15 @@ export function EntityTable({
         <table className="clean-table">
           <thead>
             <tr>
-              <th style={{ minWidth: 150 }}>名称</th>
-              {usageColumns && <><th style={{ textAlign: 'right' }}>输入 Token</th><th style={{ textAlign: 'right' }}>输出 Token</th>{!compact && <th style={{ textAlign: 'right' }}>缓存读 / 写 Token</th>}</>}
+              <th style={{ minWidth: 150 }}>{uiText('名称', 'Name')}</th>
+              {usageColumns && <><th style={{ textAlign: 'right' }}>{uiText('输入 Token', 'Input tokens')}</th><th style={{ textAlign: 'right' }}>{uiText('输出 Token', 'Output tokens')}</th>{!compact && <th style={{ textAlign: 'right' }}>{uiText('缓存读 / 写 Token', 'Cache read / write tokens')}</th>}</>}
               <th style={{ textAlign: 'right' }}>{col2}</th>
               {!compact && <><th style={{ textAlign: 'right' }}>{col3}</th><th style={{ textAlign: 'right' }}>{col4}</th></>}
             </tr>
           </thead>
           <tbody>
             {list.length === 0 && (
-              <tr><td colSpan={usageColumns ? 7 : 4} className="muted" style={{ textAlign: 'center', padding: 18 }}>暂无数据</td></tr>
+              <tr><td colSpan={usageColumns ? 7 : 4} className="muted" style={{ textAlign: 'center', padding: 18 }}>{uiText('暂无数据', 'No data')}</td></tr>
             )}
             {(onPageChange ? list : list.slice(currentPage * 10, currentPage * 10 + 10)).map((item, i) => {
               const pct = Math.min(100, Math.round(((item.tokens || 0) / Math.max(1, totalTokens ?? 0)) * 100));
@@ -99,9 +101,9 @@ export function EntityTable({
         </table>
       </div>
       <div className="monitor-pagination">
-        <button aria-label={`${title} 上一页`} disabled={currentPage === 0} onClick={() => changePage(currentPage - 1)}>上一页</button>
-        <span>共 {itemCount} 项 · {currentPage + 1} / {pageCount}</span>
-        <button aria-label={`${title} 下一页`} disabled={currentPage + 1 >= pageCount} onClick={() => changePage(currentPage + 1)}>下一页</button>
+        <button aria-label={`${title} 上一页`} disabled={currentPage === 0} onClick={() => changePage(currentPage - 1)}>{uiText('上一页', 'Previous')}</button>
+        <span>{uiText('共', 'Total')} {itemCount} 项 · {currentPage + 1} / {pageCount}</span>
+        <button aria-label={`${title} 下一页`} disabled={currentPage + 1 >= pageCount} onClick={() => changePage(currentPage + 1)}>{uiText('下一页', 'Next')}</button>
       </div>
     </div>
   );
@@ -189,6 +191,7 @@ function useMonitorRead(url: string, refresh: number) {
 
 export default function MonitoringDashboard({ onOpenTask, onOpenConversation }:
   { onOpenTask?: (id: number) => void; onOpenConversation?: (id: number) => void } = {}) {
+  const uiText = useTranslation();
   const [tab, setTab] = useState<MonitorTab>('overview');
   const [dimension, setDimension] = useState('agents');
   const [filters, setFilters] = useState<MonitorFilterValue>({ minutes: 1440 });
@@ -217,36 +220,36 @@ export default function MonitoringDashboard({ onOpenTask, onOpenConversation }:
   ];
   const openTrace = (id: string) => { setSelectedTrace(id); setTab('traces'); };
   const auditTable = (compact = false) => <div className="table-wrap"><table className="clean-table"><thead><tr>
-    <th>发生时间</th><th>{compact ? '项目 / 任务' : '模型 / 记录类型'}</th><th>{compact ? '异常原因' : '归属对象'}</th>
-    {!compact && <><th>原会话 / 链路</th><th style={{ textAlign: 'right' }}>总 Token</th><th style={{ textAlign: 'right' }}>耗时 (ms)</th></>}<th>状态</th>
+    <th>{uiText('发生时间', 'Timestamp')}</th><th>{compact ? '项目 / 任务' : '模型 / 记录类型'}</th><th>{compact ? '异常原因' : '归属对象'}</th>
+    {!compact && <><th>{uiText('原会话 / 链路', 'Original session / trace')}</th><th style={{ textAlign: 'right' }}>{uiText('总 Token', 'Total tokens')}</th><th style={{ textAlign: 'right' }}>{uiText('耗时 (ms)', 'Duration (ms)')}</th></>}<th>{uiText('状态', 'Status')}</th>
   </tr></thead><tbody>{sessions.filter(item => !compact || item.status === 'error' || item.attempt > 0).slice(0, compact ? 5 : 20).map(item => <tr key={item.id}>
-    <td className="mono muted">{item.timestamp ? shortTime(item.timestamp) : '未上报'}</td>
-    <td>{compact ? (item.task_id ? <button className="btn btn-ghost btn-sm" onClick={() => onOpenTask?.(item.task_id)}>任务 #{item.task_id}</button> : item.project_id ? `项目 #${item.project_id}` : '未关联项目') : <>{item.model_name || '未上报模型'}<div className="muted">{item.event_kind === 'run' ? '运行汇总' : '模型调用'}{item.model_name ? ' · ' + modelSourceLabel(item.model_source) : ''}</div></>}</td>
+    <td className="mono muted">{item.timestamp ? shortTime(item.timestamp) : uiText('未上报', 'Not reported')}</td>
+    <td>{compact ? (item.task_id ? <button className="btn btn-ghost btn-sm" onClick={() => onOpenTask?.(item.task_id)}>{uiText('任务 #', 'Task #')}{item.task_id}</button> : item.project_id ? `项目 #${item.project_id}` : '未关联项目') : <>{item.model_name || '未上报模型'}<div className="muted">{item.event_kind === 'run' ? '运行汇总' : '模型调用'}{item.model_name ? ' · ' + modelSourceLabel(item.model_source) : ''}</div></>}</td>
     <td>{compact ? item.error_code || (item.attempt ? `第 ${item.attempt + 1} 次尝试` : '未上报错误分类') : `${entityLabels[item.entity_type] || item.entity_type || '未关联'} ${item.entity_id != null ? `#${item.entity_id}` : ''}`}</td>
-    {!compact && <><td><div className="monitor-audit-links">{item.conversation_id && <button className="btn btn-ghost btn-sm" onClick={() => onOpenConversation?.(item.conversation_id)}>会话 #{item.conversation_id}</button>}{item.task_id && <button className="btn btn-ghost btn-sm" onClick={() => onOpenTask?.(item.task_id)}>任务 #{item.task_id}</button>}{item.trace_id && <button className="btn btn-ghost btn-sm" onClick={() => openTrace(item.trace_id)}>查看调用链</button>}</div></td>
+    {!compact && <><td><div className="monitor-audit-links">{item.conversation_id && <button className="btn btn-ghost btn-sm" onClick={() => onOpenConversation?.(item.conversation_id)}>{uiText('会话 #', 'Session #')}{item.conversation_id}</button>}{item.task_id && <button className="btn btn-ghost btn-sm" onClick={() => onOpenTask?.(item.task_id)}>{uiText('任务 #', 'Task #')}{item.task_id}</button>}{item.trace_id && <button className="btn btn-ghost btn-sm" onClick={() => openTrace(item.trace_id)}>查看调用链</button>}</div></td>
       <td className="mono" style={{ textAlign: 'right' }}>{amount(item.total_tokens)}</td><td className="mono" style={{ textAlign: 'right' }}>{amount(item.duration_ms)}</td></>}
     <td><span className={`pill ${item.status === 'success' ? 'pill-success' : item.status === 'error' ? 'pill-danger' : 'pill-neutral'}`}>{({ success: '成功', error: '失败', cancelled: '已取消' } as Record<string, string>)[item.status] || item.status}</span></td>
   </tr>)}{!sessions.some(item => !compact || item.status === 'error' || item.attempt > 0) && <tr><td colSpan={compact ? 4 : 7} className="muted" style={{ padding: 28, textAlign: 'center' }}>{audit.loading ? '正在读取…' : compact ? '最近20条记录中暂无异常或重试' : '当前筛选范围暂无会话计量'}</td></tr>}</tbody></table></div>;
   return <div className="monitor-workspace">
     <div className="section-header"><div className="monitor-tabs" role="tablist" aria-label="监控页面">
       {([['overview', '总览'], ['usage', '用量分析'], ['traces', '调用链'], ['decisions', '决策模型'], ['audit', '会话审计'], ['budgets', '执行预算']] as const).map(([key, title]) => <button key={key} role="tab" aria-selected={tab === key} onClick={() => setTab(key)}>{title}</button>)}
-    </div><button className="btn btn-ghost btn-sm" disabled={loading} onClick={() => setRefresh(value => value + 1)}>{loading ? <span className="af-busy-label" role="status">{live || sessions.length ? '刷新中…' : '加载中…'}</span> : <><RefreshCw size={14}/>刷新指标</>}</button></div>
+    </div><button className="btn btn-ghost btn-sm" disabled={loading} onClick={() => setRefresh(value => value + 1)}>{loading ? <span className="af-busy-label" role="status">{live || sessions.length ? uiText('刷新中…', 'Refreshing…') : uiText('加载中…', 'Loading…')}</span> : <><RefreshCw size={14}/>刷新指标</>}</button></div>
     {tab !== 'budgets' && <MonitorFilters value={filters} onChange={next => { setFilters(next); setSelectedTrace(null); }}/>}
     {tab === 'budgets' && <TokenBudgetPanel refresh={refresh}/>}
     {tab === 'decisions' && <DecisionMonitorPanel filters={query} refresh={refresh} onOpenTrace={openTrace} onOpenTask={onOpenTask} onOpenConversation={onOpenConversation}/>}
     {error && <div role="alert">{error}</div>}
     {tab === 'overview' && <>
       <div className="monitor-metrics">{metrics.map(({ icon: Icon, ...metric }) => <div className="monitor-metric" key={metric.label}><span>{metric.label}</span><Icon size={32}/><strong>{metric.value}<small>{metric.unit}</small></strong><p>{metric.sub}</p></div>)}</div>
-      <div className="monitor-chart-grid"><section className="monitor-panel"><h3>Token 用量（tokens）</h3><div className="monitor-legend"><span><i/>输入 Token</span><span><i className="light"/>输出 Token</span></div>
+      <div className="monitor-chart-grid"><section className="monitor-panel"><h3>{uiText('Token 用量（tokens）', 'Token usage')}</h3><div className="monitor-legend"><span><i/>{uiText('输入 Token', 'Input tokens')}</span><span><i className="light"/>{uiText('输出 Token', 'Output tokens')}</span></div>
         {series.length ? <ResponsiveContainer width="100%" height={190}><AreaChart data={series} margin={{ left: 0, right: 12, top: 8, bottom: 0 }}><CartesianGrid strokeDasharray="3 3" vertical={false}/><XAxis dataKey="time" tick={{ fontSize: 12 }} minTickGap={40}/><YAxis tick={{ fontSize: 12 }}/><Tooltip formatter={(value: any, name: any) => [`${amount(value)} tokens`, name === 'input_tokens' ? '输入 Token' : '输出 Token']}/><Area type="monotone" dataKey="input_tokens" stroke="#315cfd" fill="#315cfd" fillOpacity={.09} connectNulls={false}/><Area type="monotone" dataKey="output_tokens" stroke="#8faaff" fill="#8faaff" fillOpacity={.04} connectNulls={false}/></AreaChart></ResponsiveContainer> : <div className="monitor-empty">{summary.loading ? '正在读取趋势…' : '当前范围暂无可绘制的真实用量'}</div>}
         <p className="muted" style={{ fontSize: 11 }}>按 {live?.bucket_minutes ?? '—'} 分钟聚合；缺失上报不填零，缓存不重复累加。</p></section>
-        <section className="monitor-panel"><h3>调用成功率（%）</h3>{series.length ? <ResponsiveContainer width="100%" height={190}><LineChart data={series} margin={{ left: 0, right: 15, top: 8, bottom: 0 }}><CartesianGrid strokeDasharray="3 3" vertical={false}/><XAxis dataKey="time" tick={{ fontSize: 12 }} minTickGap={55}/><YAxis domain={[0, 100]} tick={{ fontSize: 12 }}/><Tooltip formatter={(value: any) => [`${value}%`, '成功率']}/><Line type="monotone" dataKey="success_rate" stroke="#315cfd" dot={{ r: 2 }} connectNulls={false}/></LineChart></ResponsiveContainer> : <div className="monitor-empty">暂无可绘制记录</div>}<p className="muted" style={{ fontSize: 11 }}>模型调用与运行汇总记录；取消不计作成功。</p></section></div>
+        <section className="monitor-panel"><h3>{uiText('调用成功率（%）', 'Success rate (%)')}</h3>{series.length ? <ResponsiveContainer width="100%" height={190}><LineChart data={series} margin={{ left: 0, right: 15, top: 8, bottom: 0 }}><CartesianGrid strokeDasharray="3 3" vertical={false}/><XAxis dataKey="time" tick={{ fontSize: 12 }} minTickGap={55}/><YAxis domain={[0, 100]} tick={{ fontSize: 12 }}/><Tooltip formatter={(value: any) => [`${value}%`, '成功率']}/><Line type="monotone" dataKey="success_rate" stroke="#315cfd" dot={{ r: 2 }} connectNulls={false}/></LineChart></ResponsiveContainer> : <div className="monitor-empty">暂无可绘制记录</div>}<p className="muted" style={{ fontSize: 11 }}>模型调用与运行汇总记录；取消不计作成功。</p></section></div>
       <div className="monitor-bottom-grid"><section className="monitor-panel"><ServerRanking rows={live?.projects ?? []} dimension="projects" title="按项目用量" compact color="#315cfd" filters={query} refresh={refresh}/></section>
-        <section className="monitor-panel"><div className="section-header"><h3>异常与重试</h3><button className="btn btn-ghost btn-sm" onClick={() => { setStatus('error'); setTab('audit'); }}>查看失败记录</button></div>{auditTable(true)}</section></div>
+        <section className="monitor-panel"><div className="section-header"><h3>{uiText('异常与重试', 'Errors and retries')}</h3><button className="btn btn-ghost btn-sm" onClick={() => { setStatus('error'); setTab('audit'); }}>查看失败记录</button></div>{auditTable(true)}</section></div>
     </>}
     {tab === 'usage' && <><div className="monitor-usage-tabs" role="tablist" aria-label="用量维度">{[['agents', 'Agent 消耗排行'], ['projects', '项目消耗排行'], ['models', '模型消耗统计'], ['tools', '工具调用统计']].map(([key, title]) => <button key={key} role="tab" aria-selected={dimension === key} onClick={() => setDimension(key)}>{title}</button>)}</div><section className="monitor-panel"><ServerRanking rows={live?.[dimension] ?? []} dimension={dimension} title={{ agents: 'Agent 消耗排行', projects: '项目消耗排行', models: '模型消耗统计', tools: '工具调用统计' }[dimension] || ''} color="#315cfd" filters={query} refresh={refresh}/></section></>}
     {tab === 'traces' && <TraceExplorer {...filters} hideFilters initialTraceId={selectedTrace} onOpenTask={onOpenTask} onOpenConversation={onOpenConversation}/>}
-    {tab === 'audit' && <section className="monitor-panel"><div className="section-header"><h3>最近会话审计日志 · {sessionTotal} 条</h3><select className="input" aria-label="会话状态筛选" value={status} onChange={event => setStatus(event.target.value)}><option value="all">全部状态</option><option value="success">成功</option><option value="error">失败</option><option value="cancelled">已取消</option></select></div>{auditTable()}<div className="monitor-pagination"><span>共 {sessionTotal} 条 · 第 {sessionPage + 1} / {Math.max(1, Math.ceil(sessionTotal / 20))} 页</span><div><button disabled={!sessionPage} onClick={() => setSessionPage(page => page - 1)}>上一页</button> <button disabled={(sessionPage + 1) * 20 >= sessionTotal} onClick={() => setSessionPage(page => page + 1)}>下一页</button></div></div></section>}
+    {tab === 'audit' && <section className="monitor-panel"><div className="section-header"><h3>{uiText('最近会话审计日志 ·', 'Recent session audit log ·')} {sessionTotal} {uiText('条', 'records')}</h3><select className="input" aria-label="会话状态筛选" value={status} onChange={event => setStatus(event.target.value)}><option value="all">{uiText('全部状态', 'All statuses')}</option><option value="success">成功</option><option value="error">{uiText('失败', 'Failed')}</option><option value="cancelled">已取消</option></select></div>{auditTable()}<div className="monitor-pagination"><span>{uiText('共', 'Total')} {sessionTotal} 条 · 第 {sessionPage + 1} / {Math.max(1, Math.ceil(sessionTotal / 20))} {uiText('页', 'pages')}</span><div><button disabled={!sessionPage} onClick={() => setSessionPage(page => page - 1)}>{uiText('上一页', 'Previous')}</button> <button disabled={(sessionPage + 1) * 20 >= sessionTotal} onClick={() => setSessionPage(page => page + 1)}>{uiText('下一页', 'Next')}</button></div></div></section>}
     <div className="monitor-coverage"><Info size={15}/><span>仅统计当前有权访问的真实回执。Token、调用次数、耗时分别计量；{live?.unknown_usage ?? '—'} 条总用量未上报，{live?.unconfirmed_run_usage ?? '—'} 条历史运行上报范围未确认，不能据此认定完整消耗；缓存不重复累加。每30秒刷新。</span></div>
   </div>;
 }

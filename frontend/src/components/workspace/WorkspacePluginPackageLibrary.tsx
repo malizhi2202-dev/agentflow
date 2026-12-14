@@ -1,3 +1,4 @@
+import { useTranslation } from '../../language';
 import { useEffect, useRef, useState } from 'react';
 import { Eye, Package, RotateCcw, Trash2, Upload } from 'lucide-react';
 
@@ -82,6 +83,7 @@ export default function WorkspacePluginPackageLibrary({ workspaceId, canManage }
   workspaceId: number;
   canManage: boolean;
 }) {
+  const uiText = useTranslation();
   const [packages, setPackages] = useState<PluginPackage[]>([]);
   const [installations, setInstallations] = useState<PluginInstallation[]>([]);
   const [localName, setLocalName] = useState('');
@@ -333,7 +335,7 @@ export default function WorkspacePluginPackageLibrary({ workspaceId, canManage }
         {clearing ? '保存后清除' : '已配置'}
         <button type="button" className="btn btn-ghost btn-sm"
           aria-label={`${clearing ? '取消清除' : '清除'} ${field.label}`} disabled={busy}
-          onClick={() => toggleSecretClear(installation, key)}>{clearing ? '取消' : '清除'}</button>
+          onClick={() => toggleSecretClear(installation, key)}>{clearing ? uiText('取消', 'Cancel') : '清除'}</button>
       </span>}
       {field.description && <small>{field.description}</small>}
     </div>;
@@ -344,7 +346,7 @@ export default function WorkspacePluginPackageLibrary({ workspaceId, canManage }
       <strong><Package size={14} /> 插件包与安装</strong>
       <button type="button" className="btn btn-ghost btn-sm" onClick={() => void load()}
         aria-label="刷新插件包" disabled={loading || busy}>
-        <RotateCcw size={13} />刷新
+        <RotateCcw size={13} />{uiText('刷新', 'Refresh')}
       </button>
     </div>
     <p className="workspace-plugin-library__intro">
@@ -392,7 +394,7 @@ export default function WorkspacePluginPackageLibrary({ workspaceId, canManage }
               <div className="workspace-plugin-installation__heading">
                 <div><strong>已安装 · {installed.version}</strong>
                   <span className={installed.enabled ? 'workspace-plugin-status is-enabled' : 'workspace-plugin-status'}>
-                    {installed.enabled ? '已启用' : '已停用'}
+                    {installed.enabled ? uiText('已启用', 'Enabled') : uiText('已停用', 'Inactive')}
                   </span>
                 </div>
                 {canManage && <div className="workspace-plugin-installation__actions">
@@ -442,9 +444,9 @@ export default function WorkspacePluginPackageLibrary({ workspaceId, canManage }
       <section className="workspace-plugin-preview" role="dialog" aria-modal="true" aria-labelledby="plugin-preview-title">
         <div className="workspace-plugin-preview__heading">
           <div><small>版本预览 · {preview.plugin_key}</small>
-            <h3 id="plugin-preview-title">安装插件预览</h3></div>
+            <h3 id="plugin-preview-title">{uiText('安装插件预览', 'Plugin installation preview')}</h3></div>
           <button type="button" className="btn btn-ghost btn-sm" aria-label="关闭插件预览"
-            onClick={() => setPreview(null)}>关闭</button>
+            onClick={() => setPreview(null)}>{uiText('关闭', 'Close')}</button>
         </div>
         <p><strong>{preview.name} · {preview.version}</strong></p>
         {preview.manifest.description && <p>{preview.manifest.description}</p>}
@@ -469,7 +471,7 @@ export default function WorkspacePluginPackageLibrary({ workspaceId, canManage }
               && item.package_version_id === preview.version_id)} onClick={() => void confirmInstall()}>
             {installations.some(item => item.package_id === preview.package_id) ? '确认升级' : '确认安装'}
           </button>}
-          <button type="button" className="btn btn-ghost" onClick={() => setPreview(null)}>返回</button>
+          <button type="button" className="btn btn-ghost" onClick={() => setPreview(null)}>{uiText('返回', 'Back')}</button>
         </div>
       </section>
     </div>}

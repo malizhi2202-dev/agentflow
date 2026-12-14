@@ -1,3 +1,4 @@
+import { useTranslation } from '../language';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Plus, Search, Trash2, FolderKanban, UserRound, Bot, UsersRound } from 'lucide-react';
 import { useProjects } from '../stores/projects';
@@ -11,6 +12,7 @@ interface Props { onSelect?: (id: number) => void; }
 type LeadChoice = { kind: 'member' | 'agent' | 'team'; id: string; name: string };
 
 export default function ProjectManager({ onSelect }: Props) {
+  const uiText = useTranslation();
   const { projects, fetchProjects, createProject, deleteProject, loading, loadError } = useProjects();
   const { agents, fetchAgents } = useAgents();
   const [teams, setTeams] = useState<any[]>([]);
@@ -146,14 +148,14 @@ export default function ProjectManager({ onSelect }: Props) {
 
   return <div className="page">
     <div className="list-toolbar">
-      <label className="list-search"><Search size={15} aria-hidden="true" /><input aria-label="搜索项目" placeholder="搜索名称、说明、目标或摘要" value={search} onChange={(e) => { setSearch(e.target.value); setSearchPage(1); }} /></label>
+      <label className="list-search"><Search size={15} aria-hidden="true" /><input aria-label={uiText('搜索项目', 'Search projects')} placeholder="搜索名称、说明、目标或摘要" value={search} onChange={(e) => { setSearch(e.target.value); setSearchPage(1); }} /></label>
       <span className="list-result-count">{resultLabel}</span><span className="grow" />
-      <button type="button" className="btn btn-primary" onClick={() => setShowCreate(true)}><Plus size={15} /> 创建项目</button>
+      <button type="button" className="btn btn-primary" onClick={() => setShowCreate(true)}><Plus size={15} /> {uiText('创建项目', 'Create project')}</button>
     </div>
     {searchError && <p className="form-error" role="alert">{searchError}</p>}
     {!showCreate && error && <p className="form-error" role="alert">{error}</p>}
-    {loadError && !searchTerm ? <div className="list-empty" role="alert">项目读取失败 <button className="btn" onClick={() => void fetchProjects()}>重试</button></div> : loading && projects.length === 0 && !searchTerm ? <p className="page-note" role="status">正在读取项目…</p> : searchLoading && serverSearchResults.length === 0 ? <p className="page-note" role="status">正在搜索项目…</p> : displayedProjects.length === 0 ? (
-      <div className="list-empty" role="status">{searchTerm ? <>没有匹配的项目。<button type="button" className="btn btn-ghost btn-sm" onClick={() => { setSearch(''); setSearchPage(1); }}>清除搜索</button></> : <>还没有项目。<button type="button" className="btn btn-sm btn-primary" onClick={() => setShowCreate(true)}>创建第一个项目</button></>}</div>
+    {loadError && !searchTerm ? <div className="list-empty" role="alert">项目读取失败 <button className="btn" onClick={() => void fetchProjects()}>{uiText('重试', 'Retry')}</button></div> : loading && projects.length === 0 && !searchTerm ? <p className="page-note" role="status">正在读取项目…</p> : searchLoading && serverSearchResults.length === 0 ? <p className="page-note" role="status">正在搜索项目…</p> : displayedProjects.length === 0 ? (
+      <div className="list-empty" role="status">{searchTerm ? <>没有匹配的项目。<button type="button" className="btn btn-ghost btn-sm" onClick={() => { setSearch(''); setSearchPage(1); }}>{uiText('清除搜索', 'Clear search')}</button></> : <>还没有项目。<button type="button" className="btn btn-sm btn-primary" onClick={() => setShowCreate(true)}>创建第一个项目</button></>}</div>
     ) : <>
       <div className="project-card-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: 12 }}>
         {displayedProjects.map((project) => {
@@ -175,11 +177,11 @@ export default function ProjectManager({ onSelect }: Props) {
                     >
                       {project.name}
                     </button>
-                    <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>更新于 {project.updated_at?.slice(0, 10) || '—'}</div>
+                    <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>{uiText('更新于', 'Updated')} {project.updated_at?.slice(0, 10) || '—'}</div>
                   </div>
                 </div>
                 {searchTerm && project.match_source && (
-                  <span className="chip info">命中{({ title: '名称', description: '说明', summary: '摘要', requirement: '目标', multiple: '多个字段' } as Record<string, string>)[project.match_source] || '内容'}</span>
+                  <span className="chip info">{uiText('命中', 'Hits')}{({ title: '名称', description: '说明', summary: '摘要', requirement: '目标', multiple: '多个字段' } as Record<string, string>)[project.match_source] || '内容'}</span>
                 )}
               </div>
 
@@ -204,7 +206,7 @@ export default function ProjectManager({ onSelect }: Props) {
                   type="button"
                   className="btn btn-ghost btn-sm danger-action"
                   aria-label={`删除 ${project.name}`}
-                  title="删除"
+                  title={uiText('删除', 'Delete')}
                   onClick={() => setDeleteId(project.id)}
                 >
                   <Trash2 size={14} />
@@ -215,17 +217,17 @@ export default function ProjectManager({ onSelect }: Props) {
         })}
       </div>
       {searchTerm ? <nav className="pagination" aria-label="搜索结果分页">
-        <span className="pagination-summary">第 {searchPage} 页 · 每页最多 20 项</span>
+        <span className="pagination-summary">{uiText('第', 'Page')} {searchPage} 页 · 每页最多 20 项</span>
         <div className="pagination-controls">
-          <button type="button" className="btn btn-ghost btn-sm" aria-label="上一页" disabled={searchPage <= 1 || searchLoading} onClick={() => setSearchPage((page) => Math.max(1, page - 1))}>上一页</button>
+          <button type="button" className="btn btn-ghost btn-sm" aria-label={uiText('上一页', 'Previous')} disabled={searchPage <= 1 || searchLoading} onClick={() => setSearchPage((page) => Math.max(1, page - 1))}>{uiText('上一页', 'Previous')}</button>
           <span className="pagination-page">{searchPage}</span>
-          <button type="button" className="btn btn-ghost btn-sm" aria-label="下一页" disabled={!searchHasMore || searchLoading} onClick={() => setSearchPage((page) => page + 1)}>下一页</button>
+          <button type="button" className="btn btn-ghost btn-sm" aria-label={uiText('下一页', 'Next')} disabled={!searchHasMore || searchLoading} onClick={() => setSearchPage((page) => page + 1)}>{uiText('下一页', 'Next')}</button>
         </div>
       </nav> : <Pagination {...pagination} pageSize={20} onPageChange={pagination.setPage} />}
     </>}
     {showCreate && <div role="presentation" style={{ position: 'fixed', inset: 0, zIndex: 100, display: 'grid', placeItems: 'center', padding: 20, background: 'rgba(4,8,16,.72)', backdropFilter: 'blur(8px)' }}>
       <section role="dialog" aria-modal="true" aria-labelledby="create-project-title" style={{ width: 540, maxWidth: '100%', maxHeight: '85vh', overflow: 'auto', padding: 24, borderRadius: 16, border: '1px solid var(--border)', background: 'var(--color-elevated)', boxShadow: '0 24px 80px rgba(0,0,0,.42)' }}>
-        <h2 id="create-project-title" style={{ marginTop: 0 }}>创建项目</h2>
+        <h2 id="create-project-title" style={{ marginTop: 0 }}>{uiText('创建项目', 'Create project')}</h2>
         <p className="page-note">填写项目名称和目标，负责人可稍后指定。</p>
         <div style={{ display: 'grid', gap: 14 }}>
           <label style={{ display: 'grid', gap: 6 }}>项目名称<input className="input" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="例如：客户门户改版" /></label>
@@ -236,7 +238,7 @@ export default function ProjectManager({ onSelect }: Props) {
             <optgroup label="Agent">{leadChoices.filter((x) => x.kind === 'agent').map((x) => <option key={`${x.kind}:${x.id}`} value={`${x.kind}:${x.id}`}>{x.name}</option>)}</optgroup>
             <optgroup label="团队（由 Leader 执行）">{leadChoices.filter((x) => x.kind === 'team').map((x) => <option key={`${x.kind}:${x.id}`} value={`${x.kind}:${x.id}`}>{x.name}</option>)}</optgroup>
           </select></label>
-          <section aria-label="项目代码资源" style={{ display: 'grid', gap: 10, padding: 14, border: '1px solid var(--border)', borderRadius: 10, background: 'var(--bg-card, var(--surface))' }}>
+          <section aria-label={uiText('项目代码资源', 'Project code resources')} style={{ display: 'grid', gap: 10, padding: 14, border: '1px solid var(--border)', borderRadius: 10, background: 'var(--bg-card, var(--surface))' }}>
             <div><strong style={{ fontSize: 13 }}>代码资源（可选）</strong><p className="page-note" style={{ margin: '4px 0 0' }}>可关联 Git 仓库或本地目录，也可稍后添加。</p></div>
             <label style={{ display: 'grid', gap: 6 }}>资源类型<select aria-label="创建时关联代码资源" className="input" value={resourceDraft.type}
               onChange={(e) => setResourceDraft({ ...resourceDraft, type: e.target.value as typeof resourceDraft.type })}>
@@ -246,9 +248,9 @@ export default function ProjectManager({ onSelect }: Props) {
               <label style={{ display: 'grid', gap: 5, fontSize: 12 }}>仓库 URL<input className="input" aria-label="创建项目仓库 URL" placeholder="https://github.com/org/repo.git" value={resourceDraft.url}
                 onChange={(e) => setResourceDraft({ ...resourceDraft, url: e.target.value })} /></label>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-                <label style={{ display: 'grid', gap: 5, fontSize: 12 }}>固定 ref<input className="input" aria-label="创建项目仓库 ref" placeholder="可留空" value={resourceDraft.ref}
+                <label style={{ display: 'grid', gap: 5, fontSize: 12 }}>固定 ref<input className="input" aria-label="创建项目仓库 ref" placeholder={uiText('可留空', 'Optional')} value={resourceDraft.ref}
                   onChange={(e) => setResourceDraft({ ...resourceDraft, ref: e.target.value })} /></label>
-                <label style={{ display: 'grid', gap: 5, fontSize: 12 }}>默认分支提示<input className="input" aria-label="创建项目默认分支提示" placeholder="可留空" value={resourceDraft.default_branch_hint}
+                <label style={{ display: 'grid', gap: 5, fontSize: 12 }}>{uiText('默认分支提示', 'Default branch hint')}<input className="input" aria-label="创建项目默认分支提示" placeholder={uiText('可留空', 'Optional')} value={resourceDraft.default_branch_hint}
                   onChange={(e) => setResourceDraft({ ...resourceDraft, default_branch_hint: e.target.value })} /></label>
               </div>
             </>}
@@ -270,12 +272,12 @@ export default function ProjectManager({ onSelect }: Props) {
           </section>
         </div>
         {error && <p role="alert" className="form-error">{error}</p>}
-        <footer style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 20 }}><button type="button" className="btn btn-ghost" disabled={creating} onClick={() => setShowCreate(false)}>取消</button><button type="button" className="btn btn-primary" disabled={creating || !form.name.trim() || (form.lead_kind !== '' && !selectedLead)
+        <footer style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 20 }}><button type="button" className="btn btn-ghost" disabled={creating} onClick={() => setShowCreate(false)}>{uiText('取消', 'Cancel')}</button><button type="button" className="btn btn-primary" disabled={creating || !form.name.trim() || (form.lead_kind !== '' && !selectedLead)
           || (resourceDraft.type === 'github_repo' && !resourceDraft.url.trim())
-          || (resourceDraft.type === 'local_directory' && (!resourceDraft.executor_id || !resourceDraft.local_path.trim() || (resourceDraft.execution_mode === 'worktree' && !selectedExecutorSupportsWorktree)))} onClick={() => void handleCreate()}>{creating ? '创建中…' : '创建项目'}</button></footer>
+          || (resourceDraft.type === 'local_directory' && (!resourceDraft.executor_id || !resourceDraft.local_path.trim() || (resourceDraft.execution_mode === 'worktree' && !selectedExecutorSupportsWorktree)))} onClick={() => void handleCreate()}>{creating ? uiText('创建中…', 'Creating…') : uiText('创建项目', 'Create project')}</button></footer>
       </section>
     </div>}
-    {deleteId && <ConfirmDialog open title="确认删除" message="确定删除此项目？执行中的项目不可删除。" onConfirm={async () => {
+    {deleteId && <ConfirmDialog open title={uiText('确认删除', 'Confirm deletion')} message="确定删除此项目？执行中的项目不可删除。" onConfirm={async () => {
       try {
         const deleted = await deleteProject(deleteId);
         if (!deleted) setError('删除项目失败。请检查权限和项目状态后重试。');

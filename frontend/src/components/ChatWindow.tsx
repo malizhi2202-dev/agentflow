@@ -1,3 +1,4 @@
+import { useTranslation } from '../language';
 /**
  * 对话窗口（消息流 + 输入区）。
  *
@@ -125,6 +126,7 @@ export default function ChatWindow({
   decisionModelDefault = false,
   onDecisionModelDefaultChange,
 }: ChatWindowProps) {
+  const uiText = useTranslation();
   const [input, setInput] = useState('');
   const [swarmAgentIds, setSwarmAgentIds] = useState<number[]>([agentId]);
   const [discussion, setDiscussion] = useState<{ content: string; candidates: { id: number; name: string; reason: string }[] } | null>(null);
@@ -380,7 +382,7 @@ export default function ChatWindow({
             <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--color-text)' }}>🤖 {agentName}</span>
             <span style={{ fontSize: 10, color: 'var(--text-dim)', padding: '2px 8px', background: 'var(--bg-input)', borderRadius: 3 }}>私密会话</span>
             <span className="chip" title={PRIVACY_CHIP}><Lock size={10} /> {PRIVACY_CHIP}</span>
-            {blockedReason && <span className="chip warn">只读</span>}
+            {blockedReason && <span className="chip warn">{uiText('只读', 'Read-only')}</span>}
           </div>
           {extraHeader}
         </div>
@@ -399,8 +401,8 @@ export default function ChatWindow({
         {messages.length === 0 && !loading && (
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '100%', color: 'var(--text-dim)', gap: 8 }}>
             <span style={{ fontSize: 32 }}>💬</span>
-            <span style={{ fontSize: 13 }}>发送消息开始与 {agentName} 对话</span>
-            <span style={{ fontSize: 11, opacity: 0.6 }}>Enter 发送 · Shift+Enter 换行</span>
+            <span style={{ fontSize: 13 }}>发送消息开始与 {agentName} {uiText('对话', 'Chat')}</span>
+            <span style={{ fontSize: 11, opacity: 0.6 }}>{uiText('Enter 发送 · Shift+Enter 换行', 'Enter to send · Shift+Enter for a new line')}</span>
             {!blocking && <span style={{ fontSize: 12 }}>输入 @ 选择技能、工具或成员</span>}
           </div>
         )}
@@ -436,7 +438,7 @@ export default function ChatWindow({
                 <button type="button" className="btn btn-ghost btn-sm"
                   aria-label={`下载${artifact.filename}`}
                   onClick={() => downloadTextArtifact(artifact.filename, artifact.content)}>
-                  <Download size={14} /> 下载 {artifact.filename}
+                  <Download size={14} /> {uiText('下载', 'Download')} {artifact.filename}
                 </button>
               )}
               {conversationId && latestAssistantReply?.id === msg.id && !readOnly && (
@@ -516,23 +518,23 @@ export default function ChatWindow({
                 )}
                 {msg.decision?.kind === 'simple_task' && (
                   <span className={`chip ${msg.decision.status === 'completed' ? 'ok' : 'warn'}`}>
-                    {msg.decision.status === 'completed' ? '小模型' : '已转 Agent 运行时'} · {
+                    {msg.decision.status === 'completed' ? uiText('小模型', 'Small model') : '已转 Agent 运行时'} · {
                       msg.decision.task_type === 'polish' ? '单句润色'
                         : msg.decision.task_type === 'rewrite' ? '单句改写'
                           : msg.decision.task_type === 'translate_en' ? '单句英译'
                             : msg.decision.task_type === 'translate_zh' ? '单句中译'
-                              : msg.decision.task_type === 'create_file' ? '文件生成' : '简单任务'
+                              : msg.decision.task_type === 'create_file' ? '文件生成' : uiText('简单任务', 'Simple task')
                     } · {msg.decision.latency_ms}ms
                   </span>
                 )}
                 {msg.decision?.simple_task && (
                   <span className="chip mono">
-                    {msg.decision.simple_task.status === 'completed' ? '小模型' : '已转 Agent 运行时'} · {
+                    {msg.decision.simple_task.status === 'completed' ? uiText('小模型', 'Small model') : '已转 Agent 运行时'} · {
                       msg.decision.simple_task.task_type === 'polish' ? '单句润色'
                         : msg.decision.simple_task.task_type === 'rewrite' ? '单句改写'
                           : msg.decision.simple_task.task_type === 'translate_en' ? '单句英译'
                             : msg.decision.simple_task.task_type === 'translate_zh' ? '单句中译'
-                              : msg.decision.simple_task.task_type === 'create_file' ? '文件生成' : '简单任务'
+                              : msg.decision.simple_task.task_type === 'create_file' ? '文件生成' : uiText('简单任务', 'Simple task')
                     } · {msg.decision.simple_task.latency_ms}ms
                   </span>
                 )}
@@ -542,7 +544,7 @@ export default function ChatWindow({
                       disabled={stoppingId !== null}
                       onClick={() => void handleStop(msg.id)}
                       aria-label={`停止运行 ${msg.id}`}>
-                      {stoppingId === msg.id ? '停止中…' : '停止'}
+                      {stoppingId === msg.id ? uiText('停止中…', 'Stopping…') : uiText('停止', 'Stop')}
                     </button>
                   )}
               </div>
@@ -566,7 +568,7 @@ export default function ChatWindow({
             <span style={{ fontSize: 12, color: 'var(--red)', flex: 1 }}>{error}</span>
             {onRetry && (
               <button onClick={onRetry} style={{ padding: '4px 12px', fontSize: 11, background: 'var(--red)', color: '#fff', border: 'none', borderRadius: 4, cursor: 'pointer' }}>
-                重试
+                {uiText('重试', 'Retry')}
               </button>
             )}
           </div>
@@ -646,7 +648,7 @@ export default function ChatWindow({
         <button
           onClick={handleSend}
           disabled={!input.trim() || loading || blocking || recommending || !!discussion}
-          aria-label="发送"
+          aria-label={uiText('发送', 'Send')}
           style={{
             padding: '10px 16px',
             background: input.trim() && !loading && !blocking ? 'var(--color-primary)' : 'var(--bg-input)',
@@ -666,7 +668,7 @@ export default function ChatWindow({
       </div>
       {!blockedReason && (
         <p className="page-note" style={{ margin: '-4px 14px 8px', fontSize: 10 }}>
-          输入 <code>/help</code> 查看对话命令
+          {uiText('输入', 'Input')} <code>/help</code> 查看对话命令
         </p>
       )}
       </div>
@@ -674,7 +676,7 @@ export default function ChatWindow({
       {discussion && <dialog ref={discussionDialog} className="chat-discussion-dialog" aria-labelledby="discussion-title"
         onCancel={(event) => { event.preventDefault(); sendConfirmed(discussion.content); }}
         >
-        <h3 id="discussion-title">邀请相关 Agent 一起讨论？</h3>
+        <h3 id="discussion-title">{uiText('邀请相关 Agent 一起讨论？', 'Invite related agents to discuss?')}</h3>
         <p>当前 Agent 将汇总意见。仅在你同意后调用所选成员；选择“否”则由当前 Agent 继续回答。</p>
         {!discussion.candidates.length && <p role="status">暂未取得推荐成员，可以直接继续回答。</p>}
         {discussion.candidates.map(item => <label key={item.id} style={{ display: 'block', margin: '12px 0' }}>

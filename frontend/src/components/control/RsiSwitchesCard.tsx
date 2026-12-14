@@ -1,3 +1,4 @@
+import { useTranslation } from '../../language';
 /**
  * ① RSI 开关卡组（原型 `control-plane.html`「自动化改进（RSI 开关）」）
  *
@@ -67,6 +68,7 @@ function SurfaceRow({ surface }: { surface: RsiSurfaceRow }) {
 }
 
 export default function RsiSwitchesCard() {
+  const uiText = useTranslation();
   const {
     rsiSwitches, rsiSurfaces, rsiImmutablePrefixes,
     rsiError, rsiNotice, rsiLoading,
@@ -124,7 +126,7 @@ export default function RsiSwitchesCard() {
       <div className="toolbar">
         <span className="section-title">自动改进</span>
         <span className="chip mono">类目 {total === 0 ? NOT_PROVIDED : total}</span>
-        <span className="chip ok">开 {enabledCount}</span>
+        <span className="chip ok">{uiText('开', 'On')} {enabledCount}</span>
         <span className={'chip ' + (total === 0 ? 'warn' : enabledCount === total ? 'ok' : enabledCount === 0 ? 'bad' : 'warn')}>
           总闸 {masterText}
         </span>
@@ -158,10 +160,10 @@ export default function RsiSwitchesCard() {
         <table className="tbl compact" aria-label="RSI 四类产物开关">
           <thead>
             <tr>
-              <th>产物类</th>
-              <th>开关</th>
-              <th>状态</th>
-              <th>最近更新</th>
+              <th>{uiText('产物类', 'Artifact type')}</th>
+              <th>{uiText('开关', 'Enabled')}</th>
+              <th>{uiText('状态', 'Status')}</th>
+              <th>{uiText('最近更新', 'Recently updated')}</th>
             </tr>
           </thead>
           <tbody>
@@ -196,7 +198,7 @@ export default function RsiSwitchesCard() {
                   </td>
                   <td>
                     <span className={'chip ' + (row.enabled && globalRow?.enabled !== false ? 'ok' : 'warn')}>
-                      {globalRow?.enabled === false && row.enabled ? '全局已暂停' : row.enabled ? '已启用' : '已暂停'}
+                      {globalRow?.enabled === false && row.enabled ? '全局已暂停' : row.enabled ? uiText('已启用', 'Enabled') : uiText('已暂停', 'Paused')}
                     </span>
                   </td>
                   <td style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>
@@ -208,7 +210,7 @@ export default function RsiSwitchesCard() {
             {total === 0 && (
               <tr>
                 <td colSpan={4} style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
-                  {rsiLoading ? '读取中…' : '暂无自动改进类目。'}
+                  {rsiLoading ? uiText('读取中…', 'Loading…') : '暂无自动改进类目。'}
                 </td>
               </tr>
             )}
@@ -244,14 +246,14 @@ export default function RsiSwitchesCard() {
               disabled={busy !== null}
             />
             <button className="btn btn-ghost btn-sm" onClick={() => { setConfirmOff(null); setOffReason(''); }} disabled={busy !== null}>
-              取消
+              {uiText('取消', 'Cancel')}
             </button>
             <button
               className="btn btn-primary btn-sm"
               onClick={() => runOff(confirmOff)}
               disabled={busy !== null || !offReason.trim()}
             >
-              {busy !== null ? '提交中…' : '确认停用'}
+              {busy !== null ? uiText('提交中…', 'Submitting…') : '确认停用'}
             </button>
           </div>
         </div>
@@ -269,11 +271,11 @@ export default function RsiSwitchesCard() {
         <table className="tbl compact" aria-label="可改面声明（SurfaceSpec 四列）">
           <thead>
             <tr>
-              <th>产物类</th>
-              <th>可写路径模式</th>
-              <th>体量上限</th>
-              <th>结构规则</th>
-              <th>显式排除</th>
+              <th>{uiText('产物类', 'Artifact type')}</th>
+              <th>{uiText('可写路径模式', 'Writable path patterns')}</th>
+              <th>{uiText('体量上限', 'Size limit')}</th>
+              <th>{uiText('结构规则', 'Structure rules')}</th>
+              <th>{uiText('显式排除', 'Exclusions')}</th>
             </tr>
           </thead>
           <tbody>
@@ -281,7 +283,7 @@ export default function RsiSwitchesCard() {
             {rsiSurfaces.length === 0 && (
               <tr>
                 <td colSpan={5} style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
-                  {rsiLoading ? '读取中…' : '暂无修改范围，自动改进不会写入。'}
+                  {rsiLoading ? uiText('读取中…', 'Loading…') : '暂无修改范围，自动改进不会写入。'}
                 </td>
               </tr>
             )}

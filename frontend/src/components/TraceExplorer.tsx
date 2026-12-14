@@ -1,3 +1,4 @@
+import { useTranslation } from '../language';
 import { useEffect, useMemo, useState } from 'react';
 import MonitorFilters from './monitor/MonitorFilters';
 import './TraceExplorer.css';
@@ -25,6 +26,7 @@ const traceLabel = (trace: Trace) => trace.task_ids.length ? trace.task_ids.map(
   : trace.project_ids?.length ? trace.project_ids.map(id => `项目 #${id} 调用`).join(' · ') : '平台调用';
 
 export default function TraceExplorer({ projectId, taskId, agentId, minutes = 43200, hideFilters, conversationId, initialTraceId, onOpenTask, onOpenConversation, onFiltersChange }: Props) {
+  const uiText = useTranslation();
   const [filters, setFilters] = useState<Filters>({ projectId, taskId, agentId, minutes });
   const [view, setView] = useState('瀑布时间线');
   const [page, setPage] = useState(0);
@@ -94,13 +96,13 @@ export default function TraceExplorer({ projectId, taskId, agentId, minutes = 43
       aria-label={`查看调用链 ${trace.trace_id}`} aria-pressed={selected === trace.trace_id}
       style={{ justifyContent: 'space-between', whiteSpace: 'normal', textAlign: 'left' }}
       onClick={() => { setSelected(trace.trace_id); setNodePage(0); }}>
-      <strong>{traceLabel(trace)}</strong><span className="mono">Trace ID: {trace.trace_id.slice(0, 18)}</span><span>{traceLabel(trace)} · {trace.span_count} 个节点</span>
+      <strong>{traceLabel(trace)}</strong><span className="mono">Trace ID: {trace.trace_id.slice(0, 18)}</span><span>{traceLabel(trace)} · {trace.span_count} {uiText('个节点', 'nodes')}</span>
       <span className="muted">{trace.latest_at ? new Date(trace.latest_at).toLocaleString() : ''}</span>
     </button>)}</div>
     {total > 20 && <nav aria-label="调用链分页" className="section-header" style={{ marginTop: 10 }}>
-      <button type="button" aria-label="调用链上一页" disabled={page === 0} onClick={() => { setPage(page - 1); setSelected(null); }}>上一页</button>
-      <span>{page + 1} / {Math.ceil(total / 20)} · 共 {total} 条</span>
-      <button type="button" aria-label="调用链下一页" disabled={(page + 1) * 20 >= total} onClick={() => { setPage(page + 1); setSelected(null); }}>下一页</button>
+      <button type="button" aria-label="调用链上一页" disabled={page === 0} onClick={() => { setPage(page - 1); setSelected(null); }}>{uiText('上一页', 'Previous')}</button>
+      <span>{page + 1} / {Math.ceil(total / 20)} · 共 {total} {uiText('条', 'records')}</span>
+      <button type="button" aria-label="调用链下一页" disabled={(page + 1) * 20 >= total} onClick={() => { setPage(page + 1); setSelected(null); }}>{uiText('下一页', 'Next')}</button>
     </nav>}
     </aside>{detail && <div className="trace-center"><div role="tablist" aria-label="调用链视图">{['树形', '瀑布时间线', 'Agent关系'].map(tab => <button type="button" role="tab" aria-selected={view === tab} key={tab} onClick={() => setView(tab)}>{tab}</button>)}</div>
       <div className="section-header trace-summary"><strong>{view === '瀑布时间线' ? '调用链瀑布图' : view === '树形' ? '调用层级' : 'Agent 关联'}</strong><span className="muted">Trace ID: {detail.trace_id} · {detail.total} 个可见节点</span></div>
@@ -123,7 +125,7 @@ export default function TraceExplorer({ projectId, taskId, agentId, minutes = 43
 
         </div>;
       })}
-      <section className="trace-node-table"><h3>节点明细（共 {detail.total} 节点）</h3><div><table><thead><tr><th>节点名称</th><th>类型</th><th>Agent</th><th>状态</th><th>耗时</th><th>输出 Token</th></tr></thead><tbody>{nodes.map(node => <tr key={node.id} className={expanded.has(node.id) ? 'is-selected' : ''}><td><button onClick={() => setExpanded(new Set([node.id]))}>{node.name}</button></td><td><span className="trace-kind">{kinds[node.span_type] || node.span_type}</span></td><td>{node.agent_id != null ? '#' + node.agent_id : '未关联'}</td><td>{labels[node.status] || node.status}</td><td>{(node.duration_ms / 1000).toFixed(2)}s</td><td>{number(node.usage?.completion_tokens)}</td></tr>)}</tbody></table></div></section>
+      <section className="trace-node-table"><h3>{uiText('节点明细（共', 'Node details (')} {detail.total} {uiText('节点）', ' nodes)')}</h3><div><table><thead><tr><th>{uiText('节点名称', 'Node name')}</th><th>{uiText('类型', 'Type')}</th><th>Agent</th><th>{uiText('状态', 'Status')}</th><th>{uiText('耗时', 'Duration')}</th><th>{uiText('输出 Token', 'Output tokens')}</th></tr></thead><tbody>{nodes.map(node => <tr key={node.id} className={expanded.has(node.id) ? 'is-selected' : ''}><td><button onClick={() => setExpanded(new Set([node.id]))}>{node.name}</button></td><td><span className="trace-kind">{kinds[node.span_type] || node.span_type}</span></td><td>{node.agent_id != null ? '#' + node.agent_id : uiText('未关联', 'Unlinked')}</td><td>{labels[node.status] || node.status}</td><td>{(node.duration_ms / 1000).toFixed(2)}s</td><td>{number(node.usage?.completion_tokens)}</td></tr>)}</tbody></table></div></section>
       {detail.total > 100 && <nav aria-label="节点分页" className="section-header">
         <button disabled={nodePage === 0} onClick={() => setNodePage(nodePage - 1)}>上一批节点</button>
         <span>{nodePage + 1} / {Math.ceil(detail.total / 100)}</span>
@@ -131,19 +133,19 @@ export default function TraceExplorer({ projectId, taskId, agentId, minutes = 43
       </nav>}
     </div>}
     {!detail && <div className="trace-center muted">选择调用链以查看节点</div>}
-          {nodes.filter(node => expanded.has(node.id)).map(node => <div key={node.id} role="complementary" aria-label="节点详情" className="trace-inspector"><h3>节点详情</h3><dl className="trace-properties"><dt>节点名称</dt><dd>{node.name}</dd><dt>类型</dt><dd>{kinds[node.span_type] || node.span_type}</dd><dt>状态</dt><dd>{labels[node.status] || node.status}</dd><dt>耗时</dt><dd>{node.duration_ms.toLocaleString()} ms</dd></dl>
-            <dl className="trace-properties"><dt>Agent</dt><dd>{node.agent_id != null ? '#' + node.agent_id : '未关联'}</dd><dt>模型</dt><dd>{node.usage?.model_name || '未上报模型'}</dd><dt>输入</dt><dd>{number(node.usage?.prompt_tokens)} tokens</dd><dt>输出</dt><dd>{number(node.usage?.completion_tokens)} tokens</dd><dt>合计</dt><dd>{node.usage?.total_tokens == null ? '未上报用量' : number(node.usage.total_tokens) + ' Token'}</dd><dt>缓存读取</dt><dd>{number(node.usage?.cache_read_tokens)} tokens</dd><dt>缓存写入</dt><dd>{number(node.usage?.cache_write_tokens)} tokens</dd><dt>尝试次数</dt><dd>{(node.attempt ?? 0) + 1}</dd></dl>
+          {nodes.filter(node => expanded.has(node.id)).map(node => <div key={node.id} role="complementary" aria-label={uiText('节点详情', 'Node details')} className="trace-inspector"><h3>{uiText('节点详情', 'Node details')}</h3><dl className="trace-properties"><dt>{uiText('节点名称', 'Node name')}</dt><dd>{node.name}</dd><dt>{uiText('类型', 'Type')}</dt><dd>{kinds[node.span_type] || node.span_type}</dd><dt>{uiText('状态', 'Status')}</dt><dd>{labels[node.status] || node.status}</dd><dt>{uiText('耗时', 'Duration')}</dt><dd>{node.duration_ms.toLocaleString()} ms</dd></dl>
+            <dl className="trace-properties"><dt>Agent</dt><dd>{node.agent_id != null ? '#' + node.agent_id : uiText('未关联', 'Unlinked')}</dd><dt>{uiText('模型', 'Model')}</dt><dd>{node.usage?.model_name || '未上报模型'}</dd><dt>{uiText('输入', 'Input')}</dt><dd>{number(node.usage?.prompt_tokens)} tokens</dd><dt>{uiText('输出', 'Output')}</dt><dd>{number(node.usage?.completion_tokens)} tokens</dd><dt>{uiText('合计', 'Total')}</dt><dd>{node.usage?.total_tokens == null ? '未上报用量' : number(node.usage.total_tokens) + ' Token'}</dd><dt>{uiText('缓存读取', 'Cache reads')}</dt><dd>{number(node.usage?.cache_read_tokens)} tokens</dd><dt>{uiText('缓存写入', 'Cache writes')}</dt><dd>{number(node.usage?.cache_write_tokens)} tokens</dd><dt>{uiText('尝试次数', 'Attempts')}</dt><dd>{(node.attempt ?? 0) + 1}</dd></dl>
             <p className="muted">缓存独立展示，不重复计入合计</p><strong>关联链接</strong>
             {node.links?.map(link => <button key={`${link.trace_id}:${link.span_id}`} className="btn btn-sm"
               onClick={() => { setSelected(link.trace_id); setNodePage(0); }}>关联调用节点 #{link.span_id}</button>)}
-            {node.task_id && (onOpenTask ? <button className="btn btn-sm" onClick={() => onOpenTask(node.task_id!)}>打开任务 #{node.task_id}</button> : <span>任务 #{node.task_id}</span>)}
+            {node.task_id && (onOpenTask ? <button className="btn btn-sm" onClick={() => onOpenTask(node.task_id!)}>{uiText('打开任务 #', 'Open task #')}{node.task_id}</button> : <span>{uiText('任务 #', 'Task #')}{node.task_id}</span>)}
             {node.conversation_id && (onOpenConversation ? <button className="btn btn-sm" onClick={() => onOpenConversation(node.conversation_id!)}>打开原会话 #{node.conversation_id}</button> : <span>原会话 #{node.conversation_id}</span>)}
             {node.error_code && <span role="status">错误分类：{node.error_code}</span>}
             {node.usage && <><strong>模型来源</strong><span>{modelSourceLabel(node.usage.model_source)}</span><strong>用量来源</strong><span>{node.usage.usage_source || '未上报'}</span>{node.usage.event_kind === 'run' && <span>运行汇总：未提供逐调用明细</span>}</>}
             {!node.usage && node.span_type === 'tool_call' && <span>工具 Token 未单独计量</span>}
           </div>)}
 
-    {!nodes.some(node => expanded.has(node.id)) && <aside className="trace-inspector trace-inspector-empty"><h3>节点详情</h3><p>选择一个节点以查看用量与关联记录</p></aside>}
+    {!nodes.some(node => expanded.has(node.id)) && <aside className="trace-inspector trace-inspector-empty"><h3>{uiText('节点详情', 'Node details')}</h3><p>选择一个节点以查看用量与关联记录</p></aside>}
     </div>
   </section>;
 }

@@ -7,6 +7,21 @@ function jsonResponse(body: unknown, ok = true) {
 }
 
 describe('LoginPage public deployment config', () => {
+  it('switches languages without clearing the form or reloading users', async () => {
+    const fetchMock = vi.fn().mockReturnValue(jsonResponse({}));
+    vi.stubGlobal('fetch', fetchMock);
+    render(<LoginPage />);
+    fireEvent.change(await screen.findByLabelText('用户 ID'), { target: { value: 'alice' } });
+    fireEvent.change(screen.getByLabelText('界面语言'), { target: { value: 'en' } });
+    expect(screen.getByText('Welcome back')).toBeTruthy();
+    expect((screen.getByLabelText('User ID') as HTMLInputElement).value).toBe('alice');
+    expect(document.documentElement.lang).toBe('en');
+    expect(localStorage.getItem('agentflow.language')).toBe('en');
+    fireEvent.change(screen.getByLabelText('Language'), { target: { value: 'zh-CN' } });
+    expect(screen.getByText('欢迎回来')).toBeTruthy();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   afterEach(() => {
     cleanup();
     window.history.replaceState(null, '', '/');

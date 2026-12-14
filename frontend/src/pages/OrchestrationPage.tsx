@@ -1,3 +1,4 @@
+import { useTranslation } from '../language';
 /** 编排画布编辑页 — 三栏布局 + YAML/MD↔画布 双向同步. */
 import { lazy, Suspense, useState, useEffect, useCallback, useRef } from 'react';
 const YamlEditor = lazy(() => import('../components/YamlEditor'));
@@ -20,6 +21,7 @@ spec:
 `;
 
 export default function OrchestrationPage() {
+  const uiText = useTranslation();
   const store = useOrchestration();
   const {
     yamlContent, setYamlContent, applyYaml, validateYaml,
@@ -441,7 +443,7 @@ export default function OrchestrationPage() {
             <Eye size={12} /> Validate
           </button>
           <button className="btn btn-sm btn-primary" onClick={handleApply} disabled={loading}>
-            {loading ? '保存中…' : <><Save size={12} /> 保存场景</>}
+            {loading ? uiText('保存中…', 'Saving…') : <><Save size={12} /> 保存场景</>}
           </button>
         </div>
       </div>

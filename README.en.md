@@ -2,6 +2,31 @@
 
 > **Full-stack AI Development Platform** — Agent Orchestration + Visual Monitoring from Requirements to Archive
 
+[中文](./README.md) · **English**
+
+Choose **中文** or **English** on the sign-in screen or in the top bar. This browser remembers your choice. Some pages are still in Chinese.
+
+## Local AI workspace walkthrough
+
+Recorded in the local Chinese interface with sample conversations, agent replies and monitoring data. Click any GIF to enlarge it.
+
+### Agent chat, voice Bot and group collaboration · 24 s
+
+Ask the product agent about launch readiness. In the voice panel, type “Who handles acceptance?” and follow the reply as it is read aloud. Open the group chat to see updates from product, engineering and QA. The GIF is silent and uses typed input.
+
+[![Agent chat, voice Bot and group collaboration · 24 s](./docs/assets/chat-demo.gif)](./docs/assets/chat-demo.gif)
+
+### Team members and monitoring · 20 s
+
+Open the delivery team, inspect its tasks and agent roster, then compare token usage, success rates and per-agent consumption.
+
+[![Team members and monitoring · 20 s](./docs/assets/teams-demo.gif)](./docs/assets/teams-demo.gif)
+
+### Task board and approvals · 19 s
+
+Switch from board to table, inspect the search feature and its assignee, then open the approval request.
+
+[![Task board and approvals · 19 s](./docs/assets/workspace-demo.gif)](./docs/assets/workspace-demo.gif)
 
 ---
 
@@ -21,9 +46,6 @@
 
 > Feature sections below are a project overview. Check current source and the full-stack blueprint for implementation status.
 
-![demo](./docs/assets/demo.gif)
-
-> 📖 [中文版 / Chinese Version](./README.md)
 
 ---
 

@@ -1,3 +1,4 @@
+import { useTranslation } from '../../language';
 /**
  * 9 · 对外集成（含 9A IM 通道） / 10 · 技能 / 11 · 知识源 / 12 · 编排引用
  *
@@ -46,6 +47,7 @@ export function IntegrationsSection({ agentId, isNew }: { agentId?: number; isNe
  * 数据全部来自真端点，没有一条是页面造的示例。
  */
 export function SkillsSection({ agentId, isNew }: { agentId?: number; isNew: boolean }) {
+  const uiText = useTranslation();
   const [bound, setBound] = useState<any[]>([]);
   const [catalog, setCatalog] = useState<any[]>([]);
   const [pick, setPick] = useState<string>('');
@@ -120,7 +122,7 @@ export function SkillsSection({ agentId, isNew }: { agentId?: number; isNew: boo
                       checked={t.enabled !== false}
                       disabled={t.available === false}
                       onChange={function (event) { setEnabled(t.id, event.target.checked); }} />
-                    启用
+                    {uiText('启用', 'Enable')}
                   </label>
                   <button type="button" onClick={function () { unbind(t.id); }} title={'解绑 ' + t.name}
                     aria-label={'解绑 ' + t.name}
@@ -145,7 +147,7 @@ export function SkillsSection({ agentId, isNew }: { agentId?: number; isNew: boo
               </select>
               <button type="button" className="btn btn-primary btn-sm" disabled={!pick}
                 onClick={function () { if (pick) bind(parseInt(pick, 10)); }}>
-                <Plus size={12} /> 绑定
+                <Plus size={12} /> {uiText('绑定', 'Link')}
               </button>
             </div>
           )
@@ -165,6 +167,7 @@ export function SkillsSection({ agentId, isNew }: { agentId?: number; isNew: boo
  * 断开只把源移出**本 Agent 的检索范围**，源本身不删（可能被其它 Agent 挂载）。
  */
 export function KnowledgeSection({ agentId, isNew }: { agentId?: number; isNew: boolean }) {
+  const uiText = useTranslation();
   const [sources, setSources] = useState<any[]>([]);
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState<any>({ source_type: 'http_api', url: '', name: '', description: '', config_json: {} });
@@ -283,12 +286,12 @@ export function KnowledgeSection({ agentId, isNew }: { agentId?: number; isNew: 
                   <Loader2 size={10} style={{ animation: 'spin 1s linear infinite' }} />{ks.status}
                 </span>
               ) : null}
-              {ks.status === 'indexed' ? <span className="chip ok">已索引</span> : null}
+              {ks.status === 'indexed' ? <span className="chip ok">{uiText('已索引', 'Indexed')}</span> : null}
               {ks.status === 'stale' ? <span className="chip warn">索引已过期</span> : null}
-              {ks.status === 'failed' ? <span className="chip bad">失败</span> : null}
+              {ks.status === 'failed' ? <span className="chip bad">{uiText('失败', 'Failed')}</span> : null}
               {ks.last_test_ok === true ? <span title="连接正常"><Wifi size={12} color="var(--green)" /></span> : null}
-              {ks.last_test_ok === false ? <span title="连接失败"><WifiOff size={12} color="var(--red)" /></span> : null}
-              <button type="button" className="btn btn-ghost btn-sm" onClick={function () { testSource(ks.id); }}>测试</button>
+              {ks.last_test_ok === false ? <span title={uiText('连接失败', 'Connection failed')}><WifiOff size={12} color="var(--red)" /></span> : null}
+              <button type="button" className="btn btn-ghost btn-sm" onClick={function () { testSource(ks.id); }}>{uiText('测试', 'Test')}</button>
               <button type="button" className="btn btn-ghost btn-sm" aria-label={'编辑知识源 ' + (ks.name || ks.id)}
                 onClick={function () { setForm(ks); setShowForm(true); }}>✏️</button>
               <button type="button" className="btn btn-ghost btn-sm" aria-label={'断开知识源 ' + (ks.name || ks.id)}
@@ -301,7 +304,7 @@ export function KnowledgeSection({ agentId, isNew }: { agentId?: number; isNew: 
                 {ks.refreshable ? (
                   <button type="button" className="btn btn-ghost btn-sm" disabled={refreshingId === ks.id}
                     onClick={function () { refreshSource(ks.id); }} aria-label={'刷新索引 ' + (ks.name || ks.id)}>
-                    {refreshingId === ks.id ? '刷新中…' : '刷新索引'}
+                    {refreshingId === ks.id ? uiText('刷新中…', 'Refreshing…') : '刷新索引'}
                   </button>
                 ) : (
                   <label className="btn btn-ghost btn-sm" style={{ cursor: uploading ? 'wait' : 'pointer' }}>
@@ -327,7 +330,7 @@ export function KnowledgeSection({ agentId, isNew }: { agentId?: number; isNew: 
             </button>
             <label className="btn btn-ghost btn-sm" style={{ cursor: uploading ? 'wait' : 'pointer', opacity: uploading ? 0.5 : 1 }}>
               {uploading ? <Loader2 size={12} style={{ animation: 'spin 1s linear infinite' }} /> : <Upload size={12} />}
-              {uploading ? '上传中...' : '上传文件'}
+              {uploading ? '上传中...' : uiText('上传文件', 'Upload file')}
               <input type="file" accept=".pdf,.docx,.txt,.md,.py,.js,.json"
                 onChange={function (e) { const f = e.target.files && e.target.files[0]; if (f) upload(f); }}
                 style={{ display: 'none' }} />
@@ -340,7 +343,7 @@ export function KnowledgeSection({ agentId, isNew }: { agentId?: number; isNew: 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: 12, marginTop: 8, background: 'var(--bg-input)', borderRadius: 6, border: '1px solid var(--border)' }}>
           <div style={F.grid2}>
             <div>
-              <label style={F.label} htmlFor="ks-type">类型</label>
+              <label style={F.label} htmlFor="ks-type">{uiText('类型', 'Type')}</label>
               <select id="ks-type" value={form.source_type}
                 onChange={function (e) { setForm(Object.assign({}, form, { source_type: e.target.value })); }} style={F.full}>
                 <option value="rag_api">RAG API</option>
@@ -353,7 +356,7 @@ export function KnowledgeSection({ agentId, isNew }: { agentId?: number; isNew: 
               </select>
             </div>
             <div>
-              <label style={F.label} htmlFor="ks-name">名称</label>
+              <label style={F.label} htmlFor="ks-name">{uiText('名称', 'Name')}</label>
               <input id="ks-name" value={form.name} placeholder="知识库/内部文档/用户数据"
                 onChange={function (e) { setForm(Object.assign({}, form, { name: e.target.value })); }} style={F.full} />
             </div>
@@ -367,7 +370,7 @@ export function KnowledgeSection({ agentId, isNew }: { agentId?: number; isNew: 
               onChange={function (e) { setForm(Object.assign({}, form, { url: e.target.value })); }} style={F.full} />
           </div>
           <div>
-            <label style={F.label} htmlFor="ks-desc">描述</label>
+            <label style={F.label} htmlFor="ks-desc">{uiText('描述', 'Description')}</label>
             <input id="ks-desc" value={form.description} placeholder="这个资料源包含什么内容"
               onChange={function (e) { setForm(Object.assign({}, form, { description: e.target.value })); }} style={F.full} />
           </div>
@@ -393,9 +396,9 @@ export function KnowledgeSection({ agentId, isNew }: { agentId?: number; isNew: 
             </div>
           ) : null}
           <div className="toolbar">
-            <button type="button" className="btn btn-primary btn-sm" onClick={saveSource}>保存</button>
+            <button type="button" className="btn btn-primary btn-sm" onClick={saveSource}>{uiText('保存', 'Save')}</button>
             <button type="button" className="btn btn-ghost btn-sm"
-              onClick={function () { setShowForm(false); setForm({ source_type: 'http_api', url: '', name: '', description: '', config_json: {} }); }}>取消</button>
+              onClick={function () { setShowForm(false); setForm({ source_type: 'http_api', url: '', name: '', description: '', config_json: {} }); }}>{uiText('取消', 'Cancel')}</button>
           </div>
         </div>
       ) : null}
@@ -407,6 +410,7 @@ export function KnowledgeSection({ agentId, isNew }: { agentId?: number; isNew: 
 
 /* ───────────────────────────── 12 · 场景调用 ───────────────────────────── */
 export function SceneBindingSection({ data, patch, isNew }: { data: any; patch: (p: any) => void; isNew: boolean }) {
+  const uiText = useTranslation();
   const [scenes, setScenes] = useState<any[]>([]);
   const [error, setError] = useState('');
   useEffect(function () {
@@ -428,7 +432,7 @@ export function SceneBindingSection({ data, patch, isNew }: { data: any; patch: 
           <select className="input" value={data.scene_id || ''}
             onChange={function (e) { patch({ scene_id: e.target.value ? Number(e.target.value) : null }); }}>
             <option value="">不绑定</option>
-            {scenes.map(function (scene: any) { return <option key={scene.id} value={scene.id}>{scene.name} · {scene.agent_count || 0} 个 Agent</option>; })}
+            {scenes.map(function (scene: any) { return <option key={scene.id} value={scene.id}>{scene.name} · {scene.agent_count || 0} {uiText('个 Agent', 'agents')}</option>; })}
           </select>
         </label>
       )}

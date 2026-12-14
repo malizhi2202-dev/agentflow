@@ -1,3 +1,4 @@
+import { useTranslation } from '../language';
 import RuntimeExplorer from '../components/RuntimeExplorer';
 /**
  * 运行时（v21 T-05 观测 + v22 §6.28 发现）
@@ -62,6 +63,7 @@ function statusCell(row: RuntimeRegistryRow) {
 }
 
 export default function Runtimes({ runtimeId }: { runtimeId?: number } = {}) {
+  const uiText = useTranslation();
   const isAdmin = useAuth((state) => state.isAdmin);
   const {
     summary, sessions, error, loading, fetchAll, retry,
@@ -168,8 +170,8 @@ export default function Runtimes({ runtimeId }: { runtimeId?: number } = {}) {
       <header className="toolbar" style={{ marginBottom: 12 }}>
 
         <strong style={{ flex: 1 }}>执行环境</strong>
-        <button className="btn btn-ghost btn-sm" onClick={() => isAdmin ? fetchAll() : fetchRegistry()} title="刷新">
-          <RefreshCw size={13} /> 刷新
+        <button className="btn btn-ghost btn-sm" onClick={() => isAdmin ? fetchAll() : fetchRegistry()} title={uiText('刷新', 'Refresh')}>
+          <RefreshCw size={13} /> {uiText('刷新', 'Refresh')}
         </button>
       </header>
 
@@ -181,20 +183,20 @@ export default function Runtimes({ runtimeId }: { runtimeId?: number } = {}) {
 
       <RuntimeExplorer key={runtimeId} rows={safeRegistry} runtimeId={runtimeId} onSkills={setLocalSkillsRuntimeId} onUsage={setUsageRuntimeId} />
       {/* v22 §6.28：执行环境 · 自动发现（daemon 注册表）——与上面的会话观测不是同一件事 */}
-      <details><summary>管理实例与凭据</summary><section aria-label="执行环境 · 自动发现" style={{ ...panel, marginBottom: 12 }}>
+      <details><summary>管理实例与凭据</summary><section aria-label={uiText('执行环境 · 自动发现', 'Execution environments · Auto-discovery')} style={{ ...panel, marginBottom: 12 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
-          <h3 style={{ fontSize: 12.5, margin: 0, color: 'var(--text-secondary)' }}>执行环境 · 自动发现</h3>
+          <h3 style={{ fontSize: 12.5, margin: 0, color: 'var(--text-secondary)' }}>{uiText('执行环境 · 自动发现', 'Execution environments · Auto-discovery')}</h3>
           <span style={{ color: 'var(--text-muted)', fontSize: 11 }}>daemon 心跳 15s</span>
           <div style={{ flex: 1 }} />
           <button className="btn btn-ghost btn-sm" onClick={() => fetchRegistry()} title="重新读取注册表">
-            <RefreshCw size={12} /> 刷新
+            <RefreshCw size={12} /> {uiText('刷新', 'Refresh')}
           </button>
         </div>
 
         <p style={{ color: 'var(--text-muted)', fontSize: 12 }}>
           每条环境按机器 × CLI × 协议 × profile 注册；在线表示接入可用，不代表正在执行。
         </p>
-        <p style={{ fontSize: 12 }}>已注册环境 {safeRegistry.length} 个 · 在线 {onlineEnvironmentCount} 个 · CLI 类型 {runtimeTypeCount} 种</p>
+        <p style={{ fontSize: 12 }}>{uiText('已注册环境', 'Registered environments')} {safeRegistry.length} 个 · 在线 {onlineEnvironmentCount} 个 · CLI 类型 {runtimeTypeCount} 种</p>
 
         {registryError && (
           <div role="alert" style={{ color: 'var(--red)', fontSize: 12, marginBottom: 6 }}>{registryError}</div>
@@ -218,7 +220,7 @@ export default function Runtimes({ runtimeId }: { runtimeId?: number } = {}) {
         <section aria-label="本机执行器凭据" style={{ border: '1px solid var(--border)', borderRadius: 8, padding: 12, margin: '10px 0', background: 'var(--bg)' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
             <ShieldCheck size={15} color="var(--green)" />
-            <strong style={{ fontSize: 12.5 }}>本机执行器</strong>
+            <strong style={{ fontSize: 12.5 }}>{uiText('本机执行器', 'Local runner')}</strong>
             <span style={{ color: 'var(--text-muted)', fontSize: 11 }}>为每台运行 DSh / Codex 的机器单独注册凭据</span>
             <div style={{ flex: 1 }} />
             <span style={{ color: taskExecutionReady ? 'var(--green)' : 'var(--orange, #c80)', fontSize: 11 }}>
@@ -233,7 +235,7 @@ export default function Runtimes({ runtimeId }: { runtimeId?: number } = {}) {
               <input aria-label="执行器名称" value={executorName} onChange={(event) => setExecutorName(event.target.value)} placeholder="例如：开发机 DSh" maxLength={128} style={{ marginLeft: 8 }} />
             </label>
             <button className="btn btn-primary btn-sm" type="submit" disabled={executorBusy || !executorName.trim()}>
-              {executorBusy ? '处理中…' : '注册本机执行器'}
+              {executorBusy ? uiText('处理中…', 'Processing…') : '注册本机执行器'}
             </button>
           </form>
           {(executorMessage || executorsError) && <div role="alert" style={{ color: 'var(--red)', fontSize: 11.5, marginTop: 8 }}>{executorMessage || executorsError}</div>}
@@ -246,7 +248,7 @@ export default function Runtimes({ runtimeId }: { runtimeId?: number } = {}) {
             {executors.map((executor) => <div key={executor.id} style={{ display: 'flex', alignItems: 'center', gap: 8, borderTop: '1px solid var(--border)', paddingTop: 7 }}>
               <span style={{ fontSize: 12, fontWeight: 600 }}>{executor.name}</span>
               <code style={{ color: 'var(--text-muted)', fontSize: 10.5 }}>{executor.machine_id}</code>
-              <span style={{ color: executor.revoked ? 'var(--red)' : 'var(--text-muted)', fontSize: 10.5 }}>{executor.revoked ? '已撤销' : '凭据有效'}</span>
+              <span style={{ color: executor.revoked ? 'var(--red)' : 'var(--text-muted)', fontSize: 10.5 }}>{executor.revoked ? uiText('已撤销', 'Revoked') : '凭据有效'}</span>
               <div style={{ flex: 1 }} />
               {!executor.revoked && <>
                 <button className="btn btn-ghost btn-sm" disabled={executorBusy} onClick={() => void rotateSecret(executor.id)}><RotateCcw size={12} />轮换凭据</button>
@@ -256,7 +258,7 @@ export default function Runtimes({ runtimeId }: { runtimeId?: number } = {}) {
                   setExecutorBusy(false);
                   setExecutorMessage(result.ok ? '执行器凭据已撤销' : result.error || '撤销失败');
                   if (result.ok && executorSecret?.id === executor.id) setExecutorSecret(null);
-                }}>撤销</button>
+                }}>{uiText('撤销', 'Undo')}</button>
               </>}
             </div>)}
           </div>}
@@ -278,13 +280,13 @@ export default function Runtimes({ runtimeId }: { runtimeId?: number } = {}) {
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
             <thead>
               <tr style={{ color: 'var(--text-muted)', fontSize: 11, textAlign: 'left' }}>
-                <th scope="col" style={{ padding: '4px 6px' }}>机器 · CLI</th>
-                <th scope="col" style={{ padding: '4px 6px' }}>协议族</th>
-                <th scope="col" style={{ padding: '4px 6px' }}>状态 · 心跳</th>
-                <th scope="col" style={{ padding: '4px 6px' }}>模型目录</th>
-                <th scope="col" style={{ padding: '4px 6px' }}>可见性</th>
-                <th scope="col" style={{ padding: '4px 6px' }}>绑定 Agent</th>
-                <th scope="col" style={{ padding: '4px 6px', textAlign: 'right' }}>操作</th>
+                <th scope="col" style={{ padding: '4px 6px' }}>{uiText('机器 · CLI', 'Machine · CLI')}</th>
+                <th scope="col" style={{ padding: '4px 6px' }}>{uiText('协议族', 'Protocol family')}</th>
+                <th scope="col" style={{ padding: '4px 6px' }}>{uiText('状态 · 心跳', 'Status · Heartbeat')}</th>
+                <th scope="col" style={{ padding: '4px 6px' }}>{uiText('模型目录', 'Model catalog')}</th>
+                <th scope="col" style={{ padding: '4px 6px' }}>{uiText('可见性', 'Visibility')}</th>
+                <th scope="col" style={{ padding: '4px 6px' }}>{uiText('绑定 Agent', 'Linked agents')}</th>
+                <th scope="col" style={{ padding: '4px 6px', textAlign: 'right' }}>{uiText('操作', 'Actions')}</th>
               </tr>
             </thead>
             <tbody>
@@ -303,7 +305,7 @@ export default function Runtimes({ runtimeId }: { runtimeId?: number } = {}) {
                       <div style={{ display: 'flex', gap: 5 }}>
                         <button type="submit" className="btn btn-primary btn-sm" disabled={renameBusy}>保存名称</button>
                         <button type="button" className="btn btn-ghost btn-sm" disabled={renameBusy}
-                          onClick={() => setEditingRuntimeId(null)}>取消</button>
+                          onClick={() => setEditingRuntimeId(null)}>{uiText('取消', 'Cancel')}</button>
                       </div>
                     </form> : <div style={{ fontFamily: 'var(--font-mono)', fontSize: 11.5, display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                       <span>{row.custom_name ? <><span>{row.custom_name}</span><span style={{ color: 'var(--text-muted)' }}> · {row.cli}</span></>
@@ -390,7 +392,7 @@ export default function Runtimes({ runtimeId }: { runtimeId?: number } = {}) {
       {localSkillsRuntime && <RuntimeLocalSkillsPanel key={localSkillsRuntime.id} runtime={localSkillsRuntime}
         onClose={() => setLocalSkillsRuntimeId(null)} />}
 
-      {isAdmin && <details><summary>历史导入执行记录 · {safeSessions.length} 条</summary>      <section aria-label="运行时概览" style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 12 }}>
+      {isAdmin && <details><summary>历史导入执行记录 · {safeSessions.length} {uiText('条', 'records')}</summary>      <section aria-label="运行时概览" style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 12 }}>
           <Stat label="导入日志分组" value={reportedNumber(summary?.sessions)} />
           <Stat label="导入日志 Token 合计" value={reportedNumber(summary?.total_output_tokens)} />
           <Stat label="埋点日志来源" value={reportedSource(summary?.has_instrumented)} />
@@ -400,7 +402,7 @@ export default function Runtimes({ runtimeId }: { runtimeId?: number } = {}) {
 <section aria-label="运行时会话">
         <p style={{ color: 'var(--text-muted)', fontSize: 12 }}>历史状态来自日志，不能反映进程是否仍在运行。</p>
         <div className="list-toolbar" role="search" aria-label="筛选运行时会话">
-          <h3 style={{ fontSize: 12.5, margin: 0, color: 'var(--text-secondary)' }}>导入日志记录</h3>
+          <h3 style={{ fontSize: 12.5, margin: 0, color: 'var(--text-secondary)' }}>{uiText('导入日志记录', 'Imported logs')}</h3>
           <label className="list-search"><input aria-label="搜索会话" value={sessionSearch} onChange={(event) => setSessionSearch(event.target.value)} placeholder="搜索会话、运行时或状态" /></label>
           <span className="list-result-count">{filteredSessions.length} 条日志分组</span>
         </div>
@@ -411,11 +413,11 @@ export default function Runtimes({ runtimeId }: { runtimeId?: number } = {}) {
           {filteredSessions.length > 0 && (
             <thead>
               <tr style={{ color: 'var(--text-muted)', fontSize: 11, textAlign: 'left' }}>
-                <th style={{ padding: '4px 6px' }}>会话</th>
-                <th style={{ padding: '4px 6px' }}>运行时</th>
-                <th style={{ padding: '4px 6px' }}>日志标记</th>
-                <th style={{ padding: '4px 6px' }}>错误</th>
-                <th style={{ padding: '4px 6px', textAlign: 'right' }}>操作</th>
+                <th style={{ padding: '4px 6px' }}>{uiText('会话', 'Session')}</th>
+                <th style={{ padding: '4px 6px' }}>{uiText('运行时', 'Runtime')}</th>
+                <th style={{ padding: '4px 6px' }}>{uiText('日志标记', 'Log marker')}</th>
+                <th style={{ padding: '4px 6px' }}>{uiText('错误', 'Error')}</th>
+                <th style={{ padding: '4px 6px', textAlign: 'right' }}>{uiText('操作', 'Actions')}</th>
               </tr>
             </thead>
           )}
@@ -433,7 +435,7 @@ export default function Runtimes({ runtimeId }: { runtimeId?: number } = {}) {
                             const out = await retry(s.session_id);
                             if (!out.ok) setActionError(out.error || '重试失败');
                           }}>
-                    <RotateCcw size={12} /> 重试
+                    <RotateCcw size={12} /> {uiText('重试', 'Retry')}
                   </button>
                 </td>
               </tr>

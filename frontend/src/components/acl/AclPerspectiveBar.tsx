@@ -1,3 +1,4 @@
+import { useTranslation } from '../../language';
 import { useEffect, useState } from 'react';
 import { useAuth } from '../../stores/auth';
 import { useProjects } from '../../stores/projects';
@@ -63,6 +64,7 @@ export default function AclPerspectiveBar({
   onKindChange: (next: AclSubjectKind) => void;
   onEntityChange: (next: string) => void;
 }) {
+  const uiText = useTranslation();
   const { userList, fetchUsers } = useAuth();
   const { projects, fetchProjects } = useProjects();
   const { agents, fetchAgents } = useAgents();
@@ -156,18 +158,18 @@ export default function AclPerspectiveBar({
           <table className="clean-table" style={{ fontSize: 11.5 }}>
             <thead>
               <tr>
-                <th>访问主体</th>
-                <th>公共知识分类</th>
-                <th>外部知识源</th>
-                <th>项目 1:1 记忆空间</th>
-                <th>RSI 记忆中心</th>
-                <th>权限撤回 / 边界</th>
+                <th>{uiText('访问主体', 'Principal')}</th>
+                <th>{uiText('公共知识分类', 'Public knowledge categories')}</th>
+                <th>{uiText('外部知识源', 'External knowledge sources')}</th>
+                <th>{uiText('项目 1:1 记忆空间', 'Project memory space')}</th>
+                <th>{uiText('RSI 记忆中心', 'RSI memory center')}</th>
+                <th>{uiText('权限撤回 / 边界', 'Access revocation / scope')}</th>
               </tr>
             </thead>
             <tbody>
               <tr>
                 <td><strong>👤 用户</strong></td>
-                <td>全局只读</td>
+                <td>{uiText('全局只读', 'Read-only for everyone')}</td>
                 <td>本人读写 · 公开只读</td>
                 <td>拥有者读写 · 成员/公开只读</td>
                 <td>本人读写 · 公开只读（不泄源对话）</td>
@@ -175,7 +177,7 @@ export default function AclPerspectiveBar({
               </tr>
               <tr>
                 <td><strong>📁 项目</strong></td>
-                <td>全局只读</td>
+                <td>{uiText('全局只读', 'Read-only for everyone')}</td>
                 <td>显式挂载已索引源（不共享凭据）</td>
                 <td>1:1 专属空间（不跨项目复用）</td>
                 <td>引用已授权 L2/L3 规则</td>
@@ -183,7 +185,7 @@ export default function AclPerspectiveBar({
               </tr>
               <tr>
                 <td><strong>👥 团队</strong></td>
-                <td>全局只读</td>
+                <td>{uiText('全局只读', 'Read-only for everyone')}</td>
                 <td>团队认领资产 &amp; 公开源</td>
                 <td>按项目授予的明确团队角色访问</td>
                 <td>按公开范围与域归属只读</td>
@@ -191,7 +193,7 @@ export default function AclPerspectiveBar({
               </tr>
               <tr>
                 <td><strong>🤖 Agent</strong></td>
-                <td>全局只读</td>
+                <td>{uiText('全局只读', 'Read-only for everyone')}</td>
                 <td>自有源 + 显式挂载公开源</td>
                 <td>仅读取显式挂载且调用者有权空间</td>
                 <td>按当前调用者身份实时鉴权检索</td>

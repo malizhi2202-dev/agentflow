@@ -1,3 +1,4 @@
+import { useTranslation } from '../language';
 /**
  * Agent 详情/创建 · 壳（change: v26-agent-ui · 原型 agent-detail.html 两级 tab 的落点）
  *
@@ -31,6 +32,7 @@ export default function AgentDetail({ agent, onBack, onSave, onDelete, saveError
   agent: any; onBack: () => void; onSave: (data: any) => void; onDelete?: () => void | Promise<void>;
   saveError?: string | null; onOpenBoard?: () => void;
 }) {
+  const uiText = useTranslation();
   var isNew = !agent || !agent.id;
   // 常规字段的期望态（壳层持有）：能力/设置两栏的分区通过 patch 改它，保存时由草稿容器组装
   var [data, setData] = useState<any>(Object.assign({
@@ -158,12 +160,12 @@ export default function AgentDetail({ agent, onBack, onSave, onDelete, saveError
     <div className="page" style={{ gap: 12, height: '100%', overflow: 'auto', scrollbarGutter: 'stable' }}>
       <div className="subpage-bar" style={{ marginBottom: 0, flexShrink: 0 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, flexWrap: 'wrap' }}>
-          <button onClick={onBack} aria-label="返回" className="btn btn-sm" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+          <button onClick={onBack} aria-label={uiText('返回', 'Back')} className="btn btn-sm" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
             <ArrowLeft size={14} /> Agent
           </button>
           <span className="muted">›</span>
           <strong style={{ fontSize: 14, color: 'var(--text)' }}>
-            {isNew ? '创建 Agent' : (data.name || agent?.name || 'Agent')}
+            {isNew ? uiText('创建 Agent', 'Create agent') : (data.name || agent?.name || 'Agent')}
           </strong>
           {!isNew && <span className="pill pill-neutral mono">{'ID ' + agent.id}</span>}
           {!isNew && agent?.model_name && <span className="pill pill-ai mono">{agent.model_name}</span>}

@@ -1,3 +1,4 @@
+import { useTranslation } from '../../language';
 /**
  * §0 权限矩阵：一屏表定死「谁能读 / 谁能写」，并写清越权与不存在同码 404。
  *
@@ -13,6 +14,7 @@ import {
 } from './policy';
 
 export default function PermissionMatrix() {
+  const uiText = useTranslation();
   return (
     <Section
       id="sec0"
@@ -25,11 +27,11 @@ export default function PermissionMatrix() {
         <table className="tbl compact" aria-label="知识库权限矩阵">
           <thead>
             <tr>
-              <th scope="col">层</th>
-              <th scope="col">全体用户 / 全体 Agent</th>
-              <th scope="col">空间成员（用户 · Agent）</th>
-              <th scope="col">平台管理员</th>
-              <th scope="col">写入路径</th>
+              <th scope="col">{uiText('层', 'Layer')}</th>
+              <th scope="col">{uiText('全体用户 / 全体 Agent', 'All users / all agents')}</th>
+              <th scope="col">{uiText('空间成员（用户 · Agent）', 'Space members (users · agents)')}</th>
+              <th scope="col">{uiText('平台管理员', 'Platform administrator')}</th>
+              <th scope="col">{uiText('写入路径', 'Write path')}</th>
             </tr>
           </thead>
           <tbody>

@@ -1,3 +1,4 @@
+import { useTranslation } from '../language';
 import { gateDisplay } from '../hooks/useFileNames';
 
 const ALL_GATES = ['G1 需求方向门', '需求质量门', 'G2 方案门', 'G2a UI设计门', 'Task 门', 'G3 代码门', '测试门', 'G4 审查门'];
@@ -5,6 +6,7 @@ const VOTE_ICON: Record<string, string> = { '✅': '✅', '❌': '❌', '⚪': '
 const VOTE_BG: Record<string, string> = { '✅': 'var(--green-bg)', '❌': 'var(--red-bg)', '⚪': 'var(--bg-card)', '⚠️': 'var(--orange-bg)' };
 
 export default function GateTab({ gates }: { gates: any[] }) {
+  const uiText = useTranslation();
   if (!gates.length) return <p style={{ color: 'var(--text-muted)', padding: 20 }}>暂无门禁数据</p>;
 
   // 提取所有出现过的角色
@@ -31,11 +33,11 @@ export default function GateTab({ gates }: { gates: any[] }) {
       <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12, fontFamily: 'var(--font)' }}>
         <thead>
           <tr>
-            <th style={{ textAlign: 'left', padding: '6px 10px', color: 'var(--text-muted)', fontWeight: 500, fontSize: 11, borderBottom: '1px solid var(--border)', minWidth: 100 }}>门禁</th>
+            <th style={{ textAlign: 'left', padding: '6px 10px', color: 'var(--text-muted)', fontWeight: 500, fontSize: 11, borderBottom: '1px solid var(--border)', minWidth: 100 }}>{uiText('门禁', 'Gate')}</th>
             {allRoles.map(role => (
               <th key={role} style={{ textAlign: 'center', padding: '6px 8px', color: 'var(--text-muted)', fontWeight: 500, fontSize: 11, borderBottom: '1px solid var(--border)', whiteSpace: 'nowrap' }}>{role}</th>
             ))}
-            <th style={{ textAlign: 'center', padding: '6px 10px', color: 'var(--text-muted)', fontWeight: 500, fontSize: 11, borderBottom: '1px solid var(--border)', width: 60 }}>结果</th>
+            <th style={{ textAlign: 'center', padding: '6px 10px', color: 'var(--text-muted)', fontWeight: 500, fontSize: 11, borderBottom: '1px solid var(--border)', width: 60 }}>{uiText('结果', 'Result')}</th>
           </tr>
         </thead>
         <tbody>
@@ -69,7 +71,7 @@ export default function GateTab({ gates }: { gates: any[] }) {
                   );
                 })}
                 <td style={{ textAlign: 'center', padding: '6px 8px' }}>
-                  {pending ? <span style={{ color: 'var(--text-muted)', fontSize: 10 }}>等待</span> :
+                  {pending ? <span style={{ color: 'var(--text-muted)', fontSize: 10 }}>{uiText('等待', 'Waiting')}</span> :
                    <span className={`badge ${passed ? 'badge-green' : rejected ? 'badge-red' : resultText.includes('条件') ? 'badge-orange' : 'badge-blue'}`}>
                     {passed ? '✅' : rejected ? '❌' : '⚠️'}
                   </span>}

@@ -1,3 +1,4 @@
+import { useTranslation } from '../../language';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Briefcase, RefreshCw } from 'lucide-react';
 import { GroupRequestError, groupRequest } from '../../stores/chat';
@@ -38,6 +39,7 @@ export default function GroupWorkPanel(props: Props) {
   return <WorkPanel key={`${userId}:${props.group.workspace_id}:${props.group.id}`} {...props} userId={userId} />;
 }
 function WorkPanel({ group, agents, onLocate, userId }: Props & { userId: string | undefined }) {
+  const uiText = useTranslation();
   const [items, setItems] = useState<WorkRequest[]>([]);
   const [jobs, setJobs] = useState<RouteJob[]>([]);
   const [loading, setLoading] = useState(true);
@@ -128,7 +130,7 @@ function WorkPanel({ group, agents, onLocate, userId }: Props & { userId: string
         <button className="btn btn-ghost btn-sm" onClick={() => onLocate(item.source_message_id)}>查看原消息</button>
         {item.requester_user_id === userId && (operation ? operation.uncertain
           ? <button className="btn btn-secondary btn-sm" onClick={() => void operate(kind, item, operation.action, true)}>重试同一操作</button>
-          : <span role="status" className="group-muted">正在提交…</span>
+          : <span role="status" className="group-muted">{uiText('正在提交…', 'Submitting…')}</span>
           : <>
             {item.status === 'awaiting_confirmation' && <button className="btn btn-primary btn-sm" onClick={() => void operate(kind, item, 'confirm')}>{kind === 'job' ? '确认建议' : '确认交办'}</button>}
             {kind === 'request' && CANCELLABLE.has(item.status) && <button className="btn btn-ghost btn-sm" onClick={() => setCancelId(item.id)}>取消工作</button>}
@@ -142,17 +144,17 @@ function WorkPanel({ group, agents, onLocate, userId }: Props & { userId: string
     </>;
   };
   const pagination = (kind: 'requests' | 'jobs') => <div className="group-work-actions">
-    {next[kind] && <button className="btn btn-ghost btn-sm" disabled={Object.values(operations).some(op => !op.uncertain)} onClick={() => { setLoading(true); setBefore(old => ({ ...old, [kind]: next[kind]! })); }}>更早{kind === 'requests' ? '工作' : '建议'}</button>}
-    {before[kind] && <button className="btn btn-ghost btn-sm" disabled={Object.values(operations).some(op => !op.uncertain)} onClick={() => { setLoading(true); setBefore(old => ({ ...old, [kind]: undefined })); }}>返回最新{kind === 'requests' ? '工作' : '建议'}</button>}
+    {next[kind] && <button className="btn btn-ghost btn-sm" disabled={Object.values(operations).some(op => !op.uncertain)} onClick={() => { setLoading(true); setBefore(old => ({ ...old, [kind]: next[kind]! })); }}>更早{kind === 'requests' ? uiText('工作', 'Work') : '建议'}</button>}
+    {before[kind] && <button className="btn btn-ghost btn-sm" disabled={Object.values(operations).some(op => !op.uncertain)} onClick={() => { setLoading(true); setBefore(old => ({ ...old, [kind]: undefined })); }}>返回最新{kind === 'requests' ? uiText('工作', 'Work') : '建议'}</button>}
   </div>;
-  return <section className="group-work-panel" aria-label="群工作" aria-busy={loading}>
-    <div className="group-section-heading"><div><h3><Briefcase size={18} /> 群工作</h3>
+  return <section className="group-work-panel" aria-label={uiText('群工作', 'Group tasks')} aria-busy={loading}>
+    <div className="group-section-heading"><div><h3><Briefcase size={18} /> {uiText('群工作', 'Group tasks')}</h3>
       <p className="group-muted">查看 Agent 工作与路由建议；待确认项目由原消息作者交办。</p></div>
-      <button className="btn btn-ghost btn-sm" onClick={() => void refresh()}><RefreshCw size={14} /> 刷新</button></div>
+      <button className="btn btn-ghost btn-sm" onClick={() => void refresh()}><RefreshCw size={14} /> {uiText('刷新', 'Refresh')}</button></div>
     {loading && <p role="status">正在加载群工作…</p>}
     {error && <p role="alert" className="group-error">{error}</p>}
     {!loading && !error && items.length === 0 && jobs.length === 0 && <div className="group-chat-empty"><Briefcase size={30} />
-      <h3>暂无群工作</h3><p className="group-muted">点名 Agent 的需求和自动路由建议会显示在这里。</p></div>}
+      <h3>{uiText('暂无群工作', 'No group tasks')}</h3><p className="group-muted">点名 Agent 的需求和自动路由建议会显示在这里。</p></div>}
     <div className="group-work-list">{items.map(item => <article key={item.id} className="group-work-card">
       <div className="group-work-card-head"><strong>工作 #{item.id}</strong><span className={`chip ${['done', 'completed'].includes(item.status) ? 'ok' : ['failed', 'needs_attention'].includes(item.status) ? 'warn' : ''}`}>{STATUS[item.status] || '状态待同步'}</span></div>
       <p className="group-muted">发起人 {item.requester_user_id} · 来源消息 #{item.source_message_id} · 修订 {item.revision}</p>
@@ -161,7 +163,7 @@ function WorkPanel({ group, agents, onLocate, userId }: Props & { userId: string
         {node.reason_code && <small className="group-muted">{REASON[node.reason_code] || '运行条件尚未满足'}</small>}</li>)}</ul>
       {controls('request', item)}
     </article>)}</div>{pagination('requests')}
-    {jobs.length > 0 && <h3>路由建议</h3>}
+    {jobs.length > 0 && <h3>{uiText('路由建议', 'Routing suggestions')}</h3>}
     <div className="group-work-list">{jobs.map(job => <article key={job.id} className="group-work-card">
       <div className="group-work-card-head"><strong>建议 #{job.id}</strong><span className="chip">{ROUTE_STATUS[job.status] || '状态待同步'}</span></div>
       <p className="group-muted">发起人 {job.requester_user_id} · 来源消息 #{job.source_message_id} · 策略修订 {job.policy_revision}</p>

@@ -1,3 +1,4 @@
+import { useTranslation } from '../../language';
 import { useEffect, useRef, useState } from 'react';
 import { Bot, Users, MessageSquare, Briefcase, Files, Inbox, Trash2 } from 'lucide-react';
 import { useGroupChat } from '../../stores/groupChat';
@@ -18,6 +19,7 @@ export default function GroupChat({ group, userId, agents, onBack, onPrivate }: 
   onPrivate?: (key:string,call?:boolean)=>void;
   group: GroupConversation; userId: string; agents: (AgentLite & { owner_id?: string })[]; onBack: () => void;
 }) {
+  const uiText = useTranslation();
   const state = useGroupChat();
   const [inviteAgents,setInviteAgents]=useState(false);
   const [showMembers, setShowMembers] = useState(false);
@@ -106,7 +108,7 @@ export default function GroupChat({ group, userId, agents, onBack, onPrivate }: 
     onLeave={() => { useChat.getState().forgetGroup(group.id); onBack(); }}
     onBack={() => { setShowMembers(false); void state.sync(); }} backLabel="返回群聊" />;
 
-  return <section className="group-chat panel" aria-label="群聊">
+  return <section className="group-chat panel" aria-label={uiText('群聊', 'Group chat')}>
     <header className="group-chat-heading"><div><h2>{group.title}</h2>
       <p className="group-muted">{safeMembers.filter(member => member.member_kind === 'user').length} 位人类 · {' '}
         {safeMembers.filter(member => member.member_kind === 'agent').length} 位 Agent · 群成员可见</p></div>
@@ -118,18 +120,18 @@ export default function GroupChat({ group, userId, agents, onBack, onPrivate }: 
             enabled:(state.grants||[]).some(g=>g.agent_id===m.agent_id&&g.status==='authorized')
           }))}/>
         {(group.owner_id===userId||safeMembers.some(m=>m.user_id===userId&&m.role==='admin')) &&
-          <button className="btn btn-sm" onClick={()=>{openMembers();setInviteAgents(true);}}>添加 Agent</button>}
-        <button className="btn btn-sm" onClick={openMembers}>成员</button>
+          <button className="btn btn-sm" onClick={()=>{openMembers();setInviteAgents(true);}}>{uiText('添加 Agent', 'Add agent')}</button>}
+        <button className="btn btn-sm" onClick={openMembers}>{uiText('成员', 'Members')}</button>
         {group.owner_id === userId && <button className="btn btn-ghost btn-sm" disabled={deleting}
           onClick={() => void deleteGroup()} aria-label="删除群"><Trash2 size={14} />删除群</button>}
-        <button className="btn btn-ghost btn-sm" onClick={onBack}>返回会话列表</button></div></header>
+        <button className="btn btn-ghost btn-sm" onClick={onBack}>{uiText('返回会话列表', 'Back to conversations')}</button></div></header>
     <nav className="group-tabs" aria-label="群工作导航">
       <button className={`group-tab${activeTab === 'chat' ? ' active' : ''}`}
         aria-current={activeTab === 'chat' ? 'page' : undefined} onClick={() => setActiveTab('chat')}>
-        <MessageSquare size={16} /> 群聊</button>
+        <MessageSquare size={16} /> {uiText('群聊', 'Group chat')}</button>
       <button className={`group-tab${activeTab === 'work' ? ' active' : ''}`}
         aria-current={activeTab === 'work' ? 'page' : undefined} onClick={() => setActiveTab('work')}>
-        <Briefcase size={16} /> 工作</button>
+        <Briefcase size={16} /> {uiText('工作', 'Work')}</button>
       <button className={`group-tab${activeTab === 'materials' ? ' active' : ''}`}
         aria-current={activeTab === 'materials' ? 'page' : undefined} onClick={() => setActiveTab('materials')}><Files size={16} /> 资料</button>
       <button className={`group-tab${activeTab === 'actions' ? ' active' : ''}`}
@@ -151,7 +153,7 @@ export default function GroupChat({ group, userId, agents, onBack, onPrivate }: 
           requestAnimationFrame(() => { if (node) node.scrollTop = top + node.scrollHeight - height; });
         }}>{state.loadingOlder ? '加载历史中…' : '加载更早消息'}</button>}
         {state.ready && !safeMessages.length && <div className="group-chat-empty"><MessageSquare size={32} />
-          <h3>从一句话开始协作</h3><p className="group-muted">邀请同事和 Agent，或在这里发送第一条消息。</p></div>}
+          <h3>{uiText('从一句话开始协作', 'Start with a message')}</h3><p className="group-muted">邀请同事和 Agent，或在这里发送第一条消息。</p></div>}
         {safeMessages.map(message => {
           const mine = message.role === 'user' && message.sender_user_id === userId;
           const quoted = state.messages.find(item => item.id === message.reply_to_message_id);
@@ -161,7 +163,7 @@ export default function GroupChat({ group, userId, agents, onBack, onPrivate }: 
             <div className="group-message-body"><div className="group-byline"><strong title={message.sender_user_id || `Agent ${message.agent_id}`}>{author(message)}</strong>
               {onPrivate && !mine && (message.role==='user'?message.sender_user_id:message.role==='agent' && message.agent_id) &&
                 <button className="af-private-link" onClick={()=>onPrivate(message.role+':'+(message.role==='user'?message.sender_user_id:message.agent_id))}>私聊</button>}
-              <span className="chip">{message.role === 'agent' ? 'Agent' : message.role === 'user' ? '人类' : '系统'}{mine ? ' · 我' : ''}</span>
+              <span className="chip">{message.role === 'agent' ? 'Agent' : message.role === 'user' ? uiText('人类', 'Human') : '系统'}{mine ? ' · 我' : ''}</span>
               <time dateTime={message.created_at}>{new Date(message.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</time></div>
               <div className="group-message-bubble">
                 {message.reply_to_message_id && <blockquote>{quoted ? `${author(quoted)}：${messageSummary(quoted).slice(0, 160)}`
@@ -175,7 +177,7 @@ export default function GroupChat({ group, userId, agents, onBack, onPrivate }: 
                 {['pending', 'processing'].includes(message.status) && <span className="chip">{message.status === 'pending' ? '等待处理' : '正在处理'}</span>}
               </div>
               <button className="btn btn-ghost btn-sm" disabled={!state.ready || state.sending || !!state.failedDraft}
-                aria-label={`回复消息 ${message.id}`} onClick={() => setReply(message)}>回复</button>
+                aria-label={`回复消息 ${message.id}`} onClick={() => setReply(message)}>{uiText('回复', 'Reply')}</button>
             </div></article>;
         })}
       </div>
@@ -193,18 +195,18 @@ export default function GroupChat({ group, userId, agents, onBack, onPrivate }: 
         onDiscard={state.discardDraft} uncertain={state.sendUncertain}
         disabled={!state.ready || state.storageBlocked} sending={state.sending} failed={!!state.failedDraft && !state.sending} />
       {state.uploadNotice && <p role="status" className="group-upload-notice group-muted">{state.uploadNotice}</p>}
-    </div><aside className="group-chat-context" aria-label="群工作空间">
-      <h3>群工作空间</h3><p className="group-muted">当前群成员</p>
+    </div><aside className="group-chat-context" aria-label={uiText('群工作空间', 'Group workspace')}>
+      <h3>{uiText('群工作空间', 'Group workspace')}</h3><p className="group-muted">当前群成员</p>
       {state.members.map(member => <div className="group-context-member" key={member.id}>
         <span className={`group-avatar ${member.member_kind}`}>{member.member_kind === 'agent' ? <Bot size={16} /> : <Users size={16} />}</span>
-        <span>{mentionName(member.id)}<small className="group-muted">{member.member_kind === 'agent' ? 'Agent' : '人类'} · {' '}
-          {member.role === 'owner' ? '群主' : member.role === 'admin' ? '管理员' : '成员'}</small></span>
+        <span>{mentionName(member.id)}<small className="group-muted">{member.member_kind === 'agent' ? 'Agent' : uiText('人类', 'Human')} · {' '}
+          {member.role === 'owner' ? '群主' : member.role === 'admin' ? uiText('管理员', 'Admin') : uiText('成员', 'Members')}</small></span>
         {onPrivate && member.user_id!==userId && <button aria-label={'与'+mentionName(member.id)+'私密语音'} title="私密语音" className="af-private-link"
           onClick={()=>onPrivate(member.member_kind+':'+(member.member_kind==='user'?member.user_id:member.agent_id),true)}><Phone size={14}/></button>}
         {onPrivate && member.user_id!==userId && <button className="btn btn-sm" aria-label={'与'+mentionName(member.id)+'私聊'}
           onClick={()=>onPrivate(member.member_kind+':'+(member.member_kind==='user'?member.user_id:member.agent_id))}>私聊</button>}</div>)}
       <button className="btn btn-sm" onClick={openMembers}>管理成员与授权</button>
-      <div className="group-unread-summary"><h3>我的未读</h3><p>{state.unread.unread_count} 条</p>
+      <div className="group-unread-summary"><h3>{uiText('我的未读', 'My unread messages')}</h3><p>{state.unread.unread_count} {uiText('条', 'records')}</p>
         <p className="group-muted">阅读到最新消息时，更新你的已读位置。</p></div>
     </aside></div>
     {activeTab === 'work' && <GroupWorkPanel group={group} agents={agents} onLocate={messageId => {

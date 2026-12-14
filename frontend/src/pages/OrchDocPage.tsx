@@ -1,8 +1,10 @@
+import { useTranslation } from '../language';
 /** 编排文档全页查看/编辑 — MD/YAML 双格式. */
 import { useEffect, useState } from 'react';
 import { ChevronLeft, Save, FileText, FileCode, RotateCcw } from 'lucide-react';
 
 export default function OrchDocPage() {
+  const uiText = useTranslation();
   const path = window.location.pathname; // /orchestration/:id/md or /orchestration/:id/yaml
   const match = path.match(/\/orchestration\/(\d+)\/(md|yaml)/);
   const id = match ? parseInt(match[1]) : 0;
@@ -48,7 +50,7 @@ export default function OrchDocPage() {
         borderBottom: '1px solid var(--border)', background: 'var(--bg-card)',
       }}>
         <a href="/orchestration" style={{ display: 'flex', alignItems: 'center', gap: 4, color: 'var(--text-secondary)', textDecoration: 'none', fontSize: 11 }}>
-          <ChevronLeft size={14} /> 列表
+          <ChevronLeft size={14} /> {uiText('列表', 'List')}
         </a>
         <span style={{ fontFamily: "'JetBrains Mono', monospace", fontWeight: 600, fontSize: 14 }}>
           {name}
@@ -70,7 +72,7 @@ export default function OrchDocPage() {
           <RotateCcw size={12} /> 编辑画布
         </a>
         <button onClick={handleSave} style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '6px 14px', background: saved ? 'var(--green)' : 'var(--color-primary)', color: '#fff', border: 'none', borderRadius: 'var(--r-sm)', cursor: 'pointer', fontSize: 11, transition: 'background var(--fast)' }}>
-          <Save size={12} /> {saved ? '已保存' : '保存'}
+          <Save size={12} /> {saved ? uiText('已保存', 'Saved') : uiText('保存', 'Save')}
         </button>
       </div>
 

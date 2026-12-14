@@ -1,3 +1,4 @@
+import { useTranslation } from '../language';
 /**
  * 任务回放（v21 T-05）——原型 `replay*.html` 的形态基线
  *
@@ -15,6 +16,7 @@ const panel: React.CSSProperties = {
 };
 
 export default function Replay() {
+  const uiText = useTranslation();
   const { tasks, tasksError, fetchTasks } = useCollab();
   const { taskId, runs, error, loading, openTask } = useReplay();
 
@@ -28,7 +30,7 @@ export default function Replay() {
         <span className="chip">选一条任务看它的运行时间线（只读）</span>
         <div style={{ flex: 1 }} />
         <button className="btn btn-ghost btn-sm" onClick={() => fetchTasks()} title="刷新任务">
-          <RefreshCw size={13} /> 刷新
+          <RefreshCw size={13} /> {uiText('刷新', 'Refresh')}
         </button>
       </header>
 
@@ -39,8 +41,8 @@ export default function Replay() {
       )}
 
       <div style={{ display: 'grid', gridTemplateColumns: 'minmax(220px, 300px) 1fr', gap: 12 }}>
-        <section aria-label="任务列表" style={panel}>
-          <h3 style={{ fontSize: 12.5, margin: '0 0 6px', color: 'var(--text-secondary)' }}>任务</h3>
+        <section aria-label={uiText('任务列表', 'Task list')} style={panel}>
+          <h3 style={{ fontSize: 12.5, margin: '0 0 6px', color: 'var(--text-secondary)' }}>{uiText('任务', 'Task')}</h3>
           {tasks.length === 0 && (
             <p style={{ color: 'var(--text-muted)', fontSize: 12 }}>还没有任务。</p>
           )}
@@ -71,10 +73,10 @@ export default function Replay() {
             <>
               <h3 style={{ fontSize: 13, margin: '0 0 2px' }}>{current.title}</h3>
               <div style={{ fontSize: 11, color: 'var(--text-muted)', marginBottom: 8 }}>
-                任务 #{current.id} · {STATUS_LABEL[current.status]}
+                {uiText('任务 #', 'Task #')}{current.id} · {STATUS_LABEL[current.status]}
                 {current.assignee_id ? ` · 负责人 ${current.assignee_kind}:${current.assignee_id}` : ''}
               </div>
-              {loading && <p style={{ color: 'var(--text-muted)', fontSize: 12 }}>加载中…</p>}
+              {loading && <p style={{ color: 'var(--text-muted)', fontSize: 12 }}>{uiText('加载中…', 'Loading…')}</p>}
               {!loading && runs.length === 0 && !error && (
                 <p style={{ color: 'var(--text-muted)', fontSize: 12.5, display: 'flex', gap: 6, alignItems: 'center' }}>
                   <History size={13} /> 这条任务还没有运行记录。

@@ -1,3 +1,4 @@
+import { useTranslation } from '../language';
 import { useEffect, useState } from 'react';
 import { ChevronDown, ChevronUp, Shield } from 'lucide-react';
 import Isolation from './Isolation';
@@ -12,6 +13,7 @@ interface SecurityDefaults {
 }
 
 export default function SecurityPage() {
+  const uiText = useTranslation();
   const [defaults, setDefaults] = useState<SecurityDefaults>({
     gate_pre_check: null,
     gate_post_check: null,
@@ -108,7 +110,7 @@ export default function SecurityPage() {
               onClick={() => void saveTaskPrefix()}
               disabled={!canEditTaskPrefix || taskPrefixSaving || !taskPrefix}
             >
-              {taskPrefixSaving ? '保存中…' : taskPrefixSaved ? '已保存' : '保存前缀'}
+              {taskPrefixSaving ? uiText('保存中…', 'Saving…') : taskPrefixSaved ? uiText('已保存', 'Saved') : '保存前缀'}
             </button>
           </div>
           {taskPrefixError && <div role="alert" style={{ fontSize: 12, color: 'var(--danger)' }}>{taskPrefixError}</div>}
@@ -172,8 +174,8 @@ export default function SecurityPage() {
               onChange={(e) => setDefaults({ ...defaults, io_filter: e.target.value })}
             >
               <option value="none">不过滤</option>
-              <option value="sanitize">基础过滤</option>
-              <option value="strict">严格过滤</option>
+              <option value="sanitize">{uiText('基础过滤', 'Basic filtering')}</option>
+              <option value="strict">{uiText('严格过滤', 'Strict filtering')}</option>
             </select>
           </div>
           <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5, cursor: 'pointer' }}>
@@ -186,7 +188,7 @@ export default function SecurityPage() {
           </label>
           <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
             <button type="button" className="btn btn-primary" onClick={() => void save()}>
-              {saved ? '已保存' : '保存安全配置'}
+              {saved ? uiText('已保存', 'Saved') : '保存安全配置'}
             </button>
           </div>
         </div>

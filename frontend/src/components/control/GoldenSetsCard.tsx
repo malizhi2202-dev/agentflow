@@ -1,3 +1,4 @@
+import { useTranslation } from '../../language';
 /**
  * 金标集管理卡（v25 R25-6 · 原型「冻结金标 + 异厂系 judge」的平台校验落点）
  *
@@ -20,6 +21,7 @@ const labelStyle: React.CSSProperties = { display: 'block', fontSize: 11, color:
 const chip: React.CSSProperties = { display: 'inline-block', fontSize: 10.5, padding: '1px 6px', border: '1px solid var(--border)', borderRadius: 10, marginRight: 4 };
 
 export default function GoldenSetsCard() {
+  const uiText = useTranslation();
   const { goldenSets, goldenSetsError, fetchGoldenSets, createGoldenSet, freezeGoldenSet } = useRsi();
   const isAdmin = useAuth((s) => s.isAdmin);
   const [showNew, setShowNew] = useState(false);
@@ -97,8 +99,8 @@ export default function GoldenSetsCard() {
                       value={casesText} onChange={(e) => setCasesText(e.target.value)} />
           </div>
           <div style={{ display: 'flex', gap: 6, marginTop: 6 }}>
-            <button className="btn btn-primary btn-sm" disabled={busy} onClick={submitNew}>{busy ? '提交中…' : '创建'}</button>
-            <button className="btn btn-ghost btn-sm" onClick={() => setShowNew(false)}>收起</button>
+            <button className="btn btn-primary btn-sm" disabled={busy} onClick={submitNew}>{busy ? uiText('提交中…', 'Submitting…') : uiText('创建', 'Create')}</button>
+            <button className="btn btn-ghost btn-sm" onClick={() => setShowNew(false)}>{uiText('收起', 'Collapse')}</button>
           </div>
         </div>
       )}
@@ -112,7 +114,7 @@ export default function GoldenSetsCard() {
           <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
             <b style={{ fontSize: 12.5 }}>{g.name}</b>
             <span style={chip}>{g.kind}</span>
-            <span style={chip} title="用例条数（全文不回列表）">{g.cases_count} 条</span>
+            <span style={chip} title="用例条数（全文不回列表）">{g.cases_count} {uiText('条', 'records')}</span>
             <span style={chip} title="金标产出厂牌：judge 同厂 ⇒ 影子门拒">产出厂牌 {g.produced_by || '—'}</span>
             {g.frozen
               ? <span style={{ ...chip, color: 'var(--green)' }}>已冻结{g.frozen_by ? ` · ${g.frozen_by}` : ''}</span>

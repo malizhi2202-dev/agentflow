@@ -1,3 +1,4 @@
+import { useTranslation } from '../../language';
 import { useEffect, useState } from 'react';
 import { Cpu, Plus, RotateCcw, Trash2 } from 'lucide-react';
 
@@ -14,6 +15,7 @@ type RuntimeProfile = {
 export default function WorkspaceRuntimeProfileLibrary({ workspaceId, canManage }: {
   workspaceId: number; canManage: boolean;
 }) {
+  const uiText = useTranslation();
   const [profiles, setProfiles] = useState<RuntimeProfile[]>([]);
   const [name, setName] = useState('');
   const [runtimeType, setRuntimeType] = useState<'dsh' | 'codex'>('dsh');
@@ -80,11 +82,11 @@ export default function WorkspaceRuntimeProfileLibrary({ workspaceId, canManage 
     } catch (cause) { setError(cause instanceof Error ? cause.message : '运行时配置删除失败'); }
   }
 
-  return <section className="workspace-settings-block" aria-label="工作区运行时配置">
+  return <section className="workspace-settings-block" aria-label={uiText('工作区运行时配置', 'Workspace runtime settings')}>
     <div className="workspace-settings-section-heading">
       <strong><Cpu size={14} /> 外部运行时配置</strong>
       <button type="button" className="btn btn-ghost btn-sm" onClick={() => void load()} aria-label="刷新运行时配置">
-        <RotateCcw size={13} />刷新
+        <RotateCcw size={13} />{uiText('刷新', 'Refresh')}
       </button>
     </div>
     <p className="workspace-member-dialog__empty">配置在工作区内共享。命令和固定参数会由已授权 daemon 在本机 PATH 中解析；账号凭据仍保留在执行机器。</p>
@@ -92,20 +94,20 @@ export default function WorkspaceRuntimeProfileLibrary({ workspaceId, canManage 
     {loading ? <p className="workspace-member-dialog__empty">正在读取运行时配置…</p> : profiles.length === 0
       ? <p className="workspace-member-dialog__empty">当前工作区尚未配置 DSh / Codex 运行时</p>
       : <div className="workspace-settings-mcp-list">{profiles.map(profile => <div className="workspace-settings-mcp-row" key={profile.id}>
-        <span><strong>{profile.display_name}</strong><small>{profile.runtime_type.toUpperCase()} · {profile.command_name} · {profile.fixed_args.length} 个固定参数 · {profile.enabled ? '已启用' : '已停用'}</small>
+        <span><strong>{profile.display_name}</strong><small>{profile.runtime_type.toUpperCase()} · {profile.command_name} · {profile.fixed_args.length} 个固定参数 · {profile.enabled ? uiText('已启用', 'Enabled') : uiText('已停用', 'Inactive')}</small>
           {profile.description && <small>{profile.description}</small>}</span>
         {canManage && <div>
           <button type="button" className="btn btn-ghost btn-sm" onClick={() => {
             setEditing(profile.id); setName(profile.display_name); setRuntimeType(profile.runtime_type);
             setCommandName(profile.command_name); setFixedArgsText(profile.fixed_args.join('\n'));
             setDescription(profile.description); setEnabled(profile.enabled);
-          }}>编辑</button>
+          }}>{uiText('编辑', 'Edit')}</button>
           <button type="button" className="btn btn-ghost btn-sm" aria-label={`删除运行时配置 ${profile.display_name}`}
             onClick={() => void remove(profile)}><Trash2 size={13} /></button>
         </div>}
       </div>)}</div>}
     {canManage && <div className="workspace-settings-mcp-form">
-      <label className="workspace-settings-field">显示名称
+      <label className="workspace-settings-field">{uiText('显示名称', 'Display name')}
         <input className="input" aria-label="运行时配置名称" maxLength={128} value={name} onChange={event => setName(event.target.value)} />
       </label>
       <div className="workspace-settings-grid">
@@ -125,14 +127,14 @@ export default function WorkspaceRuntimeProfileLibrary({ workspaceId, canManage 
       <label className="workspace-settings-field">用途说明
         <input className="input" aria-label="运行时用途说明" maxLength={2000} value={description} onChange={event => setDescription(event.target.value)} />
       </label>
-      {editing !== null && <label className="workspace-settings-toggle"><span>启用</span>
+      {editing !== null && <label className="workspace-settings-toggle"><span>{uiText('启用', 'Enable')}</span>
         <input type="checkbox" checked={enabled} onChange={event => setEnabled(event.target.checked)} />
       </label>}
       <div className="toolbar">
         <button type="button" className="btn btn-primary btn-sm" onClick={() => void save()}>
-          <Plus size={12} />{editing === null ? '添加运行时配置' : '保存配置'}
+          <Plus size={12} />{editing === null ? '添加运行时配置' : uiText('保存配置', 'Save settings')}
         </button>
-        {editing !== null && <button type="button" className="btn btn-ghost btn-sm" onClick={resetForm}>取消编辑</button>}
+        {editing !== null && <button type="button" className="btn btn-ghost btn-sm" onClick={resetForm}>{uiText('取消编辑', 'Cancel edit')}</button>}
       </div>
     </div>}
   </section>;

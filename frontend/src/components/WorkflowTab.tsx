@@ -1,3 +1,4 @@
+import { useTranslation } from '../language';
 import { useState } from 'react';
 import { useStageConfig } from '../stores/stageConfig';
 import { CheckCircle, Circle, Users, ChevronDown, ChevronRight, ArrowRight, GitCommit } from 'lucide-react';
@@ -27,6 +28,7 @@ const EXPERT_COLORS: Record<string, string> = {
 };
 
 export default function WorkflowTab({ data }: { data: any }) {
+  const uiText = useTranslation();
   const [expanded, setExpanded] = useState<string | null>(null);
   const stageDefs = useStageConfig((st) => st.stages);
   // 顺序与显示名以配置为准；编辑性文案（what/tasks）按 id 兜底
@@ -68,8 +70,8 @@ export default function WorkflowTab({ data }: { data: any }) {
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                   <span style={{ fontFamily: 'var(--font-mono)', fontSize: 11, color: 'var(--text-weak)', minWidth: 24 }}>{stage.id}</span>
                   <span style={{ fontWeight: 600, fontSize: 13 }}>{stage.name}</span>
-                  {current && <span className="badge badge-blue">当前</span>}
-                  {done && <span className="badge badge-green">完成</span>}
+                  {current && <span className="badge badge-blue">{uiText('当前', 'Current')}</span>}
+                  {done && <span className="badge badge-green">{uiText('完成', 'Done')}</span>}
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                   <span style={{ fontSize: 11, color: 'var(--text-weak)' }}>{stage.what}</span>

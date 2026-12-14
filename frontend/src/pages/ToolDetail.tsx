@@ -1,3 +1,4 @@
+import { useTranslation } from '../language';
 import { useState, useEffect } from 'react';
 import { ArrowLeft, Save, Trash2, Download, Eye, ShieldAlert, Plus, X } from 'lucide-react';
 import { resolveApiUrl } from '../lib/apiClient';
@@ -21,6 +22,7 @@ export default function ToolDetail({ tool, onBack, onSave, onDelete }: {
   tool: ToolData | null; onBack: () => void;
   onSave: (data: ToolData) => void | Promise<void>; onDelete?: () => void | Promise<void>;
 }) {
+  const uiText = useTranslation();
   var [data, setData] = useState<ToolData>(tool || emptyTool());
   var [saved, setSaved] = useState(false);
   var [saving, setSaving] = useState(false);
@@ -136,9 +138,9 @@ export default function ToolDetail({ tool, onBack, onSave, onDelete }: {
     <div className="flow-tool" style={{ padding: 24, height: '100%', overflow: 'auto' }}>
       {/* 头部 */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 16 }}>
-        <button className="btn btn-icon" aria-label="返回" onClick={onBack}><ArrowLeft size={18} /></button>
+        <button className="btn btn-icon" aria-label={uiText('返回', 'Back')} onClick={onBack}><ArrowLeft size={18} /></button>
         <h1 style={{ fontFamily: 'var(--font-display)', fontSize: 22, fontWeight: 600, margin: 0, flex: 1 }}>{isNew ? '创建工具' : data.name}</h1>
-        {saved && <span style={{ fontSize: 11, color: 'var(--green)', padding: '4px 10px', background: 'var(--green-bg)', borderRadius: 4 }}>已保存</span>}
+        {saved && <span style={{ fontSize: 11, color: 'var(--green)', padding: '4px 10px', background: 'var(--green-bg)', borderRadius: 4 }}>{uiText('已保存', 'Saved')}</span>}
         {operationError && <span role="alert" style={{ fontSize: 11, color: 'var(--color-danger)' }}>{operationError}</span>}
         {!isNew && <span style={{ fontSize: 10, padding: '3px 8px', borderRadius: 3, background: data.type === 'plugin' ? 'var(--blue-bg)' : data.type === 'skill' ? 'var(--green-bg)' : 'var(--purple-bg)', color: data.type === 'plugin' ? 'var(--blue)' : data.type === 'skill' ? 'var(--green)' : 'var(--purple)' }}>{data.type === 'plugin' ? 'Plugin' : data.type === 'skill' ? 'Skill' : 'MCP'}</span>}
       </div>
@@ -149,18 +151,18 @@ export default function ToolDetail({ tool, onBack, onSave, onDelete }: {
           {/* 基本信息 */}
           <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: 10 }}>
             <div>
-              <label style={lbl}>名称</label>
+              <label style={lbl}>{uiText('名称', 'Name')}</label>
               <input value={data.name} onChange={function(e) { setData(Object.assign({}, data, { name: e.target.value })); }} style={inp} placeholder="工具名称" />
             </div>
             <div>
-              <label style={lbl}>类型</label>
+              <label style={lbl}>{uiText('类型', 'Type')}</label>
               <select value={data.type} onChange={function(e) { setData(Object.assign({}, data, { type: e.target.value })); }} style={inp}>
                 <option value="plugin">Plugin</option><option value="skill">Skill</option><option value="mcp">MCP</option>
               </select>
             </div>
           </div>
           <div>
-            <label style={lbl}>描述</label>
+            <label style={lbl}>{uiText('描述', 'Description')}</label>
             <input value={data.description} onChange={function(e) { setData(Object.assign({}, data, { description: e.target.value })); }} style={inp} placeholder="一句话描述工具用途" />
           </div>
 
@@ -202,7 +204,7 @@ export default function ToolDetail({ tool, onBack, onSave, onDelete }: {
 
           {/* 权限 */}
           <div>
-            <label style={lbl}>权限</label>
+            <label style={lbl}>{uiText('权限', 'Permissions')}</label>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginBottom: 6 }}>
               {(Array.isArray(data.permissions) ? data.permissions : []).map(function(p, i) {
                 return <span key={i} style={{ padding: '3px 8px', background: 'var(--blue-bg)', color: 'var(--blue)', borderRadius: 3, fontSize: 11, display: 'flex', alignItems: 'center', gap: 4 }}>{p} <X size={10} style={{ cursor: 'pointer' }} onClick={function() { var perms = Array.isArray(data.permissions) ? data.permissions.slice() : []; perms.splice(i, 1); setData(Object.assign({}, data, { permissions: perms })); }} /></span>;
@@ -219,7 +221,7 @@ export default function ToolDetail({ tool, onBack, onSave, onDelete }: {
             <div role="region" aria-label="技能文件" style={{ border: '1px solid var(--border)', borderRadius: 6, padding: 10 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
                 <span style={{ fontSize: 12, fontWeight: 600 }}>📦 技能文件（{(data.files_json || []).length}）</span>
-                {filesLoading && <span style={{ fontSize: 10, color: 'var(--text-dim)' }}>加载中…</span>}
+                {filesLoading && <span style={{ fontSize: 10, color: 'var(--text-dim)' }}>{uiText('加载中…', 'Loading…')}</span>}
                 <button onClick={addFile} style={{ marginLeft: 'auto', padding: '4px 10px', background: 'var(--bg-input)', color: 'var(--text-secondary)', border: '1px solid var(--border)', borderRadius: 3, cursor: 'pointer', fontSize: 11, display: 'flex', alignItems: 'center', gap: 4 }}><Plus size={11} /> 新增文件</button>
               </div>
               <p style={{ fontSize: 10, color: 'var(--text-dim)', margin: '0 0 8px', lineHeight: 1.5 }}>
@@ -234,7 +236,7 @@ export default function ToolDetail({ tool, onBack, onSave, onDelete }: {
                   <details key={i} style={{ border: '1px solid var(--border)', borderRadius: 4, marginBottom: 6, background: 'var(--bg-card)' }}>
                     <summary style={{ cursor: 'pointer', padding: '6px 8px', fontSize: 11, fontFamily: 'var(--font-mono)', display: 'flex', gap: 6, alignItems: 'center' }}>
                       <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>📄 {f.path || '(未命名)'}</span>
-                      <span style={{ fontSize: 10, color: 'var(--text-dim)' }}>{(f.content || '').length} 字符</span>
+                      <span style={{ fontSize: 10, color: 'var(--text-dim)' }}>{(f.content || '').length} {uiText('字符', 'characters')}</span>
                     </summary>
                     <div style={{ padding: '0 8px 8px', display: 'flex', flexDirection: 'column', gap: 6 }}>
                       <input
@@ -262,19 +264,19 @@ export default function ToolDetail({ tool, onBack, onSave, onDelete }: {
           <details style={{ borderTop: '1px solid var(--border)', paddingTop: 10 }}>
             <summary style={{ cursor: 'pointer', fontSize: 12, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 6 }}><ShieldAlert size={14} /> 🛡️ 安全闸门配置</summary>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 8 }}>
-              <input value={data.gate_pre} onChange={function(e) { setData(Object.assign({}, data, { gate_pre: e.target.value })); }} style={inp} placeholder="前置校验规则" />
-              <input value={data.gate_post} onChange={function(e) { setData(Object.assign({}, data, { gate_post: e.target.value })); }} style={inp} placeholder="后置校验规则" />
+              <input value={data.gate_pre} onChange={function(e) { setData(Object.assign({}, data, { gate_pre: e.target.value })); }} style={inp} placeholder={uiText('前置校验规则', 'Pre-validation rules')} />
+              <input value={data.gate_post} onChange={function(e) { setData(Object.assign({}, data, { gate_post: e.target.value })); }} style={inp} placeholder={uiText('后置校验规则', 'Post-validation rules')} />
               <select value={data.io_filter} onChange={function(e) { setData(Object.assign({}, data, { io_filter: e.target.value })); }} style={inp}>
-                <option value="none">I/O 不过滤</option><option value="sanitize">基础过滤</option><option value="strict">严格过滤</option>
+                <option value="none">I/O 不过滤</option><option value="sanitize">{uiText('基础过滤', 'Basic filtering')}</option><option value="strict">{uiText('严格过滤', 'Strict filtering')}</option>
               </select>
             </div>
           </details>
 
           {/* 按钮 */}
           <div style={{ display: 'flex', gap: 8 }}>
-            <button className="btn btn-primary" onClick={() => void handleSave()} disabled={saving} style={{ padding: '10px 24px', background: 'var(--color-primary)', color: '#fff', border: 'none', borderRadius: 4, cursor: 'pointer', fontSize: 13, display: 'flex', alignItems: 'center', gap: 6 }}><Save size={14} /> {saving ? '保存中…' : '保存'}</button>
+            <button className="btn btn-primary" onClick={() => void handleSave()} disabled={saving} style={{ padding: '10px 24px', background: 'var(--color-primary)', color: '#fff', border: 'none', borderRadius: 4, cursor: 'pointer', fontSize: 13, display: 'flex', alignItems: 'center', gap: 6 }}><Save size={14} /> {saving ? uiText('保存中…', 'Saving…') : uiText('保存', 'Save')}</button>
             {!isNew && <a href={resolveApiUrl('/api/tools/' + data.id + '/demo')} target="_blank" rel="noreferrer" style={{ padding: '10px 16px', background: 'var(--bg-card)', color: 'var(--text-secondary)', border: '1px solid var(--border)', borderRadius: 4, cursor: 'pointer', fontSize: 12, textDecoration: 'none', display: 'flex', alignItems: 'center', gap: 6 }}><Download size={14} /> 下载 Demo</a>}
-            {onDelete && <button className="btn btn-danger-soft" onClick={() => void handleDelete()} disabled={saving} style={{ padding: '10px 16px', background: 'none', color: 'var(--color-danger)', border: '1px solid var(--color-danger)', borderRadius: 4, cursor: 'pointer', fontSize: 12, display: 'flex', alignItems: 'center', gap: 6, marginLeft: 'auto' }}><Trash2 size={14} /> 删除</button>}
+            {onDelete && <button className="btn btn-danger-soft" onClick={() => void handleDelete()} disabled={saving} style={{ padding: '10px 16px', background: 'none', color: 'var(--color-danger)', border: '1px solid var(--color-danger)', borderRadius: 4, cursor: 'pointer', fontSize: 12, display: 'flex', alignItems: 'center', gap: 6, marginLeft: 'auto' }}><Trash2 size={14} /> {uiText('删除', 'Delete')}</button>}
           </div>
 
         </div>

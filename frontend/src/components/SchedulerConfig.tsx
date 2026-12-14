@@ -1,3 +1,4 @@
+import { useTranslation } from '../language';
 import { useEffect, useState } from 'react';
 import {
   Settings,
@@ -54,6 +55,7 @@ interface AgentTagRow {
  * - 下半部分：Agent 标签与优先级表格（可编辑标签、优先级下拉、并发数）
  */
 export default function SchedulerConfig() {
+  const uiText = useTranslation();
   const { queue, loading, fetchQueue } = useControlPlane();
 
   // 全局配置
@@ -187,7 +189,7 @@ export default function SchedulerConfig() {
   if (queue.length === 0 && loading) {
     return (
       <div style={{ padding: 20, textAlign: 'center', color: 'var(--text-dim)', fontSize: 12 }}>
-        <RefreshCw size={14} style={{ animation: 'spin 1s linear infinite' }} /> 加载中...
+        <RefreshCw size={14} style={{ animation: 'spin 1s linear infinite' }} /> {uiText('加载中...', 'Loading…')}
       </div>
     );
   }
@@ -203,7 +205,7 @@ export default function SchedulerConfig() {
         >
           <h3 style={{ ...sectionTitle, margin: 0 }}>
             <Settings size={16} style={{ verticalAlign: -3, marginRight: 6 }} />
-            全局调度配置
+            {uiText('全局调度配置', 'Global scheduling settings')}
           </h3>
           <div style={{ display: 'flex', gap: 6 }}>
             <button
@@ -239,7 +241,7 @@ export default function SchedulerConfig() {
                 gap: 4,
               }}
             >
-              <Save size={11} /> 保存配置
+              <Save size={11} /> {uiText('保存配置', 'Save settings')}
             </button>
           </div>
         </div>
@@ -266,7 +268,7 @@ export default function SchedulerConfig() {
 
           {/* 重试次数 */}
           <div>
-            <label style={lbl}>重试次数</label>
+            <label style={lbl}>{uiText('重试次数', 'Retries')}</label>
             <input
               type="number"
               min={0}
@@ -350,7 +352,7 @@ export default function SchedulerConfig() {
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
           <h3 style={{ ...sectionTitle, margin: 0 }}>
             <Tag size={16} style={{ verticalAlign: -3, marginRight: 6 }} />
-            Agent 标签与优先级
+            {uiText('Agent 标签与优先级', 'Agent labels and priority')}
           </h3>
           <button
             onClick={() => fetchQueue()}
@@ -367,7 +369,7 @@ export default function SchedulerConfig() {
               gap: 4,
             }}
           >
-            <RefreshCw size={11} /> 刷新
+            <RefreshCw size={11} /> {uiText('刷新', 'Refresh')}
           </button>
         </div>
 
@@ -381,11 +383,11 @@ export default function SchedulerConfig() {
               <thead>
                 <tr style={{ borderBottom: '2px solid var(--color-border, #2a2d35)' }}>
                   <th style={th}>Agent</th>
-                  <th style={th}>标签</th>
-                  <th style={th}>优先级</th>
-                  <th style={th}>并发数</th>
-                  <th style={{ ...th, textAlign: 'center' }}>启/停</th>
-                  <th style={{ ...th, textAlign: 'center' }}>保存</th>
+                  <th style={th}>{uiText('标签', 'Labels')}</th>
+                  <th style={th}>{uiText('优先级', 'Priority')}</th>
+                  <th style={th}>{uiText('并发数', 'Concurrency')}</th>
+                  <th style={{ ...th, textAlign: 'center' }}>{uiText('启/停', 'Start/stop')}</th>
+                  <th style={{ ...th, textAlign: 'center' }}>{uiText('保存', 'Save')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -527,7 +529,7 @@ export default function SchedulerConfig() {
                         }}
                       >
                         {row.enabled ? <Play size={10} /> : <Pause size={10} />}
-                        {row.enabled ? '运行中' : '已停用'}
+                        {row.enabled ? uiText('运行中', 'Running') : uiText('已停用', 'Inactive')}
                       </button>
                     </td>
 
@@ -548,7 +550,7 @@ export default function SchedulerConfig() {
                           gap: 3,
                         }}
                       >
-                        <Save size={10} /> 保存
+                        <Save size={10} /> {uiText('保存', 'Save')}
                       </button>
                     </td>
                   </tr>

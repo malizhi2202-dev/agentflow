@@ -1,3 +1,4 @@
+import { useTranslation } from '../language';
 import { useEffect, useState, useCallback } from 'react';
 import { Shield, RefreshCw } from 'lucide-react';
 import { useAuth, authHeaders } from '../stores/auth';
@@ -38,6 +39,7 @@ const ACTION_LABELS: Record<string, string> = {
 };
 
 export default function AuditLog() {
+  const uiText = useTranslation();
   const { isAdmin } = useAuth();
   const [entries, setEntries] = useState<AuditEntry[]>([]);
   const [stats, setStats] = useState<AuditStats | null>(null);
@@ -74,7 +76,7 @@ export default function AuditLog() {
     return (
       <div className="card card-pad muted" style={{ padding: 60, textAlign: 'center' }}>
         <Shield size={40} style={{ marginBottom: 12, opacity: 0.2 }} />
-        <p style={{ fontSize: 14 }}>需要管理员权限</p>
+        <p style={{ fontSize: 14 }}>{uiText('需要管理员权限', 'Admin access required')}</p>
       </div>
     );
   }
@@ -131,7 +133,7 @@ export default function AuditLog() {
         </select>
         <span className="pill pill-neutral mono">{entries.length} 条记录</span>
         <button onClick={fetchData} className="btn btn-sm" style={{ marginLeft: 'auto' }} disabled={loading}>
-          <RefreshCw size={13} style={{ animation: loading ? 'spin 0.7s linear infinite' : 'none' }} /> 刷新
+          <RefreshCw size={13} style={{ animation: loading ? 'spin 0.7s linear infinite' : 'none' }} /> {uiText('刷新', 'Refresh')}
         </button>
       </div>
 
@@ -140,12 +142,12 @@ export default function AuditLog() {
         <table className="clean-table" aria-label="审计日志列表">
           <thead>
             <tr>
-              <th>时间</th>
-              <th>用户</th>
-              <th>操作</th>
-              <th>目标</th>
-              <th>详情</th>
-              <th>结果 / 载荷</th>
+              <th>{uiText('时间', 'Time')}</th>
+              <th>{uiText('用户', 'User')}</th>
+              <th>{uiText('操作', 'Actions')}</th>
+              <th>{uiText('目标', 'Target')}</th>
+              <th>{uiText('详情', 'Details')}</th>
+              <th>{uiText('结果 / 载荷', 'Result / payload')}</th>
             </tr>
           </thead>
           <tbody>
@@ -197,21 +199,21 @@ export default function AuditLog() {
           className="modal-mask open"
           style={{ position: 'fixed', inset: 0, zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(15,23,42,0.42)' }}
           onClick={() => setDiffEntry(null)}
-          role="dialog" aria-modal="true" aria-label="审计载荷详情"
+          role="dialog" aria-modal="true" aria-label={uiText('审计载荷详情', 'Audit payload')}
         >
           <div className="modal" style={{ maxWidth: 560, width: '92%' }} onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <span className="modal-title">审计载荷详情</span>
+                <span className="modal-title">{uiText('审计载荷详情', 'Audit payload')}</span>
                 <span className="pill pill-accent">{ACTION_LABELS[diffEntry.action] || diffEntry.action}</span>
               </div>
-              <button className="icon-btn" onClick={() => setDiffEntry(null)} aria-label="关闭">×</button>
+              <button className="icon-btn" onClick={() => setDiffEntry(null)} aria-label={uiText('关闭', 'Close')}>×</button>
             </div>
             <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, padding: 10, borderRadius: 8, background: 'var(--bg-canvas)', fontSize: 12 }}>
                 <div><span className="muted">操作者：</span><strong>{diffEntry.user_name || diffEntry.user_id}</strong></div>
                 <div><span className="muted">时间：</span><span className="mono">{diffEntry.timestamp?.replace('T', ' ').substring(0, 19)}</span></div>
-                <div><span className="muted">目标：</span><span className="mono">{diffEntry.target}</span></div>
+                <div><span className="muted">{uiText('目标：', 'Target: ')}</span><span className="mono">{diffEntry.target}</span></div>
                 <div><span className="muted">来源 IP：</span><span className="mono">{diffEntry.ip || '127.0.0.1'}</span></div>
               </div>
               <div style={{ fontSize: 12.5 }}>{diffEntry.detail}</div>
@@ -241,7 +243,7 @@ export default function AuditLog() {
               </pre>
             </div>
             <div className="modal-footer">
-              <button className="btn btn-sm btn-primary" onClick={() => setDiffEntry(null)}>关闭</button>
+              <button className="btn btn-sm btn-primary" onClick={() => setDiffEntry(null)}>{uiText('关闭', 'Close')}</button>
             </div>
           </div>
         </div>

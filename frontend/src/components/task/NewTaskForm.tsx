@@ -1,3 +1,4 @@
+import { useTranslation } from '../../language';
 /**
  * 新建任务表单（原型变体 `board__task-new`）
  *
@@ -31,6 +32,7 @@ export default function NewTaskForm({
     Promise<{ ok: boolean; error?: string }>;
   onCancel: () => void;
 }) {
+  const uiText = useTranslation();
   const [title, setTitle] = useState('');
   const [priorityLevel, setPriorityLevel] = useState<TaskPriorityLevel>('none');
   const [kind, setKind] = useState<AssigneeKind>('member');
@@ -78,8 +80,8 @@ export default function NewTaskForm({
   const closeConfirm = () => { setConfirmTaskId(null); setAssigneeId(''); };
 
   return (
-    <section className="panel" aria-label="新建任务">
-      <p className="section-title">新建任务</p>
+    <section className="panel" aria-label={uiText('新建任务', 'New task')}>
+      <p className="section-title">{uiText('新建任务', 'New task')}</p>
       <p className="page-note" style={{ marginBottom: 8 }}>
         新任务默认为待开始；创建后可在任务详情里修改状态和负责人。
       </p>
@@ -87,14 +89,14 @@ export default function NewTaskForm({
       <div className="toolbar">
         <span className="chip mono">标题 · 必填</span>
         <input
-          aria-label="任务标题"
+          aria-label={uiText('任务标题', 'Task title')}
           value={title}
           onChange={(e) => setTitle(e.target.value)}
           placeholder="任务标题（必填）"
           style={{ flex: '1 1 220px', fontSize: 13, padding: '5px 8px' }}
         />
         <label className="chip" htmlFor="new-task-priority"
-          title="优先级只影响派单池排序与通知，不授予任何行为">优先级</label>
+          title="优先级只影响派单池排序与通知，不授予任何行为">{uiText('优先级', 'Priority')}</label>
         <select id="new-task-priority" aria-label="任务优先级" value={priorityLevel}
           onChange={(e) => setPriorityLevel(e.target.value as TaskPriorityLevel)}>
           {TASK_PRIORITY_OPTIONS.map((level) => <option key={level} value={level}>{TASK_PRIORITY_LABEL[level]}</option>)}
@@ -116,10 +118,10 @@ export default function NewTaskForm({
 
       <div className="toolbar" style={{ marginTop: 8 }}>
         <button type="button" className="btn btn-primary btn-sm" disabled={busy} onClick={submit}>
-          创建
+          {uiText('创建', 'Create')}
         </button>
         <button type="button" className="btn btn-ghost btn-sm" onClick={onCancel}>
-          取消
+          {uiText('取消', 'Cancel')}
         </button>
         <span className="grow" />
         <span className="chip mono">状态 未开始 / 受理 待受理（服务端写入）</span>

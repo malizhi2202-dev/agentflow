@@ -1,3 +1,4 @@
+import { useTranslation } from '../../language';
 import { useEffect, useMemo, useState } from 'react';
 import type { RuntimeRegistryRow } from '../../stores/runtimes';
 import { useAuth } from '../../stores/auth';
@@ -23,6 +24,7 @@ const usd = (ticks: number) => `$${(ticks / 1e10).toFixed(4)}`;
 export default function RuntimeUsagePanel({ runtime, onClose }: {
   runtime: RuntimeRegistryRow; onClose: () => void;
 }) {
+  const uiText = useTranslation();
   const userTimezone = useAuth((state) => state.currentUser?.timezone);
   const timezone = userTimezone || Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
   const [days, setDays] = useState(30);
@@ -71,15 +73,15 @@ export default function RuntimeUsagePanel({ runtime, onClose }: {
       <div style={{ flex: 1 }} />
       <label>时间范围 <select aria-label="用量时间范围" className="input" value={days}
         onChange={(event) => setDays(Number(event.target.value))}>
-        <option value={7}>近 7 天</option><option value={30}>近 30 天</option><option value={90}>近 90 天</option>
+        <option value={7}>{uiText('近 7 天', 'Last 7 days')}</option><option value={30}>近 30 天</option><option value={90}>近 90 天</option>
       </select></label>
       <button type="button" className="btn btn-ghost btn-sm" onClick={onClose}>关闭详情</button>
     </header>
     <div className="runtime-usage-stats">
       <div><span>输入 token</span><strong>{n(totals.input)}</strong></div>
       <div><span>输出 token</span><strong>{n(totals.output)}</strong></div>
-      <div><span>已报告成本</span><strong>{usd(totals.cost)}</strong></div>
-      <div><span>未计价 token</span><strong>{n(totals.unc)}</strong></div>
+      <div><span>{uiText('已报告成本', 'Reported cost')}</span><strong>{usd(totals.cost)}</strong></div>
+      <div><span>{uiText('未计价 token', 'Unpriced tokens')}</span><strong>{n(totals.unc)}</strong></div>
     </div>
     <p className="text-muted">只统计该运行时完成并回传用量的远程任务；未回传的运行不会被当作零成本。已报告成本与未计价 token 分开显示。</p>
     <div className="toolbar" role="tablist" aria-label="用量维度">
@@ -93,9 +95,9 @@ export default function RuntimeUsagePanel({ runtime, onClose }: {
       <p>这段时间没有已回传的用量。</p> : !error && <div className="runtime-usage-table-wrap">
         <table aria-label="运行时用量表格">
           <thead><tr>
-            <th>{tab === 'daily' ? '日期' : tab === 'agents' ? 'Agent' : '小时'}</th>
-            <th>模型</th><th>输入</th><th>输出</th><th>缓存读取</th><th>缓存写入</th>
-            <th>已报告成本</th><th>未计价 token</th>{tab !== 'daily' && <th>运行数</th>}
+            <th>{tab === 'daily' ? uiText('日期', 'Date') : tab === 'agents' ? 'Agent' : '小时'}</th>
+            <th>{uiText('模型', 'Model')}</th><th>{uiText('输入', 'Input')}</th><th>{uiText('输出', 'Output')}</th><th>{uiText('缓存读取', 'Cache reads')}</th><th>{uiText('缓存写入', 'Cache writes')}</th>
+            <th>{uiText('已报告成本', 'Reported cost')}</th><th>{uiText('未计价 token', 'Unpriced tokens')}</th>{tab !== 'daily' && <th>{uiText('运行数', 'Runs')}</th>}
           </tr></thead>
           <tbody>{rows.map((row) => <tr key={tab === 'daily'
             ? `${(row as DailyRow).date}:${(row as DailyRow).provider}:${row.model}`

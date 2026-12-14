@@ -1,3 +1,4 @@
+import { useTranslation } from '../language';
 /**
  * 知识库（原型 6.9 `knowledge.html`，change ui-parity · P3-4）
  *
@@ -29,6 +30,7 @@ type Scope = 'public' | 'spaces' | 'external' | 'workspace';
 const SUPPORTED_EXT = ['.pdf', '.docx', '.txt', '.md', '.py', '.js', '.json'];
 
 export default function KnowledgeBase({ onOpenProject }: { onOpenProject?: (projectId: number) => void } = {}) {
+  const uiText = useTranslation();
   const { agents, fetchAgents } = useAgents();
   const { projects, loading: projectsLoading, fetchProjects } = useProjects();
   const {
@@ -322,8 +324,8 @@ export default function KnowledgeBase({ onOpenProject }: { onOpenProject?: (proj
           </div>
           <div className="knowledge-scope-actions" style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
             {showExternal && <>
-              <button className="btn btn-sm" onClick={() => { setShowTagModal(true); setTagError(''); }}><Tag size={13} /> 新建标签</button>
-              <button className="btn btn-sm btn-primary" disabled={!selectedAgentId} onClick={() => { setShowModal(true); setFormError(''); }}><Plus size={13} /> 添加外部源</button>
+              <button className="btn btn-sm" onClick={() => { setShowTagModal(true); setTagError(''); }}><Tag size={13} /> {uiText('新建标签', 'New label')}</button>
+              <button className="btn btn-sm btn-primary" disabled={!selectedAgentId} onClick={() => { setShowModal(true); setFormError(''); }}><Plus size={13} /> {uiText('添加外部源', 'Add external source')}</button>
             </>}
           </div>
         </div>
@@ -359,7 +361,7 @@ export default function KnowledgeBase({ onOpenProject }: { onOpenProject?: (proj
                 }}
                 style={{ height: 28, fontSize: 12, minWidth: 165 }}
               >
-                <option value="">选择 Agent</option>
+                <option value="">{uiText('选择 Agent', 'Select agent')}</option>
                 {agents.map((a) => <option key={a.id} value={a.id}>Agent：{a.name}</option>)}
               </select>
             )}
@@ -395,14 +397,14 @@ export default function KnowledgeBase({ onOpenProject }: { onOpenProject?: (proj
                   <option value="postgres">PostgreSQL</option>
                 </select>
                 <select className="input" aria-label="共享资料源可见性" value={wsVisibility} onChange={(e) => setWsVisibility(e.target.value as 'private' | 'public')}>
-                  <option value="private">受限授权</option>
-                  <option value="public">公开可挂载</option>
+                  <option value="private">{uiText('受限授权', 'Restricted access')}</option>
+                  <option value="public">{uiText('公开可挂载', 'Publicly available')}</option>
                 </select>
               </div>
               <input className="input" aria-label="共享资料源地址" value={wsUrl} onChange={(e) => setWsUrl(e.target.value)} placeholder="https://..." />
               {wsError && <div role="alert" style={{ color: 'var(--danger)', fontSize: 12 }}>{wsError}</div>}
               <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
-                <button type="button" className="btn btn-sm" onClick={() => setShowWsCreate(false)}>取消</button>
+                <button type="button" className="btn btn-sm" onClick={() => setShowWsCreate(false)}>{uiText('取消', 'Cancel')}</button>
                 <button type="submit" className="btn btn-primary btn-sm">保存共享资料源</button>
               </div>
             </form>
@@ -416,11 +418,11 @@ export default function KnowledgeBase({ onOpenProject }: { onOpenProject?: (proj
               <table className="clean-table" aria-label="工作区资料源清单">
                 <thead>
                   <tr>
-                    <th>名称</th>
-                    <th>类型</th>
-                    <th>可见性</th>
-                    <th>拥有者</th>
-                    <th style={{ textAlign: 'right' }}>四主体权限</th>
+                    <th>{uiText('名称', 'Name')}</th>
+                    <th>{uiText('类型', 'Type')}</th>
+                    <th>{uiText('可见性', 'Visibility')}</th>
+                    <th>{uiText('拥有者', 'Owner')}</th>
+                    <th style={{ textAlign: 'right' }}>{uiText('四主体权限', 'Permissions by actor')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -430,7 +432,7 @@ export default function KnowledgeBase({ onOpenProject }: { onOpenProject?: (proj
                       <tr key={src.id}>
                         <td style={{ fontWeight: 600 }}>{src.name}</td>
                         <td><span className="pill pill-neutral">{src.source_type}</span></td>
-                        <td><span className={`pill ${src.visibility === 'public' ? 'pill-success' : 'pill-neutral'}`}>{src.visibility === 'public' ? '公开可挂载' : '受限授权'}</span></td>
+                        <td><span className={`pill ${src.visibility === 'public' ? 'pill-success' : 'pill-neutral'}`}>{src.visibility === 'public' ? uiText('公开可挂载', 'Publicly available') : uiText('受限授权', 'Restricted access')}</span></td>
                         <td className="mono muted">{src.owner_id}</td>
                         <td style={{ textAlign: 'right' }}>
                           <button
@@ -509,7 +511,7 @@ export default function KnowledgeBase({ onOpenProject }: { onOpenProject?: (proj
           className="modal-mask open"
           style={{ position: 'fixed', inset: 0, zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(15,23,42,0.42)' }}
           onClick={() => setShowModal(false)}
-          role="dialog" aria-modal="true" aria-label="添加外部源"
+          role="dialog" aria-modal="true" aria-label={uiText('添加外部源', 'Add external source')}
         >
           <div
             className="modal"
@@ -518,14 +520,14 @@ export default function KnowledgeBase({ onOpenProject }: { onOpenProject?: (proj
           >
             <div className="modal-header">
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <span className="modal-title">添加外部源</span>
+                <span className="modal-title">{uiText('添加外部源', 'Add external source')}</span>
                 <span className="pill pill-neutral">凭据只写不读</span>
               </div>
-              <button className="icon-btn" onClick={() => setShowModal(false)} aria-label="关闭">×</button>
+              <button className="icon-btn" onClick={() => setShowModal(false)} aria-label={uiText('关闭', 'Close')}>×</button>
             </div>
             <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               <div className="field">
-                <label className="field-label">名称 <span style={{ color: 'var(--danger)' }}>*</span></label>
+                <label className="field-label">{uiText('名称', 'Name')} <span style={{ color: 'var(--danger)' }}>*</span></label>
                 <input
                   className="input"
                   value={formName}
@@ -535,7 +537,7 @@ export default function KnowledgeBase({ onOpenProject }: { onOpenProject?: (proj
                 />
               </div>
               <div className="field">
-                <label className="field-label">类型</label>
+                <label className="field-label">{uiText('类型', 'Type')}</label>
                 <select
                   className="input"
                   value={formType}
@@ -575,9 +577,9 @@ export default function KnowledgeBase({ onOpenProject }: { onOpenProject?: (proj
               {formError && <div role="alert" style={{ color: 'var(--danger)', fontSize: 12 }}>{formError}</div>}
             </div>
             <div className="modal-footer">
-              <button className="btn btn-sm" onClick={() => setShowModal(false)}>取消</button>
+              <button className="btn btn-sm" onClick={() => setShowModal(false)}>{uiText('取消', 'Cancel')}</button>
               <button className="btn btn-sm btn-primary" onClick={handleAddSource} disabled={submitting}>
-                {submitting ? '提交中…' : '确认添加'}
+                {submitting ? uiText('提交中…', 'Submitting…') : '确认添加'}
               </button>
             </div>
           </div>
@@ -590,29 +592,29 @@ export default function KnowledgeBase({ onOpenProject }: { onOpenProject?: (proj
           className="modal-mask open"
           style={{ position: 'fixed', inset: 0, zIndex: 1100, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(15,23,42,0.42)' }}
           onClick={() => setShowTagModal(false)}
-          role="dialog" aria-modal="true" aria-label="新建标签"
+          role="dialog" aria-modal="true" aria-label={uiText('新建标签', 'New label')}
         >
           <div className="modal" style={{ maxWidth: 380, width: '92%' }} onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
-              <span className="modal-title">新建标签</span>
-              <button className="icon-btn" onClick={() => setShowTagModal(false)} aria-label="关闭">×</button>
+              <span className="modal-title">{uiText('新建标签', 'New label')}</span>
+              <button className="icon-btn" onClick={() => setShowTagModal(false)} aria-label={uiText('关闭', 'Close')}>×</button>
             </div>
             <div className="modal-body">
               <div className="field">
-                <label className="field-label">标签名称</label>
+                <label className="field-label">{uiText('标签名称', 'Label name')}</label>
                 <input
                   className="input"
                   value={newTagName}
                   onChange={(e) => setNewTagName(e.target.value)}
                   placeholder="例如：规范、接口、安全"
-                  aria-label="标签名称"
+                  aria-label={uiText('标签名称', 'Label name')}
                 />
               </div>
               {tagError && <div role="alert" style={{ color: 'var(--danger)', fontSize: 12, marginTop: 6 }}>{tagError}</div>}
             </div>
             <div className="modal-footer">
-              <button className="btn btn-sm" onClick={() => setShowTagModal(false)}>取消</button>
-              <button className="btn btn-sm btn-primary" onClick={handleCreateTag}>创建标签</button>
+              <button className="btn btn-sm" onClick={() => setShowTagModal(false)}>{uiText('取消', 'Cancel')}</button>
+              <button className="btn btn-sm btn-primary" onClick={handleCreateTag}>{uiText('创建标签', 'Create label')}</button>
             </div>
           </div>
         </div>

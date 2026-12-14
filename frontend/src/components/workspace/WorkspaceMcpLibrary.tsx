@@ -1,3 +1,4 @@
+import { useTranslation } from '../../language';
 import { useEffect, useState } from 'react';
 import { Link2, Plus, RotateCcw, Trash2 } from 'lucide-react';
 
@@ -6,6 +7,7 @@ type McpServer = { id: number; name: string; transport: string };
 export default function WorkspaceMcpLibrary({ workspaceId, canManage }: {
   workspaceId: number; canManage: boolean;
 }) {
+  const uiText = useTranslation();
   const [servers, setServers] = useState<McpServer[]>([]);
   const [name, setName] = useState('');
   const [config, setConfig] = useState('');
@@ -68,7 +70,7 @@ export default function WorkspaceMcpLibrary({ workspaceId, canManage }: {
     <div className="workspace-settings-section-heading">
       <strong><Link2 size={14} /> MCP 服务库</strong>
       <button type="button" className="btn btn-ghost btn-sm" onClick={() => void load()} aria-label="刷新 MCP 服务">
-        <RotateCcw size={13} />刷新
+        <RotateCcw size={13} />{uiText('刷新', 'Refresh')}
       </button>
     </div>
     <p className="workspace-member-dialog__empty">连接凭据只写入、不回显；服务加入工作区后，还需在 Agent 能力页单独授权。</p>
@@ -97,7 +99,7 @@ export default function WorkspaceMcpLibrary({ workspaceId, canManage }: {
       <div className="workspace-settings-section-heading">
         {editing !== null && <button type="button" className="btn btn-ghost btn-sm" onClick={() => {
           setEditing(null); setName(''); setConfig('');
-        }}>取消编辑</button>}
+        }}>{uiText('取消编辑', 'Cancel edit')}</button>}
         <button type="button" className="btn btn-primary btn-sm" onClick={() => void save()}>
           <Plus size={13} />{editing === null ? '添加 MCP 服务' : '保存 MCP 服务'}
         </button>

@@ -1,3 +1,4 @@
+import { useTranslation } from '../../language';
 /**
  * 工作栏（v26-agent-ui · 原型 agent-detail.html `v-work` 的实现落点）
  *
@@ -23,6 +24,7 @@ export default function WorkPane({ agent, onOpenBoard }: {
   /** 跳看板（任务全量 + 同款操作集）；壳层注入，本栏不自己 navigate */
   onOpenBoard?: () => void;
 }) {
+  const uiText = useTranslation();
   const fetchTasksForAgent = useCollab(function (s) { return s.fetchTasksForAgent; });
   const [tasks, setTasks] = useState<Task[] | null>(null);
   const [taskTotal, setTaskTotal] = useState(0);
@@ -46,11 +48,11 @@ export default function WorkPane({ agent, onOpenBoard }: {
   }, [agent?.id, fetchTasksForAgent, taskPage]);
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }} aria-label="工作">
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }} aria-label={uiText('工作', 'Work')}>
       <div className="panel">
         <div className="toolbar" style={{ marginBottom: 6 }}>
           <span className="section-title" style={{ fontSize: 13 }}>指派给本 Agent 的任务</span>
-          <span className="chip mono">{tasks === null ? '读取中…' : taskTotal + ' 条'}</span>
+          <span className="chip mono">{tasks === null ? uiText('读取中…', 'Loading…') : taskTotal + ' 条'}</span>
           <span className="grow" />
           {onOpenBoard && (
             <button type="button" className="btn btn-ghost btn-sm" onClick={onOpenBoard}>打开看板 →</button>
@@ -62,7 +64,7 @@ export default function WorkPane({ agent, onOpenBoard }: {
         </p>
         {err ? <p role="alert" style={{ color: 'var(--red)', fontSize: 12, margin: '0 0 8px' }}>任务读取失败：{err}</p> : null}
         <table className="tbl compact">
-          <thead><tr><th>任务</th><th>状态</th><th>负责人</th><th>更新</th></tr></thead>
+          <thead><tr><th>{uiText('任务', 'Task')}</th><th>{uiText('状态', 'Status')}</th><th>{uiText('负责人', 'Assignee')}</th><th>{uiText('更新', 'Updated')}</th></tr></thead>
           <tbody>
             {(tasks || []).map(function (t) {
               return (
@@ -77,7 +79,7 @@ export default function WorkPane({ agent, onOpenBoard }: {
             {tasks !== null && tasks.length === 0 && !err && (
               <tr><td colSpan={4} style={{ color: 'var(--text-muted)' }}>{taskTotal ? '当前页没有任务。' : '没有与你相关的、指派给本 Agent 的任务。'}</td></tr>
             )}
-            {tasks === null && !err && <tr><td colSpan={4} style={{ color: 'var(--text-muted)' }}>正在读取任务…</td></tr>}
+            {tasks === null && !err && <tr><td colSpan={4} style={{ color: 'var(--text-muted)' }}>{uiText('正在读取任务…', 'Loading tasks…')}</td></tr>}
           </tbody>
         </table>
         {!err && tasks !== null && <Pagination page={taskPage} pageCount={Math.max(1, Math.ceil(taskTotal / TASK_PAGE_SIZE))}
